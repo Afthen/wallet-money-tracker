@@ -30,6 +30,12 @@
           <div class="hero-total" id="totalBalance">₱0.00</div>
           <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
         </article>
+        <section class="info-panel" id="legacyImportPanel" hidden>
+          <strong>Import your existing ledger</strong>
+          <p>Choose the plaintext or TSV export saved from your spreadsheet. The file is read locally and its transactions are stored only in this browser.</p>
+          <button class="secondary-button" id="legacyImportButton" type="button">Choose spreadsheet export</button>
+          <input id="legacyImportFile" type="file" accept=".txt,.tsv,text/plain" hidden>
+        </section>
         <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
