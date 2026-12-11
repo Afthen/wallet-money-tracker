@@ -174,10 +174,14 @@ function renderAccountCard(name, amount) {
 }
 function renderTransaction(item, actions = false) {
   const net = transactionNet(item);
-  const accounts = [...new Set(item.entries.map(entry => entry.account))];
-  const detail = accounts.join(" · ") || "No partition";
+  const detail = item.entries.map(entry => entry.account + " " + signedMoney(entryAmount(entry))).join(" · ") || "No partition";
   const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
-  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
+  const movementDetails = item.entries.map(entry => {
+    const cash = entry.counts.map((count, index) => count ? count + " × ₱" + DENOMINATIONS[index] : "").filter(Boolean);
+    const parts = cash.concat(entry.digital ? ["Digital " + signedMoney(entry.digital)] : []);
+    return '<div class="transaction-breakdown-row"><div><strong>' + escapeHTML(entry.account) + '</strong><small>' + escapeHTML(parts.join(" · ") || "No amount details") + '</small></div><span>' + signedMoney(entryAmount(entry)) + '</span></div>';
+  }).join("");
+  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
 }
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
