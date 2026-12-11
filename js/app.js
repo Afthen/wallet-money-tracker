@@ -94,7 +94,7 @@ function parseLegacyTSV(text) {
     }
     if (!current || !account) continue;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
-    const digital = numeric(columns[12]);
+    const digital = moneyNumber(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
     // A zero-value exchange can still change the physical denomination mix.
@@ -293,7 +293,7 @@ async function init() {
       return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
     });
     render();
-    addMovementRow("Wallet");
+    addMovementRow("");
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", renderLedger);
