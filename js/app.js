@@ -49,9 +49,11 @@ function getAllTransactions() {
 }
 function saveTransaction(item) {
   return new Promise((resolve, reject) => {
-    const request = transaction(STORE, "readwrite").put(item);
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error);
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(item);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not save transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Saving transaction was interrupted."));
   });
 }
 function moneyNumber(value) {
@@ -353,9 +355,11 @@ async function deleteTransaction(id) {
   const item = transactions.find(record => record.id === id);
   if (!item || !confirm("Delete “" + item.description + "”? This cannot be undone. Export a backup first if you may need it.")) return;
   await new Promise((resolve, reject) => {
-    const request = transaction(STORE, "readwrite").delete(id);
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error || new Error("Could not delete transaction."));
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not delete transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Deleting transaction was interrupted."));
   });
   transactions = transactions.filter(record => record.id !== id);
   render();
