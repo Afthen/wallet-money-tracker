@@ -6,7 +6,7 @@ const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let db;
 let transactions = [];
-let selectedAccount = "all";
+let selectedPartition = "all";
 let ledgerLimit = 50;
 let toastTimer;
 
@@ -75,7 +75,7 @@ function parseLegacyTSV(text) {
     while (columns.length < 15) columns.push("");
     if (columns[0].trim()) currentDate = columns[0].trim();
     const description = columns[1].trim();
-    const account = columns[2].trim();
+    const partition = columns[2].trim();
     if (!description && !account) continue;
     if (description) {
       current = {
@@ -90,14 +90,14 @@ function parseLegacyTSV(text) {
       result.push(current);
     }
     if (!current || (!account && !description)) continue;
-    const effectiveAccount = account || description;
+    const effectivePartition = partition || description;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
     const digital = numeric(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
     if (calculated === 0 && sourceAmount === 0) continue;
     current.entries.push({
-      account: effectiveAccount,
+      partition: effectivePartition,
       counts,
       digital,
       amount: calculated,
@@ -146,51 +146,51 @@ function getBalances() {
   }));
   return balances;
 }
-function renderAccountCard(name, amount) {
+function renderPartitionCard(name, amount) {
   return '<article class="account-card"><div class="account-name">' + escapeHTML(name) + '</div><div class="account-balance">' + formatMoney(amount) + '</div><div class="account-meta">Calculated balance</div></article>';
 }
 function renderTransaction(item) {
   const net = transactionNet(item);
-  const accounts = [...new Set(item.entries.map(entry => entry.account))];
-  const detail = accounts.join(" · ") || "No account";
+  const partitions = [...new Set(item.entries.map(entry => entry.account))];
+  const detail = partitions.join(" · ") || "No partition";
   const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
   return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div></article>';
 }
 function render() {
   const balances = getBalances();
-  const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
+  const partitionNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
   const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
   $("totalBalance").textContent = formatMoney(total);
-  $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " account" : " accounts");
+  $("accountCount").textContent = partitionNames.length + (accountNames.length === 1 ? " partition" : " partitions");
   $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
-  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No accounts yet.</div>';
-  $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
-  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No accounts yet.</div>';
+  $("accountGrid").innerHTML = partitionNames.length ? partitionNames.map(name => renderPartitionCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
+  $("accountNameList").innerHTML = partitionNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
+  $("allPartitions").innerHTML = partitionNames.length ? partitionNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No partitions yet.</div>';
   const recent = [...transactions].reverse().slice(0, 6);
   $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
-  updateAccountOptions(accountNames);
+  updatePartitionOptions(accountNames);
 }
 function renderLedger() {
   const query = $("searchInput").value.trim().toLowerCase();
   const filtered = [...transactions].sort((a, b) => { if (a.imported !== b.imported) return a.imported ? -1 : 1; if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0); return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0); }).reverse().filter(item => {
-    const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
+    const partitionMatch = selectedPartition === "all" || item.entries.some(entry => entry.account === selectedPartition);
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
-    return accountMatch && textMatch;
+    return partitionMatch && textMatch;
   });
   $("ledgerSummary").textContent = filtered.length.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
   const more = $("loadMoreTransactions");
   if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
 }
-function updateAccountOptions(names) {
+function updatePartitionOptions(names) {
   const filter = $("accountFilters");
-  const current = selectedAccount;
-  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All accounts</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
+  const current = selectedPartition;
+  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
   filter.querySelectorAll("[data-account]").forEach(button => button.addEventListener("click", () => {
-    selectedAccount = button.dataset.account;
+    selectedPartition = button.dataset.account;
     renderLedger();
-    updateAccountOptions(names);
+    updatePartitionOptions(names);
   }));
 }
 function showScreen(screenId) {
@@ -208,7 +208,7 @@ function toast(message) {
 }
 function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
-  return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Account name" placeholder="Account name"><button class="remove-movement" type="button" aria-label="Remove account movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
+  return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
 function addMovementRow(account) {
   const container = document.createElement("div");
@@ -224,7 +224,7 @@ function addMovementRow(account) {
 function readMovement(card) {
   const counts = DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
   const digital = numeric(card.querySelector(".digital-input").value);
-  return { account: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
+  return { partition: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
 }
 function updateEntryTotal() {
   const movements = [...$("movementRows").querySelectorAll(".movement-card")];
@@ -252,7 +252,7 @@ async function submitTransaction(event) {
   const description = $("descriptionInput").value.trim();
   const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
   if (!description) return;
-  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs an account name."; return; }
+  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs an partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
   const item = { id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() };
   try {
