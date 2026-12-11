@@ -173,7 +173,7 @@ function render() {
 }
 function renderLedger() {
   const query = $("searchInput").value.trim().toLowerCase();
-  const filtered = [...transactions].sort((a, b) => (a.sourceRow ?? 0) - (b.sourceRow ?? 0) || String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id))).reverse().filter(item => {
+  const filtered = [...transactions].sort((a, b) => { if (a.imported !== b.imported) return a.imported ? -1 : 1; if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0); return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0); }).reverse().filter(item => {
     const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
     return accountMatch && textMatch;
@@ -276,11 +276,12 @@ async function init() {
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
     transactions.sort((a, b) => {
-      if (Number.isFinite(a.sourceRow) && Number.isFinite(b.sourceRow)) return a.sourceRow - b.sourceRow;
-      return String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id));
+      if (a.imported !== b.imported) return a.imported ? -1 : 1;
+      if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0);
+      return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
     });
     render();
-    addMovementRow("Wallet");
+    addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
