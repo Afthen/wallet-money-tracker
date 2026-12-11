@@ -37,7 +37,7 @@ async function main() {
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Initial transaction did not update the total balance.");
 
-    await page.locator('[data-screen="ledgerScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator("[data-edit]").click();
