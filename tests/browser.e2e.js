@@ -125,6 +125,44 @@ async function main() {
     await restorePage.reload();
     await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
     await restoreContext.close();
+
+    const raceContext = await browser.newContext({ serviceWorkers: "block" });
+    const raceTargetPage = await raceContext.newPage();
+    const concurrentWriterPage = await raceContext.newPage();
+    await raceTargetPage.goto("http://127.0.0.1:4173");
+    await concurrentWriterPage.goto("http://127.0.0.1:4173");
+    await raceTargetPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await concurrentWriterPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
+      const confirmationText = confirmation.message;
+      const concurrentRecord = { ...backup.transactions[1], description: "Concurrent conflicting record" };
+      await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
+        const request = indexedDB.open("wallet-money-tracker", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          const tx = database.transaction("transactions", "readwrite");
+          tx.objectStore("transactions").add(record);
+          tx.oncomplete = () => { database.close(); resolve(); };
+          tx.onerror = () => { database.close(); reject(tx.error); };
+          tx.onabort = () => { database.close(); reject(tx.error); };
+        };
+      }), concurrentRecord);
+      await confirmation.accept();
+      const failure = await raceTargetPage.waitForEvent("dialog");
+      const message = failure.message;
+      await failure.accept();
+      return { confirmationText, message };
+    });
+    await raceTargetPage.locator("#restoreFile").setInputFiles(backupPath);
+    const raceResult = await raceFailure;
+    if (!/Backup contains 2 transactions/.test(raceResult.confirmationText)) throw new Error("Restore did not reach the expected confirmation stage.");
+    if (!/constraint|key|already exists/i.test(raceResult.message)) throw new Error("A concurrent ID collision was not reported as a restore failure.");
+    await raceTargetPage.reload();
+    await raceTargetPage.locator("#transactionCount").getByText("1 transactions").waitFor();
+    await raceTargetPage.locator("#recentTransactions").getByText("Concurrent conflicting record").waitFor();
+    if (await raceTargetPage.locator("#recentTransactions").getByText("E2E edited opening balance").count()) throw new Error("Restore partially committed records before a concurrent ID collision.");
+    await raceContext.close();
     fs.unlinkSync(backupPath);
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
