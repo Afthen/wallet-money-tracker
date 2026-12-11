@@ -235,12 +235,25 @@ function showScreen(screenId) {
   if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = localDateString();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-function toast(message) {
+function toast(message, action = null) {
   const element = $("toast");
-  element.textContent = message;
+  element.replaceChildren(document.createTextNode(message));
+  if (action?.label && typeof action.run === "function") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-action";
+    button.textContent = action.label;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await action.run(); }
+      catch (error) { toast("Could not undo: " + error.message); }
+      finally { element.classList.remove("show"); }
+    }, { once: true });
+    element.appendChild(button);
+  }
   element.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => element.classList.remove("show"), 2300);
+  toastTimer = setTimeout(() => element.classList.remove("show"), action ? 8000 : 2300);
 }
 function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
@@ -410,9 +423,22 @@ async function saveTransactionEdit(event) {
     $("editError").textContent = error.message;
   }
 }
+async function restoreDeletedTransaction(item) {
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).add(item);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not restore transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Undo was interrupted."));
+  });
+  transactions.push(item);
+  transactions = sortTransactions(transactions);
+  render();
+  toast("Transaction restored");
+}
 async function deleteTransaction(id) {
   const item = transactions.find(record => record.id === id);
-  if (!item || !confirm("Delete “" + item.description + "”? This cannot be undone. Export a backup first if you may need it.")) return;
+  if (!item || !confirm("Delete “" + item.description + "”? You can undo this for a few seconds.")) return;
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
@@ -422,7 +448,7 @@ async function deleteTransaction(id) {
   });
   transactions = transactions.filter(record => record.id !== id);
   render();
-  toast("Transaction deleted");
+  toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
 }
 
 async function submitTransaction(event) {
