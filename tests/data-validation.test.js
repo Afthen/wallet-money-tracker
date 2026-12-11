@@ -41,6 +41,8 @@ test("rejects missing fields, malformed denominations, and non-finite amounts", 
   const cashOutflow = validateTransactionRecord({ ...validRecord(), entries: [{ account: "Wallet", counts: [-1,0,0,0,0,0,0,0,0], digital: 0 }] });
   assert.equal(cashOutflow.entries[0].amount, -1000);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [0.5,0,0,0,0,0,0,0,0], digital: 0 }] }), /whole numbers/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [null,0,0,0,0,0,0,0,0], digital: 0 }] }), /whole numbers/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: null }] }), /finite/);
 });
 
 test("recalculates movement amounts from denomination counts and digital amount", () => {
