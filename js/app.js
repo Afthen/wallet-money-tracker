@@ -56,7 +56,7 @@ function saveTransaction(item) {
 function moneyNumber(value) {
   const raw = String(value ?? "").trim();
   if (!raw || raw === "—" || raw === "-") return 0;
-  const negative = /^\(.*\)$/.test(raw);
+  const negative = /\(.*\)/.test(raw) || /^-/.test(raw);
   const number = Number(raw.replace(/[₱,\s()]/g, ""));
   return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
 }
@@ -89,14 +89,15 @@ function parseLegacyTSV(text) {
       };
       result.push(current);
     }
-    if (!current || !account) continue;
+    if (!current || (!account && !description)) continue;
+    const effectiveAccount = account || description;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
     const digital = numeric(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
     if (calculated === 0 && sourceAmount === 0) continue;
     current.entries.push({
-      account,
+      account: effectiveAccount,
       counts,
       digital,
       amount: calculated,
