@@ -37,6 +37,7 @@ async function main() {
     await primaryMovement.locator(".digital-input").fill("100");
     await primaryMovement.locator(".movement-mode").selectOption("mixed");
     if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
+    if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
     await primaryMovement.locator('[data-denom="1000"]').fill("1");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Mixed mode did not combine digital and cash amounts.");
     await primaryMovement.locator(".movement-mode").selectOption("digital");
@@ -45,6 +46,7 @@ async function main() {
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
     await cashMovement.locator(".movement-mode").selectOption("cash");
     if (await cashMovement.locator(".digital-field").isVisible()) throw new Error("Cash mode should hide the digital amount field.");
+    if (!(await cashMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash mode should open the denomination inputs immediately.");
     await cashMovement.locator('[data-denom="1000"]').fill("1");
     if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash mode did not calculate denomination value.");
     await cashMovement.locator(".remove-movement").click();

@@ -389,7 +389,7 @@ function setMovementMode(card, mode) {
   card.querySelector(".digital-field").hidden = mode === "cash";
   const denominations = card.querySelector(".denom-details");
   denominations.hidden = mode === "digital";
-  if (mode === "digital") denominations.open = false;
+  denominations.open = mode !== "digital";
 }
 function inferMovementMode(entry) {
   const hasCash = Array.isArray(entry?.counts) && entry.counts.some(value => numeric(value) !== 0);
