@@ -8,7 +8,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 async function main() {
   const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    const target = path.resolve(root, "." + pathname);
+    const target = path.resolve(root, "." + (pathname === "/" ? "/index.html" : pathname));
     if (!target.startsWith(root + path.sep) && target !== path.join(root, "index.html")) {
       response.writeHead(403).end("Forbidden"); return;
     }
