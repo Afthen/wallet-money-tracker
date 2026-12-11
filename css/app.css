@@ -58,3 +58,4 @@
 .reconcile-mismatches>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:9px;color:var(--muted)}
 .reconcile-mismatches>div span:first-child{font-weight:700;color:var(--ink)}
 .reconcile-match-note{font-size:10px;color:var(--green);margin:9px 0 0}
+.toast.show{pointer-events:auto}
