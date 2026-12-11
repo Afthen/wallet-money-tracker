@@ -60,6 +60,8 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Initial transaction did not update the total balance.");
+    if (!(await page.locator("#totalCashBalance").innerText()).includes("0.00")) throw new Error("Home aggregate cash balance should be zero for a digital-only record.");
+    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
@@ -91,6 +93,8 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed the overall total.");
+    if (!(await page.locator("#totalCashBalance").innerText()).includes("0.00")) throw new Error("A digital transfer changed aggregate physical cash.");
+    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
 
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();

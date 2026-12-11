@@ -96,3 +96,10 @@
 /* Derived movement composition labels */
 .movement-type-label{display:inline-block;margin-right:4px;padding:2px 6px;border-radius:6px;background:#eef2ff;color:var(--blue);font-size:9px;font-weight:700;white-space:nowrap}
 .partition-activity-item .movement-type-label{font-size:9px}
+
+/* Aggregate Home balance composition */
+.hero-composition{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-3px 0 17px}
+.hero-composition>div{min-width:0;padding:9px 11px;border:1px solid rgba(255,255,255,.14);border-radius:11px;background:rgba(255,255,255,.07)}
+.hero-composition small,.hero-composition strong{display:block}
+.hero-composition small{font-size:9px;color:#c1cce0;margin-bottom:4px}
+.hero-composition strong{font:700 13px system-ui;color:#fff;overflow-wrap:anywhere}
