@@ -7,7 +7,9 @@ const $ = (id) => document.getElementById(id);
 let db;
 let transactions = [];
 let selectedAccount = "all";
+let ledgerLimit = 50;
 let toastTimer;
+let editingTransactionId = null;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -45,19 +47,27 @@ function getAllTransactions() {
     request.onerror = () => reject(request.error);
   });
 }
+function sortTransactions(records) {
+  return [...records].sort((a, b) => {
+    if (a.imported !== b.imported) return a.imported ? -1 : 1;
+    if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0);
+    return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
+  });
+}
 function saveTransaction(item) {
   return new Promise((resolve, reject) => {
-    const request = transaction(STORE, "readwrite").put(item);
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error);
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(item);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not save transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Saving transaction was interrupted."));
   });
 }
 function moneyNumber(value) {
   const raw = String(value ?? "").trim();
   if (!raw || raw === "—" || raw === "-") return 0;
-  const cleaned = raw.replace(/[₱,\s]/g, "");
-  const negative = /\(.*\)/.test(cleaned);
-  const number = Number(cleaned.replace(/[()]/g, ""));
+  const negative = /\(.*\)/.test(raw) || /^-/.test(raw);
+  const number = Number(raw.replace(/[₱,\s()]/g, ""));
   return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
 }
 function numeric(value) {
@@ -65,7 +75,11 @@ function numeric(value) {
   return Number.isFinite(n) ? n : 0;
 }
 function parseLegacyTSV(text) {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const normalizedText = text.replace(/^\uFEFF/, "");
+  if (/=ArrayFormula\s*\(/i.test(normalizedText.slice(0, 12000))) {
+    throw new Error("This is the formula-version spreadsheet export, not the plaintext transaction export. Choose the plaintext/TSV export to import historical transactions.");
+  }
+  const lines = normalizedText.split(/\r?\n/);
   const result = [];
   let currentDate = "";
   let current = null;
@@ -75,10 +89,7 @@ function parseLegacyTSV(text) {
     while (columns.length < 15) columns.push("");
     if (columns[0].trim()) currentDate = columns[0].trim();
     const description = columns[1].trim();
-    const rawAccount = columns[2].trim();
-    // The source formula assigns a blank partition to the description itself.
-    // Keep that behavior so uncategorized source rows are not silently lost.
-    const account = rawAccount || (description ? description : "");
+    const account = columns[2].trim();
     if (!description && !account) continue;
     if (description) {
       current = {
@@ -92,15 +103,15 @@ function parseLegacyTSV(text) {
       };
       result.push(current);
     }
-    if (!current || !account) continue;
+    if (!current || (!account && !description)) continue;
+    const effectiveAccount = account || description;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
     const digital = moneyNumber(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
-    // A zero-value exchange can still change the physical denomination mix.
-    if (!counts.some(count => count !== 0) && digital === 0 && sourceAmount === 0) continue;
+    if (calculated === 0 && sourceAmount === 0) continue;
     current.entries.push({
-      account,
+      account: effectiveAccount,
       counts,
       digital,
       amount: calculated,
@@ -114,15 +125,7 @@ function entryAmount(entry) {
   return counts.reduce((sum, count, index) => sum + numeric(count) * DENOMINATIONS[index], 0) + numeric(entry.digital);
 }
 function transactionNet(item) {
-  // The sheet's Net Amount sums the Amount column, which is blank for source
-  // rows whose partition cell is blank even though their denomination counts
-  // still contribute to that named partition's running balance.
-  return item.entries.reduce((sum, entry) => {
-    const amount = item.imported && Number.isFinite(entry.sourceAmount)
-      ? entry.sourceAmount
-      : entryAmount(entry);
-    return sum + amount;
-  }, 0);
+  return item.entries.reduce((sum, entry) => sum + entryAmount(entry), 0);
 }
 let needsLegacyImport = false;
 async function importLegacyIfNeeded() {
@@ -130,21 +133,32 @@ async function importLegacyIfNeeded() {
 }
 async function importLegacyFile(file) {
   if (!file) return;
-  const parsed = parseLegacyTSV(await file.text());
+  const legacyText = await file.text();
+  const parsed = parseLegacyTSV(legacyText);
   if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
-  const storeTx = db.transaction(STORE, "readwrite");
-  const objectStore = storeTx.objectStore(STORE);
-  parsed.forEach(item => objectStore.put(item));
+  const existing = await getAllTransactions();
+  const plan = planBackupRestore(existing, parsed);
+  const importedAt = new Date().toISOString();
   await new Promise((resolve, reject) => {
-    storeTx.oncomplete = resolve;
-    storeTx.onerror = () => reject(storeTx.error);
-    storeTx.onabort = () => reject(storeTx.error || new Error("Import was interrupted."));
+    const tx = db.transaction([STORE, META], "readwrite");
+    const store = tx.objectStore(STORE);
+    plan.toAdd.forEach(item => store.add(item));
+    tx.objectStore(META).put({ key: "legacyImportComplete", value: { importedAt, count: parsed.length, source: file.name || "local spreadsheet export" } });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Historical import failed."));
+    tx.onabort = () => reject(tx.error || new Error("Import was interrupted."));
   });
-  await setMeta("legacyImportComplete", { importedAt: new Date().toISOString(), count: parsed.length, source: file.name || "local spreadsheet export" });
   needsLegacyImport = false;
-  transactions = await getAllTransactions();
+  transactions = sortTransactions(await getAllTransactions());
   render();
-  toast(parsed.length.toLocaleString() + " historical transactions imported");
+  const added = plan.toAdd.length;
+  toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
+}
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
 }
 function formatMoney(value) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
@@ -155,33 +169,103 @@ function signedMoney(value) {
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
-function getBalances() {
-  const balances = {};
-  transactions.forEach(item => item.entries.forEach(entry => {
-    balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
+function getAccountComposition(records = transactions) {
+  const accounts = {};
+  records.forEach(item => item.entries.forEach(entry => {
+    if (!accounts[entry.account]) accounts[entry.account] = { counts: Array(DENOMINATIONS.length).fill(0), digital: 0 };
+    (Array.isArray(entry.counts) ? entry.counts : []).forEach((count, index) => { if (index < DENOMINATIONS.length) accounts[entry.account].counts[index] += numeric(count); });
+    accounts[entry.account].digital += numeric(entry.digital);
   }));
-  return balances;
+  Object.values(accounts).forEach(account => {
+    account.cash = account.counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+    account.total = account.cash + account.digital;
+  });
+  return accounts;
+}
+function getBalances() {
+  return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
+}
+function calculateCashReconciliation(expectedCounts, countedCounts) {
+  if (!Array.isArray(expectedCounts) || expectedCounts.length !== DENOMINATIONS.length ||
+      !Array.isArray(countedCounts) || countedCounts.length !== DENOMINATIONS.length) {
+    throw new Error("A cash count must include all nine denominations.");
+  }
+  const counted = countedCounts.map(value => {
+    const number = typeof value === "number" ? value : Number(String(value ?? "").trim());
+    if (!Number.isSafeInteger(number) || number < 0) throw new Error("Counted cash must use non-negative whole numbers.");
+    return number;
+  });
+  const expected = expectedCounts.map(value => numeric(value));
+  const expectedTotal = expected.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+  const countedTotal = counted.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+  const differences = counted.map((count, index) => count - expected[index]);
+  const denominationDetails = differences.map((difference, index) => ({
+    denomination: DENOMINATIONS[index], expected: expected[index], counted: counted[index], difference
+  }));
+  return { expectedTotal, countedTotal, variance: countedTotal - expectedTotal, differences, denominationDetails };
+}
+function refreshReconcileResult() {
+  const account = $("reconcileAccount").value;
+  const inputs = [...$("reconcileDenominations").querySelectorAll("[data-count-denom]")];
+  const values = inputs.map(input => input.value.trim());
+  const result = $("reconcileResult");
+  if (!account) { result.textContent = "Choose a partition."; return; }
+  if (values.some(value => value === "")) { result.textContent = "Enter all nine denomination counts to compare."; return; }
+  try {
+    const expected = getAccountComposition()[account]?.counts || Array(DENOMINATIONS.length).fill(0);
+    const comparison = calculateCashReconciliation(expected, values);
+    const variance = comparison.variance;
+    const mismatches = comparison.denominationDetails.filter(item => item.difference !== 0);
+    const mismatchHTML = mismatches.length
+      ? '<div class="reconcile-mismatches">' + mismatches.map(item => '<div><span>₱' + item.denomination + '</span><span>Ledger ' + item.expected + ' · Counted ' + item.counted + ' · ' + (item.difference > 0 ? "+" : "") + item.difference + '</span></div>').join("") + '</div>'
+      : '<p class="reconcile-match-note">All denomination counts match.</p>';
+    result.innerHTML = '<div class="reconcile-totals"><span>Ledger cash<b>' + formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (variance === 0 ? "balanced" : "unbalanced") + '">' + (variance > 0 ? "Over by " : variance < 0 ? "Short by " : "Balanced · ") + formatMoney(Math.abs(variance)) + '</strong>' + mismatchHTML;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
+function openCashReconciliation() {
+  const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
+  $("reconcileAccount").innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join("");
+  $("reconcileDenominations").innerHTML = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("");
+  $("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
+  if (!names.length) { toast("Import or add a partition before reconciling cash"); return; }
+  $("reconcileDialog").showModal();
+  $("reconcileDenominations").querySelector("input")?.focus();
+}
+function renderAccountDetail(name, account) {
+  const denominationRows = account.counts.map((count, index) => count
+    ? '<span>₱' + DENOMINATIONS[index] + ' × ' + count.toLocaleString() + '</span>'
+    : '').filter(Boolean).join('');
+  return '<details class="account-detail account-composition"><summary><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(account.total) + '</span></summary><div class="composition-grid"><div><small>Physical cash</small><b>' + formatMoney(account.cash) + '</b></div><div><small>Digital</small><b>' + formatMoney(account.digital) + '</b></div></div>' + (denominationRows ? '<div class="composition-denominations">' + denominationRows + '</div>' : '<p class="composition-empty">No physical cash recorded.</p>') + '</details>';
 }
 function renderAccountCard(name, amount) {
   return '<article class="account-card"><div class="account-name">' + escapeHTML(name) + '</div><div class="account-balance">' + formatMoney(amount) + '</div><div class="account-meta">Calculated balance</div></article>';
 }
-function renderTransaction(item) {
+function renderTransaction(item, actions = false) {
   const net = transactionNet(item);
-  const accounts = [...new Set(item.entries.map(entry => entry.account))];
-  const detail = accounts.join(" · ") || "No account";
+  const detail = item.entries.map(entry => entry.account + " " + signedMoney(entryAmount(entry))).join(" · ") || "No partition";
   const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
-  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div></article>';
+  const movementDetails = item.entries.map(entry => {
+    const cash = entry.counts.map((count, index) => count ? count + " × ₱" + DENOMINATIONS[index] : "").filter(Boolean);
+    const parts = cash.concat(entry.digital ? ["Digital " + signedMoney(entry.digital)] : []);
+    return '<div class="transaction-breakdown-row"><div><strong>' + escapeHTML(entry.account) + '</strong><small>' + escapeHTML(parts.join(" · ") || "No amount details") + '</small></div><span>' + signedMoney(entryAmount(entry)) + '</span></div>';
+  }).join("");
+  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
 }
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
-  const balances = getBalances();
+  const composition = getAccountComposition();
+  const balances = Object.fromEntries(Object.entries(composition).map(([name, account]) => [name, account.total]));
   const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
+  if (selectedAccount !== "all" && !accountNames.includes(selectedAccount)) selectedAccount = "all";
   const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
   $("totalBalance").textContent = formatMoney(total);
-  $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " account" : " accounts");
+  $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " partition" : " partitions");
   $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
-  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No accounts yet.</div>';
-  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No accounts yet.</div>';
+  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
+  $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
+  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => renderAccountDetail(name, composition[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
   const recent = [...transactions].reverse().slice(0, 6);
   $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
@@ -189,20 +273,20 @@ function render() {
 }
 function renderLedger() {
   const query = $("searchInput").value.trim().toLowerCase();
-  const filtered = [...transactions].reverse().filter(item => {
+  const filtered = [...transactions].sort((a, b) => { if (a.imported !== b.imported) return a.imported ? -1 : 1; if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0); return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0); }).reverse().filter(item => {
     const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
     return accountMatch && textMatch;
   });
-  $("ledgerSummary").textContent = filtered.length.toLocaleString() + " transactions shown";
-  $("ledgerTransactions").innerHTML = filtered.length ? filtered.map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
+  $("ledgerSummary").textContent = Math.min(filtered.length, ledgerLimit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown";
+  $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(item => renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>';
+  const more = $("loadMoreTransactions");
+  if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
 }
 function updateAccountOptions(names) {
-  const suggestions = $("accountNameList");
-  if (suggestions) suggestions.innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
   const filter = $("accountFilters");
   const current = selectedAccount;
-  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All accounts</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
+  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
   filter.querySelectorAll("[data-account]").forEach(button => button.addEventListener("click", () => {
     selectedAccount = button.dataset.account;
     renderLedger();
@@ -212,45 +296,60 @@ function updateAccountOptions(names) {
 function showScreen(screenId) {
   document.querySelectorAll(".screen").forEach(screen => screen.classList.toggle("active", screen.id === screenId));
   document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === screenId));
-  if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = new Date().toISOString().slice(0, 10);
+  if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = localDateString();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-function toast(message) {
+function toast(message, action = null) {
   const element = $("toast");
-  element.textContent = message;
+  element.replaceChildren(document.createTextNode(message));
+  if (action?.label && typeof action.run === "function") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toast-action";
+    button.textContent = action.label;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await action.run(); }
+      catch (error) { toast("Could not undo: " + error.message); }
+      finally { element.classList.remove("show"); }
+    }, { once: true });
+    element.appendChild(button);
+  }
   element.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => element.classList.remove("show"), 2300);
+  toastTimer = setTimeout(() => element.classList.remove("show"), action ? 8000 : 2300);
 }
 function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
-  return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Account name" placeholder="Account name"><button class="remove-movement" type="button" aria-label="Remove account movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
+  return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
-function addMovementRow(account) {
+function addMovementRow(account, containerId = "movementRows") {
   const container = document.createElement("div");
   container.innerHTML = movementTemplate(account);
   const card = container.firstElementChild;
+  const rows = $(containerId);
   card.querySelector(".remove-movement").addEventListener("click", () => {
-    if ($("movementRows").children.length > 1) { card.remove(); updateEntryTotal(); }
+    if (rows.children.length > 1) { card.remove(); updateEntryTotal(containerId); }
   });
-  card.querySelectorAll("input").forEach(input => input.addEventListener("input", updateEntryTotal));
-  $("movementRows").appendChild(card);
-  updateEntryTotal();
+  card.querySelectorAll("input").forEach(input => input.addEventListener("input", () => updateEntryTotal(containerId)));
+  rows.appendChild(card);
+  updateEntryTotal(containerId);
+  return card;
 }
 function readMovement(card) {
   const counts = DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
   const digital = numeric(card.querySelector(".digital-input").value);
   return { account: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
 }
-function updateEntryTotal() {
-  const movements = [...$("movementRows").querySelectorAll(".movement-card")];
+function updateEntryTotal(containerId = "movementRows") {
+  const movements = [...$(containerId).querySelectorAll(".movement-card")];
   let total = 0;
   movements.forEach(card => {
     const entry = readMovement(card);
     total += entry.amount;
     card.querySelector(".movement-value").textContent = formatMoney(entry.amount);
   });
-  $("entryNet").textContent = formatMoney(total);
+  $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet").textContent = formatMoney(total);
 }
 async function exportBackup() {
   const backup = { app: "Wallet Money Tracker", version: 1, exportedAt: new Date().toISOString(), transactions };
@@ -259,25 +358,213 @@ async function exportBackup() {
   const link = document.createElement("a");
   link.href = url;
   link.download = "wallet-money-tracker-backup.json";
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast("Backup exported");
+}
+
+function validateTransactionRecord(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("A transaction must be an object.");
+  if (typeof item.id !== "string" || !item.id.trim()) throw new Error("Every transaction needs a non-empty id.");
+  if (typeof item.description !== "string" || !item.description.trim()) throw new Error("Every transaction needs a description.");
+  if (typeof item.date !== "string" || !item.date.trim()) throw new Error("Every transaction needs a date.");
+  if (!Array.isArray(item.entries) || !item.entries.length) throw new Error("Every transaction needs at least one partition movement.");
+  const entries = item.entries.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Movement " + (index + 1) + " is invalid.");
+    if (typeof entry.account !== "string" || !entry.account.trim()) throw new Error("Movement " + (index + 1) + " needs a partition name.");
+    if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
+    const counts = entry.counts.map(value => {
+      const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+      if (!Number.isSafeInteger(number)) throw new Error("Denomination counts must be whole numbers; use a negative count for cash outflow.");
+      return number;
+    });
+    const digital = typeof entry.digital === "number" ? entry.digital : typeof entry.digital === "string" && entry.digital.trim() ? Number(entry.digital) : NaN;
+    if (!Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
+    const amount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0) + digital;
+    return { ...entry, account: entry.account.trim(), counts, digital, amount };
+  });
+  return { ...item, description: item.description.trim(), entries };
+}
+function validateBackup(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.app !== "Wallet Money Tracker" || data.version !== 1 || !Array.isArray(data.transactions)) {
+    throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+  }
+  const seen = new Set();
+  const records = data.transactions.map(validateTransactionRecord);
+  for (const record of records) {
+    if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
+    seen.add(record.id);
+  }
+  return records;
+}
+function stableSerialize(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
+  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
+function planBackupRestore(existing, incoming) {
+  const byId = new Map(existing.map(item => [item.id, item]));
+  const toAdd = [];
+  let skipped = 0;
+  for (const record of incoming) {
+    const current = byId.get(record.id);
+    if (current && stableSerialize(current) !== stableSerialize(record)) {
+      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
+    }
+    if (current) skipped++;
+    else toAdd.push(record);
+  }
+  return { toAdd, skipped };
+}
+async function restoreBackupFile(file) {
+  const data = JSON.parse(await file.text());
+  const records = validateBackup(data);
+  const existing = await getAllTransactions();
+  const importComplete = await getMeta("legacyImportComplete");
+  const hasHistoricalData = existing.some(record => record.imported) || records.some(record => record.imported);
+  const plan = planBackupRestore(existing, records);
+  const added = plan.toAdd.length;
+  if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, META], "readwrite");
+    const store = tx.objectStore(STORE);
+    plan.toAdd.forEach(record => store.add(record));
+    if (importComplete || hasHistoricalData) {
+      tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
+    }
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
+    tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
+  });
+  needsLegacyImport = !(importComplete || hasHistoricalData);
+  transactions = sortTransactions(await getAllTransactions());
+  render();
+  toast(added + " transaction(s) restored");
+}
+function openTransactionEditor(id) {
+  const item = transactions.find(record => record.id === id);
+  if (!item) return;
+  editingTransactionId = id;
+  $("editDescription").value = item.description;
+  $("editDate").value = item.date;
+  $("editMovementRows").innerHTML = "";
+  item.entries.forEach(entry => {
+    const card = addMovementRow(entry.account, "editMovementRows");
+    card.querySelector(".digital-input").value = entry.digital;
+    DENOMINATIONS.forEach((value, index) => {
+      card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
+    });
+  });
+  updateEntryTotal("editMovementRows");
+  $("editError").textContent = "";
+  $("editDialog").showModal();
+}
+async function saveTransactionEdit(event) {
+  event.preventDefault();
+  const current = transactions.find(record => record.id === editingTransactionId);
+  if (!current) return;
+  try {
+    const previousByPartition = new Map();
+    current.entries.forEach(entry => {
+      if (!previousByPartition.has(entry.account)) previousByPartition.set(entry.account, []);
+      previousByPartition.get(entry.account).push(entry);
+    });
+    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).map(entry => {
+      if (!entry.account) throw new Error("Every movement needs a partition name.");
+      const previous = previousByPartition.get(entry.account)?.shift();
+      return previous ? { ...previous, ...entry } : entry;
+    });
+    const updated = validateTransactionRecord({ ...current, description: $("editDescription").value, date: $("editDate").value, entries });
+    await saveTransaction(updated);
+    transactions = transactions.map(record => record.id === updated.id ? updated : record);
+    $("editDialog").close();
+    editingTransactionId = null;
+    render();
+    toast("Transaction updated");
+  } catch (error) {
+    $("editError").textContent = error.message;
+  }
+}
+async function restoreDeletedTransaction(item) {
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).add(item);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not restore transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Undo was interrupted."));
+  });
+  transactions.push(item);
+  transactions = sortTransactions(transactions);
+  render();
+  toast("Transaction restored");
+}
+async function deleteTransaction(id) {
+  const item = transactions.find(record => record.id === id);
+  if (!item || !confirm("Delete “" + item.description + "”? You can undo this for a few seconds.")) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Could not delete transaction."));
+    tx.onabort = () => reject(tx.error || new Error("Deleting transaction was interrupted."));
+  });
+  transactions = transactions.filter(record => record.id !== id);
+  render();
+  toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
+}
+
+function buildDigitalTransfer(source, destination, amount) {
+  const from = String(source ?? "").trim();
+  const to = String(destination ?? "").trim();
+  const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
+  if (!from || !to) throw new Error("Choose both a source and destination partition.");
+  if (from.toLocaleLowerCase() === to.toLocaleLowerCase()) throw new Error("Source and destination must be different partitions.");
+  if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
+  const counts = Array(DENOMINATIONS.length).fill(0);
+  return [
+    { account: from, counts: [...counts], digital: -value, amount: -value },
+    { account: to, counts: [...counts], digital: value, amount: value }
+  ];
+}
+function applyGuidedTransfer() {
+  const error = $("transferError");
+  error.textContent = "";
+  try {
+    const entries = buildDigitalTransfer($("transferSource").value, $("transferDestination").value, $("transferAmount").value);
+    const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const hasExistingValues = current.some(entry => entry.account || entry.amount !== 0);
+    if (hasExistingValues && !confirm("Replace the current partition movements with this transfer?")) return;
+    $("movementRows").innerHTML = "";
+    entries.forEach(entry => {
+      const card = addMovementRow(entry.account);
+      card.querySelector(".digital-input").value = String(entry.digital);
+      updateEntryTotal();
+    });
+    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].account + " → " + entries[1].account;
+    $("guidedTransferPanel").hidden = true;
+    $("guidedTransferButton").setAttribute("aria-expanded", "false");
+    toast("Balanced transfer movements added");
+  } catch (failure) {
+    error.textContent = failure.message;
+  }
 }
 async function submitTransaction(event) {
   event.preventDefault();
   const description = $("descriptionInput").value.trim();
   const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
   if (!description) return;
-  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs an account name."; return; }
+  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
-  const item = { id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() };
   try {
+    const item = validateTransactionRecord({ id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() });
     await saveTransaction(item);
     transactions.push(item);
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow("");
-    $("dateInput").value = new Date().toISOString().slice(0, 10);
+    addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
+    $("dateInput").value = localDateString();
     $("formError").textContent = "";
     render();
     showScreen("dashboardScreen");
@@ -291,16 +578,10 @@ async function init() {
     db = await openDatabase();
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
-    transactions.sort((a, b) => {
-      // Imported rows retain spreadsheet order (numeric source row, not lexical ID).
-      if (Number.isFinite(a.sourceRow) && Number.isFinite(b.sourceRow)) return a.sourceRow - b.sourceRow;
-      if (Number.isFinite(a.sourceRow)) return -1;
-      if (Number.isFinite(b.sourceRow)) return 1;
-      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
-    });
+    transactions = sortTransactions(transactions);
     render();
-    addMovementRow("");
-    $("dateInput").value = new Date().toISOString().slice(0, 10);
+    addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
+    $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
     $("legacyImportFile").addEventListener("change", async event => {
@@ -310,10 +591,42 @@ async function init() {
       catch (error) { alert("Import failed: " + error.message); }
       finally { event.target.value = ""; }
     });
-    $("searchInput").addEventListener("input", renderLedger);
+    $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
+    $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
+    $("reconcileButton").addEventListener("click", openCashReconciliation);
+    $("reconcileAccount").addEventListener("change", refreshReconcileResult);
+    $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
+    $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
+    $("guidedTransferButton").addEventListener("click", () => {
+      const panel = $("guidedTransferPanel");
+      panel.hidden = !panel.hidden;
+      $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) $("transferSource").focus();
+    });
+    $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
+    $("restoreButton").addEventListener("click", () => $("restoreFile").click());
+    $("restoreFile").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try { await restoreBackupFile(file); }
+      catch (error) { alert("Restore failed: " + error.message); }
+      finally { event.target.value = ""; }
+    });
+    $("ledgerTransactions").addEventListener("click", async event => {
+      const edit = event.target.closest("[data-edit]");
+      const remove = event.target.closest("[data-delete]");
+      if (edit) openTransactionEditor(edit.dataset.edit);
+      if (remove) {
+        try { await deleteTransaction(remove.dataset.delete); }
+        catch (error) { alert("Delete failed: " + error.message); }
+      }
+    });
+    $("editForm").addEventListener("submit", saveTransactionEdit);
+    $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
+    $("cancelEdit").addEventListener("click", () => $("editDialog").close());
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
     $("accountGrid").innerHTML = '<div class="empty-state">Unable to load your tracker: ' + escapeHTML(error.message) + '</div>';
@@ -321,4 +634,5 @@ async function init() {
     console.error(error);
   }
 }
-init();
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation };
+if (typeof document !== "undefined") init();

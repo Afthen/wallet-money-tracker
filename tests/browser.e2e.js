@@ -1,0 +1,177 @@
+const { chromium } = require("playwright");
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
+
+async function main() {
+  const server = http.createServer((request, response) => {
+    const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    const target = path.resolve(root, "." + (pathname === "/" ? "/index.html" : pathname));
+    if (!target.startsWith(root + path.sep) && target !== path.join(root, "index.html")) {
+      response.writeHead(403).end("Forbidden"); return;
+    }
+    fs.readFile(target, (error, content) => {
+      if (error) { response.writeHead(404).end("Not found"); return; }
+      response.writeHead(200, { "Content-Type": types[path.extname(target)] || "application/octet-stream" }).end(content);
+    });
+  });
+  await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const failures = [];
+  page.on("pageerror", error => failures.push(error.message));
+  try {
+    await page.goto("http://127.0.0.1:4173");
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
+
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("E2E opening balance");
+    await page.locator("#movementRows .account-input").first().fill("Everyday wallet");
+    await page.locator("#movementRows .digital-input").first().fill("100");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Initial transaction did not update the total balance.");
+
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#searchInput").fill("E2E opening balance");
+    const opening = page.locator("#ledgerTransactions .transaction-item").first();
+    await opening.locator("[data-edit]").click();
+    await page.locator("#editDescription").fill("E2E edited opening balance");
+    await page.locator("#editMovementRows .digital-input").first().fill("125");
+    await page.locator('#editForm button[type="submit"]').click();
+    await page.getByText("Transaction updated").waitFor();
+    await page.locator("#searchInput").fill("E2E edited opening balance");
+    await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
+    if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("Editing did not persist the revised amount.");
+
+    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("E2E savings transfer");
+    await page.locator("#guidedTransferButton").click();
+    await page.locator("#transferSource").fill("Everyday wallet");
+    await page.locator("#transferDestination").fill("Savings");
+    await page.locator("#transferAmount").fill("25");
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator("#applyTransferButton").click();
+    await page.getByText("Balanced transfer movements added").waitFor();
+    if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed the overall total.");
+
+    await page.reload();
+    await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await page.locator('[data-screen="accountsScreen"]').click();
+    await page.locator("#allAccounts").getByText("Everyday wallet", { exact: true }).waitFor();
+    await page.locator("#allAccounts").getByText("Savings", { exact: true }).waitFor();
+
+    await page.locator("#reconcileButton").click();
+    await page.locator("#reconcileDenominations input").first().fill("0");
+    for (const input of await page.locator("#reconcileDenominations input").all()) await input.fill("0");
+    if (!(await page.locator("#reconcileResult").innerText()).includes("0")) throw new Error("Cash reconciliation did not calculate a zero-cash result.");
+    await page.locator("#closeReconcile").click();
+
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#searchInput").fill("E2E savings transfer");
+    const transaction = page.locator("#ledgerTransactions .transaction-item");
+    await transaction.waitFor();
+    page.once("dialog", dialog => dialog.accept());
+    await transaction.locator('[data-delete]').click();
+    await page.getByText("Transaction deleted").waitFor();
+    await page.locator("#toast .toast-action").click();
+    await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#backupButton").click();
+    const download = await downloadPromise;
+    const backupPath = path.join(require("node:os").tmpdir(), download.suggestedFilename());
+    await download.saveAs(backupPath);
+    const backup = JSON.parse(fs.readFileSync(backupPath, "utf8"));
+    if (backup.app !== "Wallet Money Tracker" || backup.transactions.length !== 2) throw new Error("Exported backup does not contain both saved transactions.");
+
+    const restoreContext = await browser.newContext({ serviceWorkers: "block" });
+    const restorePage = await restoreContext.newPage();
+    await restorePage.setViewportSize({ width: 360, height: 800 });
+    const restoreErrors = [];
+    restorePage.on("pageerror", error => restoreErrors.push(error.message));
+    await restorePage.goto("http://127.0.0.1:4173");
+    await restorePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    restorePage.once("dialog", dialog => dialog.accept());
+    await restorePage.locator("#restoreFile").setInputFiles(backupPath);
+    await restorePage.locator("#transactionCount").getByText("2 transactions").waitFor();
+    await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
+    await restorePage.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    if (!(await restorePage.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("Restored backup did not reconstruct the expected balance.");
+
+    restorePage.once("dialog", dialog => dialog.accept());
+    await restorePage.locator("#restoreFile").setInputFiles(backupPath);
+    await restorePage.locator("#toast").getByText("0 transaction(s) restored").waitFor();
+    if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Restoring identical records created duplicates.");
+
+    const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => index === 0 ? { ...record, description: record.description + " conflict" } : record) };
+    const conflictPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-conflict.json");
+    fs.writeFileSync(conflictPath, JSON.stringify(conflictingBackup));
+    const conflictDialog = restorePage.waitForEvent("dialog").then(async dialog => { const message = dialog.message(); await dialog.accept(); return message; });
+    await restorePage.locator("#restoreFile").setInputFiles(conflictPath);
+    const conflictMessage = await conflictDialog;
+    fs.unlinkSync(conflictPath);
+    if (!/id conflict/i.test(conflictMessage)) throw new Error("Restore did not reject a conflicting transaction ID.");
+    if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Conflicting restore partially changed the database.");
+    if (restoreErrors.length) throw new Error("Restore browser errors: " + restoreErrors.join("; "));
+    await restorePage.reload();
+    await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
+    await restoreContext.close();
+
+    const raceContext = await browser.newContext({ serviceWorkers: "block" });
+    const raceTargetPage = await raceContext.newPage();
+    const concurrentWriterPage = await raceContext.newPage();
+    await raceTargetPage.goto("http://127.0.0.1:4173");
+    await concurrentWriterPage.goto("http://127.0.0.1:4173");
+    await raceTargetPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await concurrentWriterPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
+      const confirmationText = confirmation.message();
+      const concurrentRecord = { ...backup.transactions[1], description: "Concurrent conflicting record" };
+      await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
+        const request = indexedDB.open("wallet-money-tracker", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const database = request.result;
+          const tx = database.transaction("transactions", "readwrite");
+          tx.objectStore("transactions").add(record);
+          tx.oncomplete = () => { database.close(); resolve(); };
+          tx.onerror = () => { database.close(); reject(tx.error); };
+          tx.onabort = () => { database.close(); reject(tx.error); };
+        };
+      }), concurrentRecord);
+      const failurePromise = raceTargetPage.waitForEvent("dialog");
+      await confirmation.accept();
+      const failure = await failurePromise;
+      const message = failure.message();
+      await failure.accept();
+      return { confirmationText, message };
+    });
+    await raceTargetPage.locator("#restoreFile").setInputFiles(backupPath);
+    const raceResult = await raceFailure;
+    if (!/Backup contains 2 transactions/.test(raceResult.confirmationText)) throw new Error("Restore did not reach the expected confirmation stage.");
+    if (!/restore failed/i.test(raceResult.message)) throw new Error("A concurrent ID collision did not fail restore: " + raceResult.message);
+    await raceTargetPage.reload();
+    await raceTargetPage.locator("#transactionCount").getByText("1 transactions").waitFor();
+    await raceTargetPage.locator("#recentTransactions").getByText("Concurrent conflicting record").waitFor();
+    if (await raceTargetPage.locator("#recentTransactions").getByText("E2E edited opening balance").count()) throw new Error("Restore partially committed records before a concurrent ID collision.");
+    await raceContext.close();
+    fs.unlinkSync(backupPath);
+
+    if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
+    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, duplicate skip, conflict rejection).\\n");
+  } finally {
+    await context.close();
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
