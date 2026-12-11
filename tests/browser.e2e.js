@@ -44,11 +44,13 @@ async function main() {
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Digital mode included a hidden cash denomination.");
     await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
+    await cashMovement.locator(".digital-input").fill("250");
     await cashMovement.locator(".movement-mode").selectOption("cash");
     if (await cashMovement.locator(".digital-field").isVisible()) throw new Error("Cash mode should hide the digital amount field.");
     if (!(await cashMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash mode should open the denomination inputs immediately.");
     await cashMovement.locator('[data-denom="1000"]').fill("1");
-    if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash mode did not calculate denomination value.");
+    const cashOnlyAmount = await cashMovement.locator(".movement-value").innerText();
+    if (!cashOnlyAmount.includes("1,000.00") || cashOnlyAmount.includes("1,250.00")) throw new Error("Cash mode included a hidden stale digital amount.");
     await cashMovement.locator(".remove-movement").click();
     await primaryMovement.locator(".account-input").fill("Everyday wallet");
     await page.setViewportSize({ width: 360, height: 800 });
