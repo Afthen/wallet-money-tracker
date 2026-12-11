@@ -74,7 +74,10 @@ function parseLegacyTSV(text) {
     while (columns.length < 15) columns.push("");
     if (columns[0].trim()) currentDate = columns[0].trim();
     const description = columns[1].trim();
-    const account = columns[2].trim();
+    const rawAccount = columns[2].trim();
+    // The source formula assigns a blank partition to the description itself.
+    // Keep that behavior so uncategorized source rows are not silently lost.
+    const account = rawAccount || (description ? description : "");
     if (!description && !account) continue;
     if (description) {
       current = {
@@ -93,7 +96,8 @@ function parseLegacyTSV(text) {
     const digital = numeric(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
-    if (calculated === 0 && sourceAmount === 0) continue;
+    // A zero-value exchange can still change the physical denomination mix.
+    if (!counts.some(count => count !== 0) && digital === 0 && sourceAmount === 0) continue;
     current.entries.push({
       account,
       counts,
@@ -271,9 +275,11 @@ async function init() {
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
     transactions.sort((a, b) => {
-      const aDate = a.createdAt || a.id;
-      const bDate = b.createdAt || b.id;
-      return String(aDate).localeCompare(String(bDate));
+      // Imported rows retain spreadsheet order (numeric source row, not lexical ID).
+      if (Number.isFinite(a.sourceRow) && Number.isFinite(b.sourceRow)) return a.sourceRow - b.sourceRow;
+      if (Number.isFinite(a.sourceRow)) return -1;
+      if (Number.isFinite(b.sourceRow)) return 1;
+      return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
     });
     render();
     addMovementRow("Wallet");
