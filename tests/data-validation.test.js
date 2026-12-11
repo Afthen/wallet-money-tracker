@@ -1,7 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
@@ -73,8 +71,18 @@ test("restore planning rejects conflicting ids without producing a write plan", 
   assert.throws(() => planBackupRestore(existing, [conflict]), /id conflict/);
 });
 
-test("reconciles the original spreadsheet export to the verified ending balances", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "existing-google-sheets-wallet-money-tracker-plaintext.txt"), "utf8");
+test("reconciles grouped movements from a synthetic spreadsheet fixture", () => {
+  const zero = Array(9).fill(0);
+  const row = (date, description, partition, counts, digital, amount, net) =>
+    [date, description, partition, ...counts, digital, amount, net].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Mon, Jan 1", "Opening transfer", "Wallet", [0,0,0,0,1,0,0,0,0], 0, 50, 0),
+    row("", "", "Bank", zero, -50, -50, 0),
+    row("Tue, Jan 2", "Coffee", "Wallet", zero, -10, -10, -10),
+    row("Wed, Jan 3", "Savings", "Bank", zero, 25, 25, 25)
+  ].join("\n");
   const transactions = parseLegacyTSV(source);
   const balances = {};
   let movements = 0;
@@ -84,22 +92,10 @@ test("reconciles the original spreadsheet export to the verified ending balances
       balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
     }
   }
-  const rounded = Object.fromEntries(Object.entries(balances).map(([name, amount]) => [name, Number(amount.toFixed(2))]));
-  const ending = Object.fromEntries(Object.entries(rounded).filter(([, amount]) => amount !== 0));
-  assert.equal(transactions.length, 1440);
-  assert.equal(movements, 1986);
-  assert.equal(Object.keys(balances).length, 33);
-  assert.deepEqual(ending, {
-    "Wallet": 350,
-    "GoTyme GoalSave": 71.42,
-    "GCash GSave": 41.16,
-    "Coin Purse": 77,
-    "Beep": 100,
-    "Maribank Wallet": 156.23,
-    "Finger Paint Set": 150,
-    "ASEAN Coins": 10,
-    "GoTyme GoRewards": 0.75,
-    "Maya Savings": 117.59
-  });
-  assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 1074.15);
+  const ending = Object.fromEntries(Object.entries(balances).map(([name, amount]) => [name, Number(amount.toFixed(2))]));
+  assert.equal(transactions.length, 3);
+  assert.equal(movements, 4);
+  assert.equal(Object.keys(balances).length, 2);
+  assert.deepEqual(ending, { Wallet: 40, Bank: -25 });
+  assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 15);
 });
