@@ -364,7 +364,7 @@ function toast(message, action = null) {
 }
 function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
-  return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
+  return '<div class="movement-card"><div class="movement-top"><span class="movement-title">Partition movement</span><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><label class="field-label movement-mode-label">Money type<select class="movement-mode"><option value="digital">Digital</option><option value="cash">Physical cash</option><option value="mixed">Cash + digital</option></select></label><label class="denom-field digital-field">Amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div><details class="denom-details" hidden><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
 function addMovementRow(account, containerId = "movementRows") {
   const container = document.createElement("div");
@@ -375,13 +375,31 @@ function addMovementRow(account, containerId = "movementRows") {
     if (rows.children.length > 1) { card.remove(); updateEntryTotal(containerId); }
   });
   card.querySelectorAll("input").forEach(input => input.addEventListener("input", () => updateEntryTotal(containerId)));
+  card.querySelector(".movement-mode").addEventListener("change", event => {
+    setMovementMode(card, event.target.value);
+    updateEntryTotal(containerId);
+  });
+  setMovementMode(card, "digital");
   rows.appendChild(card);
   updateEntryTotal(containerId);
   return card;
 }
+function setMovementMode(card, mode) {
+  card.querySelector(".movement-mode").value = mode;
+  card.querySelector(".digital-field").hidden = mode === "cash";
+  const denominations = card.querySelector(".denom-details");
+  denominations.hidden = mode === "digital";
+  denominations.open = mode !== "digital";
+}
+function inferMovementMode(entry) {
+  const hasCash = Array.isArray(entry?.counts) && entry.counts.some(value => numeric(value) !== 0);
+  const hasDigital = numeric(entry?.digital) !== 0;
+  return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
+}
 function readMovement(card) {
-  const counts = DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
-  const digital = numeric(card.querySelector(".digital-input").value);
+  const mode = card.querySelector(".movement-mode").value;
+  const counts = mode === "digital" ? Array(DENOMINATIONS.length).fill(0) : DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
+  const digital = mode === "cash" ? 0 : numeric(card.querySelector(".digital-input").value);
   return { account: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
 }
 function updateEntryTotal(containerId = "movementRows") {
@@ -499,6 +517,7 @@ function openTransactionEditor(id) {
     DENOMINATIONS.forEach((value, index) => {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
     });
+    setMovementMode(card, inferMovementMode(entry));
   });
   updateEntryTotal("editMovementRows");
   $("editError").textContent = "";
@@ -693,5 +712,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();
