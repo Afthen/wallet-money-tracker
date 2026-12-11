@@ -10,7 +10,9 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Reproduces the spreadsheet's nine physical denominations (₱1,000, ₱500, ₱200, ₱100, ₱50, ₱20, ₱10, ₱5, ₱1) plus the digital amount column.
 - Uses the spreadsheet's fallback rule for blank partition cells: the description becomes the partition label.
 - Stores transaction data in IndexedDB on the device.
-- Exports a JSON backup.
+- Exports versioned JSON backups and validates/merges restores by transaction ID, skipping exact matches and rejecting ID conflicts before writing.
+- Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
+- Includes deterministic Node regression tests for backup validation and ledger accounting.
 - Uses a service worker to cache the app shell and original import file for offline use.
 - Avoids remote font/CDN dependencies.
 - Renders the newest 50 history rows first; older rows load on demand.
@@ -20,6 +22,16 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 The current importer reads the full original export and identifies **1,440 transaction groups**, **1,986 partition movements**, and **33 distinct partitions**. A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**, including the overall total of **₱1,074.15**.
 
 The spreadsheet's date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels rather than guessing a year. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
+
+## Backup, restore, and transaction maintenance
+
+Use the export control in the header to save a JSON backup outside the browser. Restore validates the complete file before writing, adds records that are not already present, skips matching IDs, and rejects conflicting IDs without applying a partial restore. A successful restore marks the historical import as complete so the source sheet is not imported again over the restored dataset. Transaction editing preserves import/source metadata; movement JSON is validated and denomination totals are recalculated. Deletion requires confirmation and cannot be undone without a backup.
+
+Run the regression tests with Node.js 18 or newer:
+
+```bash
+npm test
+```
 
 ## Run locally
 
