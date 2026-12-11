@@ -75,7 +75,11 @@ function numeric(value) {
   return Number.isFinite(n) ? n : 0;
 }
 function parseLegacyTSV(text) {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const normalizedText = text.replace(/^\uFEFF/, "");
+  if (/=ArrayFormula\s*\(/i.test(normalizedText.slice(0, 12000))) {
+    throw new Error("This is the formula-version spreadsheet export, not the plaintext transaction export. Choose the plaintext/TSV export to import historical transactions.");
+  }
+  const lines = normalizedText.split(/\r?\n/);
   const result = [];
   let currentDate = "";
   let current = null;
