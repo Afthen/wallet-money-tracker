@@ -210,7 +210,7 @@ function toast(message) {
   toastTimer = setTimeout(() => element.classList.remove("show"), 2300);
 }
 function movementTemplate(account = "") {
-  const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
+  const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
   return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
 function addMovementRow(account, containerId = "movementRows") {
@@ -384,7 +384,7 @@ async function submitTransaction(event) {
   if (!description) return;
   if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
-  const item = { id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() };
+  const item = validateTransactionRecord({ id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() });
   try {
     await saveTransaction(item);
     transactions.push(item);
