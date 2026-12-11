@@ -91,7 +91,6 @@ async function main() {
     const backupPath = path.join(require("node:os").tmpdir(), download.suggestedFilename());
     await download.saveAs(backupPath);
     const backup = JSON.parse(fs.readFileSync(backupPath, "utf8"));
-    fs.unlinkSync(backupPath);
     if (backup.app !== "Wallet Money Tracker" || backup.transactions.length !== 2) throw new Error("Exported backup does not contain both saved transactions.");
 
     const restoreContext = await browser.newContext({ serviceWorkers: "block" });
