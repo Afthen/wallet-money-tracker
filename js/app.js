@@ -418,4 +418,5 @@ async function init() {
     console.error(error);
   }
 }
-init();
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet };
+if (typeof document !== "undefined") init();
