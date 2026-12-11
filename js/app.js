@@ -265,7 +265,7 @@ function validateTransactionRecord(item) {
     if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
     const counts = entry.counts.map(value => {
       const number = Number(value);
-      if (!Number.isFinite(number)) throw new Error("Denomination counts must be finite numbers.");
+      if (!Number.isSafeInteger(number) || number < 0) throw new Error("Denomination counts must be non-negative whole numbers.");
       return number;
     });
     const digital = Number(entry.digital);
