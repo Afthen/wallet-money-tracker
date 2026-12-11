@@ -1,5 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
 const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
@@ -209,4 +212,41 @@ test("aggregate cash and digital composition equals the sum of all partition bal
   assert.equal(aggregate.digital, 260.25);
   assert.equal(aggregate.total, 410.25);
   assert.equal(aggregate.cash + aggregate.digital, aggregate.total);
+});
+
+function readProjectFile(relativePath) {
+  return fs.readFileSync(path.join(__dirname, "..", relativePath), "utf8");
+}
+
+test("static HTML ids are unique and JavaScript id references resolve", () => {
+  const html = readProjectFile("index.html");
+  const app = readProjectFile("js/app.js");
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
+  const idSet = new Set(ids);
+  const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
+  const references = [
+    ...[...app.matchAll(/\$\(\s*["']([^"']+)["']\s*\)/g)].map(match => match[1]),
+    ...[...app.matchAll(/document\.getElementById\(\s*["']([^"']+)["']\s*\)/g)].map(match => match[1]),
+    ...[...app.matchAll(/document\.querySelector(?:All)?\(\s*["']#([A-Za-z][\w-]*)/g)].map(match => match[1])
+  ];
+  const missing = [...new Set(references.filter(id => !idSet.has(id)))];
+  assert.deepEqual(duplicates, [], "HTML must not contain duplicate IDs");
+  assert.deepEqual(missing, [], "Every static JavaScript ID reference must resolve to an HTML element");
+});
+
+test("application shell does not load remote assets or fetch remote data", () => {
+  const html = readProjectFile("index.html");
+  const css = readProjectFile("css/app.css");
+  const app = readProjectFile("js/app.js");
+  assert.doesNotMatch(html, /<(?:script|link)\b[^>]*(?:src|href)\s*=\s*["']https?:\/\//i);
+  assert.doesNotMatch(css, /@import\s+(?:url\()?["']?https?:\/\//i);
+  assert.doesNotMatch(css, /url\(\s*["']?https?:\/\//i);
+  assert.doesNotMatch(app, /\bfetch\s*\(\s*["']https?:\/\//i);
+});
+
+test("responsive breakpoints remain present in the application stylesheet", () => {
+  const css = readProjectFile("css/app.css");
+  assert.match(css, /@media\s*\(max-width:\s*380px\)/);
+  assert.match(css, /@media\s*\(min-width:\s*760px\)/);
+  assert.match(css, /@media\s*\(min-width:\s*1000px\)/);
 });
