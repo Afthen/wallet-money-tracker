@@ -114,7 +114,15 @@ function entryAmount(entry) {
   return counts.reduce((sum, count, index) => sum + numeric(count) * DENOMINATIONS[index], 0) + numeric(entry.digital);
 }
 function transactionNet(item) {
-  return item.entries.reduce((sum, entry) => sum + entryAmount(entry), 0);
+  // The sheet's Net Amount sums the Amount column, which is blank for source
+  // rows whose partition cell is blank even though their denomination counts
+  // still contribute to that named partition's running balance.
+  return item.entries.reduce((sum, entry) => {
+    const amount = item.imported && Number.isFinite(entry.sourceAmount)
+      ? entry.sourceAmount
+      : entryAmount(entry);
+    return sum + amount;
+  }, 0);
 }
 async function importLegacyIfNeeded() {
   if (await getMeta("legacyImportComplete")) return;
