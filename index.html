@@ -56,6 +56,19 @@
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input id="descriptionInput" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
+          <div class="transfer-helper">
+            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Set up a digital transfer</button>
+            <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
+              <p>Move money between two digital partitions. Both sides are created together and the transfer nets to zero.</p>
+              <div class="transfer-fields">
+                <label class="field-label">From<input id="transferSource" list="accountNameList" placeholder="Source partition"></label>
+                <label class="field-label">To<input id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
+                <label class="field-label">Amount (₱)<input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+              </div>
+              <button class="secondary-button" id="applyTransferButton" type="button">Use transfer movements</button>
+              <p class="form-error" id="transferError" role="alert"></p>
+            </div>
+          </div>
           <div class="section-title form-section-title"><h2>Partition movements</h2><span>Use negative values for outflow</span></div>
           <div id="movementRows"></div>
           <button class="secondary-button" type="button" id="addMovementButton">＋ Add another partition</button>
