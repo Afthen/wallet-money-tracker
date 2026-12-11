@@ -80,7 +80,7 @@
       </section>
 
       <section class="screen" id="accountsScreen">
-        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div></div>
+        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><button class="text-button" id="reconcileButton" type="button">Reconcile cash</button></div>
         <div id="allAccounts" class="account-detail-list"></div>
         <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
       </section>
@@ -105,6 +105,16 @@
       <p class="form-note">Physical cash is recalculated from denomination counts. Transfers remain grouped as one transaction. Existing import/source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
       <p class="form-error" id="editError" role="alert"></p>
+    </form>
+  </dialog>
+  <dialog id="reconcileDialog" class="edit-dialog reconcile-dialog">
+    <form id="reconcileForm" method="dialog">
+      <h2>Cash count</h2>
+      <p class="form-note">Compare a physical count with the denomination balance calculated from your ledger. This check is temporary and does not change any transaction or balance.</p>
+      <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
+      <div class="reconcile-denominations" id="reconcileDenominations"></div>
+      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter all nine denomination counts to compare.</div>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
     </form>
   </dialog>
   <input id="restoreFile" type="file" accept="application/json,.json" hidden>
