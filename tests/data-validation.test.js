@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -53,4 +53,18 @@ test("preserves imported history metadata during validation", () => {
   assert.equal(checked.imported, true);
   assert.equal(checked.sourceRow, 27);
   assert.equal(checked.sourceNetAmount, 40);
+});
+
+test("restore planning skips identical ids and adds only new records", () => {
+  const existing = [validRecord()];
+  const incoming = [validRecord(), validRecord({ id: "t-2", description: "New entry" })];
+  const plan = planBackupRestore(existing, incoming);
+  assert.equal(plan.skipped, 1);
+  assert.deepEqual(plan.toAdd.map(record => record.id), ["t-2"]);
+});
+
+test("restore planning rejects conflicting ids without producing a write plan", () => {
+  const existing = [validRecord()];
+  const conflict = validRecord({ description: "Different transaction" });
+  assert.throws(() => planBackupRestore(existing, [conflict]), /id conflict/);
 });
