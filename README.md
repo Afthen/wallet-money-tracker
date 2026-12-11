@@ -13,13 +13,13 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Exports versioned JSON backups and validates/merges restores by transaction ID, skipping exact matches and rejecting ID conflicts before writing.
 - Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
 - Includes deterministic Node regression tests for backup validation and ledger accounting.
-- Uses a service worker to cache only the public app shell; private transaction exports are never deployed or cached from the repository.
+- Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
 - Avoids remote font/CDN dependencies.
 - Renders the newest 50 history rows first; older rows load on demand.
 
 ## Historical import
 
-On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The export itself is not uploaded, committed, or sent to a server. Keep a separate copy of the original export and use JSON backups for ongoing recovery.
+On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use JSON backups for ongoing recovery.
 
 ## Historical reconciliation
 
