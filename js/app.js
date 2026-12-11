@@ -288,11 +288,11 @@ function validateTransactionRecord(item) {
     if (typeof entry.account !== "string" || !entry.account.trim()) throw new Error("Movement " + (index + 1) + " needs a partition name.");
     if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
     const counts = entry.counts.map(value => {
-      const number = Number(value);
+      const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
       if (!Number.isSafeInteger(number)) throw new Error("Denomination counts must be whole numbers; use a negative count for cash outflow.");
       return number;
     });
-    const digital = Number(entry.digital);
+    const digital = typeof entry.digital === "number" ? entry.digital : typeof entry.digital === "string" && entry.digital.trim() ? Number(entry.digital) : NaN;
     if (!Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
     const amount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0) + digital;
     return { ...entry, account: entry.account.trim(), counts, digital, amount };
