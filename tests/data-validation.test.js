@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -167,4 +167,19 @@ test("guided digital transfers reject missing, identical, or invalid inputs", ()
   assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
+});
+
+test("cash reconciliation compares denomination counts without changing ledger data", () => {
+  const expected = [1,0,0,0,2,1,0,0,0];
+  const counted = [1,0,0,0,1,1,0,0,0];
+  const result = calculateCashReconciliation(expected, counted);
+  assert.equal(result.expectedTotal, 1120);
+  assert.equal(result.countedTotal, 1070);
+  assert.equal(result.variance, -50);
+  assert.deepEqual(result.differences, [0,0,0,0,-1,0,0,0,0]);
+});
+test("cash reconciliation rejects incomplete and invalid physical counts", () => {
+  assert.throws(() => calculateCashReconciliation([0], [0]), /all nine/);
+  assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [1,0,0,0,0,0,0,0,-0.5]), /non-negative whole/);
+  assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [-1,0,0,0,0,0,0,0,0]), /non-negative whole/);
 });
