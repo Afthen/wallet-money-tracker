@@ -283,24 +283,36 @@ function validateBackup(data) {
   }
   return records;
 }
+function stableSerialize(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
+  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
+function planBackupRestore(existing, incoming) {
+  const byId = new Map(existing.map(item => [item.id, item]));
+  const toAdd = [];
+  let skipped = 0;
+  for (const record of incoming) {
+    const current = byId.get(record.id);
+    if (current && stableSerialize(current) !== stableSerialize(record)) {
+      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
+    }
+    if (current) skipped++;
+    else toAdd.push(record);
+  }
+  return { toAdd, skipped };
+}
 async function restoreBackupFile(file) {
   const data = JSON.parse(await file.text());
   const records = validateBackup(data);
   const existing = await getAllTransactions();
-  const byId = new Map(existing.map(item => [item.id, item]));
-  let added = 0;
-  for (const record of records) {
-    const current = byId.get(record.id);
-    if (current && JSON.stringify(current) !== JSON.stringify(record)) {
-      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
-    }
-    if (!current) added++;
-  }
+  const plan = planBackupRestore(existing, records);
+  const added = plan.toAdd.length;
   if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
   await new Promise((resolve, reject) => {
     const tx = db.transaction([STORE, META], "readwrite");
     const store = tx.objectStore(STORE);
-    records.forEach(record => { if (!byId.has(record.id)) store.put(record); });
+    plan.toAdd.forEach(record => store.put(record));
     tx.objectStore(META).put({ key: "legacyImportComplete", value: { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
@@ -418,5 +430,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore };
 if (typeof document !== "undefined") init();
