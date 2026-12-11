@@ -177,6 +177,7 @@ test("cash reconciliation compares denomination counts without changing ledger d
   assert.equal(result.countedTotal, 1070);
   assert.equal(result.variance, -50);
   assert.deepEqual(result.differences, [0,0,0,0,-1,0,0,0,0]);
+  assert.deepEqual(result.denominationDetails[4], { denomination: 50, expected: 2, counted: 1, difference: -1 });
 });
 test("cash reconciliation rejects incomplete and invalid physical counts", () => {
   assert.throws(() => calculateCashReconciliation([0], [0]), /all nine/);
