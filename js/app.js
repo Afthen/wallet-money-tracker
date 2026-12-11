@@ -144,6 +144,12 @@ async function importLegacyFile(file) {
   render();
   toast(parsed.length.toLocaleString() + " historical transactions imported");
 }
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
 function formatMoney(value) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
 }
@@ -211,7 +217,7 @@ function updateAccountOptions(names) {
 function showScreen(screenId) {
   document.querySelectorAll(".screen").forEach(screen => screen.classList.toggle("active", screen.id === screenId));
   document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === screenId));
-  if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = new Date().toISOString().slice(0, 10);
+  if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = localDateString();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function toast(message) {
@@ -222,7 +228,7 @@ function toast(message) {
   toastTimer = setTimeout(() => element.classList.remove("show"), 2300);
 }
 function movementTemplate(account = "") {
-  const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
+  const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
   return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
 function addMovementRow(account, containerId = "movementRows") {
@@ -277,7 +283,7 @@ function validateTransactionRecord(item) {
     if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
     const counts = entry.counts.map(value => {
       const number = Number(value);
-      if (!Number.isSafeInteger(number) || number < 0) throw new Error("Denomination counts must be non-negative whole numbers.");
+      if (!Number.isSafeInteger(number)) throw new Error("Denomination counts must be whole numbers; use a negative count for cash outflow.");
       return number;
     });
     const digital = Number(entry.digital);
@@ -411,7 +417,7 @@ async function submitTransaction(event) {
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
     addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
-    $("dateInput").value = new Date().toISOString().slice(0, 10);
+    $("dateInput").value = localDateString();
     $("formError").textContent = "";
     render();
     showScreen("dashboardScreen");
@@ -432,7 +438,7 @@ async function init() {
     });
     render();
     addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
-    $("dateInput").value = new Date().toISOString().slice(0, 10);
+    $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
     $("legacyImportFile").addEventListener("change", async event => {
