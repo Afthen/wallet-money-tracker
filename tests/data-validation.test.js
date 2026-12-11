@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -99,4 +99,9 @@ test("reconciles grouped movements from a synthetic spreadsheet fixture", () => 
   assert.equal(Object.keys(balances).length, 2);
   assert.deepEqual(ending, { Wallet: 40, Bank: -25 });
   assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 15);
+});
+
+test("formats date inputs using the device's local calendar date", () => {
+  const localMidnight = new Date(2026, 11, 11, 0, 5, 0);
+  assert.equal(localDateString(localMidnight), "2026-12-11");
 });
