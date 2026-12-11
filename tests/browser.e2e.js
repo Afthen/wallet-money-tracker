@@ -48,14 +48,14 @@ async function main() {
     await page.getByText("Balanced transfer movements added").waitFor();
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.getByText("E2E savings transfer").waitFor();
+    await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("A balanced transfer changed the overall total.");
 
     await page.reload();
-    await page.getByText("E2E savings transfer").waitFor();
+    await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     await page.locator('[data-screen="accountsScreen"]').click();
-    await page.getByText("Everyday wallet").waitFor();
-    await page.getByText("Savings", { exact: true }).waitFor();
+    await page.locator("#allAccounts").getByText("Everyday wallet", { exact: true }).waitFor();
+    await page.locator("#allAccounts").getByText("Savings", { exact: true }).waitFor();
 
     await page.locator("#reconcileButton").click();
     await page.locator("#reconcileDenominations input").first().fill("0");
@@ -71,7 +71,7 @@ async function main() {
     await transaction.locator('[data-delete]').click();
     await page.getByText("Transaction deleted").waitFor();
     await page.locator("#toast .toast-action").click();
-    await page.getByText("E2E savings transfer").waitFor();
+    await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
 
     const downloadPromise = page.waitForEvent("download");
     await page.locator("#backupButton").click();
