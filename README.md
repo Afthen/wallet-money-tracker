@@ -12,6 +12,8 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Stores transaction data in IndexedDB on the device.
 - Exports versioned JSON backups and validates/merges restores by transaction ID, skipping exact matches and rejecting ID conflicts before writing.
 - Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
+- Offers an eight-second undo action after a transaction is deleted, restoring the exact original record and movements.
+- Shows each partition's balance composition as physical denomination counts plus digital value; this is a read-only view of the existing ledger, not a separate mutable balance.
 - Includes deterministic Node regression tests for backup validation and ledger accounting.
 - Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
 - Avoids remote font/CDN dependencies.
