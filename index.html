@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b2d">
+  <meta name="description" content="Private, offline-first personal cash and wallet tracker.">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./css/app.css">
+  <title>Wallet Money Tracker</title>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">W</div>
+      <div class="brand-copy"><strong>Wallet</strong><span>Money Tracker</span></div>
+      <button class="icon-button" id="backupButton" aria-label="Export backup" title="Export backup">↥</button>
+    </header>
+
+    <main>
+      <section class="screen active" id="dashboardScreen">
+        <div class="screen-heading">
+          <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
+          <span class="privacy-pill"><i></i> Stored on this device</span>
+        </div>
+        <article class="hero-card">
+          <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
+          <div class="hero-total" id="totalBalance">₱0.00</div>
+          <div class="hero-foot"><span id="accountCount">0 accounts</span><span id="transactionCount">0 transactions</span></div>
+        </article>
+        <div class="section-title"><h2>Accounts</h2><span>Current balances</span></div>
+        <div class="account-grid" id="accountGrid"><div class="empty-state">Loading your accounts…</div></div>
+        <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
+        <div class="transaction-list" id="recentTransactions"></div>
+      </section>
+
+      <section class="screen" id="ledgerScreen">
+        <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
+        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or account"></label>
+        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All accounts</button></div>
+        <div class="ledger-summary" id="ledgerSummary"></div>
+        <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
+      </section>
+
+      <section class="screen" id="addScreen">
+        <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
+        <form id="transactionForm" class="entry-form">
+          <label class="field-label">Description<input id="descriptionInput" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <label class="field-label">Date<input id="dateInput" type="date" required></label>
+          <div class="section-title form-section-title"><h2>Account movements</h2><span>Use negative values for outflow</span></div>
+          <div id="movementRows"></div>
+          <button class="secondary-button" type="button" id="addMovementButton">＋ Add another account</button>
+          <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
+          <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second account movement so both sides are recorded together.</p>
+          <button class="primary-button" type="submit">Save transaction</button>
+          <p class="form-error" id="formError" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="screen" id="accountsScreen">
+        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All accounts</h1></div></div>
+        <div id="allAccounts" class="account-detail-list"></div>
+        <div class="info-panel"><strong>How balances work</strong><p>Each account balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple account movements but remain one transaction in the ledger.</p></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
+      <button class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
+      <button class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
+      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Accounts</small></button>
+    </nav>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>
