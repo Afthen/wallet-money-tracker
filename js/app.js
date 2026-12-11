@@ -213,31 +213,33 @@ function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
   return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
-function addMovementRow(account) {
+function addMovementRow(account, containerId = "movementRows") {
   const container = document.createElement("div");
   container.innerHTML = movementTemplate(account);
   const card = container.firstElementChild;
+  const rows = $(containerId);
   card.querySelector(".remove-movement").addEventListener("click", () => {
-    if ($("movementRows").children.length > 1) { card.remove(); updateEntryTotal(); }
+    if (rows.children.length > 1) { card.remove(); updateEntryTotal(containerId); }
   });
-  card.querySelectorAll("input").forEach(input => input.addEventListener("input", updateEntryTotal));
-  $("movementRows").appendChild(card);
-  updateEntryTotal();
+  card.querySelectorAll("input").forEach(input => input.addEventListener("input", () => updateEntryTotal(containerId)));
+  rows.appendChild(card);
+  updateEntryTotal(containerId);
+  return card;
 }
 function readMovement(card) {
   const counts = DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
   const digital = numeric(card.querySelector(".digital-input").value);
   return { account: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
 }
-function updateEntryTotal() {
-  const movements = [...$("movementRows").querySelectorAll(".movement-card")];
+function updateEntryTotal(containerId = "movementRows") {
+  const movements = [...$(containerId).querySelectorAll(".movement-card")];
   let total = 0;
   movements.forEach(card => {
     const entry = readMovement(card);
     total += entry.amount;
     card.querySelector(".movement-value").textContent = formatMoney(entry.amount);
   });
-  $("entryNet").textContent = formatMoney(total);
+  $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet").textContent = formatMoney(total);
 }
 async function exportBackup() {
   const backup = { app: "Wallet Money Tracker", version: 1, exportedAt: new Date().toISOString(), transactions };
@@ -330,7 +332,15 @@ function openTransactionEditor(id) {
   editingTransactionId = id;
   $("editDescription").value = item.description;
   $("editDate").value = item.date;
-  $("editEntries").value = JSON.stringify(item.entries, null, 2);
+  $("editMovementRows").innerHTML = "";
+  item.entries.forEach(entry => {
+    const card = addMovementRow(entry.account, "editMovementRows");
+    card.querySelector(".digital-input").value = entry.digital;
+    DENOMINATIONS.forEach((value, index) => {
+      card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
+    });
+  });
+  updateEntryTotal("editMovementRows");
   $("editError").textContent = "";
   $("editDialog").showModal();
 }
@@ -339,7 +349,8 @@ async function saveTransactionEdit(event) {
   const current = transactions.find(record => record.id === editingTransactionId);
   if (!current) return;
   try {
-    const entries = JSON.parse($("editEntries").value);
+    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
+    if (entries.some(entry => !entry.account)) throw new Error("Every movement needs a partition name.");
     const updated = validateTransactionRecord({ ...current, description: $("editDescription").value, date: $("editDate").value, entries });
     await saveTransaction(updated);
     transactions = transactions.map(record => record.id === updated.id ? updated : record);
@@ -426,6 +437,7 @@ async function init() {
       }
     });
     $("editForm").addEventListener("submit", saveTransactionEdit);
+    $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
     $("cancelEdit").addEventListener("click", () => $("editDialog").close());
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
