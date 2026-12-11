@@ -29,7 +29,7 @@
           <div class="hero-total" id="totalBalance">₱0.00</div>
           <div class="hero-foot"><span id="accountCount">0 accounts</span><span id="transactionCount">0 transactions</span></div>
         </article>
-        <div class="section-title"><h2>Accounts</h2><span>Current balances</span></div>
+        <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading your accounts…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
@@ -49,9 +49,9 @@
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input id="descriptionInput" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
-          <div class="section-title form-section-title"><h2>Account movements</h2><span>Use negative values for outflow</span></div>
+          <div class="section-title form-section-title"><h2>Partition movements</h2><span>Use negative values for outflow</span></div>
           <div id="movementRows"></div>
-          <button class="secondary-button" type="button" id="addMovementButton">＋ Add another account</button>
+          <button class="secondary-button" type="button" id="addMovementButton">＋ Add another partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
           <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second account movement so both sides are recorded together.</p>
           <button class="primary-button" type="submit">Save transaction</button>
@@ -60,7 +60,7 @@
       </section>
 
       <section class="screen" id="accountsScreen">
-        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All accounts</h1></div></div>
+        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div></div>
         <div id="allAccounts" class="account-detail-list"></div>
         <div class="info-panel"><strong>How balances work</strong><p>Each account balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple account movements but remain one transaction in the ledger.</p></div>
       </section>
@@ -70,7 +70,7 @@
       <button class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
       <button class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
       <button class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
-      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Accounts</small></button>
+      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
     </nav>
   </div>
   <datalist id="accountNameList"></datalist>
