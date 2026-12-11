@@ -15,6 +15,7 @@
     <header class="topbar">
       <div class="brand-mark" aria-hidden="true">W</div>
       <div class="brand-copy"><strong>Wallet</strong><span>Money Tracker</span></div>
+      <button class="icon-button" id="restoreButton" aria-label="Restore backup" title="Restore backup">↧</button>
       <button class="icon-button" id="backupButton" aria-label="Export backup" title="Export backup">↥</button>
     </header>
 
@@ -73,6 +74,18 @@
       <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
     </nav>
   </div>
+  <dialog id="editDialog" class="edit-dialog">
+    <form id="editForm" method="dialog">
+      <h2>Edit transaction</h2>
+      <label class="field-label">Description<input id="editDescription" maxlength="120" required></label>
+      <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
+      <label class="field-label">Partition movements (JSON)<textarea id="editEntries" rows="9" spellcheck="false" required></textarea></label>
+      <p class="form-note">Each movement uses an account name, nine denomination counts, a digital amount, and an amount. Editing preserves the transaction's import/source metadata.</p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
+      <p class="form-error" id="editError" role="alert"></p>
+    </form>
+  </dialog>
+  <input id="restoreFile" type="file" accept="application/json,.json" hidden>
   <datalist id="accountNameList"></datalist>
   <div class="toast" id="toast" role="status"></div>
   <script src="./js/app.js" defer></script>
