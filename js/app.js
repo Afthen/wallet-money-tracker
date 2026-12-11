@@ -169,12 +169,27 @@ function signedMoney(value) {
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
-function getBalances() {
-  const balances = {};
-  transactions.forEach(item => item.entries.forEach(entry => {
-    balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
+function getAccountComposition(records = transactions) {
+  const accounts = {};
+  records.forEach(item => item.entries.forEach(entry => {
+    if (!accounts[entry.account]) accounts[entry.account] = { counts: Array(DENOMINATIONS.length).fill(0), digital: 0 };
+    entry.counts.forEach((count, index) => { accounts[entry.account].counts[index] += numeric(count); });
+    accounts[entry.account].digital += numeric(entry.digital);
   }));
-  return balances;
+  Object.values(accounts).forEach(account => {
+    account.cash = account.counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+    account.total = account.cash + account.digital;
+  });
+  return accounts;
+}
+function getBalances() {
+  return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
+}
+function renderAccountDetail(name, account) {
+  const denominationRows = account.counts.map((count, index) => count
+    ? '<span>₱' + DENOMINATIONS[index] + ' × ' + count.toLocaleString() + '</span>'
+    : '').filter(Boolean).join('');
+  return '<details class="account-detail account-composition"><summary><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(account.total) + '</span></summary><div class="composition-grid"><div><small>Physical cash</small><b>' + formatMoney(account.cash) + '</b></div><div><small>Digital</small><b>' + formatMoney(account.digital) + '</b></div></div>' + (denominationRows ? '<div class="composition-denominations">' + denominationRows + '</div>' : '<p class="composition-empty">No physical cash recorded.</p>') + '</details>';
 }
 function renderAccountCard(name, amount) {
   return '<article class="account-card"><div class="account-name">' + escapeHTML(name) + '</div><div class="account-balance">' + formatMoney(amount) + '</div><div class="account-meta">Calculated balance</div></article>';
@@ -192,7 +207,8 @@ function renderTransaction(item, actions = false) {
 }
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
-  const balances = getBalances();
+  const composition = getAccountComposition();
+  const balances = Object.fromEntries(Object.entries(composition).map(([name, account]) => [name, account.total]));
   const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
   if (selectedAccount !== "all" && !accountNames.includes(selectedAccount)) selectedAccount = "all";
   const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
@@ -201,7 +217,7 @@ function render() {
   $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
   $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
   $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
-  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No partitions yet.</div>';
+  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => renderAccountDetail(name, composition[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
   const recent = [...transactions].reverse().slice(0, 6);
   $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
@@ -524,5 +540,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition };
 if (typeof document !== "undefined") init();
