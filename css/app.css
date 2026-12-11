@@ -53,3 +53,8 @@
 .reconcile-variance{display:block;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
 .reconcile-variance.balanced{color:var(--green)}
 .reconcile-variance.unbalanced{color:var(--red)}
+
+.reconcile-mismatches{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}
+.reconcile-mismatches>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:9px;color:var(--muted)}
+.reconcile-mismatches>div span:first-child{font-weight:700;color:var(--ink)}
+.reconcile-match-note{font-size:10px;color:var(--green);margin:9px 0 0}
