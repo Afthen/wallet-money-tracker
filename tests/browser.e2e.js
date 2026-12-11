@@ -43,7 +43,9 @@ async function main() {
     await page.locator("#transferSource").fill("Everyday wallet");
     await page.locator("#transferDestination").fill("Savings");
     await page.locator("#transferAmount").fill("25");
+    page.once("dialog", dialog => dialog.accept());
     await page.locator("#applyTransferButton").click();
+    await page.getByText("Balanced transfer movements added").waitFor();
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.getByText("E2E savings transfer").waitFor();
