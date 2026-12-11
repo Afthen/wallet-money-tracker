@@ -47,6 +47,13 @@ function getAllTransactions() {
     request.onerror = () => reject(request.error);
   });
 }
+function sortTransactions(records) {
+  return [...records].sort((a, b) => {
+    if (a.imported !== b.imported) return a.imported ? -1 : 1;
+    if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0);
+    return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
+  });
+}
 function saveTransaction(item) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
@@ -136,11 +143,7 @@ async function importLegacyFile(file) {
   await setMeta("legacyImportComplete", { importedAt: new Date().toISOString(), count: parsed.length, source: file.name || "local spreadsheet export" });
   needsLegacyImport = false;
   transactions = await getAllTransactions();
-  transactions.sort((a, b) => {
-    if (a.imported !== b.imported) return a.imported ? -1 : 1;
-    if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0);
-    return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
-  });
+  transactions = sortTransactions(transactions);
   render();
   toast(parsed.length.toLocaleString() + " historical transactions imported");
 }
@@ -180,6 +183,7 @@ function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
   const balances = getBalances();
   const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
+  if (selectedAccount !== "all" && !accountNames.includes(selectedAccount)) selectedAccount = "all";
   const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
   $("totalBalance").textContent = formatMoney(total);
   $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " partition" : " partitions");
@@ -266,8 +270,10 @@ async function exportBackup() {
   const link = document.createElement("a");
   link.href = url;
   link.download = "wallet-money-tracker-backup.json";
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast("Backup exported");
 }
 
@@ -328,6 +334,8 @@ async function restoreBackupFile(file) {
   const data = JSON.parse(await file.text());
   const records = validateBackup(data);
   const existing = await getAllTransactions();
+  const importComplete = await getMeta("legacyImportComplete");
+  const hasHistoricalData = existing.some(record => record.imported) || records.some(record => record.imported);
   const plan = planBackupRestore(existing, records);
   const added = plan.toAdd.length;
   if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
@@ -335,12 +343,15 @@ async function restoreBackupFile(file) {
     const tx = db.transaction([STORE, META], "readwrite");
     const store = tx.objectStore(STORE);
     plan.toAdd.forEach(record => store.put(record));
-    tx.objectStore(META).put({ key: "legacyImportComplete", value: { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
+    if (importComplete || hasHistoricalData) {
+      tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
+    }
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
     tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
   });
-  transactions = await getAllTransactions();
+  needsLegacyImport = !(importComplete || hasHistoricalData);
+  transactions = sortTransactions(await getAllTransactions());
   render();
   toast(added + " transaction(s) restored");
 }
@@ -410,8 +421,8 @@ async function submitTransaction(event) {
   if (!description) return;
   if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
-  const item = validateTransactionRecord({ id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() });
   try {
+    const item = validateTransactionRecord({ id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() });
     await saveTransaction(item);
     transactions.push(item);
     $("transactionForm").reset();
@@ -431,11 +442,7 @@ async function init() {
     db = await openDatabase();
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
-    transactions.sort((a, b) => {
-      if (a.imported !== b.imported) return a.imported ? -1 : 1;
-      if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0);
-      return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
-    });
+    transactions = sortTransactions(transactions);
     render();
     addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
