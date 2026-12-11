@@ -90,3 +90,5 @@
 .movement-card .digital-field input{height:43px;font-size:16px}
 .movement-card .movement-amount{padding:9px 0;border-top:1px solid var(--line)}
 .movement-mode-label select:focus-visible,.account-field input:focus-visible,.digital-field input:focus-visible{outline:3px solid rgba(49,94,232,.25);outline-offset:1px}
+
+.movement-card .digital-field[hidden],.movement-card .denom-details[hidden]{display:none!important}
