@@ -92,7 +92,7 @@ function parseLegacyTSV(text) {
     if (!current || (!account && !description)) continue;
     const effectiveAccount = account || description;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
-    const digital = numeric(columns[12]);
+    const digital = moneyNumber(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
     if (calculated === 0 && sourceAmount === 0) continue;
