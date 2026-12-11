@@ -1,17 +1,45 @@
 # Wallet Money Tracker
 
-A mobile-first, offline-first personal money tracker built with plain HTML, CSS, and JavaScript.
+A modern, Android-first personal money tracker built with plain HTML, CSS, and JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
 
-## Current implementation
+## Current foundation
 
-- Imports a user-selected historical spreadsheet export locally on first launch.
-- Preserves all user-defined partitions/accounts. The current export contains 33 distinct partition names; the app does not hard-code them.
-- Groups multiple account rows under one transaction description, so transfers remain linked.
-- Calculates account balances from denomination counts and digital amounts, including rows where the original partition cell is blank (the source formula assigns those rows to their description).
-- Tracks nine physical cash denominations (₱1,000 through ₱1) plus a digital amount. Zero-net denomination exchanges are retained because they change the cash breakdown.
-- Stores transactions in browser IndexedDB.
-- Exports a JSON backup.
-- Includes a PWA manifest and service worker for Android installation and offline use.
+- Imports a user-selected historical Google Sheets plaintext/TSV transaction export locally on first launch; detects and rejects the formula-version export to prevent corrupted imports.
+- Discovers **33 user-defined partitions** from the original data; partition names are not hard-coded to Wallet or Vault.
+- Preserves linked multi-partition movements under one transaction description.
+- Reproduces the spreadsheet's nine physical denominations (₱1,000, ₱500, ₱200, ₱100, ₱50, ₱20, ₱10, ₱5, ₱1) plus the digital amount column.
+- Uses the spreadsheet's fallback rule for blank partition cells: the description becomes the partition label.
+- Stores transaction data in IndexedDB on the device.
+- Exports versioned JSON backups and validates/merges restores by transaction ID, skipping exact matches and rejecting ID conflicts before writing.
+- Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
+- Offers an eight-second undo action after a transaction is deleted, restoring the exact original record and movements.
+- Shows each partition's balance composition as physical denomination counts plus digital value; this is a read-only view of the existing ledger, not a separate mutable balance.
+- Provides a non-destructive cash-count reconciliation check: enter all nine physical denomination counts to compare counted cash with the partition's ledger-derived cash value; it does not silently post adjustments.
+- Provides a guided digital transfer helper that creates equal-and-opposite source/destination movements in one transaction; physical cash transfers remain available through the denomination-aware manual movement form.
+- Includes deterministic Node regression tests for backup validation and ledger accounting.
+- Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
+- Avoids remote font/CDN dependencies.
+- Renders the newest 50 history rows first; older rows load on demand.
+
+## Historical import
+
+On first launch, choose the original plaintext/TSV transaction export from your device. The formula-version spreadsheet export is retained as a reference and is not an import source; the importer detects it and rejects it rather than misreading its multiline formulas as transactions. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use JSON backups for ongoing recovery.
+
+## Historical reconciliation
+
+The current importer reads the full original export and identifies **1,440 transaction groups**, **1,986 partition movements**, and **33 distinct partitions**. A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**, including the overall total of **₱1,074.15**.
+
+The spreadsheet's date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels rather than guessing a year. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
+
+## Backup, restore, and transaction maintenance
+
+Use the export control in the header to save a JSON backup outside the browser. Restore validates the complete file before writing, adds records that are not already present, skips matching IDs, and rejects conflicting IDs without applying a partial restore. A successful restore marks the historical import as complete so the source sheet is not imported again over the restored dataset. Transaction editing uses the same partition-movement form as entry, preserving import/source metadata while recalculating cash and digital totals. Physical denomination counts are signed whole numbers: use negative counts for cash outflows and positive counts for inflows. Digital amounts may also be positive or negative. Deletion requires confirmation and can be undone for eight seconds; retain JSON backups for longer-term recovery.
+
+Run the regression tests with Node.js 18 or newer:
+
+```bash
+npm test
+```
 
 ## Run locally
 
@@ -27,22 +55,10 @@ Open http://localhost:8000.
 
 1. In the repository, open **Settings → Pages**.
 2. Select **Deploy from a branch**.
-3. Choose **main** and **/(root)**, then save.
+3. Choose the branch containing the app and **/(root)**, then save.
 4. Open the published HTTPS URL on Android Chrome.
 5. Use Chrome's **Install app** or **Add to Home screen** action.
 
-## Historical import
-
-On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The export itself is not uploaded, committed, or sent to a server. Keep a separate copy of the original export and use JSON backups for ongoing recovery.
-
 ## Data and privacy
 
-New entries and imported records are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database.
-
-Historical transaction exports are not stored in this repository. Choose the source file locally on each device; the app reads it in-browser and stores parsed transactions in IndexedDB.
-
-## Migration validation
-
-The current export parses into 1,444 transaction groups and 1,991 account movements across 33 partitions. The calculated ending balances for all 33 partitions were compared with the spreadsheet's running-balance output and match to the cent. Imported transaction net values use the source Amount-column rules; partition balances still include denomination movements from blank-partition rows, matching the original formula behavior. One source row has a blank Net Amount cell despite a non-zero Amount, so the app calculates the transaction net from its component Amount values rather than trusting a blank summary cell.
-
-The spreadsheet export contains date labels such as `Sun, Jan 4` without an explicit year. The importer preserves those labels rather than guessing a year. Further testing on Android and transaction-level reconciliation should be completed before treating the app as an accounting source of truth.
+Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell is cached after the first successful online visit. Historical data remains in local IndexedDB; choose the source export once on each device that needs the original ledger.
