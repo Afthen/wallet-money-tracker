@@ -32,3 +32,12 @@
 .composition-denominations{display:flex;flex-wrap:wrap;gap:6px;padding:0 15px 14px}
 .composition-denominations span{font-size:10px;color:#52627a;background:#eef2f8;border-radius:20px;padding:5px 8px}
 .composition-empty{font-size:10px;color:var(--muted);padding:0 15px 14px;margin:0}
+
+.transfer-helper{margin:8px 0 18px;padding:12px;border:1px solid #dce5f3;border-radius:13px;background:#f8faff}
+.transfer-helper-toggle{padding:4px 0;text-align:left}
+.transfer-helper-panel{padding-top:10px}
+.transfer-helper-panel>p:first-child{font-size:10px;line-height:1.5;color:var(--muted);margin:0 0 12px}
+.transfer-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.transfer-fields .field-label:last-child{grid-column:1/-1}
+.transfer-helper-panel .form-error{margin:8px 0 0}
+@media(max-width:360px){.transfer-fields{grid-template-columns:1fr}.transfer-fields .field-label:last-child{grid-column:auto}}
