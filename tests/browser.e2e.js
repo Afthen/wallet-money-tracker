@@ -115,7 +115,7 @@ async function main() {
     const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => index === 0 ? { ...record, description: record.description + " conflict" } : record) };
     const conflictPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-conflict.json");
     fs.writeFileSync(conflictPath, JSON.stringify(conflictingBackup));
-    const conflictDialog = restorePage.waitForEvent("dialog").then(async dialog => { const message = dialog.message; await dialog.accept(); return message; });
+    const conflictDialog = restorePage.waitForEvent("dialog").then(async dialog => { const message = dialog.message(); await dialog.accept(); return message; });
     await restorePage.locator("#restoreFile").setInputFiles(conflictPath);
     const conflictMessage = await conflictDialog;
     fs.unlinkSync(conflictPath);
@@ -134,7 +134,7 @@ async function main() {
     await raceTargetPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await concurrentWriterPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
-      const confirmationText = confirmation.message;
+      const confirmationText = confirmation.message();
       const concurrentRecord = { ...backup.transactions[1], description: "Concurrent conflicting record" };
       await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
         const request = indexedDB.open("wallet-money-tracker", 1);
@@ -151,7 +151,7 @@ async function main() {
       const failurePromise = raceTargetPage.waitForEvent("dialog");
       await confirmation.accept();
       const failure = await failurePromise;
-      const message = failure.message;
+      const message = failure.message();
       await failure.accept();
       return { confirmationText, message };
     });
