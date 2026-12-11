@@ -248,8 +248,12 @@ function renderPartitionActivity(item, accountName) {
   const cashParts = counts.map((count, index) => count ? count + ' × ₱' + DENOMINATIONS[index] : '').filter(Boolean);
   const digital = entries.reduce((sum, entry) => sum + numeric(entry.digital), 0);
   if (digital) cashParts.push('Digital ' + signedMoney(digital));
-  const detail = cashParts.join(' · ') || 'Movement recorded';
-  return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + signedMoney(amount) + '</div></article>';
+  const hasCash = entries.some(entry => Array.isArray(entry.counts) && entry.counts.some(count => numeric(count) !== 0));
+  const hasDigital = entries.some(entry => numeric(entry.digital) !== 0);
+  const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
+  const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
+  const detail = modeLabel + (cashParts.length ? ' · ' + cashParts.join(' · ') : '');
+  return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + signedMoney(amount) + '</div></article>';
 }
 function renderPartitionDetail() {
   const account = selectedPartition ? getAccountComposition()[selectedPartition] : null;
@@ -284,7 +288,9 @@ function renderTransaction(item, actions = false) {
   const movementDetails = item.entries.map(entry => {
     const cash = entry.counts.map((count, index) => count ? count + " × ₱" + DENOMINATIONS[index] : "").filter(Boolean);
     const parts = cash.concat(entry.digital ? ["Digital " + signedMoney(entry.digital)] : []);
-    return '<div class="transaction-breakdown-row"><div><strong>' + escapeHTML(entry.account) + '</strong><small>' + escapeHTML(parts.join(" · ") || "No amount details") + '</small></div><span>' + signedMoney(entryAmount(entry)) + '</span></div>';
+    const mode = inferMovementMode(entry);
+    const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
+    return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + escapeHTML(entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + signedMoney(entryAmount(entry)) + '</span></div>';
   }).join("");
   return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
 }
