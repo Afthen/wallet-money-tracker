@@ -4,7 +4,7 @@ A mobile-first, offline-first personal money tracker built with plain HTML, CSS,
 
 ## Current implementation
 
-- Imports the existing spreadsheet export on first launch.
+- Imports a user-selected historical spreadsheet export locally on first launch.
 - Preserves all user-defined partitions/accounts. The current export contains 33 distinct partition names; the app does not hard-code them.
 - Groups multiple account rows under one transaction description, so transfers remain linked.
 - Calculates account balances from denomination counts and digital amounts, including rows where the original partition cell is blank (the source formula assigns those rows to their description).
@@ -33,15 +33,13 @@ Open http://localhost:8000.
 
 ## Historical import
 
-On first launch, the app reads `existing-google-sheets-wallet-money-tracker-plaintext.txt` and imports the transaction rows into IndexedDB. It skips the summary/footer area, carries dates forward to continuation rows, and keeps each blank-description account row attached to the preceding transaction.
-
-The source export is retained unchanged in the repository. Imported transaction rows retain their original spreadsheet row number and source amounts for later reconciliation.
+On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The export itself is not uploaded, committed, or sent to a server. Keep a separate copy of the original export and use JSON backups for ongoing recovery.
 
 ## Data and privacy
 
 New entries and imported records are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database.
 
-**Privacy warning:** the repository is currently public and contains the original plaintext transaction export. That means the historical descriptions and balances in that file are publicly accessible. Make the repository private or remove/redact the export before publishing the app or sharing the repository. Do not rely on IndexedDB privacy to protect a source file committed to a public repository.
+Historical transaction exports are not stored in this repository. Choose the source file locally on each device; the app reads it in-browser and stores parsed transactions in IndexedDB.
 
 ## Migration validation
 
