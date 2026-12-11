@@ -30,15 +30,15 @@
           <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
         </article>
         <div class="section-title"><h2>Partitions</h2><span>Current balances by partition by partition</span></div>
-        <div class="account-grid" id="accountGrid"><div class="empty-state">Loading your accounts…</div></div>
+        <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
 
       <section class="screen" id="ledgerScreen">
         <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
-        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or account"></label>
-        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All accounts</button></div>
+        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or partition"></label>
+        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All partitions</button></div>
         <div class="ledger-summary" id="ledgerSummary"></div>
         <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
         <button class="secondary-button load-more" id="loadMoreTransactions" type="button" hidden>Load more</button>
@@ -53,7 +53,7 @@
           <div id="movementRows"></div>
           <button class="secondary-button" type="button" id="addMovementButton">＋ Add another partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
-          <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second account movement so both sides are recorded together.</p>
+          <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second partition movement so both sides are recorded together.</p>
           <button class="primary-button" type="submit">Save transaction</button>
           <p class="form-error" id="formError" role="alert"></p>
         </form>
@@ -62,7 +62,7 @@
       <section class="screen" id="accountsScreen">
         <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div></div>
         <div id="allAccounts" class="account-detail-list"></div>
-        <div class="info-panel"><strong>How balances work</strong><p>Each account balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple account movements but remain one transaction in the ledger.</p></div>
+        <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
       </section>
     </main>
 
