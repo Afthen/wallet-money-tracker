@@ -9,6 +9,7 @@ let transactions = [];
 let selectedAccount = "all";
 let ledgerLimit = 50;
 let toastTimer;
+let editingTransactionId = null;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -149,12 +150,12 @@ function getBalances() {
 function renderAccountCard(name, amount) {
   return '<article class="account-card"><div class="account-name">' + escapeHTML(name) + '</div><div class="account-balance">' + formatMoney(amount) + '</div><div class="account-meta">Calculated balance</div></article>';
 }
-function renderTransaction(item) {
+function renderTransaction(item, actions = false) {
   const net = transactionNet(item);
   const accounts = [...new Set(item.entries.map(entry => entry.account))];
   const detail = accounts.join(" · ") || "No partition";
   const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
-  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div></article>';
+  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
 }
 function render() {
   const balances = getBalances();
@@ -179,7 +180,7 @@ function renderLedger() {
     return accountMatch && textMatch;
   });
   $("ledgerSummary").textContent = Math.min(filtered.length, ledgerLimit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown";
-  $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
+  $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(item => renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>';
   const more = $("loadMoreTransactions");
   if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
 }
@@ -247,6 +248,108 @@ async function exportBackup() {
   URL.revokeObjectURL(url);
   toast("Backup exported");
 }
+
+function validateTransactionRecord(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("A transaction must be an object.");
+  if (typeof item.id !== "string" || !item.id.trim()) throw new Error("Every transaction needs a non-empty id.");
+  if (typeof item.description !== "string" || !item.description.trim()) throw new Error("Every transaction needs a description.");
+  if (typeof item.date !== "string" || !item.date.trim()) throw new Error("Every transaction needs a date.");
+  if (!Array.isArray(item.entries) || !item.entries.length) throw new Error("Every transaction needs at least one partition movement.");
+  const entries = item.entries.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Movement " + (index + 1) + " is invalid.");
+    if (typeof entry.account !== "string" || !entry.account.trim()) throw new Error("Movement " + (index + 1) + " needs a partition name.");
+    if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
+    const counts = entry.counts.map(value => {
+      const number = Number(value);
+      if (!Number.isFinite(number)) throw new Error("Denomination counts must be finite numbers.");
+      return number;
+    });
+    const digital = Number(entry.digital);
+    if (!Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
+    const amount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0) + digital;
+    return { ...entry, account: entry.account.trim(), counts, digital, amount };
+  });
+  return { ...item, description: item.description.trim(), entries };
+}
+function validateBackup(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.app !== "Wallet Money Tracker" || data.version !== 1 || !Array.isArray(data.transactions)) {
+    throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+  }
+  const seen = new Set();
+  const records = data.transactions.map(validateTransactionRecord);
+  for (const record of records) {
+    if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
+    seen.add(record.id);
+  }
+  return records;
+}
+async function restoreBackupFile(file) {
+  const data = JSON.parse(await file.text());
+  const records = validateBackup(data);
+  const existing = await getAllTransactions();
+  const byId = new Map(existing.map(item => [item.id, item]));
+  let added = 0;
+  for (const record of records) {
+    const current = byId.get(record.id);
+    if (current && JSON.stringify(current) !== JSON.stringify(record)) {
+      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
+    }
+    if (!current) added++;
+  }
+  if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, META], "readwrite");
+    const store = tx.objectStore(STORE);
+    records.forEach(record => { if (!byId.has(record.id)) store.put(record); });
+    tx.objectStore(META).put({ key: "legacyImportComplete", value: { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
+    tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
+  });
+  transactions = await getAllTransactions();
+  render();
+  toast(added + " transaction(s) restored");
+}
+function openTransactionEditor(id) {
+  const item = transactions.find(record => record.id === id);
+  if (!item) return;
+  editingTransactionId = id;
+  $("editDescription").value = item.description;
+  $("editDate").value = item.date;
+  $("editEntries").value = JSON.stringify(item.entries, null, 2);
+  $("editError").textContent = "";
+  $("editDialog").showModal();
+}
+async function saveTransactionEdit(event) {
+  event.preventDefault();
+  const current = transactions.find(record => record.id === editingTransactionId);
+  if (!current) return;
+  try {
+    const entries = JSON.parse($("editEntries").value);
+    const updated = validateTransactionRecord({ ...current, description: $("editDescription").value, date: $("editDate").value, entries });
+    await saveTransaction(updated);
+    transactions = transactions.map(record => record.id === updated.id ? updated : record);
+    $("editDialog").close();
+    editingTransactionId = null;
+    render();
+    toast("Transaction updated");
+  } catch (error) {
+    $("editError").textContent = error.message;
+  }
+}
+async function deleteTransaction(id) {
+  const item = transactions.find(record => record.id === id);
+  if (!item || !confirm("Delete “" + item.description + "”? This cannot be undone. Export a backup first if you may need it.")) return;
+  await new Promise((resolve, reject) => {
+    const request = transaction(STORE, "readwrite").delete(id);
+    request.onsuccess = resolve;
+    request.onerror = () => reject(request.error || new Error("Could not delete transaction."));
+  });
+  transactions = transactions.filter(record => record.id !== id);
+  render();
+  toast("Transaction deleted");
+}
+
 async function submitTransaction(event) {
   event.preventDefault();
   const description = $("descriptionInput").value.trim();
@@ -289,6 +392,25 @@ async function init() {
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
+    $("restoreButton").addEventListener("click", () => $("restoreFile").click());
+    $("restoreFile").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try { await restoreBackupFile(file); }
+      catch (error) { alert("Restore failed: " + error.message); }
+      finally { event.target.value = ""; }
+    });
+    $("ledgerTransactions").addEventListener("click", async event => {
+      const edit = event.target.closest("[data-edit]");
+      const remove = event.target.closest("[data-delete]");
+      if (edit) openTransactionEditor(edit.dataset.edit);
+      if (remove) {
+        try { await deleteTransaction(remove.dataset.delete); }
+        catch (error) { alert("Delete failed: " + error.message); }
+      }
+    });
+    $("editForm").addEventListener("submit", saveTransactionEdit);
+    $("cancelEdit").addEventListener("click", () => $("editDialog").close());
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
     $("accountGrid").innerHTML = '<div class="empty-state">Unable to load your tracker: ' + escapeHTML(error.message) + '</div>';
