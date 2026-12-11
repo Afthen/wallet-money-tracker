@@ -191,6 +191,7 @@ function getTotalComposition(records = transactions) {
 }
 function getRecentDescriptions(records = transactions, limit = 8) {
   const maximum = Number.isSafeInteger(limit) ? Math.max(0, limit) : 8;
+  if (maximum === 0) return [];
   const seen = new Set();
   const descriptions = [];
   for (const record of [...records].reverse()) {

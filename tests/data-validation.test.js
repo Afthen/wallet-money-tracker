@@ -269,5 +269,6 @@ test("recent description suggestions are newest-first, case-insensitively unique
     "Parking", "Internet", "Medicine", "Fuel", "Water", "Groceries", "Taxi", "coffee"
   ]);
   assert.deepEqual(getRecentDescriptions(records, 2), ["Parking", "Internet"]);
+  assert.deepEqual(getRecentDescriptions(records, 0), []);
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
 });
