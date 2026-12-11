@@ -4,7 +4,7 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 
 ## Current foundation
 
-- Imports a user-selected historical Google Sheets plaintext/TSV export locally on first launch.
+- Imports a user-selected historical Google Sheets plaintext/TSV transaction export locally on first launch; detects and rejects the formula-version export to prevent corrupted imports.
 - Discovers **33 user-defined partitions** from the original data; partition names are not hard-coded to Wallet or Vault.
 - Preserves linked multi-partition movements under one transaction description.
 - Reproduces the spreadsheet's nine physical denominations (₱1,000, ₱500, ₱200, ₱100, ₱50, ₱20, ₱10, ₱5, ₱1) plus the digital amount column.
@@ -19,7 +19,7 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 
 ## Historical import
 
-On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use JSON backups for ongoing recovery.
+On first launch, choose the original plaintext/TSV transaction export from your device. The formula-version spreadsheet export is retained as a reference and is not an import source; the importer detects it and rejects it rather than misreading its multiline formulas as transactions. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use JSON backups for ongoing recovery.
 
 ## Historical reconciliation
 
