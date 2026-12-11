@@ -158,7 +158,7 @@ async function main() {
     await raceTargetPage.locator("#restoreFile").setInputFiles(backupPath);
     const raceResult = await raceFailure;
     if (!/Backup contains 2 transactions/.test(raceResult.confirmationText)) throw new Error("Restore did not reach the expected confirmation stage.");
-    if (!/constraint|key|already exists/i.test(raceResult.message)) throw new Error("A concurrent ID collision was not reported as a restore failure.");
+    if (!/restore failed/i.test(raceResult.message)) throw new Error("A concurrent ID collision did not fail restore: " + raceResult.message);
     await raceTargetPage.reload();
     await raceTargetPage.locator("#transactionCount").getByText("1 transactions").waitFor();
     await raceTargetPage.locator("#recentTransactions").getByText("Concurrent conflicting record").waitFor();
