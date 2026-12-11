@@ -63,6 +63,10 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
+    await page.setViewportSize({ width: 360, height: 800 });
+    const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (homeOverflow) throw new Error("Home balance composition overflows a 360px phone viewport.");
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
