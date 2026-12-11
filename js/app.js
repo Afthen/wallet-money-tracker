@@ -136,20 +136,23 @@ async function importLegacyFile(file) {
   const legacyText = await file.text();
   const parsed = parseLegacyTSV(legacyText);
   if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
-  const storeTx = db.transaction(STORE, "readwrite");
-  const objectStore = storeTx.objectStore(STORE);
-  parsed.forEach(item => objectStore.put(item));
+  const existing = await getAllTransactions();
+  const plan = planBackupRestore(existing, parsed);
+  const importedAt = new Date().toISOString();
   await new Promise((resolve, reject) => {
-    storeTx.oncomplete = resolve;
-    storeTx.onerror = () => reject(storeTx.error);
-    storeTx.onabort = () => reject(storeTx.error || new Error("Import was interrupted."));
+    const tx = db.transaction([STORE, META], "readwrite");
+    const store = tx.objectStore(STORE);
+    plan.toAdd.forEach(item => store.add(item));
+    tx.objectStore(META).put({ key: "legacyImportComplete", value: { importedAt, count: parsed.length, source: file.name || "local spreadsheet export" } });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Historical import failed."));
+    tx.onabort = () => reject(tx.error || new Error("Import was interrupted."));
   });
-  await setMeta("legacyImportComplete", { importedAt: new Date().toISOString(), count: parsed.length, source: file.name || "local spreadsheet export" });
   needsLegacyImport = false;
-  transactions = await getAllTransactions();
-  transactions = sortTransactions(transactions);
+  transactions = sortTransactions(await getAllTransactions());
   render();
-  toast(parsed.length.toLocaleString() + " historical transactions imported");
+  const added = plan.toAdd.length;
+  toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
 }
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
