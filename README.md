@@ -14,6 +14,7 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
 - Offers an eight-second undo action after a transaction is deleted, restoring the exact original record and movements.
 - Shows each partition's balance composition as physical denomination counts plus digital value; this is a read-only view of the existing ledger, not a separate mutable balance.
+- Provides a non-destructive cash-count reconciliation check: enter all nine physical denomination counts to compare counted cash with the partition's ledger-derived cash value; it does not silently post adjustments.
 - Provides a guided digital transfer helper that creates equal-and-opposite source/destination movements in one transaction; physical cash transfers remain available through the denomination-aware manual movement form.
 - Includes deterministic Node regression tests for backup validation and ledger accounting.
 - Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
