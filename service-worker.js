@@ -1,11 +1,10 @@
-const CACHE_NAME = "wallet-money-tracker-v2";
+const CACHE_NAME = "wallet-money-tracker-v3";
 const APP_FILES = [
   "./",
   "./index.html",
   "./manifest.json",
   "./css/app.css",
   "./js/app.js",
-  "./existing-google-sheets-wallet-money-tracker-plaintext.txt",
   "./icons/icon.svg"
 ];
 self.addEventListener("install", event => {
