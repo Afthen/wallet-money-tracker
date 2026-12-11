@@ -45,6 +45,7 @@ async function main() {
     await page.locator("#editMovementRows .digital-input").first().fill("125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
+    await page.locator("#searchInput").fill("E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("Editing did not persist the revised amount.");
 
