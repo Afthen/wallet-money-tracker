@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -249,4 +249,25 @@ test("responsive breakpoints remain present in the application stylesheet", () =
   assert.match(css, /@media\s*\(max-width:\s*380px\)/);
   assert.match(css, /@media\s*\(min-width:\s*760px\)/);
   assert.match(css, /@media\s*\(min-width:\s*1000px\)/);
+});
+
+test("recent description suggestions are newest-first, case-insensitively unique, and capped", () => {
+  const records = [
+    { description: "Coffee" },
+    { description: "Rent" },
+    { description: "coffee" },
+    { description: "  " },
+    { description: "Taxi" },
+    { description: "Groceries" },
+    { description: "Water" },
+    { description: "Fuel" },
+    { description: "Medicine" },
+    { description: "Internet" },
+    { description: "Parking" }
+  ];
+  assert.deepEqual(getRecentDescriptions(records), [
+    "Parking", "Internet", "Medicine", "Fuel", "Water", "Groceries", "Taxi", "coffee"
+  ]);
+  assert.deepEqual(getRecentDescriptions(records, 2), ["Parking", "Internet"]);
+  assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
 });

@@ -78,6 +78,11 @@ async function main() {
     }
     await page.setViewportSize({ width: 390, height: 844 });
 
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    const initialSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
+    if (initialSuggestions[0] !== "E2E opening balance" || new Set(initialSuggestions.map(value => value.toLowerCase())).size !== initialSuggestions.length || initialSuggestions.length > 8) throw new Error("Recent description suggestions were not newest-first, unique, and capped.");
+    await page.locator("#descriptionInput").fill("E2E freeform description");
+    if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
@@ -91,6 +96,10 @@ async function main() {
     await page.locator("#editMovementRows .digital-input").first().fill("125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    const updatedSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
+    if (updatedSuggestions[0] !== "E2E edited opening balance") throw new Error("Recent description suggestions did not refresh after editing a transaction.");
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");

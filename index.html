@@ -58,7 +58,8 @@
       <section class="screen" id="addScreen">
         <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
         <form id="transactionForm" class="entry-form">
-          <label class="field-label">Description<input id="descriptionInput" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <label class="field-label">Description<input id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
           <div class="transfer-helper">
             <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Set up a digital transfer</button>
