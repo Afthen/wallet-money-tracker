@@ -75,3 +75,12 @@ D-04 — Android-first responsive PWA behavior
 - For changes to ledger/import/restore behavior, add or update deterministic tests on the implementation branch and run the repository's documented test command there; report exact branch and commit. Do not imply those tests run on main unless the test runner is actually present there.
 - Before completion, verify the exact final commit, inspect the complete diff, run all applicable checks, and explicitly list browser IndexedDB, service-worker install/update, and Android-device checks that remain unperformed.
 - For UI changes, inspect narrow portrait layouts and keyboard/touch behavior; screenshots or simulations are not substitutes for device testing.
+
+
+## 8. Development-enabling tooling
+- Development work is not limited to runtime application features. Agents are explicitly encouraged to identify and implement useful tooling that improves setup, verification, debugging, maintenance, collaboration, or repository health.
+- Suitable tooling includes test helpers and synthetic fixtures; validation/static-analysis scripts; build, setup, and maintenance automation; code generation and synchronization utilities; diagnostics and profiling helpers; CI automation; and contributor documentation.
+- Prefer tooling that solves an observed problem or prevents a recurring regression. Do not add infrastructure merely for its own sake.
+- Integrate tooling into the existing workflow when appropriate, keep dependencies proportionate, document how to run it, and verify its behavior.
+- Tooling must preserve all inherited safety and authority boundaries: do not introduce secrets, weaken security checks, bypass required validation, perform destructive actions without authorization, or edit protected governance/workflow files without the applicable owner approval.
+- When a feature task exposes a repeatable manual check, consider converting it into an automated test or validator so future changes inherit the safeguard.
