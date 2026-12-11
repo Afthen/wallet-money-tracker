@@ -4,7 +4,7 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 
 ## Current foundation
 
-- Imports the historical Google Sheets plaintext export on first launch.
+- Imports a user-selected historical Google Sheets plaintext/TSV export locally on first launch.
 - Discovers **33 user-defined partitions** from the original data; partition names are not hard-coded to Wallet or Vault.
 - Preserves linked multi-partition movements under one transaction description.
 - Reproduces the spreadsheet's nine physical denominations (₱1,000, ₱500, ₱200, ₱100, ₱50, ₱20, ₱10, ₱5, ₱1) plus the digital amount column.
@@ -13,9 +13,13 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Exports versioned JSON backups and validates/merges restores by transaction ID, skipping exact matches and rejecting ID conflicts before writing.
 - Supports editing and deleting individual transactions, including grouped partition movements and denomination/digital values.
 - Includes deterministic Node regression tests for backup validation and ledger accounting.
-- Uses a service worker to cache the app shell and original import file for offline use.
+- Uses a service worker to cache only the public app shell; private transaction exports are never deployed or cached from the repository.
 - Avoids remote font/CDN dependencies.
 - Renders the newest 50 history rows first; older rows load on demand.
+
+## Historical import
+
+On first launch, choose the original plaintext/TSV export from your device. The app parses it in the browser and stores the resulting transactions in IndexedDB. The export itself is not uploaded, committed, or sent to a server. Keep a separate copy of the original export and use JSON backups for ongoing recovery.
 
 ## Historical reconciliation
 
@@ -53,4 +57,4 @@ Open http://localhost:8000.
 
 ## Data and privacy
 
-Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell and source import file are cached after the first successful online visit, so subsequent use can work offline.
+Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell is cached after the first successful online visit. Historical data remains in local IndexedDB; choose the source export once on each device that needs the original ledger.
