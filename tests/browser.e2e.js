@@ -69,6 +69,20 @@ async function main() {
     await page.locator("#allAccounts").getByText("Everyday wallet", { exact: true }).waitFor();
     await page.locator("#allAccounts").getByText("Savings", { exact: true }).waitFor();
 
+    await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
+    await page.locator("#partitionDetailScreen.active").waitFor();
+    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("100.00")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
+    await page.locator("#partitionActivity").getByText("E2E edited opening balance").waitFor();
+    await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
+    await page.setViewportSize({ width: 360, height: 800 });
+    const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (detailOverflow) throw new Error("Partition detail overflows a 360px phone viewport.");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#partitionSeeAll").click();
+    await page.locator("#ledgerScreen.active").waitFor();
+    if (!(await page.locator("#accountFilters .selected").innerText()).includes("Everyday wallet")) throw new Error("See-all activity did not retain the selected partition filter.");
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+
     await page.locator("#reconcileButton").click();
     await page.locator("#reconcileDenominations input").first().fill("0");
     for (const input of await page.locator("#reconcileDenominations input").all()) await input.fill("0");

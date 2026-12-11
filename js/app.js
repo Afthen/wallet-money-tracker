@@ -10,6 +10,7 @@ let selectedAccount = "all";
 let ledgerLimit = 50;
 let toastTimer;
 let editingTransactionId = null;
+let selectedPartition = null;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -224,9 +225,10 @@ function refreshReconcileResult() {
     result.textContent = error.message;
   }
 }
-function openCashReconciliation() {
+function openCashReconciliation(preselectedAccount = "") {
   const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
   $("reconcileAccount").innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join("");
+  if (names.includes(preselectedAccount)) $("reconcileAccount").value = preselectedAccount;
   $("reconcileDenominations").innerHTML = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("");
   $("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
   if (!names.length) { toast("Import or add a partition before reconciling cash"); return; }
@@ -234,13 +236,46 @@ function openCashReconciliation() {
   $("reconcileDenominations").querySelector("input")?.focus();
 }
 function renderAccountDetail(name, account) {
-  const denominationRows = account.counts.map((count, index) => count
-    ? '<span>₱' + DENOMINATIONS[index] + ' × ' + count.toLocaleString() + '</span>'
-    : '').filter(Boolean).join('');
-  return '<details class="account-detail account-composition"><summary><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(account.total) + '</span></summary><div class="composition-grid"><div><small>Physical cash</small><b>' + formatMoney(account.cash) + '</b></div><div><small>Digital</small><b>' + formatMoney(account.digital) + '</b></div></div>' + (denominationRows ? '<div class="composition-denominations">' + denominationRows + '</div>' : '<p class="composition-empty">No physical cash recorded.</p>') + '</details>';
+  return '<button type="button" class="account-detail account-composition" data-open-partition="' + escapeHTML(name) + '"><span class="account-detail-copy"><strong>' + escapeHTML(name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + formatMoney(account.total) + '</span></button>';
 }
 function renderAccountCard(name, amount) {
-  return '<article class="account-card"><div class="account-name">' + escapeHTML(name) + '</div><div class="account-balance">' + formatMoney(amount) + '</div><div class="account-meta">Calculated balance</div></article>';
+  return '<button type="button" class="account-card" data-open-partition="' + escapeHTML(name) + '"><span class="account-name">' + escapeHTML(name) + '</span><span class="account-balance">' + formatMoney(amount) + '</span><span class="account-meta">View partition</span></button>';
+}
+function renderPartitionActivity(item, accountName) {
+  const entries = item.entries.filter(entry => entry.account === accountName);
+  const amount = entries.reduce((sum, entry) => sum + entryAmount(entry), 0);
+  const counts = DENOMINATIONS.map((denomination, index) => entries.reduce((sum, entry) => sum + numeric(entry.counts?.[index]), 0));
+  const cashParts = counts.map((count, index) => count ? count + ' × ₱' + DENOMINATIONS[index] : '').filter(Boolean);
+  const digital = entries.reduce((sum, entry) => sum + numeric(entry.digital), 0);
+  if (digital) cashParts.push('Digital ' + signedMoney(digital));
+  const detail = cashParts.join(' · ') || 'Movement recorded';
+  return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + signedMoney(amount) + '</div></article>';
+}
+function renderPartitionDetail() {
+  const account = selectedPartition ? getAccountComposition()[selectedPartition] : null;
+  if (!account) {
+    $('partitionDetailName').textContent = 'Partition unavailable';
+    $('partitionDetailBalance').textContent = formatMoney(0);
+    $('partitionCashBalance').textContent = 'Cash ' + formatMoney(0);
+    $('partitionDigitalBalance').textContent = 'Digital ' + formatMoney(0);
+    $('partitionDenominations').innerHTML = '<p class="composition-empty">This partition is no longer in the ledger.</p>';
+    $('partitionActivity').innerHTML = '<div class="empty-state">No activity available.</div>';
+    $('partitionSeeAll').hidden = true;
+    return;
+  }
+  $('partitionDetailName').textContent = selectedPartition;
+  $('partitionDetailBalance').textContent = formatMoney(account.total);
+  $('partitionCashBalance').textContent = 'Cash ' + formatMoney(account.cash);
+  $('partitionDigitalBalance').textContent = 'Digital ' + formatMoney(account.digital);
+  const denominations = account.counts.map((count, index) => count
+    ? '<span>' + count.toLocaleString() + ' × ₱' + DENOMINATIONS[index] + '</span>'
+    : '').filter(Boolean).join('');
+  $('partitionDenominations').innerHTML = denominations || '<p class="composition-empty">No physical cash recorded.</p>';
+  const activity = [...transactions].reverse().filter(item => item.entries.some(entry => entry.account === selectedPartition));
+  $('partitionActivity').innerHTML = activity.length
+    ? activity.slice(0, 20).map(item => renderPartitionActivity(item, selectedPartition)).join('')
+    : '<div class="empty-state">No transactions for this partition yet.</div>';
+  $('partitionSeeAll').hidden = !activity.length;
 }
 function renderTransaction(item, actions = false) {
   const net = transactionNet(item);
@@ -266,6 +301,7 @@ function render() {
   $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
   $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
   $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => renderAccountDetail(name, composition[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
+  renderPartitionDetail();
   const recent = [...transactions].reverse().slice(0, 6);
   $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
@@ -293,9 +329,16 @@ function updateAccountOptions(names) {
     updateAccountOptions(names);
   }));
 }
+function openPartitionDetail(name) {
+  if (!Object.prototype.hasOwnProperty.call(getAccountComposition(), name)) return;
+  selectedPartition = name;
+  renderPartitionDetail();
+  showScreen("partitionDetailScreen");
+}
 function showScreen(screenId) {
   document.querySelectorAll(".screen").forEach(screen => screen.classList.toggle("active", screen.id === screenId));
-  document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === screenId));
+  const activeNavScreen = screenId === "partitionDetailScreen" ? "accountsScreen" : screenId;
+  document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === activeNavScreen));
   if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = localDateString();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -593,7 +636,23 @@ async function init() {
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
-    $("reconcileButton").addEventListener("click", openCashReconciliation);
+    $("reconcileButton").addEventListener("click", () => openCashReconciliation());
+    $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
+    $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
+    $("partitionSeeAll").addEventListener("click", () => {
+      if (!selectedPartition) return;
+      selectedAccount = selectedPartition;
+      $("searchInput").value = "";
+      ledgerLimit = 50;
+      const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
+      renderLedger();
+      updateAccountOptions(names);
+      showScreen("ledgerScreen");
+    });
+    ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
+      const button = event.target.closest("[data-open-partition]");
+      if (button) openPartitionDetail(button.dataset.openPartition);
+    }));
     $("reconcileAccount").addEventListener("change", refreshReconcileResult);
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
     $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());

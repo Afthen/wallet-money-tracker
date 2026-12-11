@@ -59,3 +59,22 @@
 .reconcile-mismatches>div span:first-child{font-weight:700;color:var(--ink)}
 .reconcile-match-note{font-size:10px;color:var(--green);margin:9px 0 0}
 .toast.show{pointer-events:auto}
+
+/* Partition navigation and detail */
+.account-card{display:block;width:100%;border:1px solid var(--line);text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.account-card .account-name,.account-card .account-balance,.account-card .account-meta{display:block}
+.account-card:focus-visible,.account-detail:focus-visible,.text-button:focus-visible{outline:3px solid rgba(49,94,232,.35);outline-offset:2px}
+.account-card:active,.account-detail:active{transform:scale(.99)}
+.account-detail{width:100%;font:inherit;text-align:left;cursor:pointer}
+.account-detail-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.account-detail-copy small{font-size:10px;font-weight:400;color:var(--muted)}
+.account-detail-total{white-space:nowrap}
+.partition-detail-heading{align-items:flex-end}
+.partition-detail-heading>div{min-width:0}
+.partition-detail-heading h1{overflow-wrap:anywhere}
+.partition-balance-card{margin-bottom:24px}
+.partition-balance-card .hero-total{overflow-wrap:anywhere}
+.partition-denomination-list{min-height:48px;padding:0}
+.partition-denomination-list span{font-size:11px}
+.partition-activity-item{align-items:flex-start}
+@media(max-width:380px){.partition-detail-heading{gap:8px}.partition-detail-heading .text-button{font-size:11px}.account-card{padding:13px}}
