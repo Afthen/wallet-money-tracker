@@ -1,0 +1,77 @@
+# AGENTS.md — Wallet Money Tracker
+
+## 1. Inherited Core Rules (`super`)
+This repository inherits `CORE_RULES.md`, the derived universal rules snapshot synchronized from `Afthen/core-rules`. Treat that file as read-only. This contract strengthens the inherited rules with the app's accounting, data-integrity, privacy, and device-use invariants.
+
+## 2. Project authority and artifact map
+
+| Surface / artifact | Authoritative responsibility |
+| --- | --- |
+| `[MASTER PLAN] #1` — Complete core data-management workflows | Current structural plan for the core data-management merge candidate; update its body in place and never comment on it. |
+| Issue #2 — Android-first UI/UX | Product direction and design/implementation follow-up; coordinate with #1 and avoid duplicating its data-integrity scope. |
+| Other task / inbox issues | Bounded work, owner correspondence, decisions, execution evidence, and canonical agent replies. |
+| `CORE_RULES.md` | Derived universal rules snapshot; never edit locally. |
+| `AGENTS.md` | This repository-local operating contract and domain invariants. |
+| `AGENTS.index.json` | Explicit registry of nested contracts; not itself a policy source. |
+| `index.html`, `js/app.js`, `css/app.css` | Main application UI, behavior, and styling. |
+| `service-worker.js`, `manifest.json`, `icons/` | Offline shell, install metadata, and app assets. |
+| `README.md` | User/developer setup, data-handling notes, and verified implementation status; descriptive, not a competing plan. |
+| Historical formula reference | Compatibility/accounting reference only; never treat it as a transaction import file or edit it as app data. |
+
+## 3. Bounded nested-contract discovery
+- Nested `AGENTS.md` files are authoritative only when registered in `AGENTS.index.json`.
+- Load only indexed contracts whose declared directory scope contains the target path, from root to leaf. Do not recursively scan.
+- A nested contract must inherit this root contract and `CORE_RULES.md`, and may specialize only its declared scope.
+- An unindexed ancestor contract, malformed index, missing indexed file, or contradictory scope is an error; stop and report it rather than guessing.
+- Nested contracts cannot define Standing Approvals, change authority precedence, or weaken I-01 through I-10.
+
+## 4. Project execution protocol
+- **Planning:** Use the existing Master Plan and linked task issues under CORE_RULES.md M-05. Do not create a second root for the same merge candidate. Issue #1 is body-only: never comment on it; re-fetch immediately before any structural edit. Issue #2 is the separate UX direction and must remain coordinated with #1.
+- **Branch isolation:** Work on a named feature branch and reviewable PR. Do not push directly to `main`, rewrite history, or delete branches. Keep `CORE_RULES.md` and this root `AGENTS.md` on `main`; their changes require the applicable I-10 approval and review gates.
+- **Divergent implementation branch:** The historical `app-foundation` branch contains work not present on `main` and has a separately documented integration/reconciliation concern. Never assume it is merged or equivalent to `main`; inspect exact branch heads and diffs before basing work on it or integrating it. Preserve both histories until an explicit, evidence-backed reconciliation plan exists.
+- **Data protection:** Treat transaction records and historical exports as user financial data. Do not upload, log, expose, or add private transaction datasets to commits, issues, test fixtures, screenshots, or external services. Use synthetic fixtures for tests unless the owner explicitly directs otherwise after disclosure.
+- **Execution records:** Keep plans, decisions, blockers, and verification evidence in the relevant GitHub issues/PRs and commits, not chat-only notes or duplicate diaries.
+
+## 5. Standing Approvals (I-10)
+*Owner-edited only. The agent must never add or change entries.*
+- None recorded in this repository.
+
+## 6. Domain invariants (Level 2)
+
+D-01 — Accounting semantics and ledger integrity
+- Preserve the spreadsheet's established accounting meaning, not merely its visible layout or formula syntax.
+- Accounts/partitions are user-defined and must remain data-driven; never hard-code the currently observed partition names or count.
+- A transaction may contain multiple linked account movements. Transfers are movements between accounts, not consolidated income or spending.
+- Physical cash is denomination-aware across the supported denominations; digital money remains a precise numeric amount. Denomination exchanges with zero net value may still change cash composition and must not be discarded.
+- Account balances and cash composition are derived from ledger movements. Do not introduce independently mutable balance totals that can drift from the ledger.
+- Preserve historical date labels when the source does not provide a year; never infer a year silently.
+- Any change to import, grouping, balance, transfer, denomination, or restore logic requires deterministic regression coverage against synthetic edge cases and reconciliation evidence.
+
+D-02 — Local-first privacy and import safety
+- Historical source files are selected and parsed locally in the browser. Never fetch a private export from the repository or send its contents to a server.
+- The formula-reference export is not a valid transaction-import source; detect and reject it clearly rather than parsing it as ordinary TSV.
+- Do not commit plaintext historical transaction exports or personal financial records. Keep test data synthetic and clearly labeled.
+- Explain that IndexedDB data is device/browser-local and can be lost when site data is cleared; maintain and test user-controlled JSON backup/recovery paths.
+
+D-03 — Persistence and destructive-operation safety
+- IndexedDB is the persistence authority for app records. Keep related multi-record writes and completion metadata atomic where correctness depends on them.
+- Restore must validate schema and IDs before mutation, avoid duplicate imports, and reject conflicting IDs without partial writes.
+- Editing/deleting grouped transactions must preserve movement relationships and denomination/digital semantics. Provide recoverability/undo for destructive actions where implemented.
+- Never silently overwrite an existing record during import or restore.
+
+D-04 — Android-first responsive PWA behavior
+- The installed app remains Android-first and portrait-oriented unless the owner explicitly changes that requirement.
+- Prioritize narrow phone screens, touch-friendly controls, readable contrast/type, keyboard and safe-area behavior, and one-handed common tasks.
+- Preserve offline-first operation and update the service-worker cache whenever changed app-shell assets require it.
+- Distinguish static/simulated checks from actual browser IndexedDB, install/update, and Android-device validation. Never claim device validation without running it.
+
+## 7. Verification and completion gates
+- Current `main` is a plain HTML/CSS/JavaScript PWA and has no committed package/test runner. Do not claim `npm test` exists or passed on `main`.
+- Targeted static checks for the current main tree:
+  - `node --check js/app.js`
+  - `node --check service-worker.js`
+  - Parse `manifest.json` as JSON and verify every referenced local asset exists.
+  - Check that static DOM IDs referenced by `js/app.js` exist in `index.html`, and that HTML IDs are unique.
+- For changes to ledger/import/restore behavior, add or update deterministic tests on the implementation branch and run the repository's documented test command there; report exact branch and commit. Do not imply those tests run on main unless the test runner is actually present there.
+- Before completion, verify the exact final commit, inspect the complete diff, run all applicable checks, and explicitly list browser IndexedDB, service-worker install/update, and Android-device checks that remain unperformed.
+- For UI changes, inspect narrow portrait layouts and keyboard/touch behavior; screenshots or simulations are not substitutes for device testing.
