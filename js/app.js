@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 let db;
 let transactions = [];
 let selectedAccount = "all";
+let ledgerLimit = 50;
 let toastTimer;
 
 function openDatabase() {
@@ -170,13 +171,15 @@ function render() {
 }
 function renderLedger() {
   const query = $("searchInput").value.trim().toLowerCase();
-  const filtered = [...transactions].reverse().filter(item => {
+  const filtered = [...transactions].sort((a, b) => (a.sourceRow ?? 0) - (b.sourceRow ?? 0) || String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id))).reverse().filter(item => {
     const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
     return accountMatch && textMatch;
   });
   $("ledgerSummary").textContent = filtered.length.toLocaleString() + " transactions shown";
-  $("ledgerTransactions").innerHTML = filtered.length ? filtered.map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
+  $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
+  const more = $("loadMoreTransactions");
+  if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
 }
 function updateAccountOptions(names) {
   const filter = $("accountFilters");
@@ -271,15 +274,15 @@ async function init() {
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
     transactions.sort((a, b) => {
-      const aDate = a.createdAt || a.id;
-      const bDate = b.createdAt || b.id;
-      return String(aDate).localeCompare(String(bDate));
+      if (Number.isFinite(a.sourceRow) && Number.isFinite(b.sourceRow)) return a.sourceRow - b.sourceRow;
+      return String(a.createdAt || a.id).localeCompare(String(b.createdAt || b.id));
     });
     render();
     addMovementRow("Wallet");
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
-    $("searchInput").addEventListener("input", renderLedger);
+    $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
+    $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
     $("addMovementButton").addEventListener("click", () => addMovementRow("Vault"));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
