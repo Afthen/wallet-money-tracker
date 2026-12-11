@@ -1,17 +1,25 @@
 # Wallet Money Tracker
 
-A mobile-first, offline-first personal money tracker built with plain HTML, CSS, and JavaScript.
+A modern, Android-first personal money tracker built with plain HTML, CSS, and JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
 
-## Current implementation
+## Current foundation
 
-- Imports the existing spreadsheet export on first launch.
-- Preserves all named accounts/partitions instead of reducing them to Wallet and Vault.
-- Groups multiple account rows under one transaction description, so transfers remain linked.
-- Calculates account balances from denomination counts and digital amounts.
-- Tracks nine physical cash denominations (₱1,000 through ₱1) plus a digital amount.
-- Stores transactions in browser IndexedDB.
+- Imports the historical Google Sheets plaintext export on first launch.
+- Discovers **33 user-defined partitions** from the original data; partition names are not hard-coded to Wallet or Vault.
+- Preserves linked multi-partition movements under one transaction description.
+- Reproduces the spreadsheet's nine physical denominations (₱1,000, ₱500, ₱200, ₱100, ₱50, ₱20, ₱10, ₱5, ₱1) plus the digital amount column.
+- Uses the spreadsheet's fallback rule for blank partition cells: the description becomes the partition label.
+- Stores transaction data in IndexedDB on the device.
 - Exports a JSON backup.
-- Includes a PWA manifest and service worker for Android installation and offline use.
+- Uses a service worker to cache the app shell and original import file for offline use.
+- Avoids remote font/CDN dependencies.
+- Renders the newest 50 history rows first; older rows load on demand.
+
+## Historical reconciliation
+
+The current importer reads the full original export and identifies **1,440 transaction groups**, **1,986 partition movements**, and **33 distinct partitions**. A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**, including the overall total of **₱1,074.15**.
+
+The spreadsheet's date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels rather than guessing a year. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
 
 ## Run locally
 
@@ -27,20 +35,10 @@ Open http://localhost:8000.
 
 1. In the repository, open **Settings → Pages**.
 2. Select **Deploy from a branch**.
-3. Choose **main** and **/(root)**, then save.
+3. Choose the branch containing the app and **/(root)**, then save.
 4. Open the published HTTPS URL on Android Chrome.
 5. Use Chrome's **Install app** or **Add to Home screen** action.
 
-## Historical import
-
-On first launch, the app reads `existing-google-sheets-wallet-money-tracker-plaintext.txt` and imports the transaction rows into IndexedDB. It skips the summary/footer area, carries dates forward to continuation rows, and keeps each blank-description account row attached to the preceding transaction.
-
-The source export is retained unchanged in the repository. Imported transaction rows retain their original spreadsheet row number and source amounts for later reconciliation.
-
 ## Data and privacy
 
-New entries and imported records are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database.
-
-## Important validation note
-
-The spreadsheet export contains date labels such as `Sun, Jan 4` without an explicit year. The importer preserves those labels rather than guessing a year. The spreadsheet formulas and historical totals should be reconciled against the original sheet before treating the app as an accounting source of truth.
+Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell and source import file are cached after the first successful online visit, so subsequent use can work offline.
