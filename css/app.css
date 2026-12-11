@@ -92,3 +92,7 @@
 .movement-mode-label select:focus-visible,.account-field input:focus-visible,.digital-field input:focus-visible{outline:3px solid rgba(49,94,232,.25);outline-offset:1px}
 
 .movement-card .digital-field[hidden],.movement-card .denom-details[hidden]{display:none!important}
+
+/* Derived movement composition labels */
+.movement-type-label{display:inline-block;margin-right:4px;padding:2px 6px;border-radius:6px;background:#eef2ff;color:var(--blue);font-size:9px;font-weight:700;white-space:nowrap}
+.partition-activity-item .movement-type-label{font-size:9px}

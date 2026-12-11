@@ -64,6 +64,8 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
+    await opening.locator(".transaction-breakdown summary").click();
+    if (await opening.locator('[data-movement-mode="digital"]').count() !== 1) throw new Error("Digital movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
     if (await editedMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("Editor did not infer the existing digital movement mode.");
@@ -101,6 +103,7 @@ async function main() {
     if (!(await page.locator("#partitionDetailBalance").innerText()).includes("100.00")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
     await page.locator("#partitionActivity").getByText("E2E edited opening balance").waitFor();
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
+    if (await page.locator('#partitionActivity [data-movement-mode="digital"]').count() < 2) throw new Error("Partition activity is missing derived digital movement labels.");
     await page.setViewportSize({ width: 360, height: 800 });
     const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (detailOverflow) throw new Error("Partition detail overflows a 360px phone viewport.");
@@ -120,6 +123,8 @@ async function main() {
     await page.locator("#searchInput").fill("E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
+    await transaction.locator(".transaction-breakdown summary").click();
+    if (await transaction.locator('[data-movement-mode="digital"]').count() !== 2) throw new Error("Grouped transfer movements should each receive a digital composition label.");
     page.once("dialog", dialog => dialog.accept());
     await transaction.locator('[data-delete]').click();
     await page.getByText("Transaction deleted").waitFor();
