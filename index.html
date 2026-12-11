@@ -15,6 +15,7 @@
     <header class="topbar">
       <div class="brand-mark" aria-hidden="true">W</div>
       <div class="brand-copy"><strong>Wallet</strong><span>Money Tracker</span></div>
+      <button class="icon-button" id="restoreButton" aria-label="Restore backup" title="Restore backup">↧</button>
       <button class="icon-button" id="backupButton" aria-label="Export backup" title="Export backup">↥</button>
     </header>
 
@@ -27,26 +28,27 @@
         <article class="hero-card">
           <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
           <div class="hero-total" id="totalBalance">₱0.00</div>
-          <div class="hero-foot"><span id="accountCount">0 accounts</span><span id="transactionCount">0 transactions</span></div>
+          <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
         </article>
         <section class="info-panel" id="legacyImportPanel" hidden>
           <strong>Import your existing ledger</strong>
-          <p>Choose the plaintext or TSV export saved from your spreadsheet. The file is read locally and its transactions are stored only in this browser.</p>
+          <p>Choose the plaintext or TSV transaction export saved from your spreadsheet. Do not choose the formula-version export; it is a reference file, not an import file. The selected file is read locally and its transactions are stored only in this browser.</p>
           <button class="secondary-button" id="legacyImportButton" type="button">Choose spreadsheet export</button>
           <input id="legacyImportFile" type="file" accept=".txt,.tsv,text/plain" hidden>
         </section>
-        <div class="section-title"><h2>Accounts</h2><span>Current balances</span></div>
-        <div class="account-grid" id="accountGrid"><div class="empty-state">Loading your accounts…</div></div>
+        <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
+        <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
 
       <section class="screen" id="ledgerScreen">
         <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
-        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or account"></label>
-        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All accounts</button></div>
+        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or partition"></label>
+        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All partitions</button></div>
         <div class="ledger-summary" id="ledgerSummary"></div>
         <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
+        <button class="secondary-button load-more" id="loadMoreTransactions" type="button" hidden>Load more</button>
       </section>
 
       <section class="screen" id="addScreen">
@@ -54,31 +56,69 @@
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input id="descriptionInput" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
-          <div class="section-title form-section-title"><h2>Account movements</h2><span>Use negative values for outflow</span></div>
+          <div class="transfer-helper">
+            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Set up a digital transfer</button>
+            <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
+              <p>Move money between two digital partitions. Both sides are created together and the transfer nets to zero.</p>
+              <div class="transfer-fields">
+                <label class="field-label">From<input id="transferSource" list="accountNameList" placeholder="Source partition"></label>
+                <label class="field-label">To<input id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
+                <label class="field-label">Amount (₱)<input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+              </div>
+              <button class="secondary-button" id="applyTransferButton" type="button">Use transfer movements</button>
+              <p class="form-error" id="transferError" role="alert"></p>
+            </div>
+          </div>
+          <div class="section-title form-section-title"><h2>Partition movements</h2><span>Use negative values for outflow</span></div>
           <div id="movementRows"></div>
-          <button class="secondary-button" type="button" id="addMovementButton">＋ Add another account</button>
+          <button class="secondary-button" type="button" id="addMovementButton">＋ Add another partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
-          <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second account movement so both sides are recorded together.</p>
+          <p class="form-note">Enter physical cash as denomination counts, or enter a digital amount. For transfers, add a second partition movement so both sides are recorded together.</p>
           <button class="primary-button" type="submit">Save transaction</button>
           <p class="form-error" id="formError" role="alert"></p>
         </form>
       </section>
 
       <section class="screen" id="accountsScreen">
-        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All accounts</h1></div></div>
+        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><button class="text-button" id="reconcileButton" type="button">Reconcile cash</button></div>
         <div id="allAccounts" class="account-detail-list"></div>
-        <div class="info-panel"><strong>How balances work</strong><p>Each account balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple account movements but remain one transaction in the ledger.</p></div>
+        <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
       </section>
     </main>
 
-    <datalist id="accountNameList"></datalist>
-  <nav class="bottom-nav" aria-label="Main navigation">
+    <nav class="bottom-nav" aria-label="Main navigation">
       <button class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
       <button class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
       <button class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
-      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Accounts</small></button>
+      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
     </nav>
   </div>
+  <dialog id="editDialog" class="edit-dialog">
+    <form id="editForm" method="dialog">
+      <h2>Edit transaction</h2>
+      <label class="field-label">Description<input id="editDescription" maxlength="120" required></label>
+      <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
+      <div class="section-title form-section-title"><h2>Partition movements</h2><span>Amounts recalculate automatically</span></div>
+      <div id="editMovementRows"></div>
+      <button class="secondary-button" type="button" id="addEditMovementButton">＋ Add another partition</button>
+      <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
+      <p class="form-note">Physical cash is recalculated from denomination counts. Transfers remain grouped as one transaction. Existing import/source metadata is preserved.</p>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
+      <p class="form-error" id="editError" role="alert"></p>
+    </form>
+  </dialog>
+  <dialog id="reconcileDialog" class="edit-dialog reconcile-dialog">
+    <form id="reconcileForm" method="dialog">
+      <h2>Cash count</h2>
+      <p class="form-note">Compare a physical count with the denomination balance calculated from your ledger. This check is temporary and does not change any transaction or balance.</p>
+      <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
+      <div class="reconcile-denominations" id="reconcileDenominations"></div>
+      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter all nine denomination counts to compare.</div>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
+    </form>
+  </dialog>
+  <input id="restoreFile" type="file" accept="application/json,.json" hidden>
+  <datalist id="accountNameList"></datalist>
   <div class="toast" id="toast" role="status"></div>
   <script src="./js/app.js" defer></script>
 </body>
