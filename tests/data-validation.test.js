@@ -68,6 +68,15 @@ test("restore planning skips identical ids and adds only new records", () => {
   assert.deepEqual(plan.toAdd.map(record => record.id), ["t-2"]);
 });
 
+test("legacy import merge planning protects existing local records from ID collisions", () => {
+  const existing = [validRecord({ id: "legacy-1", description: "Local record" })];
+  const incoming = [validRecord({ id: "legacy-1", description: "Different imported row" })];
+  assert.throws(() => planBackupRestore(existing, incoming), /id conflict/);
+  const same = planBackupRestore([validRecord({ id: "legacy-1" })], [validRecord({ id: "legacy-1" })]);
+  assert.equal(same.toAdd.length, 0);
+  assert.equal(same.skipped, 1);
+});
+
 test("restore planning rejects conflicting ids without producing a write plan", () => {
   const existing = [validRecord()];
   const conflict = validRecord({ description: "Different transaction" });
