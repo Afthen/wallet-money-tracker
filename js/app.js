@@ -183,6 +183,8 @@ function renderLedger() {
   $("ledgerTransactions").innerHTML = filtered.length ? filtered.map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
 }
 function updateAccountOptions(names) {
+  const suggestions = $("accountNameList");
+  if (suggestions) suggestions.innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
   const filter = $("accountFilters");
   const current = selectedAccount;
   filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All accounts</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
@@ -205,7 +207,7 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => element.classList.remove("show"), 2300);
 }
-function movementTemplate(account = "Wallet") {
+function movementTemplate(account = "") {
   const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
   return '<div class="movement-card"><div class="movement-top"><input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Account name" placeholder="Account name"><button class="remove-movement" type="button" aria-label="Remove account movement">×</button></div><div class="movement-amount">Movement: <span class="movement-value">₱0.00</span></div><label class="denom-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><details class="denom-details"><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
 }
@@ -259,7 +261,7 @@ async function submitTransaction(event) {
     transactions.push(item);
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow("Wallet");
+    addMovementRow("");
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     $("formError").textContent = "";
     render();
@@ -286,7 +288,7 @@ async function init() {
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", renderLedger);
-    $("addMovementButton").addEventListener("click", () => addMovementRow("Vault"));
+    $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
