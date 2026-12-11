@@ -1,0 +1,186 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation } = require("../js/app.js");
+
+const validRecord = (overrides = {}) => ({
+  id: "t-1",
+  date: "2026-12-11",
+  description: "Transfer",
+  entries: [
+    { account: "Cash envelope / travel", counts: [0,0,0,0,1,0,0,0,0], digital: 12.5, amount: 62.5 },
+    { account: "Bank", counts: [0,0,0,0,0,0,0,0,0], digital: -62.5, amount: -62.5 }
+  ],
+  imported: false,
+  createdAt: "2026-12-11T00:00:00.000Z",
+  ...overrides
+});
+
+test("accepts supported backup and preserves arbitrary partition names and grouped movements", () => {
+  const records = validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord()] });
+  assert.equal(records.length, 1);
+  assert.equal(records[0].entries[0].account, "Cash envelope / travel");
+  assert.equal(records[0].entries.length, 2);
+  assert.equal(records[0].entries[0].amount, 62.5);
+  assert.equal(transactionNet(records[0]), 0);
+});
+
+test("rejects unsupported backup schema", () => {
+  assert.throws(() => validateBackup({ app: "Other", version: 1, transactions: [] }), /supported/);
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 2, transactions: [] }), /supported/);
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: {} }), /supported/);
+});
+
+test("rejects duplicate transaction ids before restore can write anything", () => {
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord(), validRecord()] }), /duplicate/);
+});
+
+test("rejects missing fields, malformed denominations, and non-finite amounts", () => {
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), description: " " }), /description/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [1], digital: 0 }] }), /nine/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: "NaN" }] }), /finite/);
+  const cashOutflow = validateTransactionRecord({ ...validRecord(), entries: [{ account: "Wallet", counts: [-1,0,0,0,0,0,0,0,0], digital: 0 }] });
+  assert.equal(cashOutflow.entries[0].amount, -1000);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [0.5,0,0,0,0,0,0,0,0], digital: 0 }] }), /whole numbers/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [null,0,0,0,0,0,0,0,0], digital: 0 }] }), /whole numbers/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: null }] }), /finite/);
+});
+
+test("recalculates movement amounts from denomination counts and digital amount", () => {
+  const record = validateTransactionRecord(validRecord());
+  assert.equal(entryAmount(record.entries[0]), 62.5);
+  assert.equal(record.entries[1].amount, -62.5);
+  assert.equal(transactionNet(record), 0);
+});
+
+test("preserves imported history metadata during validation", () => {
+  const imported = validRecord({ imported: true, sourceRow: 27, sourceNetAmount: 40 });
+  const checked = validateTransactionRecord(imported);
+  assert.equal(checked.imported, true);
+  assert.equal(checked.sourceRow, 27);
+  assert.equal(checked.sourceNetAmount, 40);
+});
+
+test("restore planning skips identical ids and adds only new records", () => {
+  const existing = [validRecord()];
+  const incoming = [validRecord(), validRecord({ id: "t-2", description: "New entry" })];
+  const plan = planBackupRestore(existing, incoming);
+  assert.equal(plan.skipped, 1);
+  assert.deepEqual(plan.toAdd.map(record => record.id), ["t-2"]);
+});
+
+test("legacy import merge planning protects existing local records from ID collisions", () => {
+  const existing = [validRecord({ id: "legacy-1", description: "Local record" })];
+  const incoming = [validRecord({ id: "legacy-1", description: "Different imported row" })];
+  assert.throws(() => planBackupRestore(existing, incoming), /id conflict/);
+  const same = planBackupRestore([validRecord({ id: "legacy-1" })], [validRecord({ id: "legacy-1" })]);
+  assert.equal(same.toAdd.length, 0);
+  assert.equal(same.skipped, 1);
+});
+
+test("restore planning rejects conflicting ids without producing a write plan", () => {
+  const existing = [validRecord()];
+  const conflict = validRecord({ description: "Different transaction" });
+  assert.throws(() => planBackupRestore(existing, [conflict]), /id conflict/);
+});
+
+test("reconciles grouped movements from a synthetic spreadsheet fixture", () => {
+  const zero = Array(9).fill(0);
+  const row = (date, description, partition, counts, digital, amount, net) =>
+    [date, description, partition, ...counts, digital, amount, net].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Mon, Jan 1", "Opening transfer", "Wallet", [0,0,0,0,1,0,0,0,0], 0, 50, 0),
+    row("", "", "Bank", zero, -50, -50, 0),
+    row("Tue, Jan 2", "Coffee", "Wallet", zero, -10, -10, -10),
+    row("Wed, Jan 3", "Savings", "Bank", zero, 25, 25, 25)
+  ].join("\n");
+  const transactions = parseLegacyTSV(source);
+  const balances = {};
+  let movements = 0;
+  for (const item of transactions) {
+    for (const entry of item.entries) {
+      movements++;
+      balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
+    }
+  }
+  const ending = Object.fromEntries(Object.entries(balances).map(([name, amount]) => [name, Number(amount.toFixed(2))]));
+  assert.equal(transactions.length, 3);
+  assert.equal(movements, 4);
+  assert.equal(Object.keys(balances).length, 2);
+  assert.deepEqual(ending, { Wallet: 40, Bank: -25 });
+  assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 15);
+});
+
+test("formats date inputs using the device's local calendar date", () => {
+  const localMidnight = new Date(2026, 11, 11, 0, 5, 0);
+  assert.equal(localDateString(localMidnight), "2026-12-11");
+});
+
+test("rejects formula-version spreadsheet exports instead of silently importing formula rows", () => {
+  const formulaExport = "Transaction Details\t\t\tDenominations\nDate\tDescription\tPartition\tAmount\nMon, Jan 1\tOpening balance\tWallet\t\"=ArrayFormula(LET(\n  row_sums, MMULT(N(D3:M), ({1000; 500; 200; 100; 50; 20; 10; 5; 1; 1}))\n))\"";
+  assert.throws(() => parseLegacyTSV(formulaExport), /formula-version.*plaintext\/TSV export/i);
+});
+
+test("imports negative physical denomination counts as cash outflows", () => {
+  const counts = [-1,0,0,0,0,0,0,0,0];
+  const row = ["Mon, Jan 1", "Cash purchase", "Wallet", ...counts, 0, -1000, -1000].join("\t");
+  const parsed = parseLegacyTSV(["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n"));
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].entries[0].counts[0], -1);
+  assert.equal(entryAmount(parsed[0].entries[0]), -1000);
+});
+
+test("partition composition separates physical denominations from digital balances", () => {
+  const records = [
+    { entries: [
+      { account: "Cash envelope", counts: [0,0,0,0,2,1,0,0,0], digital: 12.5 },
+      { account: "Cash envelope", counts: Array(9).fill(0), digital: -2.5 },
+      { account: "Bank / savings", counts: Array(9).fill(0), digital: 250.25 }
+    ] }
+  ];
+  const composition = getAccountComposition(records);
+  assert.equal(composition["Cash envelope"].cash, 120);
+  assert.equal(composition["Cash envelope"].digital, 10);
+  assert.equal(composition["Cash envelope"].total, 130);
+  assert.equal(composition["Cash envelope"].counts[4], 2);
+  assert.equal(composition["Cash envelope"].counts[5], 1);
+  assert.equal(composition["Bank / savings"].cash, 0);
+  assert.equal(composition["Bank / savings"].digital, 250.25);
+  assert.equal(composition["Bank / savings"].total, 250.25);
+});
+
+test("guided digital transfers create equal and opposite movements", () => {
+  const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].account, "Everyday wallet");
+  assert.equal(entries[0].digital, -125.75);
+  assert.equal(entries[1].account, "Savings");
+  assert.equal(entries[1].digital, 125.75);
+  assert.equal(entries[0].counts.length, 9);
+  assert.equal(entries[1].counts.length, 9);
+  assert.equal(entries[0].amount + entries[1].amount, 0);
+  assert.equal(transactionNet({ entries }), 0);
+});
+test("guided digital transfers reject missing, identical, or invalid inputs", () => {
+  assert.throws(() => buildDigitalTransfer("", "Savings", 10), /both/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
+});
+
+test("cash reconciliation compares denomination counts without changing ledger data", () => {
+  const expected = [1,0,0,0,2,1,0,0,0];
+  const counted = [1,0,0,0,1,1,0,0,0];
+  const result = calculateCashReconciliation(expected, counted);
+  assert.equal(result.expectedTotal, 1120);
+  assert.equal(result.countedTotal, 1070);
+  assert.equal(result.variance, -50);
+  assert.deepEqual(result.differences, [0,0,0,0,-1,0,0,0,0]);
+  assert.deepEqual(result.denominationDetails[4], { denomination: 50, expected: 2, counted: 1, difference: -1 });
+});
+test("cash reconciliation rejects incomplete and invalid physical counts", () => {
+  assert.throws(() => calculateCashReconciliation([0], [0]), /all nine/);
+  assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [1,0,0,0,0,0,0,0,-0.5]), /non-negative whole/);
+  assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [-1,0,0,0,0,0,0,0,0]), /non-negative whole/);
+});
