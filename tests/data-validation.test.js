@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore } = require("../js/app.js");
+const fs = require("node:fs");
+const path = require("node:path");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -67,4 +69,35 @@ test("restore planning rejects conflicting ids without producing a write plan", 
   const existing = [validRecord()];
   const conflict = validRecord({ description: "Different transaction" });
   assert.throws(() => planBackupRestore(existing, [conflict]), /id conflict/);
+});
+
+test("reconciles the original spreadsheet export to the verified ending balances", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "existing-google-sheets-wallet-money-tracker-plaintext.txt"), "utf8");
+  const transactions = parseLegacyTSV(source);
+  const balances = {};
+  let movements = 0;
+  for (const item of transactions) {
+    for (const entry of item.entries) {
+      movements++;
+      balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
+    }
+  }
+  const rounded = Object.fromEntries(Object.entries(balances).map(([name, amount]) => [name, Number(amount.toFixed(2))]));
+  const ending = Object.fromEntries(Object.entries(rounded).filter(([, amount]) => amount !== 0));
+  assert.equal(transactions.length, 1440);
+  assert.equal(movements, 1986);
+  assert.equal(Object.keys(balances).length, 33);
+  assert.deepEqual(ending, {
+    "Wallet": 350,
+    "GoTyme GoalSave": 71.42,
+    "GCash GSave": 41.16,
+    "Coin Purse": 77,
+    "Beep": 100,
+    "Maribank Wallet": 156.23,
+    "Finger Paint Set": 150,
+    "ASEAN Coins": 10,
+    "GoTyme GoRewards": 0.75,
+    "Maya Savings": 117.59
+  });
+  assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 1074.15);
 });
