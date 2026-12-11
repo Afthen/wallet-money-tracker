@@ -1,0 +1,19 @@
+{
+  "name": "Wallet Money Tracker",
+  "short_name": "Wallet Tracker",
+  "description": "Private, offline-first personal money tracker.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7fb",
+  "theme_color": "#101b2d",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
