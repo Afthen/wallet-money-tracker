@@ -148,8 +148,9 @@ async function main() {
           tx.onabort = () => { database.close(); reject(tx.error); };
         };
       }), concurrentRecord);
+      const failurePromise = raceTargetPage.waitForEvent("dialog");
       await confirmation.accept();
-      const failure = await raceTargetPage.waitForEvent("dialog");
+      const failure = await failurePromise;
       const message = failure.message;
       await failure.accept();
       return { confirmationText, message };
