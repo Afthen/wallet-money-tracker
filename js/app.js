@@ -467,6 +467,41 @@ async function deleteTransaction(id) {
   toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
 }
 
+function buildDigitalTransfer(source, destination, amount) {
+  const from = String(source ?? "").trim();
+  const to = String(destination ?? "").trim();
+  const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
+  if (!from || !to) throw new Error("Choose both a source and destination partition.");
+  if (from.toLocaleLowerCase() === to.toLocaleLowerCase()) throw new Error("Source and destination must be different partitions.");
+  if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
+  const counts = Array(DENOMINATIONS.length).fill(0);
+  return [
+    { account: from, counts: [...counts], digital: -value, amount: -value },
+    { account: to, counts: [...counts], digital: value, amount: value }
+  ];
+}
+function applyGuidedTransfer() {
+  const error = $("transferError");
+  error.textContent = "";
+  try {
+    const entries = buildDigitalTransfer($("transferSource").value, $("transferDestination").value, $("transferAmount").value);
+    const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const hasExistingValues = current.some(entry => entry.account || entry.amount !== 0);
+    if (hasExistingValues && !confirm("Replace the current partition movements with this transfer?")) return;
+    $("movementRows").innerHTML = "";
+    entries.forEach(entry => {
+      const card = addMovementRow(entry.account);
+      card.querySelector(".digital-input").value = String(entry.digital);
+      updateEntryTotal();
+    });
+    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].account + " → " + entries[1].account;
+    $("guidedTransferPanel").hidden = true;
+    $("guidedTransferButton").setAttribute("aria-expanded", "false");
+    toast("Balanced transfer movements added");
+  } catch (failure) {
+    error.textContent = failure.message;
+  }
+}
 async function submitTransaction(event) {
   event.preventDefault();
   const description = $("descriptionInput").value.trim();
@@ -510,6 +545,13 @@ async function init() {
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
+    $("guidedTransferButton").addEventListener("click", () => {
+      const panel = $("guidedTransferPanel");
+      panel.hidden = !panel.hidden;
+      $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
+      if (!panel.hidden) $("transferSource").focus();
+    });
+    $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
@@ -540,5 +582,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer };
 if (typeof document !== "undefined") init();
