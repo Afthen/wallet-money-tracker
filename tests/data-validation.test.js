@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -191,4 +191,22 @@ test("infers digital, cash, and mixed entry modes from existing movement data", 
   assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: 0 }), "cash");
   assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: -0.25 }), "mixed");
   assert.equal(inferMovementMode({ counts: zero, digital: 0 }), "digital");
+});
+
+test("aggregate cash and digital composition equals the sum of all partition balances", () => {
+  const records = [
+    { entries: [
+      { account: "Cash envelope", counts: [0,0,0,0,2,0,0,0,0], digital: 12.5 },
+      { account: "Bank", counts: Array(9).fill(0), digital: 250.25 }
+    ] },
+    { entries: [
+      { account: "Cash envelope", counts: [0,0,0,0,-1,0,0,0,0], digital: -2.5 },
+      { account: "Vault", counts: [0,0,0,1,0,0,0,0,0], digital: 0 }
+    ] }
+  ];
+  const aggregate = getTotalComposition(records);
+  assert.equal(aggregate.cash, 150);
+  assert.equal(aggregate.digital, 260.25);
+  assert.equal(aggregate.total, 410.25);
+  assert.equal(aggregate.cash + aggregate.digital, aggregate.total);
 });

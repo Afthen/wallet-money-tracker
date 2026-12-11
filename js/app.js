@@ -183,6 +183,12 @@ function getAccountComposition(records = transactions) {
   });
   return accounts;
 }
+function getTotalComposition(records = transactions) {
+  const accounts = Object.values(getAccountComposition(records));
+  const cash = accounts.reduce((sum, account) => sum + account.cash, 0);
+  const digital = accounts.reduce((sum, account) => sum + account.digital, 0);
+  return { cash, digital, total: cash + digital };
+}
 function getBalances() {
   return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
 }
@@ -297,11 +303,14 @@ function renderTransaction(item, actions = false) {
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
   const composition = getAccountComposition();
+  const aggregate = getTotalComposition();
   const balances = Object.fromEntries(Object.entries(composition).map(([name, account]) => [name, account.total]));
   const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
   if (selectedAccount !== "all" && !accountNames.includes(selectedAccount)) selectedAccount = "all";
-  const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
+  const total = aggregate.total;
   $("totalBalance").textContent = formatMoney(total);
+  $("totalCashBalance").textContent = formatMoney(aggregate.cash);
+  $("totalDigitalBalance").textContent = formatMoney(aggregate.digital);
   $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " partition" : " partitions");
   $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
   $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
@@ -718,5 +727,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();

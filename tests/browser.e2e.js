@@ -42,6 +42,7 @@ async function main() {
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Mixed mode did not combine digital and cash amounts.");
     await primaryMovement.locator(".movement-mode").selectOption("digital");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Digital mode included a hidden cash denomination.");
+    await primaryMovement.locator(".movement-mode").selectOption("mixed");
     await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
     await cashMovement.locator(".digital-input").fill("250");
@@ -59,24 +60,30 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
-    if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Initial transaction did not update the total balance.");
+    if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
+    if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
+    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
+    await page.setViewportSize({ width: 360, height: 800 });
+    const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (homeOverflow) throw new Error("Home balance composition overflows a 360px phone viewport.");
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
-    if (await opening.locator('[data-movement-mode="digital"]').count() !== 1) throw new Error("Digital movement type label is missing from the transaction breakdown.");
+    if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
-    if (await editedMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("Editor did not infer the existing digital movement mode.");
-    if (await editedMovement.locator(".denom-details").isVisible()) throw new Error("Digital records should reopen without physical denomination controls.");
+    if (await editedMovement.locator(".movement-mode").inputValue() !== "mixed") throw new Error("Editor did not infer the existing mixed movement mode.");
+    if (!(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed records should reopen with denomination controls visible.");
     await page.locator("#editDescription").fill("E2E edited opening balance");
     await page.locator("#editMovementRows .digital-input").first().fill("125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
     await page.locator("#searchInput").fill("E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
-    if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("Editing did not persist the revised amount.");
+    if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
 
     await page.locator('[data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E savings transfer");
@@ -90,7 +97,9 @@ async function main() {
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
-    if (!(await page.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed the overall total.");
+    if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
+    if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A digital transfer changed aggregate physical cash.");
+    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
 
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
@@ -100,10 +109,13 @@ async function main() {
 
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
-    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("100.00")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
+    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("1,100.00")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
+    if (!(await page.locator("#partitionCashBalance").innerText()).includes("1,000.00")) throw new Error("Partition detail did not preserve its physical cash composition.");
+    if (!(await page.locator("#partitionDigitalBalance").innerText()).includes("100.00")) throw new Error("Partition detail did not preserve its digital composition.");
     await page.locator("#partitionActivity").getByText("E2E edited opening balance").waitFor();
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
-    if (await page.locator('#partitionActivity [data-movement-mode="digital"]').count() < 2) throw new Error("Partition activity is missing derived digital movement labels.");
+    if (await page.locator('#partitionActivity [data-movement-mode="mixed"]').count() !== 1 ||
+        await page.locator('#partitionActivity [data-movement-mode="digital"]').count() !== 1) throw new Error("Partition activity did not distinguish mixed opening funds from the digital transfer.");
     await page.setViewportSize({ width: 360, height: 800 });
     const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (detailOverflow) throw new Error("Partition detail overflows a 360px phone viewport.");
@@ -114,9 +126,10 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
     await page.locator("#reconcileButton").click();
-    await page.locator("#reconcileDenominations input").first().fill("0");
-    for (const input of await page.locator("#reconcileDenominations input").all()) await input.fill("0");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("0")) throw new Error("Cash reconciliation did not calculate a zero-cash result.");
+    const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
+    for (const input of reconciliationCounts) await input.fill("0");
+    await reconciliationCounts[0].fill("1");
+    if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
