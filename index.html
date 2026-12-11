@@ -79,8 +79,11 @@
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
-      <label class="field-label">Partition movements (JSON)<textarea id="editEntries" rows="9" spellcheck="false" required></textarea></label>
-      <p class="form-note">Each movement uses an account name, nine denomination counts, a digital amount, and an amount. Editing preserves the transaction's import/source metadata.</p>
+      <div class="section-title form-section-title"><h2>Partition movements</h2><span>Amounts recalculate automatically</span></div>
+      <div id="editMovementRows"></div>
+      <button class="secondary-button" type="button" id="addEditMovementButton">＋ Add another partition</button>
+      <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
+      <p class="form-note">Physical cash is recalculated from denomination counts. Transfers remain grouped as one transaction. Existing import/source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
       <p class="form-error" id="editError" role="alert"></p>
     </form>
