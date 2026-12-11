@@ -152,7 +152,7 @@ function renderAccountCard(name, amount) {
 function renderTransaction(item) {
   const net = transactionNet(item);
   const accounts = [...new Set(item.entries.map(entry => entry.account))];
-  const detail = accounts.join(" · ") || "No account";
+  const detail = accounts.join(" · ") || "No partition";
   const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
   return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div></article>';
 }
@@ -163,9 +163,9 @@ function render() {
   $("totalBalance").textContent = formatMoney(total);
   $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " partition" : " partitions");
   $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
-  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No accounts yet.</div>';
+  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
   $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
-  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No accounts yet.</div>';
+  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => '<div class="account-detail"><strong>' + escapeHTML(name) + '</strong><span>' + formatMoney(balances[name]) + '</span></div>').join("") : '<div class="empty-state">No partitions yet.</div>';
   const recent = [...transactions].reverse().slice(0, 6);
   $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
@@ -186,7 +186,7 @@ function renderLedger() {
 function updateAccountOptions(names) {
   const filter = $("accountFilters");
   const current = selectedAccount;
-  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All accounts</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
+  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
   filter.querySelectorAll("[data-account]").forEach(button => button.addEventListener("click", () => {
     selectedAccount = button.dataset.account;
     renderLedger();
