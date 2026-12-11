@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -183,4 +183,12 @@ test("cash reconciliation rejects incomplete and invalid physical counts", () =>
   assert.throws(() => calculateCashReconciliation([0], [0]), /all nine/);
   assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [1,0,0,0,0,0,0,0,-0.5]), /non-negative whole/);
   assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [-1,0,0,0,0,0,0,0,0]), /non-negative whole/);
+});
+
+test("infers digital, cash, and mixed entry modes from existing movement data", () => {
+  const zero = Array(9).fill(0);
+  assert.equal(inferMovementMode({ counts: zero, digital: 42.25 }), "digital");
+  assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: 0 }), "cash");
+  assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: -0.25 }), "mixed");
+  assert.equal(inferMovementMode({ counts: zero, digital: 0 }), "digital");
 });
