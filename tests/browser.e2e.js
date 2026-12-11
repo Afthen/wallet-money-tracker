@@ -21,13 +21,15 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   page.on("pageerror", error => failures.push(error.message));
   try {
     await page.goto("http://127.0.0.1:4173");
-    await page.locator("#accountGrid .empty-state").waitFor({ state: "detached", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
 
-    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E opening balance");
     await page.locator("#movementRows .account-input").first().fill("Everyday wallet");
     await page.locator("#movementRows .digital-input").first().fill("100");
