@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -129,4 +129,23 @@ test("imports negative physical denomination counts as cash outflows", () => {
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].entries[0].counts[0], -1);
   assert.equal(entryAmount(parsed[0].entries[0]), -1000);
+});
+
+test("partition composition separates physical denominations from digital balances", () => {
+  const records = [
+    { entries: [
+      { account: "Cash envelope", counts: [0,0,0,0,2,1,0,0,0], digital: 12.5 },
+      { account: "Cash envelope", counts: Array(9).fill(0), digital: -2.5 },
+      { account: "Bank / savings", counts: Array(9).fill(0), digital: 250.25 }
+    ] }
+  ];
+  const composition = getAccountComposition(records);
+  assert.equal(composition["Cash envelope"].cash, 120);
+  assert.equal(composition["Cash envelope"].digital, 10);
+  assert.equal(composition["Cash envelope"].total, 130);
+  assert.equal(composition["Cash envelope"].counts[4], 2);
+  assert.equal(composition["Cash envelope"].counts[5], 1);
+  assert.equal(composition["Bank / savings"].cash, 0);
+  assert.equal(composition["Bank / savings"].digital, 250.25);
+  assert.equal(composition["Bank / savings"].total, 250.25);
 });
