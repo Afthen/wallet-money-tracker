@@ -16,3 +16,19 @@
 .toast-action:disabled{opacity:.55}
 .toast{display:flex;align-items:center;gap:4px;max-width:calc(100vw - 28px);white-space:normal}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+
+.account-composition{display:block;padding:0;overflow:hidden}
+.account-composition summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;cursor:pointer}
+.account-composition summary::-webkit-details-marker{display:none}
+.account-composition summary:after{content:"＋";color:var(--muted);font-size:14px}
+.account-composition[open] summary:after{content:"−"}
+.account-composition summary strong{min-width:0;overflow-wrap:anywhere}
+.account-composition summary span{white-space:nowrap}
+.composition-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:0 15px 12px}
+.composition-grid>div{background:#f6f8fc;border-radius:10px;padding:10px}
+.composition-grid small,.composition-grid b{display:block}
+.composition-grid small{font-size:9px;color:var(--muted);margin-bottom:4px}
+.composition-grid b{font-size:12px}
+.composition-denominations{display:flex;flex-wrap:wrap;gap:6px;padding:0 15px 14px}
+.composition-denominations span{font-size:10px;color:#52627a;background:#eef2f8;border-radius:20px;padding:5px 8px}
+.composition-empty{font-size:10px;color:var(--muted);padding:0 15px 14px;margin:0}
