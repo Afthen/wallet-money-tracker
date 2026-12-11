@@ -84,6 +84,22 @@
         <div id="allAccounts" class="account-detail-list"></div>
         <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
       </section>
+
+      <section class="screen" id="partitionDetailScreen">
+        <div class="screen-heading partition-detail-heading">
+          <div><button class="text-button" id="backToPartitions" type="button">← All partitions</button><p class="eyebrow">PARTITION</p><h1 id="partitionDetailName">Partition</h1></div>
+          <button class="text-button" id="partitionReconcileButton" type="button">Count cash</button>
+        </div>
+        <article class="hero-card partition-balance-card">
+          <div class="hero-top"><span>Current balance</span><span class="hero-currency">PHP · ₱</span></div>
+          <div class="hero-total" id="partitionDetailBalance">₱0.00</div>
+          <div class="hero-foot"><span id="partitionCashBalance">Cash ₱0.00</span><span id="partitionDigitalBalance">Digital ₱0.00</span></div>
+        </article>
+        <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
+        <div id="partitionDenominations" class="composition-denominations partition-denomination-list"></div>
+        <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" id="partitionSeeAll" type="button">See all</button></div>
+        <div class="transaction-list" id="partitionActivity"></div>
+      </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Main navigation">
