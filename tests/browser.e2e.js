@@ -63,7 +63,7 @@ async function main() {
     if (!(await page.locator("#reconcileResult").innerText()).includes("0")) throw new Error("Cash reconciliation did not calculate a zero-cash result.");
     await page.locator("#closeReconcile").click();
 
-    await page.locator('[data-screen="ledgerScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
