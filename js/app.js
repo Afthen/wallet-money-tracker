@@ -124,13 +124,14 @@ function transactionNet(item) {
     return sum + amount;
   }, 0);
 }
+let needsLegacyImport = false;
 async function importLegacyIfNeeded() {
-  if (await getMeta("legacyImportComplete")) return;
-  const response = await fetch("./existing-google-sheets-wallet-money-tracker-plaintext.txt", { cache: "no-store" });
-  if (!response.ok) throw new Error("Could not load the original spreadsheet export (" + response.status + ").");
-  const legacyText = await response.text();
-  const parsed = parseLegacyTSV(legacyText);
-  if (!parsed.length) throw new Error("The spreadsheet export was found, but no transaction rows could be read.");
+  needsLegacyImport = !(await getMeta("legacyImportComplete"));
+}
+async function importLegacyFile(file) {
+  if (!file) return;
+  const parsed = parseLegacyTSV(await file.text());
+  if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
   const storeTx = db.transaction(STORE, "readwrite");
   const objectStore = storeTx.objectStore(STORE);
   parsed.forEach(item => objectStore.put(item));
@@ -139,7 +140,11 @@ async function importLegacyIfNeeded() {
     storeTx.onerror = () => reject(storeTx.error);
     storeTx.onabort = () => reject(storeTx.error || new Error("Import was interrupted."));
   });
-  await setMeta("legacyImportComplete", { importedAt: new Date().toISOString(), count: parsed.length, source: "existing-google-sheets-wallet-money-tracker-plaintext.txt" });
+  await setMeta("legacyImportComplete", { importedAt: new Date().toISOString(), count: parsed.length, source: file.name || "local spreadsheet export" });
+  needsLegacyImport = false;
+  transactions = await getAllTransactions();
+  render();
+  toast(parsed.length.toLocaleString() + " historical transactions imported");
 }
 function formatMoney(value) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
@@ -168,6 +173,7 @@ function renderTransaction(item) {
   return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div></article>';
 }
 function render() {
+  $("legacyImportPanel").hidden = !needsLegacyImport;
   const balances = getBalances();
   const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
   const total = Object.values(balances).reduce((sum, value) => sum + value, 0);
@@ -296,6 +302,14 @@ async function init() {
     addMovementRow("");
     $("dateInput").value = new Date().toISOString().slice(0, 10);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
+    $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
+    $("legacyImportFile").addEventListener("change", async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try { await importLegacyFile(file); }
+      catch (error) { alert("Import failed: " + error.message); }
+      finally { event.target.value = ""; }
+    });
     $("searchInput").addEventListener("input", renderLedger);
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
