@@ -178,7 +178,7 @@ function renderLedger() {
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
     return accountMatch && textMatch;
   });
-  $("ledgerSummary").textContent = filtered.length.toLocaleString() + " transactions shown";
+  $("ledgerSummary").textContent = Math.min(filtered.length, ledgerLimit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(renderTransaction).join("") : '<div class="empty-state">No matching transactions.</div>';
   const more = $("loadMoreTransactions");
   if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
