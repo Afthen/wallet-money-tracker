@@ -16,6 +16,7 @@ A modern, Android-first personal money tracker built with plain HTML, CSS, and J
 - Shows each partition's balance composition as physical denomination counts plus digital value; this is a read-only view of the existing ledger, not a separate mutable balance.
 - Provides a non-destructive cash-count reconciliation check: enter all nine physical denomination counts to compare counted cash with the partition's ledger-derived cash value; it does not silently post adjustments.
 - Provides a guided digital transfer helper that creates equal-and-opposite source/destination movements in one transaction; physical cash transfers remain available through the denomination-aware manual movement form.
+- Suggests up to eight recent distinct transaction descriptions during entry while keeping the description field free-form.
 - Includes deterministic Node regression tests for backup validation and ledger accounting, plus static checks for duplicate HTML IDs, unresolved JavaScript ID references, remote app dependencies, and responsive breakpoints.
 - Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
 - Avoids remote font/CDN dependencies.
