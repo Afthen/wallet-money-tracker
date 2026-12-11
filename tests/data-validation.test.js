@@ -105,3 +105,12 @@ test("formats date inputs using the device's local calendar date", () => {
   const localMidnight = new Date(2026, 11, 11, 0, 5, 0);
   assert.equal(localDateString(localMidnight), "2026-12-11");
 });
+
+test("imports negative physical denomination counts as cash outflows", () => {
+  const counts = [-1,0,0,0,0,0,0,0,0];
+  const row = ["Mon, Jan 1", "Cash purchase", "Wallet", ...counts, 0, -1000, -1000].join("\\t");
+  const parsed = parseLegacyTSV(["Synthetic export", "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet", row].join("\\n"));
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].entries[0].counts[0], -1);
+  assert.equal(entryAmount(parsed[0].entries[0]), -1000);
+});
