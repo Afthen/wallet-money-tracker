@@ -108,6 +108,11 @@ test("formats date inputs using the device's local calendar date", () => {
   assert.equal(localDateString(localMidnight), "2026-12-11");
 });
 
+test("rejects formula-version spreadsheet exports instead of silently importing formula rows", () => {
+  const formulaExport = "Transaction Details\t\t\tDenominations\nDate\tDescription\tPartition\tAmount\nMon, Jan 1\tOpening balance\tWallet\t\"=ArrayFormula(LET(\n  row_sums, MMULT(N(D3:M), ({1000; 500; 200; 100; 50; 20; 10; 5; 1; 1}))\n))\"";
+  assert.throws(() => parseLegacyTSV(formulaExport), /formula-version.*plaintext\/TSV export/i);
+});
+
 test("imports negative physical denomination counts as cash outflows", () => {
   const counts = [-1,0,0,0,0,0,0,0,0];
   const row = ["Mon, Jan 1", "Cash purchase", "Wallet", ...counts, 0, -1000, -1000].join("\t");
