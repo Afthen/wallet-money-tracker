@@ -34,7 +34,7 @@ async function main() {
     await page.locator("#movementRows .account-input").first().fill("Everyday wallet");
     await page.locator("#movementRows .digital-input").first().fill("100");
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.getByText("E2E opening balance").waitFor();
+    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Initial transaction did not update the total balance.");
 
     await page.locator('[data-screen="addScreen"]').click();
