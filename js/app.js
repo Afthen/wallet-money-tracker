@@ -185,6 +185,47 @@ function getAccountComposition(records = transactions) {
 function getBalances() {
   return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
 }
+function calculateCashReconciliation(expectedCounts, countedCounts) {
+  if (!Array.isArray(expectedCounts) || expectedCounts.length !== DENOMINATIONS.length ||
+      !Array.isArray(countedCounts) || countedCounts.length !== DENOMINATIONS.length) {
+    throw new Error("A cash count must include all nine denominations.");
+  }
+  const counted = countedCounts.map(value => {
+    const number = typeof value === "number" ? value : Number(String(value ?? "").trim());
+    if (!Number.isSafeInteger(number) || number < 0) throw new Error("Counted cash must use non-negative whole numbers.");
+    return number;
+  });
+  const expected = expectedCounts.map(value => numeric(value));
+  const expectedTotal = expected.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+  const countedTotal = counted.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+  const differences = counted.map((count, index) => count - expected[index]);
+  return { expectedTotal, countedTotal, variance: countedTotal - expectedTotal, differences };
+}
+function refreshReconcileResult() {
+  const account = $("reconcileAccount").value;
+  const inputs = [...$("reconcileDenominations").querySelectorAll("[data-count-denom]")];
+  const values = inputs.map(input => input.value.trim());
+  const result = $("reconcileResult");
+  if (!account) { result.textContent = "Choose a partition."; return; }
+  if (values.some(value => value === "")) { result.textContent = "Enter all nine denomination counts to compare."; return; }
+  try {
+    const expected = getAccountComposition()[account]?.counts || Array(DENOMINATIONS.length).fill(0);
+    const comparison = calculateCashReconciliation(expected, values);
+    const variance = comparison.variance;
+    result.innerHTML = '<div class="reconcile-totals"><span>Ledger cash<b>' + formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (variance === 0 ? "balanced" : "unbalanced") + '">' + (variance > 0 ? "Over by " : variance < 0 ? "Short by " : "Balanced · ") + formatMoney(Math.abs(variance)) + '</strong>';
+  } catch (error) {
+    result.textContent = error.message;
+  }
+}
+function openCashReconciliation() {
+  const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
+  $("reconcileAccount").innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join("");
+  $("reconcileDenominations").innerHTML = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("");
+  $("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
+  if (!names.length) { toast("Import or add a partition before reconciling cash"); return; }
+  $("reconcileDialog").showModal();
+  $("reconcileDenominations").querySelector("input")?.focus();
+}
 function renderAccountDetail(name, account) {
   const denominationRows = account.counts.map((count, index) => count
     ? '<span>₱' + DENOMINATIONS[index] + ' × ' + count.toLocaleString() + '</span>'
@@ -545,6 +586,10 @@ async function init() {
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
+    $("reconcileButton").addEventListener("click", openCashReconciliation);
+    $("reconcileAccount").addEventListener("change", refreshReconcileResult);
+    $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
+    $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
@@ -582,5 +627,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer, calculateCashReconciliation };
 if (typeof document !== "undefined") init();
