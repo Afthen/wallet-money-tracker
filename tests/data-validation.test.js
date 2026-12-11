@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, buildDigitalTransfer } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -148,4 +148,23 @@ test("partition composition separates physical denominations from digital balanc
   assert.equal(composition["Bank / savings"].cash, 0);
   assert.equal(composition["Bank / savings"].digital, 250.25);
   assert.equal(composition["Bank / savings"].total, 250.25);
+});
+
+test("guided digital transfers create equal and opposite movements", () => {
+  const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].account, "Everyday wallet");
+  assert.equal(entries[0].digital, -125.75);
+  assert.equal(entries[1].account, "Savings");
+  assert.equal(entries[1].digital, 125.75);
+  assert.equal(entries[0].counts.length, 9);
+  assert.equal(entries[1].counts.length, 9);
+  assert.equal(entries[0].amount + entries[1].amount, 0);
+  assert.equal(transactionNet({ entries }), 0);
+});
+test("guided digital transfers reject missing, identical, or invalid inputs", () => {
+  assert.throws(() => buildDigitalTransfer("", "Savings", 10), /both/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
+  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
 });
