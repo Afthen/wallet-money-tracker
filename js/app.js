@@ -173,7 +173,7 @@ function getAccountComposition(records = transactions) {
   const accounts = {};
   records.forEach(item => item.entries.forEach(entry => {
     if (!accounts[entry.account]) accounts[entry.account] = { counts: Array(DENOMINATIONS.length).fill(0), digital: 0 };
-    entry.counts.forEach((count, index) => { accounts[entry.account].counts[index] += numeric(count); });
+    (Array.isArray(entry.counts) ? entry.counts : []).forEach((count, index) => { if (index < DENOMINATIONS.length) accounts[entry.account].counts[index] += numeric(count); });
     accounts[entry.account].digital += numeric(entry.digital);
   }));
   Object.values(accounts).forEach(account => {
