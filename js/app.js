@@ -252,7 +252,7 @@ async function submitTransaction(event) {
   const description = $("descriptionInput").value.trim();
   const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
   if (!description) return;
-  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs an account name."; return; }
+  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
   const item = { id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() };
   try {
