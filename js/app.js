@@ -430,7 +430,7 @@ async function restoreBackupFile(file) {
   await new Promise((resolve, reject) => {
     const tx = db.transaction([STORE, META], "readwrite");
     const store = tx.objectStore(STORE);
-    plan.toAdd.forEach(record => store.put(record));
+    plan.toAdd.forEach(record => store.add(record));
     if (importComplete || hasHistoricalData) {
       tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
     }
