@@ -55,8 +55,9 @@ function saveTransaction(item) {
 function moneyNumber(value) {
   const raw = String(value ?? "").trim();
   if (!raw || raw === "—" || raw === "-") return 0;
-  const negative = /^\(.*\)$/.test(raw);
-  const number = Number(raw.replace(/[₱,\s()]/g, ""));
+  const cleaned = raw.replace(/[₱,\s]/g, "");
+  const negative = /\(.*\)/.test(cleaned);
+  const number = Number(cleaned.replace(/[()]/g, ""));
   return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
 }
 function numeric(value) {
