@@ -35,5 +35,11 @@ jobs:
               fs.mkdirSync(require('path').dirname(path), { recursive: true });
               fs.writeFileSync(path, content);
             }
+      - name: Install dependencies
+        run: npm install
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Run regression suite
         run: npm test
+      - name: Run browser end-to-end test
+        run: npm run test:e2e
