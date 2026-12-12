@@ -292,14 +292,11 @@ function readMovement(card) {
   });
 }
 function updateEntryTotal(containerId = "movementRows") {
-  const movements = [...$(containerId).querySelectorAll(".movement-card")];
-  let total = 0;
-  movements.forEach(card => {
-    const entry = readMovement(card);
-    total += entry.amount;
-    card.querySelector(".movement-value").textContent = formatMoney(entry.amount);
-  });
-  $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet").textContent = formatMoney(total);
+  movementFormFunctions.updateMovementTotals(
+    $(containerId),
+    $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet"),
+    { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
+  );
 }
 async function exportBackup() {
   const backup = { app: "Wallet Money Tracker", version: 1, exportedAt: new Date().toISOString(), transactions };
