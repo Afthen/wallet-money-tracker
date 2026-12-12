@@ -323,3 +323,20 @@ test("merged description cells carry forward across multiple partition movements
   assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Vault"]);
   assert.deepEqual(records[0].entries.map(entryAmount), [-100, 100]);
 });
+
+test("retains movement values when vertically merged description and partition cells are both blank", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet",
+    row("Sun, Jan 4", "Merged asset movement", "Wallet", [0,0,0,1,0,0,0,0,0]),
+    row("", "", "", [0,0,0,0,1,0,0,0,0]),
+    row("", "", "", Array(9).fill(0))
+  ].join("\\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 1);
+  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Merged asset movement"]);
+  assert.deepEqual(records[0].entries.map(entryAmount), [100, 50]);
+  assert.equal(transactionNet(records[0]), 150);
+});
