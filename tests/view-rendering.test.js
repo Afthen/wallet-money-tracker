@@ -130,7 +130,7 @@ test("reconciliation result renders balanced totals and the all-match note", () 
     variance: 0,
     denominationDetails: [{ denomination: 50, expected: 3, counted: 3, difference: 0 }]
   }, helpers);
-  assert.match(html, /class="reconcile-variance balanced">Balanced · ₱150\.00/);
+  assert.match(html, /class="reconcile-variance balanced">Balanced · ₱0\.00/);
   assert.match(html, /class="reconcile-match-note">All denomination counts match\./);
   assert.doesNotMatch(html, /reconcile-mismatches/);
 });
