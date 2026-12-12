@@ -1,5 +1,6 @@
 name: Regression tests
 # Materialize TypeScript contracts and the app-shell assets exercised by CI.
+# Keep each review branch independently testable before its dependencies merge.
 
 on:
   push:
