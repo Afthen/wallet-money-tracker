@@ -217,6 +217,7 @@ test("guided digital transfers create equal and opposite movements", () => {
   const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
   assert.equal(entries.length, 2);
   assert.equal(entries[0].account, "Everyday wallet");
+  assert.equal(entries[1].counts.every(count => count === 0), true);
   assert.equal(entries[0].digital, -125.75);
   assert.equal(entries[1].account, "Savings");
   assert.equal(entries[1].digital, 125.75);
@@ -228,6 +229,8 @@ test("guided digital transfers create equal and opposite movements", () => {
 test("guided digital transfers reject missing, identical, or invalid inputs", () => {
   assert.throws(() => buildDigitalTransfer("", "Savings", 10), /both/);
   assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
+  assert.throws(() => buildDigitalTransfer("  Wallet ", "wallet  ", 10), /different/);
+  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].account, "Wallet");
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
 });
@@ -256,6 +259,8 @@ test("infers digital, cash, and mixed entry modes from existing movement data", 
   assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: 0 }), "cash");
   assert.equal(inferMovementMode({ counts: [1, ...zero.slice(1)], digital: -0.25 }), "mixed");
   assert.equal(inferMovementMode({ counts: zero, digital: 0 }), "digital");
+  assert.equal(inferMovementMode(null), "digital");
+  assert.equal(inferMovementMode(undefined), "digital");
 });
 
 test("aggregate cash and digital composition equals the sum of all partition balances", () => {
