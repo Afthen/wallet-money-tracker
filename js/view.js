@@ -51,6 +51,14 @@ var WalletView;
         return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
+    function renderAccountFilters(names, selectedAccount, escapeHTML) {
+        return '<button class="filter-chip ' + (selectedAccount === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name => '<button class="filter-chip ' + (selectedAccount === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
+    }
+    WalletView.renderAccountFilters = renderAccountFilters;
+    function renderDescriptionSuggestions(descriptions, escapeHTML) {
+        return descriptions.map(description => '<option value="' + escapeHTML(description) + '"></option>').join("");
+    }
+    WalletView.renderDescriptionSuggestions = renderDescriptionSuggestions;
     function buildDashboardViewModel(accounts, aggregate, transactions, selectedAccount, helpers) {
         const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
         const accountNames = accountEntries.map(([name]) => name);
