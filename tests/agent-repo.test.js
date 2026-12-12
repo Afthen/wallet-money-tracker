@@ -148,3 +148,14 @@ test("manifest includes the strict backup controller runtime and Pages asset", (
   assert.ok(manifest.pages.assets.includes("js/backup-controller.js"));
   assert.ok(manifest.ci.requiredFiles.includes("tests/backup-controller.test.js"));
 });
+
+
+test("manifest includes the strict legacy import controller runtime and Pages asset", () => {
+  assert.ok(manifest.generatedArtifacts.some(artifact =>
+    artifact.source === "src/legacy-import-controller.ts" &&
+    artifact.output === "js/legacy-import-controller.js" &&
+    artifact.tsconfig === "tsconfig.legacy-import-controller.json"
+  ));
+  assert.ok(manifest.pages.assets.includes("js/legacy-import-controller.js"));
+  assert.ok(manifest.ci.requiredFiles.includes("tests/legacy-import-controller.test.js"));
+});
