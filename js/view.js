@@ -154,7 +154,7 @@ var WalletView;
         const html = orderedKeys.map(key => {
             const heading = helpers.formatDateHeading ? helpers.formatDateHeading(key) : key || "Date unavailable";
             const rows = (groups.get(key) || []).map(item => helpers.renderTransaction(item, true)).join("");
-            return '<section class="ledger-day-group"><h3 class="ledger-day-heading">' + heading + '</h3><div class="ledger-day-items">' + rows + '</div></section>';
+            return '<section class="ledger-day-group"><h3 class="ledger-day-heading" data-date="' + key + '">' + heading + '</h3><div class="ledger-day-items">' + rows + '</div></section>';
         }).join("");
         return {
             summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown",
