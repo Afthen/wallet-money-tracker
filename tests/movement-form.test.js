@@ -1,10 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/domain.js");
+const domain = require("../js/domain.js");
 require("../js/movement-form.js");
 
 const form = globalThis.WalletMovementForm;
-const domain = globalThis.WalletDomain;
 const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const helpers = {
   denominations,
@@ -24,7 +23,8 @@ function fakeCard({ mode = "digital", account = " Wallet ", digital = "0", count
   for (const denomination of denominations) {
     controls.set('[data-denom="' + denomination + '"]', { value: String(counts[denomination] ?? 0) });
   }
-  return { querySelector: selector => controls.get(selector) || null, controls };
+  const card = { querySelector: selector => controls.get(selector) || null };
+  return { card, controls };
 }
 
 test("movement mode toggles digital and denomination controls exactly", () => {

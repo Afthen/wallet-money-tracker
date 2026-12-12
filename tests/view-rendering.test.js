@@ -8,7 +8,7 @@ const escapeHTML = value => String(value).replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[character]);
 const formatMoney = value => "₱" + Number(value).toFixed(2);
-const signedMoney = value => (value > 0 ? "+" : "") + formatMoney(value);
+const signedMoney = value => (value > 0 ? "+" : value < 0 ? "-" : "") + formatMoney(Math.abs(value));
 const entryAmount = entry => entry.amount;
 const numeric = value => Number(value) || 0;
 const transactionNet = item => item.entries.reduce((sum, entry) => sum + entry.amount, 0);
