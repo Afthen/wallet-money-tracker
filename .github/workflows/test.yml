@@ -175,8 +175,26 @@ jobs:
         run: node scripts/benchmark-backup-format.js
       - name: Benchmark canonical ledger representations
         run: npm run benchmark:ledger
+      - name: Restore canonical ledger benchmark cache
+        id: ledger_benchmark_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .benchmark-cache
+          key: ledger-indexeddb-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package.json', 'package-lock.json', '.github/workflows/test.yml') }}
       - name: Benchmark browser IndexedDB candidates
-        run: npm run benchmark:ledger:indexeddb
+        if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .benchmark-cache
+          npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
+      - name: Reuse prior ledger benchmark evidence
+        if: steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
+        run: cat .benchmark-cache/result.txt
+      - name: Save canonical ledger benchmark cache
+        if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
+        uses: actions/cache/save@v4
+        with:
+          path: .benchmark-cache
+          key: ledger-indexeddb-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package.json', 'package-lock.json', '.github/workflows/test.yml') }}
       - name: Run browser end-to-end test
         run: npm run test:e2e
       - name: Build and validate the Pages artifact
