@@ -23,7 +23,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'agent-repo.json', 'scripts/validate-agent-repo.js', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/agent-repo.test.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'AGENTS.md', 'agent-repo.json', 'scripts/validate-agent-repo.js', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/agent-repo.test.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
             const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.storage.json', 'tsconfig.view.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/storage.ts', 'src/view.ts', 'src/service-worker.ts', 'js/domain.js', 'js/storage.js', 'js/view.js', 'service-worker.js', '.github/workflows/deploy-pages.yml', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
