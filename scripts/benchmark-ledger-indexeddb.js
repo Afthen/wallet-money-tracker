@@ -16,6 +16,7 @@ async function run() {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
+    page.on("console", message => { if (message.text().startsWith("LEDGER_INDEXEDDB_PROGRESS ")) process.stdout.write(message.text() + "\\n"); });
     await page.goto("http://127.0.0.1:" + server.address().port);
     return await page.evaluate(async () => {
       const accountNames = ["Wallet", "Bank", "Reserve", "Travel envelope", "Cash jar", "Digital wallet", "Emergency fund"];
@@ -136,7 +137,7 @@ async function run() {
         return { metadata, movements };
       };
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
-      const scales = [1440, 50000, 100000];
+      const scales = [1440, 50000];
       const output = [];
       for (const count of scales) {
         const candidates = {};
@@ -163,7 +164,7 @@ async function run() {
           const queryRuns = [];
           const aggregateRuns = [];
           let resultCount = 0;
-          for (let repeat = 0; repeat < 5; repeat++) {
+          for (let repeat = 0; repeat < 3; repeat++) {
             const start = performance.now();
             if (kind === "legacy") resultCount = (await queryLegacy(db, dateStart, dateEnd, account)).length;
             else if (kind === "indexed") resultCount = (await queryIndexed(db, dateStart, dateEnd, account)).length;
@@ -194,8 +195,10 @@ async function run() {
             storageUsageDeltaBytes: Math.max(0, after - before),
             accountDateQueryMedianMs: Number(median(queryRuns).toFixed(3)),
             fullAggregationMedianMs: Number(median(aggregateRuns).toFixed(3)),
-            accountDateResultCount: resultCount
+            accountDateResultCount: resultCount,
+            measuredRepetitions: 3
           };
+          console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, candidate: kind, writeMs }));
           db.close();
           await remove(name);
         }
@@ -204,10 +207,11 @@ async function run() {
           throw new Error("IndexedDB candidates returned different account/date query result counts.");
         }
         output.push({ transactions: count, candidates });
+      console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, completed: true }));
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with synthetic records; 1,000-record write transactions; five query/aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with synthetic records; 1,000-record write transactions; three query/aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output
       };
     });
