@@ -109,6 +109,48 @@ var WalletDomain;
         ];
     }
     WalletDomain.buildDigitalTransfer = buildDigitalTransfer;
+    function validateTransactionRecord(item, denominations) {
+        if (!item || typeof item !== "object" || Array.isArray(item))
+            throw new Error("A transaction must be an object.");
+        const record = item;
+        if (typeof record.id !== "string" || !record.id.trim())
+            throw new Error("Every transaction needs a non-empty id.");
+        if (typeof record.description !== "string" || !record.description.trim())
+            throw new Error("Every transaction needs a description.");
+        if (typeof record.date !== "string" || !record.date.trim())
+            throw new Error("Every transaction needs a date.");
+        if (!Array.isArray(record.entries) || !record.entries.length)
+            throw new Error("Every transaction needs at least one partition movement.");
+        const entries = record.entries.map((value, index) => {
+            if (!value || typeof value !== "object" || Array.isArray(value))
+                throw new Error("Movement " + (index + 1) + " is invalid.");
+            const entry = value;
+            if (typeof entry.account !== "string" || !entry.account.trim())
+                throw new Error("Movement " + (index + 1) + " needs a partition name.");
+            if (!Array.isArray(entry.counts) || entry.counts.length !== denominations.length)
+                throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
+            const counts = entry.counts.map(value => {
+                const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+                if (!Number.isSafeInteger(number))
+                    throw new Error("Denomination counts must be whole numbers; use a negative count for cash outflow.");
+                return number;
+            });
+            const digital = typeof entry.digital === "number" ? entry.digital : typeof entry.digital === "string" && entry.digital.trim() ? Number(entry.digital) : NaN;
+            if (!Number.isFinite(digital))
+                throw new Error("Digital amounts must be finite numbers.");
+            const cashAmount = counts.reduce((sum, count, i) => sum + count * denominations[i], 0);
+            if (!Number.isSafeInteger(cashAmount))
+                throw new Error("The calculated physical cash amount exceeds the safe integer range.");
+            const amount = cashAmount + digital;
+            const cents = amount * 100;
+            const roundedCents = Math.round(cents);
+            if (!Number.isSafeInteger(roundedCents) || Math.abs(cents - roundedCents) > 1e-7)
+                throw new Error("The calculated movement amount must use whole cents within the safe precision range.");
+            return { ...entry, account: entry.account.trim(), counts, digital, amount };
+        });
+        return { ...record, description: record.description.trim(), entries };
+    }
+    WalletDomain.validateTransactionRecord = validateTransactionRecord;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
