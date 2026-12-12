@@ -58,7 +58,7 @@ function validateTaskGraph(issues) {
   const visiting = new Set(), visited = new Set();
   function visit(number, trail) { if (visiting.has(number)) { errors.push("issue hierarchy cycle: " + [...trail, number].map(x => "#" + x).join(" -> ")); return; } if (visited.has(number)) return; visiting.add(number); const node = nodes.get(number); for (const child of node && Array.isArray(node.metadata.children) ? node.metadata.children : []) if (nodes.has(child)) visit(child, [...trail, number]); visiting.delete(number); visited.add(number); }
   for (const number of nodes.keys()) visit(number, []);
-  const reserving = [...nodes.entries()].filter(([, node]) => RESERVING_STATES.has(node.metadata.readiness));
+  const reserving = [...nodes.entries()].filter(([, node]) => node.issue.state !== "closed" && RESERVING_STATES.has(node.metadata.readiness));
   for (let i = 0; i < reserving.length; i++) for (let j = i + 1; j < reserving.length; j++) {
     const [leftId, left] = reserving[i], [rightId, right] = reserving[j];
     const lp = Array.isArray(left.metadata.writeSet) ? left.metadata.writeSet : [], rp = Array.isArray(right.metadata.writeSet) ? right.metadata.writeSet : [];
@@ -75,7 +75,7 @@ function buildTaskQueue(issues) {
   for (const issue of Array.isArray(issues) ? issues : []) {
     let metadata;
     try { metadata = metadataFromIssue(issue); } catch { continue; }
-    if (!metadata || (Array.isArray(metadata.children) && metadata.children.length > 0)) continue;
+    if (!metadata || issue.state === "closed" || (Array.isArray(metadata.children) && metadata.children.length > 0)) continue;
     const reasons = [];
     if (metadata.readiness !== "ready") reasons.push("readiness is " + metadata.readiness);
     for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) reasons.push("blocker: " + blocker);
