@@ -8,7 +8,7 @@ const replaceMetadata=(issue,value)=>{
   const startMarker="<!-- agent-task:v1 -->",endMarker="<!-- /agent-task:v1 -->";
   const start=issue.body.indexOf(startMarker),end=issue.body.indexOf(endMarker,start);
   const fence=String.fromCharCode(96).repeat(3);
-  const block="\\n"+fence+"json\\n"+JSON.stringify(value)+"\\n"+fence+"\\n";
+  const block="\n"+fence+"json\n"+JSON.stringify(value)+"\n"+fence+"\n";
   issue.body=issue.body.slice(0,start+startMarker.length)+block+issue.body.slice(end);
 };
 test("accepts reciprocal hierarchy with disjoint active write sets",()=>assert.deepEqual(validateTaskGraph(fixture("valid-disjoint.json")),[]));
