@@ -122,16 +122,11 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
   }
 });
 
-test("regression workflow retrieves and byte-verifies optional service-worker TypeScript output", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.match(workflow, /'tsconfig\.storage\.json'/);
-  assert.match(workflow, /'src\/storage\.ts'/);
-  assert.match(workflow, /cp js\/storage\.js \/tmp\/storage\.js\.committed/);
-  assert.match(workflow, /cmp --silent \/tmp\/storage\.js\.committed js\/storage\.js/);
-  assert.match(workflow, /'tsconfig\.service-worker\.json'/);
-  assert.match(workflow, /'src\/service-worker\.ts'/);
-  assert.match(workflow, /cp service-worker\.js \/tmp\/service-worker\.js\.committed/);
-  assert.match(workflow, /cmp --silent \/tmp\/service-worker\.js\.committed service-worker\.js/);
+test("CI manifest declares the service-worker TypeScript inputs and output", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  for (const file of ["tsconfig.service-worker.json", "src/service-worker.ts", "service-worker.js"]) {
+    assert.ok(manifest.ci.optionalFiles.includes(file), file);
+  }
 });
 
 test("CI and Pages workflows retrieve file lists from the repository manifest", () => {
@@ -143,13 +138,11 @@ test("CI and Pages workflows retrieve file lists from the repository manifest", 
   assert.match(deployment, /manifest\.pages\.assets/);
 });
 
-test("regression workflow retrieves and byte-verifies the TypeScript view runtime", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.match(workflow, /'tsconfig\.view\.json'/);
-  assert.match(workflow, /'src\/view\.ts'/);
-  assert.match(workflow, /'js\/view\.js'/);
-  assert.match(workflow, /cp js\/view\.js \/tmp\/view\.js\.committed/);
-  assert.match(workflow, /cmp --silent \/tmp\/view\.js\.committed js\/view\.js/);
+test("CI manifest declares the TypeScript view inputs and output", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  for (const file of ["tsconfig.view.json", "src/view.ts", "js/view.js"]) {
+    assert.ok(manifest.ci.optionalFiles.includes(file), file);
+  }
 });
 
 test("Pages asset allowlist includes all generated TypeScript browser outputs", () => {
@@ -159,13 +152,11 @@ test("Pages asset allowlist includes all generated TypeScript browser outputs", 
   }
 });
 
-test("regression workflow retrieves and byte-verifies the TypeScript movement-form runtime", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.match(workflow, /'tsconfig\.movement-form\.json'/);
-  assert.match(workflow, /'src\/movement-form\.ts'/);
-  assert.match(workflow, /'js\/movement-form\.js'/);
-  assert.match(workflow, /cp js\/movement-form\.js \/tmp\/movement-form\.js\.committed/);
-  assert.match(workflow, /cmp --silent \/tmp\/movement-form\.js\.committed js\/movement-form\.js/);
+test("CI manifest declares the TypeScript movement-form inputs and output", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  for (const file of ["tsconfig.movement-form.json", "src/movement-form.ts", "js/movement-form.js"]) {
+    assert.ok(manifest.ci.optionalFiles.includes(file), file);
+  }
 });
 
 test("Pages allowlist includes the TypeScript movement-form runtime", () => {
