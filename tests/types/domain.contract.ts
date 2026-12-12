@@ -1,3 +1,6 @@
+import {
+  DENOMINATIONS
+} from "../../types/domain";
 import type {
   CashReconciliation,
   DigitalTransferMovements,
