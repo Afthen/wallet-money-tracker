@@ -1,9 +1,8 @@
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
   : globalThis.WalletDomain;
-const storageFunctions = typeof module !== "undefined" && module.exports
-  ? require("./storage.js")
-  : globalThis.WalletStorage;
+if (typeof module !== "undefined" && module.exports) require("./storage.js");
+const storageFunctions = globalThis.WalletStorage;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
