@@ -288,3 +288,38 @@ test("date ranges include both endpoints and reject unknown dates only when filt
   assert.equal(matchesDateRange("Date not recorded", "2026-01-01", ""), false);
   assert.equal(matchesDateRange("Date not recorded"), true);
 });
+
+test("merged-cell TSV rows preserve horizontal account fallback and vertical description carry-forward", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Sat, Mar 14", "Unassigned asset", "", [0,0,0,1,0,0,0,0,0]),
+    row("Mon, Mar 16", "Unassigned asset", "", [0,0,0,-1,0,0,0,0,0])
+  ].join("\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 2);
+  assert.equal(records[0].entries[0].account, "Unassigned asset");
+  assert.equal(entryAmount(records[0].entries[0]), 100);
+  assert.equal(entryAmount(records[1].entries[0]), -100);
+  const composition = getAccountComposition(records);
+  assert.equal(composition["Unassigned asset"].total, 0);
+  assert.equal(composition["Unassigned asset"].cash, 0);
+});
+
+test("merged description cells carry forward across multiple partition movements", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Sat, Mar 14", "Merged description", "Wallet", [0,0,0,-1,0,0,0,0,0]),
+    row("", "", "Vault", [0,0,0,1,0,0,0,0,0])
+  ].join("\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].description, "Merged description");
+  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Vault"]);
+  assert.deepEqual(records[0].entries.map(entryAmount), [-100, 100]);
+});
