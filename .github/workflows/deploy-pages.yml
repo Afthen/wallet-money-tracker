@@ -46,7 +46,7 @@ jobs:
             }
             const files = [...new Set(['agent-repo.json', ...pages.buildInputs, ...pages.assets])];
             for (const file of files) {
-              if (typeof file !== 'string' || file.startsWith('/') || file.includes('\\\\') ||
+              if (typeof file !== 'string' || file.startsWith('/') || file.includes('\\') ||
                   file.split('/').some(segment => !segment || segment === '.' || segment === '..')) {
                 throw new Error(`Unsafe Pages source path in agent-repo.json: ${file}`);
               }
