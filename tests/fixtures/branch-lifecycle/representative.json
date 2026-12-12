@@ -156,7 +156,10 @@
       "aheadBy": 5,
       "behindBy": 2,
       "changedPathCount": 3,
-      "sensitivePathWarning": true
+      "sensitivePathWarning": true,
+      "changedPaths": [
+        "existing-google-sheets-wallet-money-tracker-plaintext.txt"
+      ]
     }
   ]
 }
