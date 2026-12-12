@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const installer = path.join(__dirname, "..", "..", "scripts", "ci-install-dependencies.sh");
+const installer = path.join(__dirname, "..", "scripts", "ci-install-dependencies.sh");
 
 function invokeInstaller({ lockfile = false, event, ref }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "wallet-ci-install-"));
