@@ -256,26 +256,25 @@ async function renderLedger() {
   const startLabel = $("dateFromFilter").value;
   const endLabel = $("dateToFilter").value;
   const account = selectedAccount === "all" ? undefined : selectedAccount;
-  let records = [];
-  let total = 0;
-  let dateBounded = Boolean(startLabel || endLabel);
-  if (dateBounded) {
-    const start = startLabel ? transactionDateKey(startLabel) : "";
-    const end = endLabel ? transactionDateKey(endLabel) : "\uffff";
-    records = await storageFunctions.getTransactionsByDateRange(start, end, account);
-    total = records.length;
+  const dateBounded = Boolean(startLabel || endLabel);
+  const start = startLabel ? transactionDateKey(startLabel) : "";
+  const end = endLabel ? transactionDateKey(endLabel) : "\uffff";
+  let result;
+  if (dateBounded && query) {
+    result = await storageFunctions.searchTransactions(query, ledgerLimit, account, start, end);
+  } else if (dateBounded) {
+    result = await storageFunctions.getTransactionsByDateRange(start, end, account, ledgerLimit);
   } else if (query) {
-    const result = await storageFunctions.searchTransactions(query, ledgerLimit, account);
-    records = result.records;
-    total = result.total;
+    result = await storageFunctions.searchTransactions(query, ledgerLimit, account);
   } else if (account) {
-    records = await storageFunctions.getRecentTransactionsByAccount(account, ledgerLimit);
-    total = getAccountComposition()[account]?.transactionCount || 0;
+    result = {
+      records: await storageFunctions.getRecentTransactionsByAccount(account, ledgerLimit),
+      total: getAccountComposition()[account]?.transactionCount || 0
+    };
   } else {
-    records = await storageFunctions.getRecentTransactions(ledgerLimit);
-    total = totalTransactionCount;
+    result = { records: await storageFunctions.getRecentTransactions(ledgerLimit), total: totalTransactionCount };
   }
-  transactions = sortTransactions(records);
+  transactions = sortTransactions(result.records);
   const model = viewFunctions.buildLedgerView(
     transactions,
     query,
@@ -285,14 +284,13 @@ async function renderLedger() {
     transactions.length,
     { matchesDateRange, renderTransaction }
   );
-  $("ledgerSummary").textContent = dateBounded
-    ? model.summary
-    : Math.min(transactions.length, total).toLocaleString() + " of " + total.toLocaleString() + " transactions shown";
+  $("ledgerSummary").textContent =
+    Math.min(transactions.length, result.total).toLocaleString() + " of " + result.total.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = model.html;
   const more = $("loadMoreTransactions");
   if (more) {
-    more.hidden = dateBounded || transactions.length >= total;
-    more.textContent = "Load more (" + Math.max(0, total - transactions.length).toLocaleString() + " remaining)";
+    more.hidden = transactions.length >= result.total;
+    more.textContent = "Load more (" + Math.max(0, result.total - transactions.length).toLocaleString() + " remaining)";
   }
 }
 function updateAccountOptions(names) {
