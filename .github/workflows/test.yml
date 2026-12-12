@@ -23,7 +23,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
             const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'js/domain.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
@@ -46,17 +46,7 @@ jobs:
               fs.writeFileSync(path, content);
             }
       - name: Install dependencies
-        shell: bash
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/app-foundation" ]]; then
-            echo "Legacy app-foundation commit has no lockfile; using its isolated compatibility install."
-            npm install
-          else
-            echo "::error::package-lock.json is required outside legacy app-foundation pushes."
-            exit 1
-          fi
+        run: bash scripts/ci-install-dependencies.sh
       - name: Verify generated TypeScript runtime
         run: |
           if [ -f tsconfig.build.json ]; then
