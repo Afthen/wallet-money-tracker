@@ -103,3 +103,12 @@ test("rejects backslash paths in repository metadata", () => {
   changed.generatedArtifacts[0].source = "src\\\\outside.ts";
   assert.ok(validateAgentRepository(root, changed).some(error => error.includes("source must be a repository-relative path")));
 });
+
+test("manifest includes the strict UI controller runtime and Pages asset", () => {
+  assert.ok(manifest.generatedArtifacts.some(artifact =>
+    artifact.source === "src/ui-controller.ts" &&
+    artifact.output === "js/ui-controller.js" &&
+    artifact.tsconfig === "tsconfig.ui-controller.json"
+  ));
+  assert.ok(manifest.pages.assets.includes("js/ui-controller.js"));
+});
