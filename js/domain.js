@@ -86,16 +86,16 @@ var WalletDomain;
     }
     WalletDomain.getTotalComposition = getTotalComposition;
     function inferMovementMode(entry) {
-        const counts = entry === null || entry === void 0 ? void 0 : entry.counts;
+        const counts = entry?.counts;
         const hasCash = Array.isArray(counts) && counts.some(value => numeric(value) !== 0);
-        const hasDigital = numeric(entry === null || entry === void 0 ? void 0 : entry.digital) !== 0;
+        const hasDigital = numeric(entry?.digital) !== 0;
         return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
     }
     WalletDomain.inferMovementMode = inferMovementMode;
     function buildDigitalTransfer(source, destination, amount, denominations) {
-        const from = String(source !== null && source !== void 0 ? source : "").trim();
-        const to = String(destination !== null && destination !== void 0 ? destination : "").trim();
-        const value = typeof amount === "number" ? amount : Number(String(amount !== null && amount !== void 0 ? amount : "").trim());
+        const from = String(source ?? "").trim();
+        const to = String(destination ?? "").trim();
+        const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
         if (!from || !to)
             throw new Error("Choose both a source and destination partition.");
         if (from.toLocaleLowerCase() === to.toLocaleLowerCase())
