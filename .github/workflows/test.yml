@@ -23,27 +23,44 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'AGENTS.md', 'agent-repo.json', 'scripts/validate-agent-repo.js', 'tests/agent-repo.test.js', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
-            const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.storage.json', 'tsconfig.view.json', 'tsconfig.movement-form.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/storage.ts', 'src/view.ts', 'src/movement-form.ts', 'src/service-worker.ts', 'js/domain.js', 'js/storage.js', 'js/view.js', 'js/movement-form.js', 'service-worker.js', '.github/workflows/deploy-pages.yml', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
-            for (const path of [...requiredPaths, ...optionalPaths]) {
+            const path = require('path');
+            const manifestResponse = await github.rest.repos.getContent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path: 'agent-repo.json',
+              ref: context.sha
+            });
+            if (Array.isArray(manifestResponse.data) || manifestResponse.data.type !== 'file') {
+              throw new Error('Expected agent-repo.json at the triggering commit.');
+            }
+            const manifest = JSON.parse(Buffer.from(manifestResponse.data.content, 'base64').toString('utf8'));
+            const requiredPaths = manifest.ci && manifest.ci.requiredFiles;
+            const optionalPaths = manifest.ci && manifest.ci.optionalFiles;
+            if (!Array.isArray(requiredPaths) || !Array.isArray(optionalPaths) || !requiredPaths.includes('agent-repo.json')) {
+              throw new Error('agent-repo.json must declare ci.requiredFiles and ci.optionalFiles, including itself.');
+            }
+            for (const filePath of [...requiredPaths, ...optionalPaths]) {
               let response;
               try {
                 response = await github.rest.repos.getContent({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
-                  path,
+                  path: filePath,
                   ref: context.sha
                 });
               } catch (error) {
-                if (optionalPaths.includes(path) && error.status === 404) {
-                  core.info(`Optional source file not present at this commit: ${path}`);
+                if (optionalPaths.includes(filePath) && error.status === 404) {
+                  core.info(`Optional source file not present at this commit: ${filePath}`);
                   continue;
                 }
                 throw error;
               }
+              if (Array.isArray(response.data) || response.data.type !== 'file') {
+                throw new Error(`Expected a file at the triggering commit: ${filePath}`);
+              }
               const content = Buffer.from(response.data.content, 'base64');
-              fs.mkdirSync(require('path').dirname(path), { recursive: true });
-              fs.writeFileSync(path, content);
+              fs.mkdirSync(path.dirname(filePath), { recursive: true });
+              fs.writeFileSync(filePath, content);
             }
       - name: Install dependencies
         run: bash scripts/ci-install-dependencies.sh
