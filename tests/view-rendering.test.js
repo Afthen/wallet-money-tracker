@@ -136,3 +136,52 @@ test("ledger view clamps remaining count to zero below the page size", () => {
   assert.equal(model.moreHidden, true);
   assert.equal(model.moreText, "Load more (0 remaining)");
 });
+
+test("reconciliation result renders balanced totals and zero variance", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 150,
+    countedTotal: 150,
+    variance: 0,
+    denominationDetails: [{ denomination: 50, expected: 3, counted: 3, difference: 0 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance balanced">Balanced · ₱0\.00/);
+  assert.match(html, /class="reconcile-match-note">All denomination counts match\./);
+  assert.doesNotMatch(html, /reconcile-mismatches/);
+});
+
+test("reconciliation result renders positive overage and denomination mismatch", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 100,
+    countedTotal: 150,
+    variance: 50,
+    denominationDetails: [{ denomination: 50, expected: 2, counted: 3, difference: 1 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance unbalanced">Over by ₱50\.00/);
+  assert.match(html, /Ledger 2 · Counted 3 · \+1/);
+});
+
+test("reconciliation result renders negative shortage with signed denomination difference", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 150,
+    countedTotal: 100,
+    variance: -50,
+    denominationDetails: [{ denomination: 50, expected: 3, counted: 2, difference: -1 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance unbalanced">Short by ₱50\.00/);
+  assert.match(html, /Ledger 3 · Counted 2 · -1/);
+});
+
+test("reconciliation result preserves the supplied denomination order", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 600,
+    countedTotal: 700,
+    variance: 100,
+    denominationDetails: [
+      { denomination: 500, expected: 1, counted: 0, difference: -1 },
+      { denomination: 100, expected: 1, counted: 2, difference: 1 }
+    ]
+  }, helpers);
+  assert.ok(html.indexOf("<span>₱500</span>") < html.indexOf("<span>₱100</span>"));
+  assert.match(html, /Ledger 1 · Counted 0 · -1/);
+  assert.match(html, /Ledger 1 · Counted 2 · \+1/);
+});
