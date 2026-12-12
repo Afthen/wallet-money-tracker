@@ -61,6 +61,15 @@ namespace WalletView {
     return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
   }
 
+
+  export function renderMovementTemplate(
+    account: string,
+    helpers: Pick<ViewHelpers, "denominations" | "escapeHTML">
+  ): string {
+    const denominationFields = helpers.denominations.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
+    return '<div class="movement-card"><div class="movement-top"><span class="movement-title">Partition movement</span><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><label class="field-label movement-mode-label">Money type<select class="movement-mode"><option value="digital">Digital</option><option value="cash">Physical cash</option><option value="mixed">Cash + digital</option></select></label><label class="denom-field digital-field">Amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div><details class="denom-details" hidden><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
+  }
+
   export function renderTransaction(
     item: ViewTransaction,
     actions: boolean,
