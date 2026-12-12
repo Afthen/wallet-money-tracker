@@ -284,12 +284,36 @@ async function main() {
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
     const offlineErrors = [];
+    const offlineConsole = [];
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
+    offlinePage.on("console", message => offlineConsole.push(message.text()));
     await offlinePage.goto("http://127.0.0.1:4173");
-    await offlinePage.waitForFunction(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      return Boolean(registration && registration.active);
-    }, null, { timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "visible", timeout: 10000 });
+    try {
+      await offlinePage.waitForFunction(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return Boolean(registration && registration.active);
+      }, null, { timeout: 15000 });
+    } catch {
+      const state = await offlinePage.evaluate(async () => {
+        const supported = "serviceWorker" in navigator;
+        const registration = supported ? await navigator.serviceWorker.getRegistration() : null;
+        return {
+          supported,
+          secureContext: isSecureContext,
+          controller: Boolean(navigator.serviceWorker?.controller),
+          registration: registration ? {
+            scope: registration.scope,
+            active: registration.active?.state || null,
+            installing: registration.installing?.state || null,
+            waiting: registration.waiting?.state || null
+          } : null
+        };
+      });
+      throw new Error("Service worker did not activate: " + JSON.stringify(state) +
+        "; page errors: " + offlineErrors.join("; ") +
+        "; console: " + offlineConsole.join("; "));
+    }
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
