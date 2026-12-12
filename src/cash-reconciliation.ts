@@ -384,6 +384,34 @@ namespace WalletDomain {
     return result.filter(item => item.entries.length > 0).map(item => validateTransactionRecord(item, denominations));
   }
 
+  export interface DescriptionRecord {
+    description?: unknown;
+  }
+
+  export function localDateString(date = new Date()): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return year + "-" + month + "-" + day;
+  }
+
+  export function getRecentDescriptions<T extends DescriptionRecord>(records: readonly T[], limit = 8): string[] {
+    const maximum = Number.isSafeInteger(limit) ? Math.max(0, limit) : 8;
+    if (maximum === 0) return [];
+    const seen = new Set<string>();
+    const descriptions: string[] = [];
+    for (const record of [...records].reverse()) {
+      const description = typeof record.description === "string" ? record.description.trim() : "";
+      if (!description) continue;
+      const key = description.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      descriptions.push(description);
+      if (descriptions.length >= maximum) break;
+    }
+    return descriptions;
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;
