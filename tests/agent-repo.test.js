@@ -159,3 +159,9 @@ test("manifest includes the strict legacy import controller runtime and Pages as
   assert.ok(manifest.pages.assets.includes("js/legacy-import-controller.js"));
   assert.ok(manifest.ci.requiredFiles.includes("tests/legacy-import-controller.test.js"));
 });
+
+
+test("regression workflow builds the allowlisted Pages artifact", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/test.yml"), "utf8");
+  assert.match(workflow, /- name: Build allowlisted Pages artifact[\s\S]*?run: npm run build:pages/);
+});

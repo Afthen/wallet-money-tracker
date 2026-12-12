@@ -175,6 +175,8 @@ jobs:
           fi
       - name: Validate agent repository contract
         run: npm run validate:agent
+      - name: Build allowlisted Pages artifact
+        run: npm run build:pages
       - name: Run regression suite
         run: npm test
       - name: Run browser end-to-end test
