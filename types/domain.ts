@@ -40,11 +40,16 @@ export interface TransactionRecord {
   sourceNetAmount?: number;
 }
 
-export interface WalletBackupV1 {
+export type BackupMovementTuple = [number, DenominationCounts, number, number | null];
+export type BackupTransactionTuple = [
+  string, string, string, 0 | 1 | 2, string | null, number | null, number | null, BackupMovementTuple[]
+];
+export interface WalletBackupV2 {
   app: "Wallet Money Tracker";
-  version: 1;
-  exportedAt?: string;
-  transactions: TransactionRecord[];
+  version: 2;
+  exportedAt: string;
+  accounts: string[];
+  transactions: BackupTransactionTuple[];
 }
 
 export interface LegacyImportMetadata {

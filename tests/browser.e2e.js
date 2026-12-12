@@ -22,6 +22,14 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.__fullLedgerReads = 0;
+    const originalGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (...args) {
+      if (this.name === "transactions") window.__fullLedgerReads++;
+      return originalGetAll.apply(this, args);
+    };
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   const assertTouchTarget = async (locator, label) => {
@@ -73,6 +81,14 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    const initialStorageState = await page.evaluate(async () => ({
+      fullLedgerReads: window.__fullLedgerReads,
+      count: await WalletStorage.getTransactionCount(),
+      summaries: await WalletStorage.getAccountSummaries()
+    }));
+    if (initialStorageState.fullLedgerReads !== 0) throw new Error("App startup or dashboard refresh materialized the entire transaction store.");
+    if (initialStorageState.count !== 1 || initialStorageState.summaries.length !== 1 ||
+        initialStorageState.summaries[0].account !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction.");
     if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
@@ -97,6 +113,33 @@ async function main() {
     await page.locator("#descriptionInput").fill("E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator('[data-history-period="week"]').click();
+    const weekRange = await page.evaluate(() => {
+      const today = new Date();
+      const monday = new Date(today);
+      monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      const format = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+      return { start: format(monday), end: format(sunday) };
+    });
+    if (await page.locator("#dateFromFilter").inputValue() !== weekRange.start ||
+        await page.locator("#dateToFilter").inputValue() !== weekRange.end) throw new Error("This week navigation did not use Monday-to-Sunday calendar boundaries.");
+    await page.locator('[data-history-period="today"]').click();
+    const todayRange = await page.locator("#dateFromFilter").inputValue();
+    if (todayRange !== await page.locator("#dateToFilter").inputValue()) throw new Error("Today navigation did not select exactly one calendar day.");
+    await page.locator('[data-history-period="month"]').click();
+    const currentMonth = await page.locator("#historyMonth").inputValue();
+    if (!currentMonth) throw new Error("This month navigation did not expose the selected month.");
+    await page.locator("#historyMonth").fill("2026-01");
+    await page.locator("#historyMonth").dispatchEvent("change");
+    if (await page.locator("#dateFromFilter").inputValue() !== "2026-01-01" ||
+        await page.locator("#dateToFilter").inputValue() !== "2026-01-31") throw new Error("Direct month selection did not cover the complete selected month.");
+    await page.locator("#previousHistoryMonth").click();
+    if (await page.locator("#historyMonth").inputValue() !== "2025-12") throw new Error("Previous-month navigation did not cross the year boundary.");
+    await page.locator("#nextHistoryMonth").click();
+    if (await page.locator("#historyMonth").inputValue() !== "2026-01") throw new Error("Next-month navigation did not restore the selected month.");
+    await page.locator('.ledger-day-heading[data-date="2026-01-02"]').waitFor();
     const searchInput = page.locator("#searchInput");
     if (await searchInput.getAttribute("aria-label") !== "Search activity by description or partition") throw new Error("Activity search has no accessible name.");
     await searchInput.focus();
@@ -111,15 +154,23 @@ async function main() {
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
     await page.locator("#dateFromFilter").fill("2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Date filtering retained a transaction outside the selected range.");
+    await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "Invalid date range");
+    await page.locator("#ledgerTransactions").getByText("Start date must be on or before end date.").waitFor();
+    await page.locator("#dateToFilter").fill("2026-01-03");
+    await page.locator("#dateToFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "0 of 0 transactions shown");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("A valid empty date range returned a transaction.");
     await page.locator("#clearDateFilters").click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
@@ -161,6 +212,16 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A digital transfer changed aggregate physical cash.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
+
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#clearDateFilters").click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await page.locator('#accountFilters [data-account="Savings"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
+    await page.locator('#accountFilters [data-account="Everyday wallet"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
 
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
@@ -240,7 +301,7 @@ async function main() {
 
     restorePage.once("dialog", dialog => dialog.accept());
     await restorePage.locator("#restoreFile").setInputFiles(backupPath);
-    await restorePage.locator("#toast").getByText("0 transaction(s) restored").waitFor();
+    await restorePage.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("0 transaction(s) restored"));
     if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Restoring identical records created duplicates.");
 
     const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[2] += " conflict"; return tuple; }) };
@@ -274,6 +335,7 @@ async function main() {
     await historicalPage.locator("#dateFromFilter").fill("2026-01-04");
     await historicalPage.locator("#dateToFilter").fill("2026-01-04");
     await historicalPage.locator("#dateToFilter").dispatchEvent("change");
+    await historicalPage.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
     if (await historicalMatches.count() !== 1) throw new Error("A restored yearless historical date was not included in its 2026 calendar-date range.");
     await historicalMatches.getByText(historicalBackup.transactions[0][2]).waitFor();
@@ -291,18 +353,7 @@ async function main() {
     const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
       const confirmationText = confirmation.message();
       const concurrentRecord = await concurrentWriterPage.evaluate(({ tuple, accounts }) => { const item = WalletDomain.validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "synthetic", accounts, transactions: [tuple] }, [1000,500,200,100,50,20,10,5,1])[0]; item.description = "Concurrent conflicting record"; return item; }, { tuple: backup.transactions[1], accounts: backup.accounts });
-      await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
-        const request = indexedDB.open("wallet-money-tracker", 1);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          const tx = database.transaction("transactions", "readwrite");
-          tx.objectStore("transactions").add(record);
-          tx.oncomplete = () => { database.close(); resolve(); };
-          tx.onerror = () => { database.close(); reject(tx.error); };
-          tx.onabort = () => { database.close(); reject(tx.error); };
-        };
-      }), concurrentRecord);
+      await concurrentWriterPage.evaluate(record => WalletStorage.saveTransaction(record), concurrentRecord);
       const failurePromise = raceTargetPage.waitForEvent("dialog");
       await confirmation.accept();
       const failure = await failurePromise;
@@ -403,12 +454,12 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v43");
+      const current = await caches.open("wallet-money-tracker-v44");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v43")) throw new Error("The expected app-shell cache was not created.");
+    if (!cachedShell.names.includes("wallet-money-tracker-v44")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
@@ -427,6 +478,168 @@ async function main() {
     if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
     await offlineContext.setOffline(false);
     await offlineContext.close();
+
+    const migrationContext = await browser.newContext({ serviceWorkers: "block" });
+    const seedPage = await migrationContext.newPage();
+    await seedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await seedPage.goto("http://127.0.0.1:4173");
+    const legacyRecords = [
+      { id: "legacy-yearless", date: "Sun, Jan 4", description: "Legacy yearless record", entries: [{ account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 12.34 }], imported: true, sourceRow: 4 },
+      { id: "legacy-invalid", date: "2026-01-05", description: "Repairable record", entries: [{ account: "", counts: [0,0,0,0,0,0,0,0,0], digital: 0 }] }
+    ];
+    await seedPage.evaluate(records => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("transactions", { keyPath: "id" });
+        db.createObjectStore("metadata", { keyPath: "key" });
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("transactions", "readwrite");
+        for (const record of records) tx.objectStore("transactions").put(record);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }), legacyRecords);
+    const migrationPage = await migrationContext.newPage();
+    await migrationPage.goto("http://127.0.0.1:4173");
+    await migrationPage.locator("#accountGrid").getByText(/Unable to load your tracker/).waitFor();
+    const failedUpgradeState = await seedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const store = db.transaction("transactions", "readonly").objectStore("transactions");
+        const state = { version: db.version, stores: Array.from(db.objectStoreNames), indexes: Array.from(store.indexNames) };
+        db.close();
+        resolve(state);
+      };
+    }));
+    if (failedUpgradeState.version !== 1 || failedUpgradeState.stores.includes("accountSummaries") || failedUpgradeState.indexes.length !== 0) {
+      throw new Error("A failed IndexedDB migration left partial schema changes: " + JSON.stringify(failedUpgradeState));
+    }
+    await seedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("transactions", "readwrite");
+        const store = tx.objectStore("transactions");
+        const get = store.get("legacy-invalid");
+        get.onsuccess = () => {
+          const record = get.result;
+          record.entries[0].account = "Wallet";
+          store.put(record);
+        };
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }));
+    await migrationPage.reload();
+    await migrationPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("12.34"));
+    const migratedState = await migrationPage.evaluate(async () => ({
+      count: await WalletStorage.getTransactionCount(),
+      summaries: await WalletStorage.getAccountSummaries(),
+      historical: await WalletStorage.getMeta("hasHistoricalData"),
+      yearless: await WalletStorage.getTransaction("legacy-yearless")
+    }));
+    if (migratedState.count !== 2 || migratedState.summaries.length !== 1 ||
+        migratedState.summaries[0].transactionCount !== 2 || migratedState.summaries[0].digitalCents !== 1234 ||
+        migratedState.historical !== true || migratedState.yearless.date !== "Sun, Jan 4" ||
+        migratedState.yearless.dateKey !== "2026-01-04") {
+      throw new Error("The retried IndexedDB migration did not preserve source data and rebuild derived state: " + JSON.stringify(migratedState));
+    }
+    await migrationContext.close();
+
+    const largeHistoryContext = await browser.newContext({ serviceWorkers: "block" });
+    const largeSeedPage = await largeHistoryContext.newPage();
+    await largeSeedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await largeSeedPage.goto("http://127.0.0.1:4173");
+    await largeSeedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        const transactions = db.createObjectStore("transactions", { keyPath: "id" });
+        transactions.createIndex("byDate", "dateKey");
+        transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
+        transactions.createIndex("byRecent", "sortKey");
+        db.createObjectStore("metadata", { keyPath: "key" });
+        db.createObjectStore("accountSummaries", { keyPath: "account" });
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readwrite");
+        const transactions = tx.objectStore("transactions");
+        const account = "Wallet";
+        const accountKey = Array.from(account, character => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+        for (let index = 0; index < 50000; index++) {
+          const date = new Date(2026, 0, 1 + index % 365, 12);
+          const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+          const createdAt = new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString();
+          transactions.put({
+            id: "large-" + index,
+            date: dateKey,
+            dateKey,
+            description: "Synthetic " + dateKey,
+            entries: [{ account, counts: [0,0,0,0,0,0,0,0,0], digital: 1 }],
+            createdAt,
+            sortKey: "1|" + createdAt,
+            accountDateKeys: [accountKey + "|" + dateKey]
+          });
+        }
+        tx.objectStore("metadata").put({ key: "transactionCount", value: 50000 });
+        tx.objectStore("metadata").put({ key: "hasHistoricalData", value: false });
+        tx.objectStore("metadata").put({ key: "legacyImportComplete", value: true });
+        tx.objectStore("accountSummaries").put({
+          account,
+          counts: [0,0,0,0,0,0,0,0,0],
+          digitalCents: 5000000,
+          transactionCount: 50000
+        });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }));
+    const largeHistoryPage = await largeHistoryContext.newPage();
+    await largeHistoryPage.addInitScript(() => {
+      window.__fullLedgerReads = 0;
+      const originalGetAll = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        if (this.name === "transactions") window.__fullLedgerReads++;
+        return originalGetAll.apply(this, args);
+      };
+    });
+    await largeHistoryPage.goto("http://127.0.0.1:4173");
+    await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
+    const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
+    if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
+    await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await largeHistoryPage.locator("#historyMonth").fill("2026-03");
+    await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
+    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    if (await largeHistoryPage.locator("#ledgerTransactions .transaction-item").count() !== 50) {
+      throw new Error("A 50k ledger date period did not render its first transparent chunk.");
+    }
+    if (await largeHistoryPage.locator("#loadMoreTransactions").isHidden()) throw new Error("Date-period pagination hid the remaining historical records.");
+    await largeHistoryPage.locator("#loadMoreTransactions").click();
+    await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    await largeHistoryPage.locator("#searchInput").fill("Synthetic 2026-03-15");
+    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    const largeSearchState = await largeHistoryPage.evaluate(() => ({
+      fullLedgerReads: window.__fullLedgerReads,
+      count: document.querySelectorAll("#ledgerTransactions .transaction-item").length,
+      summary: document.querySelector("#ledgerSummary").textContent
+    }));
+    if (largeSearchState.fullLedgerReads !== 0 || largeSearchState.count !== 50 || !/50 of 1[0-9]{2} transactions shown/.test(largeSearchState.summary)) {
+      throw new Error("50k date/search query did not remain bounded and complete: " + JSON.stringify(largeSearchState));
+    }
+    await largeHistoryContext.close();
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");

@@ -157,7 +157,8 @@ namespace WalletView {
       renderAccountCard(name: string, amount: number): string;
       renderAccountDetail(name: string, account: Pick<PartitionDetailAccount, "total">): string;
       renderTransaction(item: ViewTransaction, actions: boolean): string;
-    }
+    },
+    totalTransactionCount = transactions.length
   ): DashboardViewModel {
     const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
     const accountNames = accountEntries.map(([name]) => name);
@@ -172,7 +173,7 @@ namespace WalletView {
       totalCashBalance: helpers.formatMoney(aggregate.cash),
       totalDigitalBalance: helpers.formatMoney(aggregate.digital),
       accountCount: accountNames.length + (accountNames.length === 1 ? " partition" : " partitions"),
-      transactionCount: transactions.length.toLocaleString() + " transactions",
+      transactionCount: totalTransactionCount.toLocaleString() + " transactions",
       accountGridHTML: accountEntries.length
         ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
         : '<div class="empty-state">No partitions yet.</div>',
@@ -282,6 +283,8 @@ namespace WalletView {
     helpers: {
       matchesDateRange(value: string, start: string, end: string): boolean;
       renderTransaction(item: LedgerRecord, actions: boolean): string;
+      transactionDateKey?(value: string): string;
+      formatDateHeading?(key: string): string;
     }
   ): LedgerViewModel {
     const filtered = [...transactions].sort((a, b) => {
@@ -294,9 +297,27 @@ namespace WalletView {
       const dateMatch = helpers.matchesDateRange(item.date, startDate, endDate);
       return accountMatch && textMatch && dateMatch;
     });
+    const displayed = filtered.slice(0, limit);
+    const groups = new Map<string, LedgerRecord[]>();
+    for (const item of displayed) {
+      const key = helpers.transactionDateKey ? helpers.transactionDateKey(item.date) : String(item.date || "");
+      const group = groups.get(key) || [];
+      group.push(item);
+      groups.set(key, group);
+    }
+    const orderedKeys = [...groups.keys()].sort((a, b) => {
+      if (!a) return 1;
+      if (!b) return -1;
+      return b.localeCompare(a);
+    });
+    const html = orderedKeys.map(key => {
+      const heading = helpers.formatDateHeading ? helpers.formatDateHeading(key) : key || "Date unavailable";
+      const rows = (groups.get(key) || []).map(item => helpers.renderTransaction(item, true)).join("");
+      return '<section class="ledger-day-group"><h3 class="ledger-day-heading" data-date="' + key + '">' + heading + '</h3><div class="ledger-day-items">' + rows + '</div></section>';
+    }).join("");
     return {
       summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown",
-      html: filtered.length ? filtered.slice(0, limit).map(item => helpers.renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>',
+      html: filtered.length ? html : '<div class="empty-state">No matching transactions.</div>',
       moreHidden: filtered.length <= limit,
       moreText: "Load more (" + Math.max(0, filtered.length - limit).toLocaleString() + " remaining)"
     };

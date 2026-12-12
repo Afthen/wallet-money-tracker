@@ -20,7 +20,7 @@ A modern, Android-first personal money tracker built with plain HTML and CSS, wi
 - Includes deterministic Node regression tests for backup validation and ledger accounting, plus static checks for duplicate HTML IDs, unresolved JavaScript ID references, remote app dependencies, and responsive breakpoints.
 - Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
 - Avoids remote font/CDN dependencies.
-- Renders the newest 50 history rows first; older rows load on demand.
+- Loads Home balances from rebuildable per-account summaries and only the recent activity needed for the screen. Activity uses IndexedDB date/account indexes for bounded queries; the app does not load the entire ledger into memory at startup.
 
 ## Historical import
 
@@ -80,7 +80,7 @@ Open http://localhost:8000.
 Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell is cached after the first successful online visit. Historical data remains in local IndexedDB; choose the source export once on each device that needs the original ledger.
 
 
-- Activity supports inclusive calendar date-range filters. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
+- Activity opens on the current month and supports Today / This week / This month, direct month-and-year selection, previous/next month navigation, inclusive custom date ranges, text search, and account filters. Results are grouped by calendar day and loaded through IndexedDB date/account indexes in transparent chunks. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
 ## Formula-reference alignment
 
 The restored formula-version export has been compared with the app's ledger calculations. Its columns are Date (A), Description (B), Partition (C), nine physical denominations (D:L), digital value (M), calculated Amount (N), and grouped Net Amount (O). The denomination order and digital column match the app.

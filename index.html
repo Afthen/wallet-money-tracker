@@ -49,13 +49,25 @@
       <section class="screen" id="ledgerScreen">
         <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
         <label class="search-box"><span>⌕</span><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
+        <div class="history-period-nav" aria-label="Navigate transaction history by period">
+          <div class="history-period-presets">
+            <button class="period-chip" type="button" data-history-period="today" aria-pressed="false">Today</button>
+            <button class="period-chip" type="button" data-history-period="week" aria-pressed="false">This week</button>
+            <button class="period-chip" type="button" data-history-period="month" aria-pressed="false">This month</button>
+          </div>
+          <div class="history-month-control">
+            <button class="month-step" id="previousHistoryMonth" type="button" aria-label="Previous month">‹</button>
+            <label><span class="visually-hidden">Jump to month</span><input id="historyMonth" type="month" aria-label="Jump to month"></label>
+            <button class="month-step" id="nextHistoryMonth" type="button" aria-label="Next month">›</button>
+          </div>
+        </div>
         <div class="date-filter-row" aria-label="Filter transactions by date range">
           <label>From<input id="dateFromFilter" type="date"></label>
           <label>To<input id="dateToFilter" type="date"></label>
           <button class="text-button" id="clearDateFilters" type="button">Clear dates</button>
         </div>
         <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All partitions</button></div>
-        <div class="ledger-summary" id="ledgerSummary"></div>
+        <div class="ledger-summary" id="ledgerSummary" role="status" aria-live="polite"></div>
         <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
         <button class="secondary-button load-more" id="loadMoreTransactions" type="button" hidden>Load more</button>
       </section>

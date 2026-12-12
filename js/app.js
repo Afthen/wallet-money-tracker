@@ -14,8 +14,13 @@ const backupControllerFunctions = globalThis.WalletBackupController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
+let recentTransactions = [];
+let partitionTransactions = [];
+let accountSummaries = [];
+let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
+let ledgerRenderRevision = 0;
 let editingTransactionId = null;
 let selectedPartition = null;
 
@@ -53,6 +58,8 @@ let needsLegacyImport = false;
 const backupController = backupControllerFunctions.create({
   getTransactions: () => transactions,
   getAllTransactions,
+  getTransactionsByIds: ids => storageFunctions.getTransactionsByIds(ids),
+  getTransactionCount: () => storageFunctions.getTransactionCount(),
   getMeta,
   validateBackup,
   encodeBackup: async (records, exportedAt) => {
@@ -85,6 +92,7 @@ const backupController = backupControllerFunctions.create({
   setNeedsLegacyImport: value => { needsLegacyImport = value; },
   setTransactions: items => { transactions = items; },
   sortTransactions,
+  refreshState,
   render,
   toast,
   confirm: message => window.confirm(message),
@@ -104,7 +112,7 @@ async function importLegacyFile(file) {
   const legacyText = await file.text();
   const parsed = parseLegacyTSV(legacyText);
   if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
-  const existing = await getAllTransactions();
+  const existing = await storageFunctions.getTransactionsByIds(parsed.map(item => item.id));
   const plan = planBackupRestore(existing, parsed);
   const importedAt = new Date().toISOString();
   await storageFunctions.commitLegacyImport(plan.toAdd, {
@@ -113,8 +121,7 @@ async function importLegacyFile(file) {
     source: file.name || "local spreadsheet export"
   });
   needsLegacyImport = false;
-  transactions = sortTransactions(await getAllTransactions());
-  render();
+  await refreshState();
   const added = plan.toAdd.length;
   toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
 }
@@ -123,6 +130,12 @@ function localDateString(date = new Date()) {
 }
 function transactionDateKey(value) {
   return domainFunctions.transactionDateKey(value);
+}
+function formatDateHeading(key) {
+  if (!key) return "Date unavailable";
+  const date = new Date(key + "T12:00:00");
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return escapeHTML(date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
 }
 function matchesDateRange(value, start = "", end = "") {
   return domainFunctions.matchesDateRange(value, start, end);
@@ -136,14 +149,25 @@ function signedMoney(value) {
 function escapeHTML(value) {
   return domainFunctions.escapeHTML(value);
 }
-function getAccountComposition(records = transactions) {
-  return domainFunctions.getAccountComposition(records, DENOMINATIONS);
+function getAccountComposition(records) {
+  if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
+  return Object.fromEntries(accountSummaries.map(summary => {
+    const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
+    const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+    const digital = numeric(summary.digitalCents) / 100;
+    return [summary.account, { counts, cash, digital, total: cash + digital, transactionCount: summary.transactionCount }];
+  }));
 }
-function getTotalComposition(records = transactions) {
-  return domainFunctions.getTotalComposition(records, DENOMINATIONS);
+function getTotalComposition(records) {
+  if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
+  const accounts = Object.values(getAccountComposition());
+  const counts = DENOMINATIONS.map((_, index) => accounts.reduce((sum, account) => sum + account.counts[index], 0));
+  const cash = accounts.reduce((sum, account) => sum + account.cash, 0);
+  const digital = accounts.reduce((sum, account) => sum + account.digital, 0);
+  return { counts, cash, digital, total: cash + digital };
 }
-function getRecentDescriptions(records = transactions, limit = 8) {
-  return domainFunctions.getRecentDescriptions(records, limit);
+function getRecentDescriptions(records, limit = 8) {
+  return domainFunctions.getRecentDescriptions(Array.isArray(records) ? records : recentTransactions, limit);
 }
 function renderDescriptionSuggestions() {
   $("descriptionSuggestions").innerHTML = viewFunctions.renderDescriptionSuggestions(getRecentDescriptions(), escapeHTML);
@@ -176,7 +200,7 @@ function renderPartitionActivity(item, accountName) {
 }
 function renderPartitionDetail() {
   const account = selectedPartition ? getAccountComposition()[selectedPartition] || null : null;
-  const model = viewFunctions.buildPartitionDetailView(selectedPartition, account, transactions, {
+  const model = viewFunctions.buildPartitionDetailView(selectedPartition, account, partitionTransactions, {
     denominations: DENOMINATIONS,
     formatMoney,
     renderPartitionActivity
@@ -200,9 +224,10 @@ function render() {
   const model = viewFunctions.buildDashboardViewModel(
     getAccountComposition(),
     getTotalComposition(),
-    transactions,
+    recentTransactions,
     selectedAccount,
-    { escapeHTML, formatMoney, renderAccountCard, renderAccountDetail, renderTransaction }
+    { escapeHTML, formatMoney, renderAccountCard, renderAccountDetail, renderTransaction },
+    totalTransactionCount
   );
   selectedAccount = model.selectedAccount;
   $("totalBalance").textContent = model.totalBalance;
@@ -216,23 +241,120 @@ function render() {
   renderPartitionDetail();
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
-  renderLedger();
   updateAccountOptions(model.accountNames);
 }
-function renderLedger() {
+async function refreshState() {
+  const [summaries, recent, count, partitionRecent] = await Promise.all([
+    storageFunctions.getAccountSummaries(),
+    storageFunctions.getRecentTransactions(50),
+    storageFunctions.getTransactionCount(),
+    selectedPartition ? storageFunctions.getRecentTransactionsByAccount(selectedPartition, 20) : Promise.resolve([])
+  ]);
+  accountSummaries = summaries;
+  recentTransactions = sortTransactions(recent);
+  totalTransactionCount = count;
+  partitionTransactions = sortTransactions(partitionRecent);
+  transactions = recentTransactions.slice();
+  render();
+  await renderLedger();
+}
+async function renderLedger() {
+  const revision = ++ledgerRenderRevision;
+  const query = $("searchInput").value.trim().toLowerCase();
+  const startLabel = $("dateFromFilter").value;
+  const endLabel = $("dateToFilter").value;
+  const account = selectedAccount === "all" ? undefined : selectedAccount;
+  const dateBounded = Boolean(startLabel || endLabel);
+  const start = startLabel ? transactionDateKey(startLabel) : "";
+  const end = endLabel ? transactionDateKey(endLabel) : "\uffff";
+  const more = $("loadMoreTransactions");
+  if (start && endLabel && end < start) {
+    transactions = [];
+    $("ledgerSummary").textContent = "Invalid date range";
+    $("ledgerTransactions").innerHTML = '<div class="empty-state">Start date must be on or before end date.</div>';
+    if (more) more.hidden = true;
+    return;
+  }
+  let result;
+  if (dateBounded && query) {
+    result = await storageFunctions.searchTransactions(query, ledgerLimit, account, start, end);
+  } else if (dateBounded) {
+    result = await storageFunctions.getTransactionsByDateRange(start, end, account, ledgerLimit);
+  } else if (query) {
+    result = await storageFunctions.searchTransactions(query, ledgerLimit, account);
+  } else if (account) {
+    result = {
+      records: await storageFunctions.getRecentTransactionsByAccount(account, ledgerLimit),
+      total: getAccountComposition()[account]?.transactionCount || 0
+    };
+  } else {
+    result = { records: await storageFunctions.getRecentTransactions(ledgerLimit), total: totalTransactionCount };
+  }
+  if (revision !== ledgerRenderRevision) return;
+  transactions = sortTransactions(result.records);
   const model = viewFunctions.buildLedgerView(
     transactions,
-    $("searchInput").value.trim().toLowerCase(),
-    $("dateFromFilter").value,
-    $("dateToFilter").value,
+    query,
+    startLabel,
+    endLabel,
     selectedAccount,
-    ledgerLimit,
-    { matchesDateRange, renderTransaction }
+    transactions.length,
+    { matchesDateRange, renderTransaction, transactionDateKey, formatDateHeading }
   );
-  $("ledgerSummary").textContent = model.summary;
+  $("ledgerSummary").textContent =
+    Math.min(transactions.length, result.total).toLocaleString() + " of " + result.total.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = model.html;
-  const more = $("loadMoreTransactions");
-  if (more) { more.hidden = model.moreHidden; more.textContent = model.moreText; }
+  if (more) {
+    more.hidden = transactions.length >= result.total;
+    more.textContent = "Load more (" + Math.max(0, result.total - transactions.length).toLocaleString() + " remaining)";
+  }
+}
+function setHistoryRange(start, end, month, activePeriod, shouldRender = true) {
+  $("dateFromFilter").value = start;
+  $("dateToFilter").value = end;
+  $("historyMonth").value = month || "";
+  document.querySelectorAll("[data-history-period]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === activePeriod));
+  });
+  ledgerLimit = 50;
+  if (shouldRender) renderLedger();
+}
+function applyHistoryPeriod(period, shouldRender = true) {
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  let start = new Date(today);
+  let end = new Date(today);
+  if (period === "week") {
+    const mondayOffset = (today.getDay() + 6) % 7;
+    start.setDate(today.getDate() - mondayOffset);
+    end.setDate(start.getDate() + 6);
+  } else if (period === "month") {
+    start = new Date(today.getFullYear(), today.getMonth(), 1, 12);
+    end = new Date(today.getFullYear(), today.getMonth() + 1, 0, 12);
+  }
+  const startValue = localDateString(start);
+  const endValue = localDateString(end);
+  setHistoryRange(startValue, endValue, period === "month" ? startValue.slice(0, 7) : "", period, shouldRender);
+}
+function applyHistoryMonth(value) {
+  if (!/^\d{4}-\d{2}$/.test(value)) return;
+  const [year, month] = value.split("-").map(Number);
+  const start = new Date(year, month - 1, 1, 12);
+  const end = new Date(year, month, 0, 12);
+  setHistoryRange(localDateString(start), localDateString(end), value, null);
+}
+function shiftHistoryMonth(offset) {
+  const selected = $("historyMonth").value || localDateString().slice(0, 7);
+  const [year, month] = selected.split("-").map(Number);
+  const date = new Date(year, month - 1 + offset, 1, 12);
+  applyHistoryMonth(date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0"));
+}
+function syncHistoryNavigationFromCustomRange() {
+  const start = $("dateFromFilter").value;
+  const end = $("dateToFilter").value;
+  const month = start && end && start.slice(0, 7) === end.slice(0, 7) ? start.slice(0, 7) : "";
+  $("historyMonth").value = month;
+  document.querySelectorAll("[data-history-period]").forEach(button => button.setAttribute("aria-pressed", "false"));
 }
 function updateAccountOptions(names) {
   const filter = $("accountFilters");
@@ -244,9 +366,10 @@ function updateAccountOptions(names) {
     updateAccountOptions(names);
   }));
 }
-function openPartitionDetail(name) {
+async function openPartitionDetail(name) {
   if (!Object.prototype.hasOwnProperty.call(getAccountComposition(), name)) return;
   selectedPartition = name;
+  partitionTransactions = sortTransactions(await storageFunctions.getRecentTransactionsByAccount(name, 20));
   renderPartitionDetail();
   showScreen("partitionDetailScreen");
 }
@@ -315,8 +438,8 @@ async function restoreBackupFile(file) {
   return backupController.restoreBackupFile(file);
 }
 
-function openTransactionEditor(id) {
-  const item = transactions.find(record => record.id === id);
+async function openTransactionEditor(id) {
+  const item = await storageFunctions.getTransaction(id);
   if (!item) return;
   editingTransactionId = id;
   $("editDescription").value = item.description;
@@ -336,16 +459,15 @@ function openTransactionEditor(id) {
 }
 async function saveTransactionEdit(event) {
   event.preventDefault();
-  const current = transactions.find(record => record.id === editingTransactionId);
+  const current = await storageFunctions.getTransaction(editingTransactionId);
   if (!current) return;
   try {
     const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
     const updated = mergeEditedTransaction(current, $("editDescription").value, $("editDate").value, entries);
     await saveTransaction(updated);
-    transactions = transactions.map(record => record.id === updated.id ? updated : record);
     $("editDialog").close();
     editingTransactionId = null;
-    render();
+    await refreshState();
     toast("Transaction updated");
   } catch (error) {
     $("editError").textContent = error.message;
@@ -353,17 +475,14 @@ async function saveTransactionEdit(event) {
 }
 async function restoreDeletedTransaction(item) {
   await storageFunctions.restoreDeletedTransaction(item);
-  transactions.push(item);
-  transactions = sortTransactions(transactions);
-  render();
+  await refreshState();
   toast("Transaction restored");
 }
 async function deleteTransaction(id) {
-  const item = transactions.find(record => record.id === id);
+  const item = await storageFunctions.getTransaction(id);
   if (!item || !confirm("Delete “" + item.description + "”? You can undo this for a few seconds.")) return;
   await storageFunctions.deleteTransaction(id);
-  transactions = transactions.filter(record => record.id !== id);
-  render();
+  await refreshState();
   toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
 }
 
@@ -402,13 +521,12 @@ async function submitTransaction(event) {
   try {
     const item = createTransactionRecord("local-" + crypto.randomUUID(), $("dateInput").value, description, movements, new Date().toISOString());
     await saveTransaction(item);
-    transactions.push(item);
+    await refreshState();
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
+    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
-    render();
     showScreen("dashboardScreen");
     toast("Transaction saved on this device");
   } catch (error) {
@@ -417,12 +535,11 @@ async function submitTransaction(event) {
 }
 async function init() {
   try {
-    await storageFunctions.openDatabase();
+    await storageFunctions.openDatabase(transactionDateKey);
     await importLegacyIfNeeded();
-    transactions = await getAllTransactions();
-    transactions = sortTransactions(transactions);
-    render();
-    addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
+    applyHistoryPeriod("month", false);
+    await refreshState();
+    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
@@ -434,24 +551,29 @@ async function init() {
       finally { event.target.value = ""; }
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
-    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => { ledgerLimit = 50; renderLedger(); }));
-    $("clearDateFilters").addEventListener("click", () => {
-      $("dateFromFilter").value = "";
-      $("dateToFilter").value = "";
+    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
+      syncHistoryNavigationFromCustomRange();
       ledgerLimit = 50;
       renderLedger();
+    }));
+    document.querySelectorAll("[data-history-period]").forEach(button => button.addEventListener("click", () => applyHistoryPeriod(button.dataset.historyPeriod)));
+    $("historyMonth").addEventListener("change", event => applyHistoryMonth(event.target.value));
+    $("previousHistoryMonth").addEventListener("click", () => shiftHistoryMonth(-1));
+    $("nextHistoryMonth").addEventListener("click", () => shiftHistoryMonth(1));
+    $("clearDateFilters").addEventListener("click", () => {
+      setHistoryRange("", "", "", null);
     });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
     $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
     $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
-    $("partitionSeeAll").addEventListener("click", () => {
+    $("partitionSeeAll").addEventListener("click", async () => {
       if (!selectedPartition) return;
       selectedAccount = selectedPartition;
       $("searchInput").value = "";
       ledgerLimit = 50;
       const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
-      renderLedger();
+      await renderLedger();
       updateAccountOptions(names);
       showScreen("ledgerScreen");
     });
@@ -483,7 +605,7 @@ async function init() {
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");
       const remove = event.target.closest("[data-delete]");
-      if (edit) openTransactionEditor(edit.dataset.edit);
+      if (edit) await openTransactionEditor(edit.dataset.edit);
       if (remove) {
         try { await deleteTransaction(remove.dataset.delete); }
         catch (error) { alert("Delete failed: " + error.message); }

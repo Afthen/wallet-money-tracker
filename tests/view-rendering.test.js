@@ -418,3 +418,25 @@ test("description suggestions escape option values and preserve order", () => {
   assert.equal(html, '<option value="&lt;script&gt;alert(1)&lt;/script&gt;"></option><option value="Food &amp; Bills"></option>');
   assert.equal(view.renderDescriptionSuggestions([], escapeHTML), "");
 });
+
+test("ledger view groups records by normalized calendar day and keeps unknown dates explicit", () => {
+  const records = [
+    { id: "older", date: "2026-01-01", description: "Older", entries: [{ account: "Wallet" }], createdAt: "2026-01-01T10:00:00.000Z" },
+    { id: "newer-a", date: "2026-01-02", description: "Newer A", entries: [{ account: "Wallet" }], createdAt: "2026-01-02T10:00:00.000Z" },
+    { id: "newer-b", date: "2026-01-02", description: "Newer B", entries: [{ account: "Wallet" }], createdAt: "2026-01-02T09:00:00.000Z" },
+    { id: "unknown", date: "not a date", description: "Unknown", entries: [{ account: "Wallet" }], createdAt: "2026-01-03T10:00:00.000Z" }
+  ];
+  const model = view.buildLedgerView(records, "", "", "", "all", 50, {
+    matchesDateRange: () => true,
+    transactionDateKey: value => /^2026-01-[0-9]{2}$/.test(value) ? value : "",
+    formatDateHeading: key => key ? "Day " + key : "Date unavailable",
+    renderTransaction: item => '<article data-id="' + item.id + '"></article>'
+  });
+  const newerGroup = model.html.indexOf("Day 2026-01-02");
+  const olderGroup = model.html.indexOf("Day 2026-01-01");
+  const unknownGroup = model.html.indexOf("Date unavailable");
+  assert.ok(newerGroup >= 0 && newerGroup < olderGroup && olderGroup < unknownGroup);
+  assert.equal((model.html.match(/class="ledger-day-group"/g) || []).length, 3);
+  assert.equal((model.html.match(/data-id="newer-/g) || []).length, 2);
+  assert.match(model.html, /data-id="unknown"/);
+});
