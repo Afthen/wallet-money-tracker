@@ -1,3 +1,4 @@
+"use strict";
 var WalletStorage;
 (function (WalletStorage) {
     const DB_NAME = "wallet-money-tracker";
@@ -102,6 +103,5 @@ var WalletStorage;
     }
     WalletStorage.deleteTransaction = deleteTransaction;
 })(WalletStorage || (WalletStorage = {}));
-if (typeof module !== "undefined" && module.exports) {
+if (typeof module !== "undefined" && module.exports)
     module.exports = WalletStorage;
-}
