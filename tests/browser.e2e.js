@@ -2,6 +2,7 @@ const { chromium } = require("playwright");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
@@ -220,8 +221,8 @@ async function main() {
     const download = await downloadPromise;
     const backupPath = path.join(require("node:os").tmpdir(), download.suggestedFilename());
     await download.saveAs(backupPath);
-    const backup = JSON.parse(fs.readFileSync(backupPath, "utf8"));
-    if (backup.app !== "Wallet Money Tracker" || backup.transactions.length !== 2) throw new Error("Exported backup does not contain both saved transactions.");
+    const backup = JSON.parse(zlib.gunzipSync(fs.readFileSync(backupPath)).toString("utf8"));
+    if (backup.app !== "Wallet Money Tracker" || backup.version !== 2 || backup.transactions.length !== 2) throw new Error("Exported backup does not contain both saved transactions.");
 
     const restoreContext = await browser.newContext({ serviceWorkers: "block" });
     const restorePage = await restoreContext.newPage();
@@ -242,9 +243,9 @@ async function main() {
     await restorePage.locator("#toast").getByText("0 transaction(s) restored").waitFor();
     if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Restoring identical records created duplicates.");
 
-    const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => index === 0 ? { ...record, description: record.description + " conflict" } : record) };
-    const conflictPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-conflict.json");
-    fs.writeFileSync(conflictPath, JSON.stringify(conflictingBackup));
+    const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[2] += " conflict"; return tuple; }) };
+    const conflictPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-conflict.wmt.gz");
+    fs.writeFileSync(conflictPath, zlib.gzipSync(JSON.stringify(conflictingBackup)));
     const conflictDialog = restorePage.waitForEvent("dialog").then(async dialog => { const message = dialog.message(); await dialog.accept(); return message; });
     await restorePage.locator("#restoreFile").setInputFiles(conflictPath);
     const conflictMessage = await conflictDialog;
@@ -258,10 +259,10 @@ async function main() {
 
     const historicalBackup = {
       ...backup,
-      transactions: backup.transactions.map((record, index) => index === 0 ? { ...record, date: "Sun, Jan 4" } : record)
+      transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[1] = "Sun, Jan 4"; return tuple; })
     };
-    const historicalPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-historical-date.json");
-    fs.writeFileSync(historicalPath, JSON.stringify(historicalBackup));
+    const historicalPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-historical-date.wmt.gz");
+    fs.writeFileSync(historicalPath, zlib.gzipSync(JSON.stringify(historicalBackup)));
     const historicalContext = await browser.newContext({ serviceWorkers: "block" });
     const historicalPage = await historicalContext.newPage();
     await historicalPage.goto("http://127.0.0.1:4173");
@@ -275,7 +276,7 @@ async function main() {
     await historicalPage.locator("#dateToFilter").dispatchEvent("change");
     const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
     if (await historicalMatches.count() !== 1) throw new Error("A restored yearless historical date was not included in its 2026 calendar-date range.");
-    await historicalMatches.getByText(historicalBackup.transactions[0].description).waitFor();
+    await historicalMatches.getByText(historicalBackup.transactions[0][2]).waitFor();
     if (!(await historicalMatches.innerText()).includes("Sun, Jan 4")) throw new Error("Date filtering rewrote the original historical date label.");
     fs.unlinkSync(historicalPath);
     await historicalContext.close();
@@ -289,7 +290,7 @@ async function main() {
     await concurrentWriterPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
       const confirmationText = confirmation.message();
-      const concurrentRecord = { ...backup.transactions[1], description: "Concurrent conflicting record" };
+      const concurrentRecord = await concurrentWriterPage.evaluate(({ tuple, accounts }) => { const item = WalletDomain.validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "synthetic", accounts, transactions: [tuple] }, [1000,500,200,100,50,20,10,5,1])[0]; item.description = "Concurrent conflicting record"; return item; }, { tuple: backup.transactions[1], accounts: backup.accounts });
       await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
         const request = indexedDB.open("wallet-money-tracker", 1);
         request.onerror = () => reject(request.error);

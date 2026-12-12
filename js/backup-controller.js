@@ -2,18 +2,12 @@
 var WalletBackupController;
 (function (WalletBackupController) {
     function create(dependencies) {
-        function exportBackup() {
-            const backup = {
-                app: "Wallet Money Tracker",
-                version: 1,
-                exportedAt: dependencies.now(),
-                transactions: Array.from(dependencies.getTransactions())
-            };
-            const blob = dependencies.createBlob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+        async function exportBackup() {
+            const { blob, filename } = await dependencies.encodeBackup(Array.from(dependencies.getTransactions()), dependencies.now());
             const url = dependencies.createObjectURL(blob);
             const link = dependencies.createAnchor();
             link.href = url;
-            link.download = "wallet-money-tracker-backup.json";
+            link.download = filename;
             dependencies.appendAnchor(link);
             link.click();
             link.remove();
@@ -21,7 +15,7 @@ var WalletBackupController;
             dependencies.toast("Backup exported");
         }
         async function restoreBackupFile(file) {
-            const data = JSON.parse(await file.text());
+            const data = await dependencies.decodeBackupFile(file);
             const records = dependencies.validateBackup(data);
             const existing = await dependencies.getAllTransactions();
             const importComplete = await dependencies.getMeta("legacyImportComplete");

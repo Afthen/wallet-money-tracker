@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode, createBackupV2 } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -38,7 +38,7 @@ test("preserves numeric and currency parser semantics", () => {
 });
 
 test("accepts supported backup and preserves arbitrary partition names and grouped movements", () => {
-  const records = validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord()] });
+  const records = validateBackup(createBackupV2([validRecord()], "2026-12-12T00:00:00.000Z"));
   assert.equal(records.length, 1);
   assert.equal(records[0].entries[0].account, "Cash envelope / travel");
   assert.equal(records[0].entries.length, 2);
@@ -47,13 +47,13 @@ test("accepts supported backup and preserves arbitrary partition names and group
 });
 
 test("rejects unsupported backup schema", () => {
-  assert.throws(() => validateBackup({ app: "Other", version: 1, transactions: [] }), /supported/);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 2, transactions: [] }), /supported/);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: {} }), /supported/);
+  assert.throws(() => validateBackup({ app: "Other", version: 2, exportedAt: "now", accounts: [], transactions: [] }), /supported/);
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), /supported/);
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "now", accounts: [], transactions: {} }), /supported/);
 });
 
 test("rejects duplicate transaction ids before restore can write anything", () => {
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord(), validRecord()] }), /duplicate/);
+  assert.throws(() => validateBackup(createBackupV2([validRecord(), validRecord()], "2026-12-12T00:00:00.000Z")), /duplicate/);
 });
 
 test("rejects non-object transactions and invalid movement records", () => {
@@ -87,7 +87,7 @@ test("rejects missing fields, malformed denominations, and non-finite amounts", 
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: null }] }), /finite/);
   const unsafeCashCounts = [Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0];
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] }), /safe integer range/);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord({ entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] })] }), /safe integer range/);
+  assert.throws(() => validateBackup(createBackupV2([validRecord({ entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] })], "2026-12-12T00:00:00.000Z")), /safe integer range/);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: Number.MAX_VALUE }] }), /safe precision range/);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.001 }] }), /whole cents/);
   assert.equal(validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.29 }] }).entries[0].amount, 0.29);
@@ -111,8 +111,9 @@ test("preserves imported history metadata during validation", () => {
   assert.equal(checked.sourceNetAmount, 40);
 });
 
-test("backup validation accepts an empty version-one backup", () => {
-  assert.deepEqual(validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), []);
+test("backup validation accepts an empty version-two backup and rejects obsolete version one", () => {
+  assert.deepEqual(validateBackup(createBackupV2([], "2026-12-12T00:00:00.000Z")), []);
+  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), /version 2/);
 });
 
 test("restore equality is independent of nested object property order", () => {
