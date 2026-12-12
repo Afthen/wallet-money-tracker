@@ -56,10 +56,14 @@ const migratedReconciliation: CashReconciliation = WalletDomain.calculateCashRec
 );
 
 // Keep the representative shapes visible to the compiler without emitting runtime code.
+const migratedNumeric: number = WalletDomain.numeric("12.5");
+const migratedMoneyNumber: number = WalletDomain.moneyNumber("(₱1,234.56)");
 const migratedEntryAmount: number = WalletDomain.entryAmount(movement, [...DENOMINATIONS]);
 const migratedTransactionNet: number = WalletDomain.transactionNet(transaction, [...DENOMINATIONS]);
 
 void migratedReconciliation;
+void migratedNumeric;
+void migratedMoneyNumber;
 void migratedEntryAmount;
 void migratedTransactionNet;
 void backup;

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -16,6 +16,25 @@ const validRecord = (overrides = {}) => ({
   imported: false,
   createdAt: "2026-12-11T00:00:00.000Z",
   ...overrides
+});
+
+test("preserves numeric and currency parser semantics", () => {
+  assert.equal(numeric(null), 0);
+  assert.equal(numeric(undefined), 0);
+  assert.equal(numeric(" 12.5 "), 12.5);
+  assert.equal(numeric(""), 0);
+  assert.equal(numeric("not a number"), 0);
+  assert.equal(numeric("Infinity"), 0);
+  assert.equal(moneyNumber(null), 0);
+  assert.equal(moneyNumber("   "), 0);
+  assert.equal(moneyNumber("—"), 0);
+  assert.equal(moneyNumber("-"), 0);
+  assert.equal(moneyNumber("₱1,234.56"), 1234.56);
+  assert.equal(moneyNumber("(₱1,234.56)"), -1234.56);
+  assert.equal(moneyNumber("-₱1,234.56"), -1234.56);
+  assert.equal(moneyNumber("1,234"), 1234);
+  assert.equal(moneyNumber("not money"), 0);
+  assert.equal(moneyNumber("Infinity"), 0);
 });
 
 test("accepts supported backup and preserves arbitrary partition names and grouped movements", () => {
