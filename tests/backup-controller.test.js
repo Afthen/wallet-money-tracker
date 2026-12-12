@@ -53,7 +53,7 @@ function createHarness(options = {}) {
 }
 test("exports a compact v2 backup file and completes the browser download lifecycle", async () => {
   const transactions = [record("a", "2026-12-01"), record("b", "2026-12-02")];
-  const h = createHarness({ currentTransactions: transactions });
+  const h = createHarness({ existing: transactions, currentTransactions: transactions });
   await h.controller.exportBackup();
   const blob = h.calls.blobs[0];
   assert.equal(blob.options.type, "application/gzip");
