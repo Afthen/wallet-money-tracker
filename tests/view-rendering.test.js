@@ -122,3 +122,38 @@ test("ledger view searches partition names as well as descriptions", () => {
   assert.match(model.html, /data-id="cash"/);
   assert.equal(model.summary, "1 of 1 transactions shown");
 });
+
+test("reconciliation result renders balanced totals and the all-match note", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 150,
+    countedTotal: 150,
+    variance: 0,
+    denominationDetails: [{ denomination: 50, expected: 3, counted: 3, difference: 0 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance balanced">Balanced · ₱150\.00/);
+  assert.match(html, /class="reconcile-match-note">All denomination counts match\./);
+  assert.doesNotMatch(html, /reconcile-mismatches/);
+});
+
+test("reconciliation result renders positive overage and denomination mismatch", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 100,
+    countedTotal: 150,
+    variance: 50,
+    denominationDetails: [{ denomination: 50, expected: 2, counted: 3, difference: 1 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance unbalanced">Over by ₱50\.00/);
+  assert.match(html, /₱50/);
+  assert.match(html, /Ledger 2 · Counted 3 · \+1/);
+});
+
+test("reconciliation result renders negative shortage with negative denomination difference", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 150,
+    countedTotal: 100,
+    variance: -50,
+    denominationDetails: [{ denomination: 50, expected: 3, counted: 2, difference: -1 }]
+  }, helpers);
+  assert.match(html, /class="reconcile-variance unbalanced">Short by ₱50\.00/);
+  assert.match(html, /Ledger 3 · Counted 2 · -1/);
+});
