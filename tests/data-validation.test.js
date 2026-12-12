@@ -291,13 +291,13 @@ test("date ranges include both endpoints and reject unknown dates only when filt
 
 test("blank-partition movements use the description fallback in account rollups", () => {
   const row = (date, description, partition, counts) =>
-    [date, description, partition, ...counts, 0, "", ""].join("\\t");
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
   const source = [
     "Synthetic Wallet Money Tracker export",
-    "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
     row("Sat, Mar 14", "Unassigned asset", "", [0,0,0,1,0,0,0,0,0]),
     row("Mon, Mar 16", "Unassigned asset", "", [0,0,0,-1,0,0,0,0,0])
-  ].join("\\n");
+  ].join("\n");
   const records = parseLegacyTSV(source);
   assert.equal(records.length, 2);
   assert.equal(records[0].entries[0].account, "Unassigned asset");
