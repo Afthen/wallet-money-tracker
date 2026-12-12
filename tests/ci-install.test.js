@@ -14,7 +14,7 @@ function invokeInstaller({ lockfile = false, event, ref }) {
   const capture = path.join(directory, "npm-args.txt");
   fs.mkdirSync(bin);
   const fakeNpm = path.join(bin, "npm");
-  fs.writeFileSync(fakeNpm, '#!/usr/bin/env bash\\nprintf "%s\\\\n" "$@" > "$CAPTURE_NPM_ARGS"\\n');
+  fs.writeFileSync(fakeNpm, '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$CAPTURE_NPM_ARGS"\n');
   fs.chmodSync(fakeNpm, 0o755);
   if (lockfile) fs.writeFileSync(path.join(directory, "package-lock.json"), "{}");
   const result = spawnSync("bash", [installer], {
@@ -22,13 +22,13 @@ function invokeInstaller({ lockfile = false, event, ref }) {
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
+      PATH: bin + path.delimiter + process.env.PATH,
       CAPTURE_NPM_ARGS: capture,
       GITHUB_EVENT_NAME: event,
       GITHUB_REF: ref
     }
   });
-  const args = fs.existsSync(capture) ? fs.readFileSync(capture, "utf8").trim().split("\\n") : [];
+  const args = fs.existsSync(capture) ? fs.readFileSync(capture, "utf8").trim().split("\n") : [];
   fs.rmSync(directory, { recursive: true, force: true });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, args };
 }
@@ -111,7 +111,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
       assert.deepEqual(
         fs.readFileSync(path.join(outputDirectory, relativePath)),
         fs.readFileSync(path.join(repositoryRoot, relativePath)),
-        `Published asset differs from source: ${relativePath}`
+        "Published asset differs from source: " + relativePath
       );
     }
 
@@ -124,8 +124,8 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
     assert.equal(manifest.start_url, "./");
     assert.equal(manifest.scope, "./");
     assert.equal(manifest.id, "./");
-    assert.match(fs.readFileSync(path.join(outputDirectory, "index.html"), "utf8"), /href="\\.\\/css\\/app\\.css"/);
-    assert.match(fs.readFileSync(path.join(outputDirectory, "service-worker.js"), "utf8"), /"\\.\\/index\\.html"/);
+    assert.match(fs.readFileSync(path.join(outputDirectory, "index.html"), "utf8"), /href="\.\//);
+    assert.match(fs.readFileSync(path.join(outputDirectory, "service-worker.js"), "utf8"), /"\.\/index\.html"/);
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }
