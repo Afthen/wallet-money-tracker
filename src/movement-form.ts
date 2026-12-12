@@ -27,7 +27,7 @@ namespace WalletMovementForm {
     totalElement: HTMLElement,
     helpers: MovementFormHelpers
   ): void {
-    const movements = [...container.querySelectorAll<HTMLElement>(".movement-card")];
+    const movements = Array.from(container.querySelectorAll<HTMLElement>(".movement-card"));
     let total = 0;
     movements.forEach(card => {
       const entry = readMovement(card, helpers);
