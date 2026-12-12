@@ -489,19 +489,30 @@ async function run() {
         await WalletStorage.commitBackupRestore(items, null, false, items.length);
         restoreRuns.push(performance.now() - start);
       }
+      const singleAccountRestoreRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 500 }, (_, index) => {
+          const record = makeRecord(400000 + repeat * 500 + index);
+          return { ...record, entries: record.entries.map(entry => ({ ...entry, account: "Single benchmark wallet" })) };
+        });
+        const start = performance.now();
+        await WalletStorage.commitBackupRestore(items, null, false, items.length);
+        singleAccountRestoreRuns.push(performance.now() - start);
+      }
       const storageApiCount = await WalletStorage.getTransactionCount();
       const storageApiSummaries = await WalletStorage.getAccountSummaries();
-      if (storageApiCount !== 1800 || storageApiSummaries.length !== accountNames.length) {
+      if (storageApiCount !== 3300 || storageApiSummaries.length !== accountNames.length + 1) {
         throw new Error("Real storage API benchmark did not preserve transaction-count and account-summary invariants: " +
           JSON.stringify({ storageApiCount, summaryCount: storageApiSummaries.length }));
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; five raw schema candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000; plus actual WalletStorage.saveTransaction (100 sequential writes) and WalletStorage.commitBackupRestore (500-record atomic restore) repeated three times. All data synthetic. Storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; five raw schema candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000; plus actual WalletStorage.saveTransaction (100 sequential writes) and WalletStorage.commitBackupRestore (500-record atomic restore) repeated three times with 33-account and one-account fixtures to isolate summary fan-out. All data synthetic. Storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output,
         storageApi: {
           saveTransaction100MedianMs: median(saveRuns),
           commitBackupRestore500MedianMs: median(restoreRuns),
+          commitBackupRestore500SingleAccountMedianMs: median(singleAccountRestoreRuns),
           transactionCount: storageApiCount,
           accountSummaryCount: storageApiSummaries.length,
           measuredRepetitions: 3
