@@ -51,6 +51,35 @@ var WalletView;
         return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
+    function buildPartitionDetailView(selectedPartition, account, transactions, helpers) {
+        if (!account) {
+            return {
+                name: "Partition unavailable",
+                balance: helpers.formatMoney(0),
+                cashBalance: "Cash " + helpers.formatMoney(0),
+                digitalBalance: "Digital " + helpers.formatMoney(0),
+                denominationsHTML: '<p class="composition-empty">This partition is no longer in the ledger.</p>',
+                activityHTML: '<div class="empty-state">No activity available.</div>',
+                seeAllHidden: true
+            };
+        }
+        const denominationHTML = account.counts.map((count, index) => count
+            ? '<span>' + count.toLocaleString() + ' × ₱' + helpers.denominations[index] + '</span>'
+            : '').filter(Boolean).join('');
+        const activity = [...transactions].reverse().filter(item => item.entries.some(entry => entry.account === selectedPartition));
+        return {
+            name: selectedPartition,
+            balance: helpers.formatMoney(account.total),
+            cashBalance: "Cash " + helpers.formatMoney(account.cash),
+            digitalBalance: "Digital " + helpers.formatMoney(account.digital),
+            denominationsHTML: denominationHTML || '<p class="composition-empty">No physical cash recorded.</p>',
+            activityHTML: activity.length
+                ? activity.slice(0, 20).map(item => helpers.renderPartitionActivity(item, selectedPartition)).join('')
+                : '<div class="empty-state">No transactions for this partition yet.</div>',
+            seeAllHidden: !activity.length
+        };
+    }
+    WalletView.buildPartitionDetailView = buildPartitionDetailView;
     function renderReconciliationControls(names, denominations, escapeHTML) {
         return {
             accountsHTML: names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join(""),
