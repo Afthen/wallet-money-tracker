@@ -143,3 +143,11 @@ test("regression workflow retrieves and byte-verifies optional service-worker Ty
   assert.match(workflow, /cp service-worker\.js \/tmp\/service-worker\.js\.committed/);
   assert.match(workflow, /cmp --silent \/tmp\/service-worker\.js\.committed service-worker\.js/);
 });
+
+test("Pages deployment retrieves the complete generated runtime", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
+  assert.match(workflow, /'js\/domain\.js'/);
+  assert.match(workflow, /'js\/storage\.js'/);
+  assert.match(workflow, /'js\/app\.js'/);
+  assert.match(workflow, /'service-worker\.js'/);
+});
