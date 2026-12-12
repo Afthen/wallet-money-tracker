@@ -94,20 +94,8 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
     };
     collectFiles(outputDirectory);
 
-    const expectedFiles = [
-      "css/app.css",
-      "icons/icon-192.png",
-      "icons/icon-512.png",
-      "icons/icon.svg",
-      "index.html",
-      "js/app.js",
-      "js/domain.js",
-      "js/storage.js",
-      "js/view.js",
-      "js/movement-form.js",
-      "manifest.json",
-      "service-worker.js"
-    ].sort();
+    const repositoryManifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, "agent-repo.json"), "utf8"));
+    const expectedFiles = [...repositoryManifest.pages.assets].sort();
     assert.deepEqual(actualFiles.sort(), expectedFiles);
 
     for (const relativePath of expectedFiles) {
@@ -146,12 +134,13 @@ test("regression workflow retrieves and byte-verifies optional service-worker Ty
   assert.match(workflow, /cmp --silent \/tmp\/service-worker\.js\.committed service-worker\.js/);
 });
 
-test("Pages deployment retrieves the complete generated runtime", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
-  assert.match(workflow, /'js\/domain\.js'/);
-  assert.match(workflow, /'js\/storage\.js'/);
-  assert.match(workflow, /'js\/app\.js'/);
-  assert.match(workflow, /'service-worker\.js'/);
+test("CI and Pages workflows retrieve file lists from the repository manifest", () => {
+  const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
+  assert.match(regression, /manifest\.ci\.requiredFiles/);
+  assert.match(regression, /manifest\.ci\.optionalFiles/);
+  assert.match(deployment, /manifest\.pages\.buildInputs/);
+  assert.match(deployment, /manifest\.pages\.assets/);
 });
 
 test("regression workflow retrieves and byte-verifies the TypeScript view runtime", () => {
@@ -163,9 +152,11 @@ test("regression workflow retrieves and byte-verifies the TypeScript view runtim
   assert.match(workflow, /cmp --silent \/tmp\/view\.js\.committed js\/view\.js/);
 });
 
-test("Pages artifact includes the TypeScript view runtime", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
-  assert.match(workflow, /"js\/view\.js"/);
+test("Pages asset allowlist includes all generated TypeScript browser outputs", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  for (const artifact of manifest.generatedArtifacts) {
+    assert.ok(manifest.pages.assets.includes(artifact.output), artifact.output);
+  }
 });
 
 test("regression workflow retrieves and byte-verifies the TypeScript movement-form runtime", () => {
@@ -177,9 +168,15 @@ test("regression workflow retrieves and byte-verifies the TypeScript movement-fo
   assert.match(workflow, /cmp --silent \/tmp\/movement-form\.js\.committed js\/movement-form\.js/);
 });
 
-test("Pages deployment and builder include the TypeScript movement-form runtime", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
-  const builder = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
-  assert.match(workflow, /'js\/movement-form\.js'/);
-  assert.match(builder, /"js\/movement-form\.js"/);
+test("Pages allowlist includes the TypeScript movement-form runtime", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  assert.ok(manifest.pages.assets.includes("js/movement-form.js"));
+});
+
+test("Pages allowlist excludes repository-only and private reference files", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "agent-repo.json"), "utf8"));
+  for (const forbidden of ["AGENTS.md", "CORE_RULES.md", "agent-repo.json", "README.md", "existing-google-sheets-wallet-money-tracker-formula.txt"]) {
+    assert.equal(manifest.pages.assets.includes(forbidden), false, forbidden);
+  }
+  assert.equal(manifest.pages.assets.some(file => file.startsWith("src/") || file.startsWith("tests/") || file.startsWith(".github/")), false);
 });
