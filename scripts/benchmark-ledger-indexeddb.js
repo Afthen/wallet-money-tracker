@@ -359,7 +359,10 @@ async function run() {
         let canonicalAccountAllIds = null;
         let canonicalRecentIds = null;
         let canonicalTotals = null;
-        for (const kind of ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"]) {
+        const candidateKinds = count >= 100000
+          ? ["legacy", "indexed"]
+          : ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"];
+        for (const kind of candidateKinds) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
           const db = await open(name, database => makeSchema(database, kind));
@@ -462,7 +465,7 @@ async function run() {
         const expectedAccount = candidates.legacy.accountDateResultCount;
         const expectedAllAccount = candidates.legacy.accountAllResultCount;
         const expectedRecent = candidates.legacy.recentResultCount;
-        if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount || candidates[kind].recentResultCount !== expectedRecent || candidates[kind].restoreConflictCount !== 500)) {
+        if (candidateKinds.filter(kind => kind !== "legacy").some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount || candidates[kind].recentResultCount !== expectedRecent || candidates[kind].restoreConflictCount !== 500)) {
           throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
@@ -470,7 +473,7 @@ async function run() {
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions; three date-range, account/date, all-time-account, recent-50, edit-100, restore-conflict-lookup-1000, bulk-restore-500, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; five candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000 to keep the required stress test bounded; 1,000-record write transactions; three date-range, account/date, all-time-account, recent-50, edit-100, restore-conflict-lookup-1000, bulk-restore-500, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output
       };
     });
