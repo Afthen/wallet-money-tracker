@@ -270,11 +270,15 @@ async function main() {
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
-    await tapAndFill(page.locator("#transferSource"), "Everyday wallet");
+    if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
+      throw new Error("Guided transfer did not prefill the most recently used source partition.");
+    }
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
-    page.once("dialog", dialog => dialog.accept());
     await page.locator("#applyTransferButton").click();
+    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
+      throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
+    }
     await page.getByText("Balanced transfer movements added").waitFor();
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
@@ -582,6 +586,27 @@ async function main() {
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
+
+    await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
+    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
+    const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
+    }
+    await tapAndFill(valuedMovement.locator(".digital-input"), "1");
+    await offlinePage.locator("#guidedTransferButton").click();
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
+      throw new Error("Guided transfer did not prefill the source for a valued movement.");
+    }
+    await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
+    await tapAndFill(offlinePage.locator("#transferAmount"), "1");
+    offlinePage.once("dialog", dialog => dialog.accept());
+    await offlinePage.locator("#applyTransferButton").click();
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("A genuinely valued movement must retain the replacement confirmation.");
+    }
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
     const migrationContext = await browser.newContext({ serviceWorkers: "block" });
@@ -753,10 +778,22 @@ async function main() {
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
-    if (uxMetrics.length !== 8) throw new Error("Expected eight instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.length !== 9) throw new Error("Expected nine instrumented UX tasks; received " + uxMetrics.length);
     if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
+    }
+    const uxBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/baseline.json"), "utf8"));
+    const transferBefore = uxBaseline.tasks.find(task => task.name === uxBaseline.target.task);
+    const transferAfter = uxMetrics.find(task => task.name === uxBaseline.target.task);
+    const tapsSaved = transferBefore.taps - transferAfter.taps;
+    if (tapsSaved < uxBaseline.target.minimumTapReduction ||
+        transferAfter.confirmations > uxBaseline.target.maximumConfirmations) {
+      throw new Error("Guided-transfer UX target was not met: " + JSON.stringify({ transferBefore, transferAfter, tapsSaved }));
+    }
+    const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-replacement-of-valued-movements");
+    if (!valuedMovementTask || valuedMovementTask.confirmations !== 1) {
+      throw new Error("Replacing a genuinely valued movement must still require exactly one confirmation.");
     }
     process.stdout.write("UX_BENCHMARK " + JSON.stringify({
       schemaVersion: 1,
@@ -764,6 +801,15 @@ async function main() {
       timing: "Playwright elapsed-time proxy, not human task time",
       interactionDefinition: "explicit control clicks before each fill/select action, other clicks, and confirmation dialogs",
       tasks: uxMetrics
+    }) + "\n");
+    process.stdout.write("UX_BENCHMARK_COMPARISON " + JSON.stringify({
+      task: uxBaseline.target.task,
+      beforeTaps: transferBefore.taps,
+      afterTaps: transferAfter.taps,
+      tapsSaved,
+      beforeConfirmations: transferBefore.confirmations,
+      afterConfirmations: transferAfter.confirmations,
+      valuedMovementConfirmations: valuedMovementTask.confirmations
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
