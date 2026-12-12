@@ -1,3 +1,4 @@
+"use strict";
 var WalletDomain;
 (function (WalletDomain) {
     const asFiniteNumber = (value) => {
