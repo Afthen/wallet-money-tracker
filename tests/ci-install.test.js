@@ -6,6 +6,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const installer = path.join(__dirname, "..", "scripts", "ci-install-dependencies.sh");
+const pagesBuilder = path.join(__dirname, "..", "scripts", "build-pages-site.js");
 
 function invokeInstaller({ lockfile = false, event, ref }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "wallet-ci-install-"));
@@ -70,4 +71,62 @@ test("fails closed for workflow dispatch even on app-foundation", () => {
   });
   assert.notEqual(result.status, 0);
   assert.deepEqual(result.args, []);
+});
+
+test("builds an allowlisted Pages artifact without publishing repository-only files", () => {
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "wallet-pages-test-"));
+  const outputDirectory = path.join(temporaryRoot, "site");
+  const repositoryRoot = path.join(__dirname, "..");
+  try {
+    const result = spawnSync(process.execPath, [pagesBuilder, outputDirectory], {
+      cwd: repositoryRoot,
+      encoding: "utf8"
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+
+    const actualFiles = [];
+    const collectFiles = (directory, prefix = "") => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const relativePath = path.posix.join(prefix, entry.name);
+        if (entry.isDirectory()) collectFiles(path.join(directory, entry.name), relativePath);
+        else actualFiles.push(relativePath);
+      }
+    };
+    collectFiles(outputDirectory);
+
+    const expectedFiles = [
+      "css/app.css",
+      "icons/icon-192.png",
+      "icons/icon-512.png",
+      "icons/icon.svg",
+      "index.html",
+      "js/app.js",
+      "js/domain.js",
+      "manifest.json",
+      "service-worker.js"
+    ].sort();
+    assert.deepEqual(actualFiles.sort(), expectedFiles);
+
+    for (const relativePath of expectedFiles) {
+      assert.deepEqual(
+        fs.readFileSync(path.join(outputDirectory, relativePath)),
+        fs.readFileSync(path.join(repositoryRoot, relativePath)),
+        "Published asset differs from source: " + relativePath
+      );
+    }
+
+    assert.equal(fs.existsSync(path.join(outputDirectory, "existing-google-sheets-wallet-money-tracker-formula.txt")), false);
+    assert.equal(fs.existsSync(path.join(outputDirectory, "tests")), false);
+    assert.equal(fs.existsSync(path.join(outputDirectory, "src")), false);
+    assert.equal(fs.existsSync(path.join(outputDirectory, "AGENTS.md")), false);
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(outputDirectory, "manifest.json"), "utf8"));
+    assert.equal(manifest.start_url, "./");
+    assert.equal(manifest.scope, "./");
+    assert.equal(manifest.id, "./");
+    assert.ok(fs.readFileSync(path.join(outputDirectory, "index.html"), "utf8").includes('href="./css/app.css"'));
+    assert.match(fs.readFileSync(path.join(outputDirectory, "service-worker.js"), "utf8"), /"\.\/index\.html"/);
+  } finally {
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
 });

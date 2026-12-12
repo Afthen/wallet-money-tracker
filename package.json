@@ -7,7 +7,8 @@
     "test": "node --test",
     "test:e2e": "node tests/browser.e2e.js",
     "typecheck": "tsc --noEmit --pretty false",
-    "build:types": "tsc -p tsconfig.build.json --pretty false"
+    "build:types": "tsc -p tsconfig.build.json --pretty false",
+    "build:pages": "node scripts/build-pages-site.js"
   },
   "engines": {
     "node": ">=18"
