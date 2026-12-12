@@ -14,7 +14,8 @@
     "buildTypes": "build:types",
     "buildPages": "build:pages",
     "validateAgent": "validate:agent",
-    "validateAgentTasks": "validate:agent-tasks"
+    "validateAgentTasks": "validate:agent-tasks",
+    "auditBranches": "audit:branches"
   },
   "generatedArtifacts": [
     {
@@ -95,6 +96,11 @@
       "id": "agent-task-graph",
       "command": "validateAgentTasks",
       "scope": "Read-only task hierarchy, checkpoint, and write-set collision validation"
+    },
+    {
+      "id": "branch-lifecycle",
+      "command": "auditBranches",
+      "scope": "Read-only branch, PR, and task ownership lifecycle report"
     }
   ],
   "ci": {
@@ -118,7 +124,10 @@
       ".github/workflows/agent-task-graph.yml",
       "schemas/agent-task.v1.schema.json",
       "scripts/validate-agent-task-graph.js",
-      "tests/agent-task-graph.test.js"
+      "tests/agent-task-graph.test.js",
+      ".github/workflows/branch-lifecycle-audit.yml",
+      "scripts/branch-lifecycle-report.js",
+      "tests/branch-lifecycle-report.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -155,7 +164,8 @@
       "js/reconciliation-controller.js",
       "tests/reconciliation-controller.test.js",
       "tests/fixtures/agent-task-graph/valid-disjoint.json",
-      "tests/fixtures/agent-task-graph/overlap.json"
+      "tests/fixtures/agent-task-graph/overlap.json",
+      "tests/fixtures/branch-lifecycle/representative.json"
     ]
   },
   "pages": {

@@ -1,0 +1,77 @@
+name: Branch lifecycle audit
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, synchronize, reopened, edited, closed]
+  issues:
+    types: [opened, edited, closed, reopened]
+  create:
+  delete:
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Retrieve exact reporter and capture read-only repository inventory
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const repositoryFullName = `${context.repo.owner}/${context.repo.repo}`;
+            const reporter = await github.rest.repos.getContent({
+              owner: context.repo.owner, repo: context.repo.repo,
+              path: 'scripts/branch-lifecycle-report.js', ref: context.sha
+            });
+            if (Array.isArray(reporter.data) || reporter.data.type !== 'file') throw new Error('Branch reporter missing at exact triggering commit.');
+            fs.mkdirSync('scripts', { recursive: true });
+            fs.writeFileSync('scripts/branch-lifecycle-report.js', Buffer.from(reporter.data.content, 'base64'));
+            const [branches, pulls, issues] = await Promise.all([
+              github.paginate(github.rest.repos.listBranches, { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }),
+              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
+              github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
+            ]);
+            const pullRequests = pulls.map(pr => {
+              const supersededLines = (pr.body || '').split(/\r?\n/).filter(line => /superseded by/i.test(line)).join(' ');
+              const supersededByPrNumbers = [...supersededLines.matchAll(/#(\d+)/g)].map(match => Number(match[1]));
+              const linkedIssueNumbers = [...(pr.body || '').matchAll(/\b(?:closes|fixes|resolves)\s+#(\d+)/gi)].map(match => Number(match[1]));
+              return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
+            });
+            const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
+              const body = issue.body || '';
+              const start = body.indexOf('<!-- agent-task:v1 -->'), end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
+              const endMarkerMissing = end < 0;
+              if (start < 0 && end < 0) return [];
+              if (start < 0 || endMarkerMissing) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              const block = body.slice(start, end), match = block.match(/```json\s*([\s\S]*?)```/i);
+              if (!match) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(match[1]) }]; }
+              catch { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }]; }
+            });
+            const defaultBranch = context.payload.repository?.default_branch || 'main';
+            const sameRepoHeadRefs = new Set(pullRequests.filter(pr => pr.headRepo === repositoryFullName).map(pr => pr.headRef));
+            const comparisons = [];
+            for (const item of branches) {
+              if (item.name === defaultBranch || sameRepoHeadRefs.has(item.name)) continue;
+              try {
+                const comparison = await github.rest.repos.compareCommitsWithBasehead({ owner: context.repo.owner, repo: context.repo.repo, basehead: `${defaultBranch}...${item.name}` });
+                const files = comparison.data.files || [];
+                comparisons.push({ branch: item.name, status: comparison.data.status, aheadBy: comparison.data.ahead_by, behindBy: comparison.data.behind_by, changedPathCount: files.length, sensitivePathWarning: files.some(file => /plaintext|historical.*export|export.*historical/i.test(file.filename)) });
+              } catch (error) {
+                comparisons.push({ branch: item.name, status: 'comparison-error', aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false });
+                core.warning(`Could not compare branch ${item.name} with ${defaultBranch}: ${error.message}`);
+              }
+            }
+            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, issues: taskIssues, comparisons };
+            fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
+            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
+      - name: Classify branch ownership and cleanup candidates
+        run: node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json
