@@ -237,14 +237,16 @@ function render() {
   updateAccountOptions(model.accountNames);
 }
 async function refreshState() {
-  const [summaries, recent, count] = await Promise.all([
+  const [summaries, recent, count, partitionRecent] = await Promise.all([
     storageFunctions.getAccountSummaries(),
     storageFunctions.getRecentTransactions(50),
-    storageFunctions.getTransactionCount()
+    storageFunctions.getTransactionCount(),
+    selectedPartition ? storageFunctions.getRecentTransactionsByAccount(selectedPartition, 20) : Promise.resolve([])
   ]);
   accountSummaries = summaries;
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
+  partitionTransactions = sortTransactions(partitionRecent);
   transactions = recentTransactions.slice();
   render();
   await renderLedger();
@@ -259,7 +261,7 @@ async function renderLedger() {
   let dateBounded = Boolean(startLabel || endLabel);
   if (dateBounded) {
     const start = startLabel ? transactionDateKey(startLabel) : "";
-    const end = endLabel ? transactionDateKey(endLabel) : "\\uffff";
+    const end = endLabel ? transactionDateKey(endLabel) : "\uffff";
     records = await storageFunctions.getTransactionsByDateRange(start, end, account);
     total = records.length;
   } else if (query) {
@@ -280,7 +282,7 @@ async function renderLedger() {
     startLabel,
     endLabel,
     selectedAccount,
-    dateBounded ? transactions.length : transactions.length,
+    transactions.length,
     { matchesDateRange, renderTransaction }
   );
   $("ledgerSummary").textContent = dateBounded
@@ -306,7 +308,7 @@ function updateAccountOptions(names) {
 async function openPartitionDetail(name) {
   if (!Object.prototype.hasOwnProperty.call(getAccountComposition(), name)) return;
   selectedPartition = name;
-  partitionTransactions = await storageFunctions.getRecentTransactionsByAccount(name, 20);
+  partitionTransactions = sortTransactions(await storageFunctions.getRecentTransactionsByAccount(name, 20));
   renderPartitionDetail();
   showScreen("partitionDetailScreen");
 }
@@ -536,7 +538,7 @@ async function init() {
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");
       const remove = event.target.closest("[data-delete]");
-      if (edit) openTransactionEditor(edit.dataset.edit);
+      if (edit) await openTransactionEditor(edit.dataset.edit);
       if (remove) {
         try { await deleteTransaction(remove.dataset.delete); }
         catch (error) { alert("Delete failed: " + error.message); }
