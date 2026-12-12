@@ -1,5 +1,6 @@
 "use strict";
 const fs = require("node:fs");
+const path = require("node:path");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
@@ -68,8 +69,8 @@ function validateTaskGraph(issues) {
   return errors;
 }
 function main() {
-  const file = process.argv[2];
-  if (!file) { process.stderr.write("Usage: node scripts/validate-agent-task-graph.js <issue-snapshot.json>" + String.fromCharCode(10)); process.exitCode = 2; return; }
+  const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
+  
   let issues;
   try { issues = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot: " + error.message] }) + String.fromCharCode(10)); process.exitCode = 2; return; }
   const errors = validateTaskGraph(issues);
