@@ -300,10 +300,10 @@ namespace WalletDomain {
       });
       const importedFlag = record.imported === undefined ? 0 : record.imported === true ? 2 : record.imported === false ? 1 : -1;
       if (importedFlag < 0) throw new Error("Transaction import metadata must be boolean.");
-      if (record.sourceRow !== undefined && (!Number.isSafeInteger(record.sourceRow) || record.sourceRow < 0)) throw new Error("Transaction source row metadata is invalid.");
+      if (record.sourceRow !== undefined && (typeof record.sourceRow !== "number" || !Number.isSafeInteger(record.sourceRow) || record.sourceRow < 0)) throw new Error("Transaction source row metadata is invalid.");
       if (record.sourceNetAmount !== undefined && !isFiniteCents(record.sourceNetAmount)) throw new Error("Transaction source net amount is invalid.");
       return [record.id, record.date, record.description, importedFlag, typeof record.createdAt === "string" ? record.createdAt : null,
-        typeof record.sourceRow === "number" ? record.sourceRow : null, typeof record.sourceNetAmount === "number" ? record.sourceNetAmount : null, entries];
+        typeof record.sourceRow === "number" ? record.sourceRow : null, typeof record.sourceNetAmount === "number" ? record.sourceNetAmount : null, entries] as BackupTransactionTuple;
     });
     if (typeof exportedAt !== "string") throw new Error("Backup export timestamp must be text.");
     return { app: "Wallet Money Tracker", version: 2, exportedAt, accounts, transactions: tuples };

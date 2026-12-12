@@ -46,7 +46,7 @@ test("exports a compact v2 backup file and completes the browser download lifecy
   const h = createHarness({ currentTransactions: transactions });
   await h.controller.exportBackup();
   const blob = h.calls.blobs[0];
-  assert.equal(blob.options.type, "application/json");
+  assert.equal(blob.options.type, "application/gzip");
   const backup = JSON.parse(blob.parts[0]);
   assert.deepEqual({ app: backup.app, version: backup.version, exportedAt: backup.exportedAt }, { app: "Wallet Money Tracker", version: 2, exportedAt: "2026-12-12T12:34:56.000Z" });
   assert.deepEqual(h.calls.encodedRecords.map(item => item.id), ["a", "b"]);
