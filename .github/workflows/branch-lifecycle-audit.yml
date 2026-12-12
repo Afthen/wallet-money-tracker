@@ -39,17 +39,19 @@ jobs:
               github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
               github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
             ]);
+            const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
             const pullRequests = pulls.map(pr => {
               const supersededLines = (pr.body || '').split(/\r?\n/).filter(line => /superseded by/i.test(line)).join(' ');
               const supersededByPrNumbers = [...supersededLines.matchAll(/#(\d+)/g)].map(match => Number(match[1]));
-              const linkedIssueNumbers = [...(pr.body || '').matchAll(/\b(?:closes|fixes|resolves)\s+#(\d+)/gi)].map(match => Number(match[1]));
+              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#(\d+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
               return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
             });
             const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
               const body = issue.body || '';
               const start = body.indexOf('<!-- agent-task:v1 -->'), end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
+              const endMarkerMissing = end < 0;
               if (start < 0 && end < 0) return [];
-              if (start < 0 || end < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              if (start < 0 || endMarkerMissing) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
               const block = body.slice(start, end), match = block.match(/```json\s*([\s\S]*?)```/i);
               if (!match) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
               try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(match[1]) }]; }
@@ -69,8 +71,8 @@ jobs:
                 core.warning(`Could not compare branch ${item.name} with ${defaultBranch}: ${error.message}`);
               }
             }
-            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, issues: taskIssues, comparisons };
+            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, validIssueNumbers: [...realIssueNumbers], issues: taskIssues, comparisons };
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
+            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${realIssueNumbers.size} real issue numbers, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
       - name: Classify branch ownership and cleanup candidates
-        run: node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json
+        run: node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
