@@ -70,10 +70,13 @@ async function run() {
       };
       const makeSchema = (database, kind) => {
         const transactions = database.createObjectStore("transactions", { keyPath: "id" });
-        if (kind === "indexed" || kind === "indexedCompact" || kind === "normalized" || kind === "packed") {
+        if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate", "normalized", "packed"].includes(kind)) {
           transactions.createIndex("byDate", "dateKey");
+        }
+        if (kind === "indexed" || kind === "indexedCompact") {
           transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
         }
+        if (kind === "indexedSeparate") transactions.createIndex("byAccount", "accountNames", { multiEntry: true });
         if (kind === "normalized") {
           const movements = database.createObjectStore("movements", { keyPath: ["transactionId", "ordinal"] });
           movements.createIndex("byDate", "dateKey");
@@ -115,6 +118,11 @@ async function run() {
                 ? [...new Set(record.entries.map(entry => entry.account))].map(name => [name, dateKey])
                 : accountDateKeys;
               transactions.put({ ...record, dateKey, accountDateKeys: keys });
+            } else if (kind === "indexedDateOnly") {
+              transactions.put({ ...record, dateKey });
+            } else if (kind === "indexedSeparate") {
+              const accountNames = [...new Set(record.entries.map(entry => entry.account))];
+              transactions.put({ ...record, dateKey, accountNames });
             } else if (kind === "normalized") {
               transactions.put({ id: record.id, date: record.date, dateKey, description: record.description, accountDateKeys });
               record.entries.forEach((entry, ordinal) => movements.put({
@@ -238,19 +246,31 @@ async function run() {
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
       const scales = [1440, 50000];
       const output = [];
+      const queryDateIndexed = async (db, start, end, selectedAccount) => {
+        const rows = await queryRange(db, "transactions", "byDate", IDBKeyRange.bound(start, end));
+        return selectedAccount ? rows.filter(item => item.entries.some(entry => entry.account === selectedAccount)) : rows;
+      };
       const queryCandidate = async (db, kind, start, end, selectedAccount) => {
         if (kind === "legacy") return queryLegacy(db, start, end, selectedAccount);
         if (kind === "indexed") return queryIndexed(db, start, end, selectedAccount);
         if (kind === "indexedCompact") return queryIndexed(db, start, end, selectedAccount, true);
+        if (kind === "indexedDateOnly" || kind === "indexedSeparate") return queryDateIndexed(db, start, end, selectedAccount);
         if (kind === "normalized") return (await queryNormalized(db, start, end, selectedAccount)).metadata;
         return queryPacked(db, start, end, selectedAccount);
+      };
+      const queryAccountAll = async (db, kind, selectedAccount) => {
+        if (kind === "indexed") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound(keyFor(selectedAccount, ""), keyFor(selectedAccount, "\\uffff")));
+        if (kind === "indexedCompact") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound([selectedAccount, ""], [selectedAccount, "\\uffff"]));
+        if (kind === "indexedSeparate") return queryRange(db, "transactions", "byAccount", IDBKeyRange.only(selectedAccount));
+        const rows = await queryAll(db, kind === "normalized" ? "transactions" : "transactions");
+        return rows.filter(item => (item.entries || []).some(entry => entry.account === selectedAccount) || (item.accountNames || []).includes(selectedAccount));
       };
       for (const count of scales) {
         const candidates = {};
         let canonicalDateIds = null;
         let canonicalAccountIds = null;
         let canonicalTotals = null;
-        for (const kind of ["legacy", "indexed", "indexedCompact", "normalized", "packed"]) {
+        for (const kind of ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"]) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
           const db = await open(name, database => makeSchema(database, kind));
@@ -259,9 +279,11 @@ async function run() {
           const after = (await navigator.storage.estimate()).usage || 0;
           const dateQueryRuns = [];
           const accountDateQueryRuns = [];
+          const accountAllQueryRuns = [];
           const aggregateRuns = [];
           let dateResultCount = 0;
           let accountDateResultCount = 0;
+          let accountAllResultCount = 0;
           for (let repeat = 0; repeat < 3; repeat++) {
             const dateStartTime = performance.now();
             const dateRows = await queryCandidate(db, kind, dateStart, dateEnd, null);
@@ -277,11 +299,15 @@ async function run() {
             accountDateResultCount = accountIdsForRange.length;
             if (kind === "legacy" && repeat === 0) canonicalAccountIds = accountIdsForRange;
             else if (JSON.stringify(accountIdsForRange) !== JSON.stringify(canonicalAccountIds)) throw new Error(kind + " returned a different account/date transaction set.");
+            const accountAllStart = performance.now();
+            const accountAllRows = await queryAccountAll(db, kind, account);
+            accountAllQueryRuns.push(performance.now() - accountAllStart);
+            const accountAllIds = accountAllRows.map(item => item.id).sort();
+            accountAllResultCount = accountAllIds.length;
+            if (kind === "legacy" && repeat === 0) canonicalAccountIds = accountAllIds;
+            else if (JSON.stringify(accountAllIds) !== JSON.stringify(canonicalAccountIds)) throw new Error(kind + " returned a different all-time account transaction set.");
             const aggregateStart = performance.now();
-            let totals;
-            if (kind === "normalized") totals = aggregateNormalized(await queryAll(db, "movements"));
-            else if (kind === "packed") totals = aggregatePacked(await queryAll(db, "segments"));
-            else totals = aggregateEnvelope(await queryAll(db, "transactions"));
+            const totals = aggregateEnvelope(await queryAll(db, "transactions"));
             if (totals.size !== accountNames.length) throw new Error(kind + " aggregation omitted an account.");
             if (kind === "legacy" && repeat === 0) canonicalTotals = totals;
             else if (!sameTotals(totals, canonicalTotals)) throw new Error(kind + " aggregation changed account balances.");
@@ -292,9 +318,11 @@ async function run() {
             storageUsageDeltaBytes: Math.max(0, after - before),
             dateQueryMedianMs: median(dateQueryRuns),
             accountDateQueryMedianMs: median(accountDateQueryRuns),
+            accountAllQueryMedianMs: median(accountAllQueryRuns),
             fullAggregationMedianMs: median(aggregateRuns),
             dateResultCount,
             accountDateResultCount,
+            accountAllResultCount,
             measuredRepetitions: 3
           };
           console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, candidate: kind, writeMs }));
@@ -303,7 +331,8 @@ async function run() {
         }
         const expectedDate = candidates.legacy.dateResultCount;
         const expectedAccount = candidates.legacy.accountDateResultCount;
-        if (["indexed", "indexedCompact", "normalized", "packed"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount)) {
+        const expectedAllAccount = candidates.legacy.accountAllResultCount;
+        if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount)) {
           throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
@@ -311,7 +340,7 @@ async function run() {
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions (512 transaction packed segments); three query/aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions (512 transaction packed segments); three date, account/date, all-time-account, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output
       };
     });
