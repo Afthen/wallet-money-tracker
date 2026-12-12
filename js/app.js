@@ -5,12 +5,14 @@ if (typeof module !== "undefined" && module.exports) require("./storage.js");
 const storageFunctions = globalThis.WalletStorage;
 const viewFunctions = globalThis.WalletView;
 const movementFormFunctions = globalThis.WalletMovementForm;
+const uiControllerFunctions = typeof module !== "undefined" && module.exports
+  ? require("./ui-controller.js")
+  : globalThis.WalletUIController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
 let selectedAccount = "all";
 let ledgerLimit = 50;
-let toastTimer;
 let editingTransactionId = null;
 let selectedPartition = null;
 
@@ -217,31 +219,10 @@ function openPartitionDetail(name) {
   showScreen("partitionDetailScreen");
 }
 function showScreen(screenId) {
-  document.querySelectorAll(".screen").forEach(screen => screen.classList.toggle("active", screen.id === screenId));
-  const activeNavScreen = screenId === "partitionDetailScreen" ? "accountsScreen" : screenId;
-  document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === activeNavScreen));
-  if (screenId === "addScreen" && !$("dateInput").value) $("dateInput").value = localDateString();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  uiControllerFunctions.showScreen(screenId, localDateString);
 }
 function toast(message, action = null) {
-  const element = $("toast");
-  element.replaceChildren(document.createTextNode(message));
-  if (action?.label && typeof action.run === "function") {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "toast-action";
-    button.textContent = action.label;
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      try { await action.run(); }
-      catch (error) { toast("Could not undo: " + error.message); }
-      finally { element.classList.remove("show"); }
-    }, { once: true });
-    element.appendChild(button);
-  }
-  element.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => element.classList.remove("show"), action ? 8000 : 2300);
+  uiControllerFunctions.toast(message, action);
 }
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
