@@ -335,6 +335,7 @@ async function main() {
     await historicalPage.locator("#dateFromFilter").fill("2026-01-04");
     await historicalPage.locator("#dateToFilter").fill("2026-01-04");
     await historicalPage.locator("#dateToFilter").dispatchEvent("change");
+    await historicalPage.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
     if (await historicalMatches.count() !== 1) throw new Error("A restored yearless historical date was not included in its 2026 calendar-date range.");
     await historicalMatches.getByText(historicalBackup.transactions[0][2]).waitFor();
