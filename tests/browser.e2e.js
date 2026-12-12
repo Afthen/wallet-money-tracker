@@ -475,6 +475,82 @@ async function main() {
     await offlineContext.setOffline(false);
     await offlineContext.close();
 
+    const migrationContext = await browser.newContext({ serviceWorkers: "block" });
+    const seedPage = await migrationContext.newPage();
+    await seedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await seedPage.goto("http://127.0.0.1:4173");
+    const legacyRecords = [
+      { id: "legacy-yearless", date: "Sun, Jan 4", description: "Legacy yearless record", entries: [{ account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 12.34 }], imported: true, sourceRow: 4 },
+      { id: "legacy-invalid", date: "2026-01-05", description: "Repairable record", entries: [{ account: "", counts: [0,0,0,0,0,0,0,0,0], digital: 0 }] }
+    ];
+    await seedPage.evaluate(records => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("transactions", { keyPath: "id" });
+        db.createObjectStore("metadata", { keyPath: "key" });
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("transactions", "readwrite");
+        for (const record of records) tx.objectStore("transactions").put(record);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }), legacyRecords);
+    const migrationPage = await migrationContext.newPage();
+    await migrationPage.goto("http://127.0.0.1:4173");
+    await migrationPage.locator("#accountGrid").getByText(/Unable to load your tracker/).waitFor();
+    const failedUpgradeState = await seedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const store = db.transaction("transactions", "readonly").objectStore("transactions");
+        const state = { version: db.version, stores: Array.from(db.objectStoreNames), indexes: Array.from(store.indexNames) };
+        db.close();
+        resolve(state);
+      };
+    }));
+    if (failedUpgradeState.version !== 1 || failedUpgradeState.stores.includes("accountSummaries") || failedUpgradeState.indexes.length !== 0) {
+      throw new Error("A failed IndexedDB migration left partial schema changes: " + JSON.stringify(failedUpgradeState));
+    }
+    await seedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("transactions", "readwrite");
+        const store = tx.objectStore("transactions");
+        const get = store.get("legacy-invalid");
+        get.onsuccess = () => {
+          const record = get.result;
+          record.entries[0].account = "Wallet";
+          store.put(record);
+        };
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }));
+    await migrationPage.reload();
+    await migrationPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("12.34"));
+    const migratedState = await migrationPage.evaluate(async () => ({
+      count: await WalletStorage.getTransactionCount(),
+      summaries: await WalletStorage.getAccountSummaries(),
+      historical: await WalletStorage.getMeta("hasHistoricalData"),
+      yearless: await WalletStorage.getTransaction("legacy-yearless")
+    }));
+    if (migratedState.count !== 2 || migratedState.summaries.length !== 1 ||
+        migratedState.summaries[0].transactionCount !== 2 || migratedState.summaries[0].digitalCents !== 1234 ||
+        migratedState.historical !== true || migratedState.yearless.date !== "Sun, Jan 4" ||
+        migratedState.yearless.dateKey !== "2026-01-04") {
+      throw new Error("The retried IndexedDB migration did not preserve source data and rebuild derived state: " + JSON.stringify(migratedState));
+    }
+    await migrationContext.close();
+
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
