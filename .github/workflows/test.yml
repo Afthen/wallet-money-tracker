@@ -1,4 +1,5 @@
 name: Regression tests
+# Materialize TypeScript contracts and the app-shell assets exercised by CI.
 
 on:
   push:
