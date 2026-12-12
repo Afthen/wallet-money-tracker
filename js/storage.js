@@ -344,7 +344,6 @@ var WalletStorage;
         });
     }
     WalletStorage.searchTransactions = searchTransactions;
-
     function getRecentTransactionsByAccount(account, limit = 50) {
         const safeLimit = Math.max(0, Math.floor(limit));
         if (!safeLimit)
@@ -376,7 +375,6 @@ var WalletStorage;
         return { records, total };
     }
     WalletStorage.getTransactionsByDateRange = getTransactionsByDateRange;
-
     function saveTransaction(item) {
         const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
         const transactions = tx.objectStore(STORE);
