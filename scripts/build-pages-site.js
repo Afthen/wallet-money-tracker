@@ -50,4 +50,4 @@ for (const relativePath of files) {
   fs.copyFileSync(source, destination);
 }
 
-process.stdout.write(`Prepared allowlisted Pages artifact: ${files.length} files in ${outputDirectory}\\n`);
+process.stdout.write("Prepared allowlisted Pages artifact: " + files.length + " files in " + outputDirectory + "\n");
