@@ -289,6 +289,9 @@ async function exportBackup() {
 function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
 }
+function mergeEditedTransaction(current, description, date, entries) {
+  return domainFunctions.mergeEditedTransaction(current, description, date, entries, DENOMINATIONS);
+}
 function validateBackup(data) {
   return domainFunctions.validateBackup(data, DENOMINATIONS);
 }
@@ -337,17 +340,8 @@ async function saveTransactionEdit(event) {
   const current = transactions.find(record => record.id === editingTransactionId);
   if (!current) return;
   try {
-    const previousByPartition = new Map();
-    current.entries.forEach(entry => {
-      if (!previousByPartition.has(entry.account)) previousByPartition.set(entry.account, []);
-      previousByPartition.get(entry.account).push(entry);
-    });
-    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).map(entry => {
-      if (!entry.account) throw new Error("Every movement needs a partition name.");
-      const previous = previousByPartition.get(entry.account)?.shift();
-      return previous ? { ...previous, ...entry } : entry;
-    });
-    const updated = validateTransactionRecord({ ...current, description: $("editDescription").value, date: $("editDate").value, entries });
+    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const updated = mergeEditedTransaction(current, $("editDescription").value, $("editDate").value, entries);
     await saveTransaction(updated);
     transactions = transactions.map(record => record.id === updated.id ? updated : record);
     $("editDialog").close();
@@ -506,5 +500,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();
