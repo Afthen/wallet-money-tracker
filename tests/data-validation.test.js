@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -519,4 +519,85 @@ test("retains movement values when vertically merged description and partition c
   assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Merged asset movement"]);
   assert.deepEqual(records[0].entries.map(entryAmount), [100, 50]);
   assert.equal(transactionNet(records[0]), 150);
+});
+
+test("transaction edit merge preserves matched movement identity and metadata", () => {
+  const current = validateTransactionRecord(validRecord({
+    entries: [{
+      account: "Wallet",
+      counts: [0,0,0,0,0,0,0,0,0],
+      digital: 10,
+      amount: 10,
+      id: "movement-wallet",
+      sourceRow: 12,
+      customSource: "preserve me"
+    }]
+  }));
+  const updated = mergeEditedTransaction(current, "Updated description", "2026-12-12", [{
+    account: "Wallet",
+    counts: [0,0,0,0,0,0,0,0,0],
+    digital: 15.5,
+    amount: 15.5
+  }]);
+  assert.equal(updated.description, "Updated description");
+  assert.equal(updated.date, "2026-12-12");
+  assert.equal(updated.id, current.id);
+  assert.equal(updated.entries[0].id, "movement-wallet");
+  assert.equal(updated.entries[0].sourceRow, 12);
+  assert.equal(updated.entries[0].customSource, "preserve me");
+  assert.equal(updated.entries[0].digital, 15.5);
+  assert.equal(updated.entries[0].amount, 15.5);
+});
+
+test("transaction edit merge matches repeated partition movements in FIFO order", () => {
+  const current = validateTransactionRecord(validRecord({
+    entries: [
+      { account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 10, amount: 10, id: "first" },
+      { account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 20, amount: 20, id: "second" }
+    ]
+  }));
+  const updated = mergeEditedTransaction(current, "Repeated partition", current.date, [
+    { account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 30, amount: 30 },
+    { account: "Wallet", counts: [0,0,0,0,0,0,0,0,0], digital: 40, amount: 40 }
+  ]);
+  assert.deepEqual(updated.entries.map(entry => entry.id), ["first", "second"]);
+  assert.deepEqual(updated.entries.map(entry => entry.digital), [30, 40]);
+});
+
+test("transaction edit merge does not carry metadata to a renamed partition", () => {
+  const current = validateTransactionRecord(validRecord({
+    entries: [{
+      account: "Wallet",
+      counts: [0,0,0,0,0,0,0,0,0],
+      digital: 10,
+      amount: 10,
+      id: "old-movement",
+      sourceRow: 22
+    }]
+  }));
+  const updated = mergeEditedTransaction(current, current.description, current.date, [{
+    account: "Vault",
+    counts: [0,0,0,0,0,0,0,0,0],
+    digital: 10,
+    amount: 10
+  }]);
+  assert.equal(updated.entries[0].account, "Vault");
+  assert.equal(updated.entries[0].id, undefined);
+  assert.equal(updated.entries[0].sourceRow, undefined);
+});
+
+test("transaction edit merge preserves the blank-partition error and validates edited values", () => {
+  const current = validateTransactionRecord(validRecord());
+  assert.throws(() => mergeEditedTransaction(current, current.description, current.date, [{
+    account: "",
+    counts: Array(9).fill(0),
+    digital: 0,
+    amount: 0
+  }]), { message: "Every movement needs a partition name." });
+  assert.throws(() => mergeEditedTransaction(current, current.description, current.date, [{
+    account: "Wallet",
+    counts: [0],
+    digital: 1,
+    amount: 1
+  }]), /must contain exactly nine denomination counts/);
 });
