@@ -90,3 +90,34 @@ D-04 — Android-first responsive PWA behavior
 - Integrate tooling into the existing workflow when appropriate, keep dependencies proportionate, document how to run it, and verify its behavior.
 - Tooling must preserve all inherited safety and authority boundaries: do not introduce secrets, weaken security checks, bypass required validation, perform destructive actions without authorization, or edit protected governance/workflow files without the applicable owner approval.
 - When a feature task exposes a repeatable manual check, consider converting it into an automated test or validator so future changes inherit the safeguard.
+
+## 9. Agent-native repository design
+
+**Primary engineering consumer:** autonomous coding agents. Agents are the sole repository developers and maintainers. The owner supplies product goals, constraints, and decisions, and consumes the finished application; the owner is not expected to read source code, navigate repository internals, review implementation diffs, or manually operate development workflows.
+
+### 9.1 Optimize the repository for agents
+- Optimize repository structure and engineering workflows for reliable agent discovery, execution, modification, diagnosis, and verification—not for human browsing or presentation.
+- Prefer explicit machine-readable contracts, schemas, manifests, dependency maps, structured task records, executable specifications, and deterministic interfaces wherever they improve correctness or reduce agent context and iteration cost.
+- Prefer code and tests that expose clear boundaries, invariants, state transitions, side effects, and failure modes. Favor small independently verifiable units and predictable commands over implicit conventions.
+- Make routine setup, build, generation, validation, testing, diagnostics, and maintenance executable through stable scripts or APIs. Agents should not need to infer undocumented command sequences or manually inspect output to decide whether a task succeeded.
+- Make generated artifacts reproducible and compiler-/tool-verified. Record provenance and freshness mechanically where feasible.
+- Keep the authoritative source of each fact or rule singular. Generate indexes, snapshots, summaries, and other derived views rather than maintaining duplicated narrative sources.
+- Minimize redundant prose, decorative documentation, human-oriented contributor ceremony, and manual checklists when executable contracts or automated checks can provide stronger evidence.
+- Documentation that remains should primarily help an agent act: state exact interfaces, constraints, commands, expected outputs, failure handling, and recovery steps. Use concise structured formats and link to canonical sources.
+- Build agent-facing diagnostics that identify the violated invariant, exact location, evidence, and actionable remediation. Prefer machine-readable output where tools consume it.
+- Reduce iteration cost proactively: parallelize independent checks, cache deterministic work safely, isolate failures, provide fast targeted tests plus authoritative full gates, and avoid unnecessary context loading.
+- Treat repository usability as the ability of an agent to complete work correctly and independently, not how approachable the tree looks to a human reader.
+
+### 9.2 Keep the product user-centric
+- This policy applies to repository engineering and maintenance, not to the wallet application's interaction design.
+- The application, its language, accessibility, onboarding, safeguards, visual design, and workflows must serve the actual people managing money. Never expose agent-oriented concepts or internal engineering shortcuts to end users.
+- Do not compromise accounting correctness, data integrity, privacy, offline reliability, accessibility, or understandable user-facing behavior for agent convenience.
+- Owner-facing communication should focus on delivered product outcomes, meaningful product decisions, material risks, failures, and blockers. Do not ask the owner to inspect code or approve routine implementation details already within delegated authority.
+
+### 9.3 Autonomous ownership and completion
+- Agents own the complete engineering lifecycle within the owner's objectives and authority: discovery, decomposition, implementation, test design, tooling, review, integration, regression analysis, and maintenance.
+- Before requesting an owner decision, determine whether the question genuinely affects product intent, user-visible trade-offs, privacy, security, destructive operations, protected governance, or another explicit approval gate. Resolve ordinary engineering choices autonomously and record the rationale in the authoritative issue/PR.
+- A task is not complete merely because code was written or CI passed. Verify the product behavior and downstream effects, then inspect for newly exposed work and continue recursively under the existing completion protocol.
+- Do not treat repository readability or owner review as a substitute for tests, static analysis, executable contracts, exact-head CI, or independent verification.
+- Keep owner interruptions rare and specific. When a decision is genuinely required, present the user-visible consequence, recommended default, and exact choice needed; retain the technical evidence in the relevant issue.
+
