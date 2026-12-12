@@ -91,7 +91,6 @@ function parseLegacyTSV(text) {
     if (columns[0].trim()) currentDate = columns[0].trim();
     const description = columns[1].trim();
     const account = columns[2].trim();
-    if (!description && !account) continue;
     if (description) {
       current = {
         id: "legacy-" + (++sequence),
@@ -104,13 +103,15 @@ function parseLegacyTSV(text) {
       };
       result.push(current);
     }
-    if (!current || (!account && !description)) continue;
-    const effectiveAccount = account || description;
+    if (!current) continue;
     const counts = DENOMINATIONS.map((_, index) => numeric(columns[3 + index]));
     const digital = moneyNumber(columns[12]);
     const calculated = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital;
     const sourceAmount = moneyNumber(columns[13]);
     if (calculated === 0 && sourceAmount === 0) continue;
+    // Merged spreadsheet cells export their value only in the top-left cell.
+    // Match the formula summary: use the current description when Partition is blank.
+    const effectiveAccount = account || description || current.description;
     current.entries.push({
       account: effectiveAccount,
       counts,
