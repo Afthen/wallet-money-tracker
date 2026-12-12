@@ -143,30 +143,19 @@ function renderPartitionActivity(item, accountName) {
   });
 }
 function renderPartitionDetail() {
-  const account = selectedPartition ? getAccountComposition()[selectedPartition] : null;
-  if (!account) {
-    $('partitionDetailName').textContent = 'Partition unavailable';
-    $('partitionDetailBalance').textContent = formatMoney(0);
-    $('partitionCashBalance').textContent = 'Cash ' + formatMoney(0);
-    $('partitionDigitalBalance').textContent = 'Digital ' + formatMoney(0);
-    $('partitionDenominations').innerHTML = '<p class="composition-empty">This partition is no longer in the ledger.</p>';
-    $('partitionActivity').innerHTML = '<div class="empty-state">No activity available.</div>';
-    $('partitionSeeAll').hidden = true;
-    return;
-  }
-  $('partitionDetailName').textContent = selectedPartition;
-  $('partitionDetailBalance').textContent = formatMoney(account.total);
-  $('partitionCashBalance').textContent = 'Cash ' + formatMoney(account.cash);
-  $('partitionDigitalBalance').textContent = 'Digital ' + formatMoney(account.digital);
-  const denominations = account.counts.map((count, index) => count
-    ? '<span>' + count.toLocaleString() + ' × ₱' + DENOMINATIONS[index] + '</span>'
-    : '').filter(Boolean).join('');
-  $('partitionDenominations').innerHTML = denominations || '<p class="composition-empty">No physical cash recorded.</p>';
-  const activity = [...transactions].reverse().filter(item => item.entries.some(entry => entry.account === selectedPartition));
-  $('partitionActivity').innerHTML = activity.length
-    ? activity.slice(0, 20).map(item => renderPartitionActivity(item, selectedPartition)).join('')
-    : '<div class="empty-state">No transactions for this partition yet.</div>';
-  $('partitionSeeAll').hidden = !activity.length;
+  const account = selectedPartition ? getAccountComposition()[selectedPartition] || null : null;
+  const model = viewFunctions.buildPartitionDetailView(selectedPartition, account, transactions, {
+    denominations: DENOMINATIONS,
+    formatMoney,
+    renderPartitionActivity
+  });
+  $('partitionDetailName').textContent = model.name;
+  $('partitionDetailBalance').textContent = model.balance;
+  $('partitionCashBalance').textContent = model.cashBalance;
+  $('partitionDigitalBalance').textContent = model.digitalBalance;
+  $('partitionDenominations').innerHTML = model.denominationsHTML;
+  $('partitionActivity').innerHTML = model.activityHTML;
+  $('partitionSeeAll').hidden = model.seeAllHidden;
 }
 function renderTransaction(item, actions = false) {
   return viewFunctions.renderTransaction(item, actions, {
