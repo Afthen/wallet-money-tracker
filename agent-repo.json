@@ -15,7 +15,8 @@
     "buildPages": "build:pages",
     "validateAgent": "validate:agent",
     "validateAgentTasks": "validate:agent-tasks",
-    "auditBranches": "audit:branches"
+    "auditBranches": "audit:branches",
+    "benchmarkLedger": "benchmark:ledger"
   },
   "generatedArtifacts": [
     {
@@ -107,6 +108,11 @@
       "id": "branch-lifecycle",
       "command": "auditBranches",
       "scope": "Read-only branch, PR, and task ownership lifecycle report"
+    },
+    {
+      "id": "ledger-architecture-benchmark",
+      "command": "benchmarkLedger",
+      "scope": "Synthetic current-scale and 50k+/100k ledger representation benchmark"
     }
   ],
   "ci": {
@@ -140,7 +146,9 @@
       "tsconfig.backup-controller.json",
       "types/backup-controller.d.ts",
       "scripts/benchmark-backup-format.js",
-      "tests/backup-format.test.js"
+      "tests/backup-format.test.js",
+      "scripts/benchmark-ledger-architecture.js",
+      "tests/ledger-architecture-benchmark.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",
