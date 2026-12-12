@@ -34,6 +34,16 @@ test("detects missing or duplicated generated artifact declarations", () => {
   assert.ok(validateAgentRepository(root, duplicated).some(error => error.includes("duplicates output")));
 });
 
+test("detects generated artifact mappings that drift from TypeScript configuration", () => {
+  const changed = structuredClone(manifest);
+  changed.generatedArtifacts[0].output = "js/stale-output.js";
+  assert.ok(validateAgentRepository(root, changed).some(error => error.includes("compilerOptions.outFile")));
+
+  const missingSource = structuredClone(manifest);
+  missingSource.generatedArtifacts[0].source = "src/other-source.ts";
+  assert.ok(validateAgentRepository(root, missingSource).some(error => error.includes("not listed")));
+});
+
 test("detects verification entries that point to undeclared commands", () => {
   const changed = structuredClone(manifest);
   changed.verification[0].command = "notDeclared";
