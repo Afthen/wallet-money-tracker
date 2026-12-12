@@ -309,8 +309,8 @@ namespace WalletDomain {
       const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*)?([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$/i);
       if (!legacy) return "";
       const months: Record<string, number> = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
-      month = months[legacy[1].toLowerCase()]!;
-      day = Number(legacy[2]);
+      month = months[legacy[1]!.toLowerCase()]!;
+      day = Number(legacy[2]!);
       year = legacy[3] ? Number(legacy[3]) : 2026;
     }
     if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return "";
