@@ -335,6 +335,7 @@ async function main() {
         "; page errors: " + offlineErrors.join("; ") +
         "; console: " + offlineConsole.join("; "));
     }
+    await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
