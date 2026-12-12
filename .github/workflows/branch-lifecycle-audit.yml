@@ -40,11 +40,10 @@ jobs:
               github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
             ]);
             const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
-            const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
             const pullRequests = pulls.map(pr => {
               const supersededLines = (pr.body || '').split(/\r?\n/).filter(line => /superseded by/i.test(line)).join(' ');
               const supersededByPrNumbers = [...supersededLines.matchAll(/#(\d+)/g)].map(match => Number(match[1]));
-              const linkedIssueNumbers = [...(pr.body || '').matchAll(/\b(?:closes|fixes|resolves)\s+#(\d+)/gi)].map(match => Number(match[1]));
+              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#(\d+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
               return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
             });
             const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
@@ -80,6 +79,4 @@ jobs:
       - name: Warn about historical traceability gaps
         if: always()
         run: node -e "const fs=require('fs');if(!fs.existsSync('/tmp/branch-lifecycle-report.json'))process.exit(0);const r=JSON.parse(fs.readFileSync('/tmp/branch-lifecycle-report.json','utf8'));if(r.traceabilityGaps.length)console.warn('Historical branch traceability gaps: '+r.traceabilityGaps.map(x=>x.name).join(', '));"
-      - name: Warn about historical traceability gaps
         if: always()
-        run: node -e "const fs=require('fs');if(!fs.existsSync('/tmp/branch-lifecycle-report.json'))process.exit(0);const r=JSON.parse(fs.readFileSync('/tmp/branch-lifecycle-report.json','utf8'));if(r.traceabilityGaps.length)console.warn('Historical branch traceability gaps: '+r.traceabilityGaps.map(x=>x.name).join(', '));"
