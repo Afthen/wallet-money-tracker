@@ -115,12 +115,7 @@ function refreshReconcileResult() {
   try {
     const expected = getAccountComposition()[account]?.counts || Array(DENOMINATIONS.length).fill(0);
     const comparison = calculateCashReconciliation(expected, values);
-    const variance = comparison.variance;
-    const mismatches = comparison.denominationDetails.filter(item => item.difference !== 0);
-    const mismatchHTML = mismatches.length
-      ? '<div class="reconcile-mismatches">' + mismatches.map(item => '<div><span>₱' + item.denomination + '</span><span>Ledger ' + item.expected + ' · Counted ' + item.counted + ' · ' + (item.difference > 0 ? "+" : "") + item.difference + '</span></div>').join("") + '</div>'
-      : '<p class="reconcile-match-note">All denomination counts match.</p>';
-    result.innerHTML = '<div class="reconcile-totals"><span>Ledger cash<b>' + formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (variance === 0 ? "balanced" : "unbalanced") + '">' + (variance > 0 ? "Over by " : variance < 0 ? "Short by " : "Balanced · ") + formatMoney(Math.abs(variance)) + '</strong>' + mismatchHTML;
+    result.innerHTML = viewFunctions.renderReconciliationResult(comparison, { formatMoney });
   } catch (error) {
     result.textContent = error.message;
   }
