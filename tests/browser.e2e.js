@@ -158,8 +158,12 @@ async function main() {
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
     await page.locator("#dateFromFilter").fill("2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Date filtering retained a transaction outside the selected range.");
+    await page.locator("#ledgerSummary").getByText("Invalid date range").waitFor();
+    await page.locator("#ledgerTransactions").getByText("Start date must be on or before end date.").waitFor();
+    await page.locator("#dateToFilter").fill("2026-01-03");
+    await page.locator("#dateToFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "0 of 0 transactions shown");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("A valid empty date range returned a transaction.");
     await page.locator("#clearDateFilters").click();
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
     await page.locator('#accountFilters [data-account="Savings"]').click();
