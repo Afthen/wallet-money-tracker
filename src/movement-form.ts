@@ -10,6 +10,7 @@ namespace WalletMovementForm {
     denominations: readonly number[];
     numeric(value: unknown): number;
     entryAmount(entry: { counts: number[]; digital: number }): number;
+    formatMoney(value: number): string;
   }
 
   export function setMovementMode(card: HTMLElement, mode: string): void {
@@ -18,6 +19,22 @@ namespace WalletMovementForm {
     const denominations = card.querySelector<HTMLDetailsElement>(".denom-details")!;
     denominations.hidden = mode === "digital";
     denominations.open = mode !== "digital";
+  }
+
+
+  export function updateMovementTotals(
+    container: HTMLElement,
+    totalElement: HTMLElement,
+    helpers: MovementFormHelpers
+  ): void {
+    const movements = Array.from(container.querySelectorAll<HTMLElement>(".movement-card"));
+    let total = 0;
+    movements.forEach(card => {
+      const entry = readMovement(card, helpers);
+      total += entry.amount;
+      card.querySelector<HTMLElement>(".movement-value")!.textContent = helpers.formatMoney(entry.amount);
+    });
+    totalElement.textContent = helpers.formatMoney(total);
   }
 
   export function readMovement(card: HTMLElement, helpers: MovementFormHelpers): MovementFormValue {

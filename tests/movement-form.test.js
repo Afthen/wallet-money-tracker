@@ -9,7 +9,8 @@ const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const helpers = {
   denominations,
   numeric: domain.numeric,
-  entryAmount: entry => domain.entryAmount(entry, denominations)
+  entryAmount: entry => domain.entryAmount(entry, denominations),
+  formatMoney: value => "₱" + Number(value).toFixed(2)
 };
 
 function fakeCard({ mode = "digital", account = " Wallet ", digital = "0", counts = {} } = {}) {
@@ -69,4 +70,19 @@ test("cash mode ignores stale hidden digital values", () => {
   const movement = form.readMovement(card, helpers);
   assert.equal(movement.digital, 0);
   assert.equal(movement.amount, 1020);
+});
+
+test("aggregate movement totals refresh each card and the selected total element", () => {
+  const first = fakeCard({ mode: "digital", digital: "10.25" });
+  const second = fakeCard({ mode: "cash", digital: "999", counts: { 500: 2 } });
+  first.controls.set(".movement-value", { textContent: "" });
+  second.controls.set(".movement-value", { textContent: "" });
+  const container = { querySelectorAll: selector => selector === ".movement-card" ? [first.card, second.card] : [] };
+  const totalElement = { textContent: "" };
+
+  form.updateMovementTotals(container, totalElement, helpers);
+
+  assert.equal(first.controls.get(".movement-value").textContent, "₱10.25");
+  assert.equal(second.controls.get(".movement-value").textContent, "₱1000.00");
+  assert.equal(totalElement.textContent, "₱1010.25");
 });
