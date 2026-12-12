@@ -56,6 +56,26 @@ test("rejects duplicate transaction ids before restore can write anything", () =
   assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord(), validRecord()] }), /duplicate/);
 });
 
+test("rejects non-object transactions and invalid movement records", () => {
+  assert.throws(() => validateTransactionRecord(null), /transaction must be an object/);
+  assert.throws(() => validateTransactionRecord([]), /transaction must be an object/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [null] }), /Movement 1 is invalid/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: " ", counts: Array(9).fill(0), digital: 0 }] }), /needs a partition name/);
+});
+
+test("normalizes validated records without mutating caller-owned input", () => {
+  const input = validRecord({
+    description: "  Transfer  ",
+    entries: [{ account: "  Wallet  ", counts: Array(9).fill(0), digital: "0.29", amount: 999 }]
+  });
+  const before = structuredClone(input);
+  const output = validateTransactionRecord(input);
+  assert.deepEqual(input, before);
+  assert.equal(output.description, "Transfer");
+  assert.equal(output.entries[0].account, "Wallet");
+  assert.equal(output.entries[0].amount, 0.29);
+});
+
 test("rejects missing fields, malformed denominations, and non-finite amounts", () => {
   assert.throws(() => validateTransactionRecord({ ...validRecord(), description: " " }), /description/);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: [1], digital: 0 }] }), /nine/);
