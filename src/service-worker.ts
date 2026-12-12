@@ -1,6 +1,6 @@
 const serviceWorker = self as unknown as ServiceWorkerGlobalScope;
 
-const CACHE_NAME = "wallet-money-tracker-v40";
+const CACHE_NAME = "wallet-money-tracker-v41";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const APP_FILES = [
   "./js/view.js",
   "./js/movement-form.js",
   "./js/ui-controller.js",
+  "./js/reconciliation-controller.js",
   "./js/app.js",
   "./icons/icon.svg",
   "./icons/icon-192.png",
