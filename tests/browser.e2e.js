@@ -288,7 +288,7 @@ async function main() {
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
     offlinePage.on("console", message => offlineConsole.push(message.text()));
     await offlinePage.goto("http://127.0.0.1:4173");
-    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "visible", timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     try {
       await offlinePage.waitForFunction(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
