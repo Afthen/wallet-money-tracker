@@ -83,6 +83,7 @@ function main() {
   let snapshot;
   try { snapshot = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ok:false,errors:["cannot read branch snapshot: "+error.message]})+String.fromCharCode(10)); process.exitCode=2; return; }
   const report = buildBranchLifecycleReport(snapshot);
+  if (report.traceabilityGaps && report.traceabilityGaps.length) process.stderr.write("Historical branch traceability gaps: " + report.traceabilityGaps.map(item => item.name).join(", ") + String.fromCharCode(10));
   process.stdout.write(JSON.stringify(report)+String.fromCharCode(10));
   if (!report.ok) process.exitCode=1;
 }
