@@ -63,7 +63,7 @@ namespace WalletDomain {
 
   export function entryAmount(entry: MovementLike, denominations: readonly Denomination[]): number {
     const counts: unknown[] = Array.isArray(entry.counts) ? entry.counts : [];
-    return counts.reduce(
+    return counts.reduce<number>(
       (sum, count, index) => sum + asFiniteNumber(count) * denominations[index]!,
       0
     ) + asFiniteNumber(entry.digital);
