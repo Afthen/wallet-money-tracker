@@ -286,10 +286,10 @@ async function main() {
     const offlineErrors = [];
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
     await offlinePage.goto("http://127.0.0.1:4173");
-    await offlinePage.evaluate(async () => {
-      const registration = await navigator.serviceWorker.ready;
-      if (!registration.active) throw new Error("Service worker did not become active.");
-    });
+    await offlinePage.waitForFunction(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return Boolean(registration && registration.active);
+    }, null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
