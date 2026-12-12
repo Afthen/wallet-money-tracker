@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test",
     "test:e2e": "node tests/browser.e2e.js",
-    "typecheck": "tsc --noEmit --pretty false"
+    "typecheck": "tsc --noEmit --pretty false",
+    "build:types": "tsc -p tsconfig.build.json --pretty false"
   },
   "engines": {
     "node": ">=18"
