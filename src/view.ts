@@ -157,7 +157,8 @@ namespace WalletView {
       renderAccountCard(name: string, amount: number): string;
       renderAccountDetail(name: string, account: Pick<PartitionDetailAccount, "total">): string;
       renderTransaction(item: ViewTransaction, actions: boolean): string;
-    }
+    },
+    totalTransactionCount = transactions.length
   ): DashboardViewModel {
     const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
     const accountNames = accountEntries.map(([name]) => name);
@@ -172,7 +173,7 @@ namespace WalletView {
       totalCashBalance: helpers.formatMoney(aggregate.cash),
       totalDigitalBalance: helpers.formatMoney(aggregate.digital),
       accountCount: accountNames.length + (accountNames.length === 1 ? " partition" : " partitions"),
-      transactionCount: transactions.length.toLocaleString() + " transactions",
+      transactionCount: totalTransactionCount.toLocaleString() + " transactions",
       accountGridHTML: accountEntries.length
         ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
         : '<div class="empty-state">No partitions yet.</div>',
