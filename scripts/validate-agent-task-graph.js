@@ -58,6 +58,12 @@ function validateIntegrationQueue(nodes, context) {
     if (typeof integration.nextTransition !== "string" || !integration.nextTransition.trim()) errors.push(prefix + "nextTransition must be a non-empty string");
     if (!requiredGateStates.has(integration.mergeGate)) errors.push(prefix + "has an invalid mergeGate state");
     if (!Array.isArray(integration.checks)) errors.push(prefix + "checks must be an array");
+    else for (const check of integration.checks) {
+      if (!check || typeof check !== "object" || typeof check.name !== "string" || !check.name.trim() ||
+          typeof check.headSha !== "string" || !shaPattern.test(check.headSha) ||
+          !["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "pending"].includes(check.conclusion) ||
+          !Number.isInteger(check.runId) || check.runId < 1) errors.push(prefix + "contains malformed check evidence");
+    }
     if (!integration.reviewState || typeof integration.reviewState !== "object" ||
         !["none", "approved", "changes_requested"].includes(integration.reviewState.decision) ||
         !Number.isInteger(integration.reviewState.unresolvedThreads) || integration.reviewState.unresolvedThreads < 0) {
@@ -90,6 +96,10 @@ function validateIntegrationQueue(nodes, context) {
       if (!pr || pr.state !== "open" || pr.draft !== false || pr.mergeable !== true) errors.push(prefix + "eligible candidates require an open, non-draft, mergeable PR");
       if (!integration.reviewState || integration.reviewState.unresolvedThreads !== 0 ||
           !["none", "approved"].includes(integration.reviewState.decision)) errors.push(prefix + "eligible candidates require resolved review threads and no changes-requested review");
+      for (const dependency of Array.isArray(node.metadata.dependencies) ? node.metadata.dependencies : []) {
+        const dependencyNode = nodes.get(dependency);
+        if (!dependencyNode || dependencyNode.issue.state !== "closed") errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
+      }
       const checks = Array.isArray(integration.checks) ? integration.checks : [];
       for (const requiredName of policy.requiredChecks) {
         const check = checks.find(item => item && item.name === requiredName && item.headSha === integration.headSha && item.conclusion === "success" && Number.isInteger(item.runId) && item.runId > 0);
@@ -103,7 +113,7 @@ function validateIntegrationQueue(nodes, context) {
     }
   }
   for (const [number, node] of nodes) {
-    if (node.metadata.integration) continue;
+    if (node.metadata.integration || node.issue.isPullRequest === true) continue;
     const branch = node.metadata.checkpoint && node.metadata.checkpoint.branch;
     if (typeof branch !== "string") continue;
     const matching = [...pullRequests.values()].find(pr => pr.state === "open" && pr.baseRef === policy.targetBranch && pr.headRef === branch);
@@ -172,6 +182,8 @@ function buildTaskQueue(issues, integrationContext = null) {
     const reasons = [];
     if (metadata.readiness !== "ready") reasons.push("readiness is " + metadata.readiness);
     for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) reasons.push("blocker: " + blocker);
+    if (metadata.integration && metadata.integration.eligible !== true) reasons.push("integration status is " + metadata.integration.status);
+    if (metadata.integration && metadata.integration.mergeGate === "held") reasons.push("main merge gate is held for PR #" + metadata.integration.pullRequest);
     for (const dependency of Array.isArray(metadata.dependencies) ? metadata.dependencies : []) {
       const dependencyIssue = allIssues.get(dependency);
       if (!dependencyIssue) reasons.push("dependency #" + dependency + " is missing from the issue snapshot");
