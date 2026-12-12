@@ -122,9 +122,10 @@ function refreshReconcileResult() {
 }
 function openCashReconciliation(preselectedAccount = "") {
   const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
-  $("reconcileAccount").innerHTML = names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join("");
+  const controls = viewFunctions.renderReconciliationControls(names, DENOMINATIONS, escapeHTML);
+  $("reconcileAccount").innerHTML = controls.accountsHTML;
   if (names.includes(preselectedAccount)) $("reconcileAccount").value = preselectedAccount;
-  $("reconcileDenominations").innerHTML = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("");
+  $("reconcileDenominations").innerHTML = controls.denominationsHTML;
   $("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
   if (!names.length) { toast("Import or add a partition before reconciling cash"); return; }
   $("reconcileDialog").showModal();

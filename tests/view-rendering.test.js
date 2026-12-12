@@ -185,3 +185,27 @@ test("reconciliation result preserves the supplied denomination order", () => {
   assert.match(html, /Ledger 1 · Counted 0 · -1/);
   assert.match(html, /Ledger 1 · Counted 2 · \+1/);
 });
+
+test("reconciliation controls escape partition names in both option value and label", () => {
+  const controls = view.renderReconciliationControls(['<img src=x onerror="alert(1)">', "Food & Bills"], denominations, escapeHTML);
+  assert.match(controls.accountsHTML, /value="&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;"/);
+  assert.match(controls.accountsHTML, />&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;<\/option>/);
+  assert.match(controls.accountsHTML, /value="Food &amp; Bills">Food &amp; Bills/);
+  assert.doesNotMatch(controls.accountsHTML, /<img/);
+});
+
+test("reconciliation controls render all nine denomination inputs in supplied order", () => {
+  const controls = view.renderReconciliationControls(["Wallet"], denominations, escapeHTML);
+  const values = [...controls.denominationsHTML.matchAll(/data-count-denom="(\d+)"/g)].map(match => Number(match[1]));
+  assert.deepEqual(values, denominations);
+  assert.equal(values.length, 9);
+  assert.equal((controls.denominationsHTML.match(/class="denom-field"/g) || []).length, 9);
+  assert.match(controls.denominationsHTML, /type="number" min="0" step="1" inputmode="numeric" data-count-denom="1000" placeholder="Count"/);
+  assert.match(controls.denominationsHTML, /type="number" min="0" step="1" inputmode="numeric" data-count-denom="1" placeholder="Count"/);
+});
+
+test("reconciliation controls preserve empty account and denomination lists", () => {
+  const controls = view.renderReconciliationControls([], [], escapeHTML);
+  assert.equal(controls.accountsHTML, "");
+  assert.equal(controls.denominationsHTML, "");
+});

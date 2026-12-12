@@ -51,6 +51,13 @@ var WalletView;
         return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
+    function renderReconciliationControls(names, denominations, escapeHTML) {
+        return {
+            accountsHTML: names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join(""),
+            denominationsHTML: denominations.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("")
+        };
+    }
+    WalletView.renderReconciliationControls = renderReconciliationControls;
     function buildLedgerView(transactions, query, startDate, endDate, selectedAccount, limit, helpers) {
         const filtered = [...transactions].sort((a, b) => {
             if (a.imported !== b.imported)
