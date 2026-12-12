@@ -1,6 +1,14 @@
 "use strict";
 var WalletMovementForm;
 (function (WalletMovementForm) {
+    function setMovementMode(card, mode) {
+        card.querySelector(".movement-mode").value = mode;
+        card.querySelector(".digital-field").hidden = mode === "cash";
+        const denominations = card.querySelector(".denom-details");
+        denominations.hidden = mode === "digital";
+        denominations.open = mode !== "digital";
+    }
+    WalletMovementForm.setMovementMode = setMovementMode;
     function addMovementRow(rows, account, helpers) {
         const templateContainer = helpers.createTemplateContainer();
         templateContainer.innerHTML = helpers.renderTemplate(account);
@@ -22,14 +30,6 @@ var WalletMovementForm;
         return card;
     }
     WalletMovementForm.addMovementRow = addMovementRow;
-    function setMovementMode(card, mode) {
-        card.querySelector(".movement-mode").value = mode;
-        card.querySelector(".digital-field").hidden = mode === "cash";
-        const denominations = card.querySelector(".denom-details");
-        denominations.hidden = mode === "digital";
-        denominations.open = mode !== "digital";
-    }
-    WalletMovementForm.setMovementMode = setMovementMode;
     function updateMovementTotals(container, totalElement, helpers) {
         const movements = Array.from(container.querySelectorAll(".movement-card"));
         let total = 0;
