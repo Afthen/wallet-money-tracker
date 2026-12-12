@@ -9,6 +9,8 @@ const uiControllerFunctions = typeof window !== "undefined"
   ? globalThis.WalletUIController
   : { showScreen: () => {}, toast: () => {} };
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
+if (typeof module !== "undefined" && module.exports) require("./backup-controller.js");
+const backupControllerFunctions = globalThis.WalletBackupController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -48,6 +50,27 @@ function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
 let needsLegacyImport = false;
+const backupController = backupControllerFunctions.create({
+  getTransactions: () => transactions,
+  getAllTransactions,
+  getMeta,
+  validateBackup,
+  planBackupRestore,
+  commitBackupRestore: (items, importComplete, hasHistoricalData, restoredCount) => storageFunctions.commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount),
+  setNeedsLegacyImport: value => { needsLegacyImport = value; },
+  setTransactions: items => { transactions = items; },
+  sortTransactions,
+  render,
+  toast,
+  confirm: message => window.confirm(message),
+  now: () => new Date().toISOString(),
+  createBlob: (parts, options) => new Blob(parts, options),
+  createObjectURL: blob => URL.createObjectURL(blob),
+  createAnchor: () => document.createElement("a"),
+  appendAnchor: anchor => document.body.appendChild(anchor),
+  schedule: (callback, delay) => setTimeout(callback, delay),
+  revokeObjectURL: url => URL.revokeObjectURL(url)
+});
 async function importLegacyIfNeeded() {
   needsLegacyImport = !(await getMeta("legacyImportComplete"));
 }
@@ -237,18 +260,8 @@ function updateEntryTotal(containerId = "movementRows") {
     { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
   );
 }
-async function exportBackup() {
-  const backup = { app: "Wallet Money Tracker", version: 1, exportedAt: new Date().toISOString(), transactions };
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "wallet-money-tracker-backup.json";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("Backup exported");
+function exportBackup() {
+  backupController.exportBackup();
 }
 
 function validateTransactionRecord(item) {
@@ -270,20 +283,9 @@ function planBackupRestore(existing, incoming) {
   return domainFunctions.planBackupRestore(existing, incoming);
 }
 async function restoreBackupFile(file) {
-  const data = JSON.parse(await file.text());
-  const records = validateBackup(data);
-  const existing = await getAllTransactions();
-  const importComplete = await getMeta("legacyImportComplete");
-  const hasHistoricalData = existing.some(record => record.imported) || records.some(record => record.imported);
-  const plan = planBackupRestore(existing, records);
-  const added = plan.toAdd.length;
-  if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
-  await storageFunctions.commitBackupRestore(plan.toAdd, importComplete, hasHistoricalData, existing.length + added);
-  needsLegacyImport = !(importComplete || hasHistoricalData);
-  transactions = sortTransactions(await getAllTransactions());
-  render();
-  toast(added + " transaction(s) restored");
+  return backupController.restoreBackupFile(file);
 }
+
 function openTransactionEditor(id) {
   const item = transactions.find(record => record.id === id);
   if (!item) return;
