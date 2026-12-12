@@ -1,0 +1,162 @@
+{
+  "repositoryFullName": "Afthen/wallet-money-tracker",
+  "defaultBranch": "main",
+  "branches": [
+    {
+      "name": "main",
+      "sha": "mainsha"
+    },
+    {
+      "name": "feature/merged",
+      "sha": "m1"
+    },
+    {
+      "name": "feature/superseded",
+      "sha": "s1"
+    },
+    {
+      "name": "feature/replacement",
+      "sha": "r1"
+    },
+    {
+      "name": "feature/active",
+      "sha": "a1"
+    },
+    {
+      "name": "feature/post-pr-commit",
+      "sha": "p2"
+    },
+    {
+      "name": "feature/task-owned",
+      "sha": "t1"
+    },
+    {
+      "name": "feature/orphan",
+      "sha": "o1"
+    },
+    {
+      "name": "feature/ancestor",
+      "sha": "c1"
+    },
+    {
+      "name": "feature/sensitive",
+      "sha": "x1"
+    }
+  ],
+  "pullRequests": [
+    {
+      "number": 1,
+      "state": "closed",
+      "mergedAt": "2026-12-01T00:00:00Z",
+      "headRef": "feature/merged",
+      "headSha": "m1",
+      "headRepo": "Afthen/wallet-money-tracker",
+      "linkedIssueNumbers": [
+        1
+      ],
+      "supersededByPrNumbers": []
+    },
+    {
+      "number": 2,
+      "state": "closed",
+      "mergedAt": null,
+      "headRef": "feature/superseded",
+      "headSha": "s1",
+      "headRepo": "Afthen/wallet-money-tracker",
+      "linkedIssueNumbers": [
+        2
+      ],
+      "supersededByPrNumbers": [
+        3
+      ]
+    },
+    {
+      "number": 3,
+      "state": "closed",
+      "mergedAt": "2026-12-02T00:00:00Z",
+      "headRef": "feature/replacement",
+      "headSha": "r1",
+      "headRepo": "Afthen/wallet-money-tracker",
+      "linkedIssueNumbers": [
+        3
+      ],
+      "supersededByPrNumbers": []
+    },
+    {
+      "number": 4,
+      "state": "open",
+      "mergedAt": null,
+      "headRef": "feature/active",
+      "headSha": "a1",
+      "headRepo": "Afthen/wallet-money-tracker",
+      "linkedIssueNumbers": [
+        4
+      ],
+      "supersededByPrNumbers": []
+    },
+    {
+      "number": 5,
+      "state": "closed",
+      "mergedAt": "2026-12-03T00:00:00Z",
+      "headRef": "feature/post-pr-commit",
+      "headSha": "p1",
+      "headRepo": "Afthen/wallet-money-tracker",
+      "linkedIssueNumbers": [
+        5
+      ],
+      "supersededByPrNumbers": []
+    }
+  ],
+  "issues": [
+    {
+      "number": 7,
+      "state": "open",
+      "title": "Task-owned branch",
+      "taskMetadata": {
+        "schemaVersion": 1,
+        "issue": 7,
+        "parent": null,
+        "children": [],
+        "dependencies": [],
+        "writeSet": [
+          "src/owned.ts"
+        ],
+        "sharedResources": [],
+        "readiness": "ready",
+        "blockers": [],
+        "checkpoint": {
+          "state": "started",
+          "branch": "feature/task-owned",
+          "base": "abcdef1234567",
+          "nextAction": "continue"
+        }
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "branch": "feature/orphan",
+      "status": "diverged",
+      "aheadBy": 3,
+      "behindBy": 5,
+      "changedPathCount": 4,
+      "sensitivePathWarning": false
+    },
+    {
+      "branch": "feature/ancestor",
+      "status": "behind",
+      "aheadBy": 0,
+      "behindBy": 7,
+      "changedPathCount": 0,
+      "sensitivePathWarning": false
+    },
+    {
+      "branch": "feature/sensitive",
+      "status": "diverged",
+      "aheadBy": 5,
+      "behindBy": 2,
+      "changedPathCount": 3,
+      "sensitivePathWarning": true
+    }
+  ]
+}
