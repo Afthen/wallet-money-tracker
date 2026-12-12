@@ -55,3 +55,9 @@ test("agent operating instructions discover the executable repository contract",
   assert.match(instructions, /agent-repo\\.json/);
   assert.match(instructions, /npm run validate:agent/);
 });
+
+test("agent repository contract validator is a required CI gate", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /name: Validate agent repository contract/);
+  assert.match(workflow, /run: npm run validate:agent/);
+});
