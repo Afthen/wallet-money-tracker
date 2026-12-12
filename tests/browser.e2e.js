@@ -22,6 +22,14 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.__fullLedgerReads = 0;
+    const originalGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (...args) {
+      if (this.name === "transactions") window.__fullLedgerReads++;
+      return originalGetAll.apply(this, args);
+    };
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   const assertTouchTarget = async (locator, label) => {
@@ -73,6 +81,14 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    const initialStorageState = await page.evaluate(async () => ({
+      fullLedgerReads: window.__fullLedgerReads,
+      count: await WalletStorage.getTransactionCount(),
+      summaries: await WalletStorage.getAccountSummaries()
+    }));
+    if (initialStorageState.fullLedgerReads !== 0) throw new Error("App startup or dashboard refresh materialized the entire transaction store.");
+    if (initialStorageState.count !== 1 || initialStorageState.summaries.length !== 1 ||
+        initialStorageState.summaries[0].account !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction.");
     if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
