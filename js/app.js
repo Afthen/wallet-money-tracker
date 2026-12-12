@@ -55,6 +55,31 @@ const backupController = backupControllerFunctions.create({
   getAllTransactions,
   getMeta,
   validateBackup,
+  encodeBackup: async (records, exportedAt) => {
+    const payload = JSON.stringify(domainFunctions.createBackupV2(records, exportedAt, DENOMINATIONS));
+    if (typeof CompressionStream !== "undefined") {
+      try {
+        const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream("gzip"));
+        const compressed = await new Response(stream).blob();
+        return { blob: new Blob([compressed], { type: "application/gzip" }), filename: "wallet-money-tracker-backup.wmt.gz" };
+      } catch {
+        // A browser may expose the API without supporting gzip; compact JSON remains portable.
+      }
+    }
+    return { blob: new Blob([payload], { type: "application/json" }), filename: "wallet-money-tracker-backup.wmt.json" };
+  },
+  decodeBackupFile: async file => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let text;
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      if (typeof DecompressionStream === "undefined") throw new Error("This device cannot decompress this backup. Open it in a browser with gzip support.");
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      text = await new Response(stream).text();
+    } else {
+      text = new TextDecoder().decode(bytes);
+    }
+    return JSON.parse(text);
+  },
   planBackupRestore,
   commitBackupRestore: (items, importComplete, hasHistoricalData, restoredCount) => storageFunctions.commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount),
   setNeedsLegacyImport: value => { needsLegacyImport = value; },
@@ -260,8 +285,9 @@ function updateEntryTotal(containerId = "movementRows") {
     { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
   );
 }
-function exportBackup() {
-  backupController.exportBackup();
+async function exportBackup() {
+  try { await backupController.exportBackup(); }
+  catch (error) { alert("Backup export failed: " + error.message); }
 }
 
 function validateTransactionRecord(item) {
@@ -275,6 +301,9 @@ function createTransactionRecord(id, date, description, entries, createdAt) {
 }
 function validateBackup(data) {
   return domainFunctions.validateBackup(data, DENOMINATIONS);
+}
+function createBackupV2(records, exportedAt) {
+  return domainFunctions.createBackupV2(records, exportedAt, DENOMINATIONS);
 }
 function stableSerialize(value) {
   return domainFunctions.stableSerialize(value);
@@ -470,5 +499,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, createBackupV2, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();

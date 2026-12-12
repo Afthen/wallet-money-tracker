@@ -1,10 +1,13 @@
 declare namespace WalletBackupController {
   type Transaction = import("./domain").TransactionRecord;
   interface RestorePlan { toAdd: Transaction[]; }
+  interface EncodedBackup { blob: Blob; filename: string; }
   export interface Dependencies {
     getTransactions(): readonly Transaction[];
     getAllTransactions(): Promise<Transaction[]>;
     getMeta(key: string): Promise<unknown>;
+    encodeBackup(transactions: readonly Transaction[], exportedAt: string): Promise<EncodedBackup>;
+    decodeBackupFile(file: Pick<File, "arrayBuffer">): Promise<unknown>;
     validateBackup(data: unknown): Transaction[];
     planBackupRestore(existing: readonly Transaction[], incoming: readonly Transaction[]): RestorePlan;
     commitBackupRestore(items: readonly Transaction[], importComplete: unknown, hasHistoricalData: boolean, restoredCount: number): Promise<void>;
@@ -15,7 +18,6 @@ declare namespace WalletBackupController {
     toast(message: string): void;
     confirm(message: string): boolean;
     now(): string;
-    createBlob(parts: BlobPart[], options: BlobPropertyBag): Blob;
     createObjectURL(blob: Blob): string;
     createAnchor(): HTMLAnchorElement;
     appendAnchor(anchor: HTMLAnchorElement): void;
@@ -23,8 +25,8 @@ declare namespace WalletBackupController {
     revokeObjectURL(url: string): void;
   }
   export interface Controller {
-    exportBackup(): void;
-    restoreBackupFile(file: Pick<File, "text">): Promise<void>;
+    exportBackup(): Promise<void>;
+    restoreBackupFile(file: Pick<File, "arrayBuffer">): Promise<void>;
   }
   export function create(dependencies: Dependencies): Controller;
 }

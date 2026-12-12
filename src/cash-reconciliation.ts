@@ -284,24 +284,81 @@ namespace WalletDomain {
     skipped: number;
   }
 
-  export function validateBackup(
-    data: unknown,
-    denominations: readonly Denomination[]
-  ): ValidatedTransactionRecord[] {
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
-    }
+  export type BackupMovementTuple = [number, number[], number, number | null];
+  export type BackupTransactionTuple = [string, string, string, number, string | null, number | null, number | null, BackupMovementTuple[]];
+  export interface WalletBackupV2 { app: "Wallet Money Tracker"; version: 2; exportedAt: string; accounts: string[]; transactions: BackupTransactionTuple[]; }
+  export function createBackupV2(transactions: readonly ValidatedTransactionRecord[], exportedAt: string, denominations: readonly Denomination[]): WalletBackupV2 {
+    const accounts: string[] = [];
+    const accountIndexes = new Map<string, number>();
+    const tuples = transactions.map(input => {
+      const record = validateTransactionRecord(input, denominations);
+      const entries: BackupMovementTuple[] = record.entries.map(entry => {
+        let accountIndex = accountIndexes.get(entry.account);
+        if (accountIndex === undefined) { accountIndex = accounts.length; accounts.push(entry.account); accountIndexes.set(entry.account, accountIndex); }
+        if (entry.sourceAmount !== undefined && !isFiniteCents(entry.sourceAmount)) throw new Error("Movement source amount metadata is invalid.");
+        return [accountIndex, [...entry.counts], entry.digital, typeof entry.sourceAmount === "number" ? entry.sourceAmount : null];
+      });
+      if (record.createdAt !== undefined && typeof record.createdAt !== "string") throw new Error("Transaction createdAt metadata is invalid.");
+      const importedFlag = record.imported === undefined ? 0 : record.imported === true ? 2 : record.imported === false ? 1 : -1;
+      if (importedFlag < 0) throw new Error("Transaction import metadata must be boolean.");
+      if (record.sourceRow !== undefined && (typeof record.sourceRow !== "number" || !Number.isSafeInteger(record.sourceRow) || record.sourceRow < 0)) throw new Error("Transaction source row metadata is invalid.");
+      if (record.sourceNetAmount !== undefined && !isFiniteCents(record.sourceNetAmount)) throw new Error("Transaction source net amount is invalid.");
+      return [record.id, record.date, record.description, importedFlag, typeof record.createdAt === "string" ? record.createdAt : null,
+        typeof record.sourceRow === "number" ? record.sourceRow : null, typeof record.sourceNetAmount === "number" ? record.sourceNetAmount : null, entries] as BackupTransactionTuple;
+    });
+    if (typeof exportedAt !== "string") throw new Error("Backup export timestamp must be text.");
+    return { app: "Wallet Money Tracker", version: 2, exportedAt, accounts, transactions: tuples };
+  }
+  function isFiniteCents(value: unknown): value is number {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    const cents = value * 100, rounded = Math.round(cents);
+    return Number.isSafeInteger(rounded) && Math.abs(cents - rounded) <= 1e-7;
+  }
+  export function validateBackup(data: unknown, denominations: readonly Denomination[]): ValidatedTransactionRecord[] {
+    const invalid = (): never => { throw new Error("This is not a supported Wallet Money Tracker version 2 backup."); };
+    if (!data || typeof data !== "object" || Array.isArray(data)) invalid();
     const backup = data as Record<string, unknown>;
-    if (backup.app !== "Wallet Money Tracker" || backup.version !== 1 || !Array.isArray(backup.transactions)) {
-      throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+    if (backup.app !== "Wallet Money Tracker" || backup.version !== 2 || typeof backup.exportedAt !== "string" ||
+        !Array.isArray(backup.accounts) || !Array.isArray(backup.transactions)) invalid();
+    const accounts = backup.accounts as unknown[], accountSet = new Set<string>();
+    for (const account of accounts) {
+      if (typeof account !== "string" || !account.trim() || account !== account.trim() || accountSet.has(account))
+        throw new Error("The backup contains an invalid or duplicate account dictionary entry.");
+      accountSet.add(account);
     }
     const seen = new Set<string>();
-    const records = backup.transactions.map(record => validateTransactionRecord(record, denominations));
-    for (const record of records) {
-      if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
-      seen.add(record.id);
-    }
-    return records;
+    return (backup.transactions as unknown[]).map((value, transactionIndex) => {
+      if (!Array.isArray(value) || value.length !== 8) throw new Error("Transaction tuple " + (transactionIndex + 1) + " must contain exactly eight fields.");
+      const [id, date, description, flags, createdAt, sourceRow, sourceNetAmount, rawEntries] = value as unknown[];
+      if (typeof id !== "string" || !id.trim() || typeof date !== "string" || typeof description !== "string")
+        throw new Error("Transaction tuple " + (transactionIndex + 1) + " has invalid identity or text fields.");
+      if (!Number.isSafeInteger(flags) || (flags !== 0 && flags !== 1 && flags !== 2)) throw new Error("Transaction tuple " + (transactionIndex + 1) + " has invalid metadata flags.");
+      if (createdAt !== null && typeof createdAt !== "string") throw new Error("Transaction createdAt metadata is invalid.");
+      if (sourceRow !== null && (!Number.isSafeInteger(sourceRow) || (sourceRow as number) < 0)) throw new Error("Transaction source row metadata is invalid.");
+      if (sourceNetAmount !== null && !isFiniteCents(sourceNetAmount)) throw new Error("Transaction source net amount is invalid.");
+      if (!Array.isArray(rawEntries) || rawEntries.length === 0) throw new Error("Every transaction needs at least one partition movement.");
+      const entries = rawEntries.map((rawEntry, movementIndex) => {
+        if (!Array.isArray(rawEntry) || rawEntry.length !== 4) throw new Error("Movement tuple " + (movementIndex + 1) + " in transaction " + id + " must contain exactly four fields.");
+        const [accountIndex, counts, digital, sourceAmount] = rawEntry as unknown[];
+        if (!Number.isSafeInteger(accountIndex) || (accountIndex as number) < 0 || (accountIndex as number) >= accounts.length)
+          throw new Error("Movement tuple " + (movementIndex + 1) + " references an invalid account dictionary index.");
+        if (!Array.isArray(counts) || counts.length !== denominations.length) throw new Error("Movement tuple " + (movementIndex + 1) + " must contain exactly nine denomination counts.");
+        if (typeof digital !== "number" || !Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
+        if (sourceAmount !== null && !isFiniteCents(sourceAmount)) throw new Error("Movement source amount metadata is invalid.");
+        const entry: Record<string, unknown> = { account: accounts[accountIndex as number], counts, digital };
+        if (sourceAmount !== null) entry.sourceAmount = sourceAmount;
+        return entry;
+      });
+      const record: Record<string, unknown> = { id, date, description, entries };
+      if (flags !== 0) record.imported = flags === 2;
+      if (createdAt !== null) record.createdAt = createdAt;
+      if (sourceRow !== null) record.sourceRow = sourceRow;
+      if (sourceNetAmount !== null) record.sourceNetAmount = sourceNetAmount;
+      const checked = validateTransactionRecord(record, denominations);
+      if (seen.has(checked.id)) throw new Error("The backup contains duplicate transaction ids.");
+      seen.add(checked.id);
+      return checked;
+    });
   }
 
   export function stableSerialize(value: unknown): string | undefined {

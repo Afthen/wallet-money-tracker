@@ -138,7 +138,9 @@
       "js/backup-controller.js",
       "tests/backup-controller.test.js",
       "tsconfig.backup-controller.json",
-      "types/backup-controller.d.ts"
+      "types/backup-controller.d.ts",
+      "scripts/benchmark-backup-format.js",
+      "tests/backup-format.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",
