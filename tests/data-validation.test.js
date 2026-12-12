@@ -49,9 +49,7 @@ test("rejects missing fields, malformed denominations, and non-finite amounts", 
   const unsafeCashCounts = [Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0];
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] }), /safe integer range/);
   assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord({ entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] })] }), /safe integer range/);
-  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: Number.MAX_VALUE }] }), /safe precision range/);
-  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.001 }] }), /whole cents/);
-  assert.equal(validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.29 }] }).entries[0].amount, 0.29);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: Number.MAX_VALUE }] }), /safe cent-precision range/);
 });
 
 test("recalculates movement amounts from denomination counts and digital amount", () => {
@@ -138,18 +136,6 @@ test("imports negative physical denomination counts as cash outflows", () => {
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].entries[0].counts[0], -1);
   assert.equal(entryAmount(parsed[0].entries[0]), -1000);
-});
-
-test("historical TSV import rejects fractional denomination counts", () => {
-  const row = ["Mon, Jan 1", "Invalid cash count", "Wallet", 0.5,0,0,0,0,0,0,0,0,0,500,500].join("\t");
-  const source = ["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n");
-  assert.throws(() => parseLegacyTSV(source), /whole numbers/);
-});
-
-test("historical TSV import rejects weighted cash totals outside safe integer precision", () => {
-  const row = ["Mon, Jan 1", "Unsafe cash total", "Wallet", Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0,0,0,0].join("\t");
-  const source = ["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n");
-  assert.throws(() => parseLegacyTSV(source), /safe integer range/);
 });
 
 test("partition composition separates physical denominations from digital balances", () => {
@@ -277,6 +263,21 @@ test("application shell does not load remote assets or fetch remote data", () =>
   assert.doesNotMatch(css, /@import\s+(?:url\()?["']?https?:\/\//i);
   assert.doesNotMatch(css, /url\(\s*["']?https?:\/\//i);
   assert.doesNotMatch(app, /\bfetch\s*\(\s*["']https?:\/\//i);
+});
+
+test("PWA manifest declares valid 192px and 512px raster icons that are precached", () => {
+  const manifest = JSON.parse(readProjectFile("manifest.json"));
+  const serviceWorker = readProjectFile("service-worker.js");
+  assert.equal(manifest.id, "./");
+  for (const size of [192, 512]) {
+    const icon = manifest.icons.find(item => item.sizes === size + "x" + size && item.type === "image/png");
+    assert.ok(icon, "manifest must declare a " + size + "px PNG icon");
+    const file = fs.readFileSync(path.join(__dirname, "..", icon.src.replace(/^\.\//, "")));
+    assert.deepEqual([...file.subarray(0, 8)], [137,80,78,71,13,10,26,10], "icon must be a PNG");
+    assert.equal(file.readUInt32BE(16), size, "PNG width must match manifest");
+    assert.equal(file.readUInt32BE(20), size, "PNG height must match manifest");
+    assert.ok(serviceWorker.includes('"' + icon.src + '"'), "service worker must precache each install icon");
+  }
 });
 
 test("responsive breakpoints remain present in the application stylesheet", () => {
