@@ -6,6 +6,41 @@ const path = require("node:path");
 
 const REQUIRED_COMMANDS = ["test", "e2e", "typecheck", "buildTypes", "buildPages", "validateAgent"];
 const REQUIRED_REPOSITORY_FIELDS = ["defaultBranch", "delivery", "runtime", "persistence", "transactionDataTransport"];
+const REQUIRED_CI_FILES = [".github/workflows/test.yml", "AGENTS.md", "agent-repo.json", "package.json", "scripts/validate-agent-repo.js", "tests/agent-repo.test.js"];
+const REQUIRED_PAGE_ASSETS = ["index.html", "manifest.json", "service-worker.js", "css/app.css", "js/app.js"];
+const FORBIDDEN_PAGE_PATHS = new Set(["AGENTS.md", "AGENTS.index.json", "CORE_RULES.md", "README.md", "agent-repo.json", "package.json", "package-lock.json", "existing-google-sheets-wallet-money-tracker-formula.txt"]);
+const FORBIDDEN_PAGE_PREFIXES = [".github/", "src/", "tests/", "scripts/", "types/", "node_modules/", "_site/"];
+
+function isSafeRelativePath(value) {
+  return typeof value === "string" && value.length > 0 && !value.startsWith("/") &&
+    !value.includes("\\\\") && value.split("/").every(part => part && part !== "." && part !== "..");
+}
+
+function validatePathList(value, label, errors, root, { mustExist = false, pageAssets = false } = {}) {
+  if (!Array.isArray(value) || value.length === 0) {
+    errors.push(label + " must be a non-empty array.");
+    return [];
+  }
+  const seen = new Set();
+  for (const [index, item] of value.entries()) {
+    const prefix = label + "[" + index + "]";
+    if (!isSafeRelativePath(item)) {
+      errors.push(prefix + " must be a safe repository-relative path.");
+      continue;
+    }
+    if (seen.has(item)) errors.push(label + " contains duplicate path: " + item);
+    seen.add(item);
+    const fullPath = path.join(root, item);
+    if (mustExist && !fs.existsSync(fullPath)) errors.push(prefix + " file does not exist: " + item);
+    if (pageAssets) {
+      if (FORBIDDEN_PAGE_PATHS.has(item) || FORBIDDEN_PAGE_PREFIXES.some(forbidden => item.startsWith(forbidden))) {
+        errors.push(prefix + " is a forbidden repository-only or private path: " + item);
+      }
+      if (fs.existsSync(fullPath) && !fs.statSync(fullPath).isFile()) errors.push(prefix + " must reference a file: " + item);
+    }
+  }
+  return value.filter(isSafeRelativePath);
+}
 
 function validateAgentRepository(rootDirectory, manifest) {
   const errors = [];
@@ -93,6 +128,40 @@ function validateAgentRepository(rootDirectory, manifest) {
         } catch (error) {
           errors.push(prefix + " cannot validate TypeScript config " + artifact.tsconfig + ": " + error.message);
         }
+      }
+    }
+  }
+
+  const ci = manifest.ci;
+  if (!ci || typeof ci !== "object" || Array.isArray(ci)) {
+    errors.push("ci must be an object.");
+  } else {
+    const requiredFiles = validatePathList(ci.requiredFiles, "ci.requiredFiles", errors, root, { mustExist: true });
+    const optionalFiles = validatePathList(ci.optionalFiles, "ci.optionalFiles", errors, root);
+    const requiredSet = new Set(requiredFiles);
+    for (const file of optionalFiles) {
+      if (requiredSet.has(file)) errors.push("ci path is declared as both required and optional: " + file);
+    }
+    for (const file of REQUIRED_CI_FILES) {
+      if (!requiredSet.has(file)) errors.push("ci.requiredFiles must include " + file + ".");
+    }
+  }
+
+  const pages = manifest.pages;
+  if (!pages || typeof pages !== "object" || Array.isArray(pages)) {
+    errors.push("pages must be an object.");
+  } else {
+    const buildInputs = validatePathList(pages.buildInputs, "pages.buildInputs", errors, root, { mustExist: true });
+    const pageAssets = validatePathList(pages.assets, "pages.assets", errors, root, { mustExist: true, pageAssets: true });
+    for (const required of ["package.json", "scripts/build-pages-site.js"]) {
+      if (!buildInputs.includes(required)) errors.push("pages.buildInputs must include " + required + ".");
+    }
+    for (const required of REQUIRED_PAGE_ASSETS) {
+      if (!pageAssets.includes(required)) errors.push("pages.assets must include " + required + ".");
+    }
+    for (const artifact of Array.isArray(manifest.generatedArtifacts) ? manifest.generatedArtifacts : []) {
+      if (artifact && typeof artifact.output === "string" && !pageAssets.includes(artifact.output)) {
+        errors.push("pages.assets must include generated browser output: " + artifact.output + ".");
       }
     }
   }
