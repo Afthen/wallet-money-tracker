@@ -142,7 +142,8 @@
       "types/reconciliation-controller.d.ts",
       "tsconfig.reconciliation-controller.json",
       "src/reconciliation-controller.ts",
-      "js/reconciliation-controller.js"
+      "js/reconciliation-controller.js",
+      "tests/reconciliation-controller.test.js"
     ]
   },
   "pages": {
