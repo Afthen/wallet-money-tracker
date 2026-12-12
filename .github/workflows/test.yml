@@ -23,7 +23,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'package-lock.json', 'js/app.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
             const optionalPaths = ['tsconfig.json', 'tsconfig.build.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'js/domain.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
@@ -46,15 +46,7 @@ jobs:
               fs.writeFileSync(path, content);
             }
       - name: Install dependencies
-        run: npm install
-      - name: Export generated lockfile for deterministic bootstrap
-        if: github.event_name == 'pull_request' && github.head_ref == 'chore/lockfile-bootstrap'
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-npm-lockfile
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 1
+        run: npm ci
       - name: Verify generated TypeScript runtime
         run: |
           if [ -f tsconfig.build.json ]; then
