@@ -538,6 +538,8 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
       const current = await caches.open("wallet-money-tracker-v44");
