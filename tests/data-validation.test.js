@@ -49,6 +49,7 @@ test("rejects missing fields, malformed denominations, and non-finite amounts", 
   const unsafeCashCounts = [Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0];
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] }), /safe integer range/);
   assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [validRecord({ entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] })] }), /safe integer range/);
+  assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: Number.MAX_VALUE }] }), /safe cent-precision range/);
 });
 
 test("recalculates movement amounts from denomination counts and digital amount", () => {
