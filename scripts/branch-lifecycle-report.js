@@ -31,6 +31,7 @@ function buildBranchLifecycleReport(snapshot) {
   for (const issue of issues) {
     if (!issue || !Number.isInteger(issue.number) || issueNumbersSeen.has(issue.number)) { errors.push("task issue snapshot contains an invalid or duplicate issue number"); continue; }
     issueNumbersSeen.add(issue.number);
+    if (issue.state === "closed") continue;
     if (issue.taskMetadataError) { errors.push("issue #" + issue.number + ": task metadata could not be parsed"); continue; }
     const metadata = issue && issue.taskMetadata;
     const branchName = metadata && metadata.checkpoint && metadata.checkpoint.branch;
