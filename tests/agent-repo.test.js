@@ -61,3 +61,13 @@ test("agent repository contract validator is a required CI gate", () => {
   assert.match(workflow, /name: Validate agent repository contract/);
   assert.match(workflow, /run: npm run validate:agent/);
 });
+
+test("rejects absolute and parent-traversal artifact paths", () => {
+  const traversal = structuredClone(manifest);
+  traversal.generatedArtifacts[0].source = "../../outside.ts";
+  assert.ok(validateAgentRepository(root, traversal).some(error => error.includes("source must be a repository-relative path")));
+
+  const absolute = structuredClone(manifest);
+  absolute.generatedArtifacts[0].tsconfig = path.resolve(root, "tsconfig.build.json");
+  assert.ok(validateAgentRepository(root, absolute).some(error => error.includes("tsconfig must be a repository-relative path")));
+});
