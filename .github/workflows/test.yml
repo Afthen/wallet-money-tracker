@@ -84,6 +84,9 @@ jobs:
             if [ -f tsconfig.movement-form.json ]; then
               cp js/movement-form.js /tmp/movement-form.js.committed
             fi
+            if [ -f tsconfig.ui-controller.json ]; then
+              cp js/ui-controller.js /tmp/ui-controller.js.committed
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
@@ -111,6 +114,13 @@ jobs:
               cmp --silent /tmp/movement-form.js.committed js/movement-form.js || {
                 echo "Committed js/movement-form.js differs from TypeScript compiler output."
                 diff -u /tmp/movement-form.js.committed js/movement-form.js
+                exit 1
+              }
+            fi
+            if [ -f tsconfig.ui-controller.json ]; then
+              cmp --silent /tmp/ui-controller.js.committed js/ui-controller.js || {
+                echo "Committed js/ui-controller.js differs from TypeScript compiler output."
+                diff -u /tmp/ui-controller.js.committed js/ui-controller.js
                 exit 1
               }
             fi
