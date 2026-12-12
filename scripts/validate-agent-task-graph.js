@@ -1,13 +1,12 @@
-#!/usr/bin/env node
 "use strict";
 const fs = require("node:fs");
-const START = "<!-- agent-task:v1 -->";
-const END = "<!-- /agent-task:v1 -->";
+const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
-  const start = body.indexOf(START), end = body.indexOf(END, start + START.length);
-  if (start < 0 || end < 0) return null;
+  const start = body.indexOf(START), end = body.indexOf(END);
+  if (start < 0 && end < 0) return null;
+  if (start < 0 || end < 0 || end < start || body.indexOf(START, start + START.length) >= 0 || body.indexOf(END, end + END.length) >= 0) throw new Error("issue #" + issue.number + ": task metadata markers are incomplete or duplicated");
   const block = body.slice(start + START.length, end), fence = String.fromCharCode(96).repeat(3);
   const match = block.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
   if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
@@ -29,9 +28,11 @@ function validateTaskGraph(issues) {
   const nodes = new Map();
   for (const issue of issues) {
     if (!issue || !Number.isInteger(issue.number) || issue.number < 1) { errors.push("each issue must have a positive integer number"); continue; }
+    if (nodes.has(issue.number)) { errors.push("duplicate issue number in snapshot: #" + issue.number); continue; }
     let metadata;
     try { metadata = metadataFromIssue(issue); } catch (error) { errors.push(error.message); continue; }
     if (metadata === null) continue;
+    if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) { errors.push("issue #" + issue.number + ": task metadata must be an object"); continue; }
     if (metadata.schemaVersion !== 1) errors.push("issue #" + issue.number + ": schemaVersion must be 1");
     if (metadata.issue !== issue.number) errors.push("issue #" + issue.number + ": metadata issue must match GitHub issue number");
     if (!(metadata.parent === null || (Number.isInteger(metadata.parent) && metadata.parent > 0))) errors.push("issue #" + issue.number + ": parent must be null or a positive issue number");
@@ -41,32 +42,20 @@ function validateTaskGraph(issues) {
       if (metadata[field].some(value => !Number.isInteger(value) || value < 1)) errors.push("issue #" + issue.number + ": " + field + " must contain positive issue numbers");
     }
     for (const path of Array.isArray(metadata.writeSet) ? metadata.writeSet : []) if (!safeWritePath(path)) errors.push("issue #" + issue.number + ": unsafe writeSet path " + String(path));
+    for (const resource of Array.isArray(metadata.sharedResources) ? metadata.sharedResources : []) if (typeof resource !== "string" || !resource.trim()) errors.push("issue #" + issue.number + ": sharedResources must contain non-empty strings");
+    for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) if (typeof blocker !== "string") errors.push("issue #" + issue.number + ": blockers must contain strings");
     if (!["ready", "active", "queued", "blocked"].includes(metadata.readiness)) errors.push("issue #" + issue.number + ": invalid readiness state");
-    if (!metadata.checkpoint || typeof metadata.checkpoint !== "object" || ["state", "branch", "base", "nextAction"].some(key => typeof metadata.checkpoint[key] !== "string" || !metadata.checkpoint[key].trim())) errors.push("issue #" + issue.number + ": checkpoint requires non-empty state, branch, base, and nextAction");
+    if (metadata.readiness === "blocked" && (!Array.isArray(metadata.blockers) || metadata.blockers.length === 0)) errors.push("issue #" + issue.number + ": blocked readiness requires at least one blocker");
+    if (!metadata.checkpoint || typeof metadata.checkpoint !== "object" || ["state", "branch", "base", "nextAction"].some(key => typeof metadata.checkpoint[key] !== "string" || !metadata.checkpoint[key].trim()) || (typeof metadata.checkpoint?.base === "string" && metadata.checkpoint.base.length < 7)) errors.push("issue #" + issue.number + ": checkpoint requires state, branch, base (at least 7 characters), and nextAction");
     nodes.set(issue.number, { issue, metadata });
   }
   for (const [number, node] of nodes) {
     const parent = node.metadata.parent, children = node.metadata.children;
-    if (parent !== null) {
-      const p = nodes.get(parent);
-      if (!p) errors.push("issue #" + number + ": parent #" + parent + " is not in the tracked issue graph");
-      else if (!Array.isArray(p.metadata.children) || !p.metadata.children.includes(number)) errors.push("issue #" + number + ": parent #" + parent + " does not list this child");
-    }
-    for (const child of Array.isArray(children) ? children : []) {
-      const c = nodes.get(child);
-      if (!c) errors.push("issue #" + number + ": child #" + child + " is not in the tracked issue graph");
-      else if (c.metadata.parent !== number) errors.push("issue #" + number + ": child #" + child + " does not point back to this parent");
-    }
+    if (parent !== null) { const p = nodes.get(parent); if (!p) errors.push("issue #" + number + ": parent #" + parent + " is not in the tracked issue graph"); else if (!Array.isArray(p.metadata.children) || !p.metadata.children.includes(number)) errors.push("issue #" + number + ": parent #" + parent + " does not list this child"); }
+    for (const child of Array.isArray(children) ? children : []) { const c = nodes.get(child); if (!c) errors.push("issue #" + number + ": child #" + child + " is not in the tracked issue graph"); else if (c.metadata.parent !== number) errors.push("issue #" + number + ": child #" + child + " does not point back to this parent"); }
   }
   const visiting = new Set(), visited = new Set();
-  function visit(number, trail) {
-    if (visiting.has(number)) { errors.push("issue hierarchy cycle: " + [...trail, number].map(x => "#" + x).join(" -> ")); return; }
-    if (visited.has(number)) return;
-    visiting.add(number);
-    const node = nodes.get(number);
-    for (const child of node && Array.isArray(node.metadata.children) ? node.metadata.children : []) if (nodes.has(child)) visit(child, [...trail, number]);
-    visiting.delete(number); visited.add(number);
-  }
+  function visit(number, trail) { if (visiting.has(number)) { errors.push("issue hierarchy cycle: " + [...trail, number].map(x => "#" + x).join(" -> ")); return; } if (visited.has(number)) return; visiting.add(number); const node = nodes.get(number); for (const child of node && Array.isArray(node.metadata.children) ? node.metadata.children : []) if (nodes.has(child)) visit(child, [...trail, number]); visiting.delete(number); visited.add(number); }
   for (const number of nodes.keys()) visit(number, []);
   const reserving = [...nodes.entries()].filter(([, node]) => RESERVING_STATES.has(node.metadata.readiness));
   for (let i = 0; i < reserving.length; i++) for (let j = i + 1; j < reserving.length; j++) {
