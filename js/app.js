@@ -165,26 +165,27 @@ function renderTransaction(item, actions = false) {
 }
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
-  const composition = getAccountComposition();
-  const aggregate = getTotalComposition();
-  const balances = Object.fromEntries(Object.entries(composition).map(([name, account]) => [name, account.total]));
-  const accountNames = Object.keys(balances).sort((a, b) => a.localeCompare(b));
-  if (selectedAccount !== "all" && !accountNames.includes(selectedAccount)) selectedAccount = "all";
-  const total = aggregate.total;
-  $("totalBalance").textContent = formatMoney(total);
-  $("totalCashBalance").textContent = formatMoney(aggregate.cash);
-  $("totalDigitalBalance").textContent = formatMoney(aggregate.digital);
-  $("accountCount").textContent = accountNames.length + (accountNames.length === 1 ? " partition" : " partitions");
-  $("transactionCount").textContent = transactions.length.toLocaleString() + " transactions";
-  $("accountGrid").innerHTML = accountNames.length ? accountNames.map(name => renderAccountCard(name, balances[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
-  $("accountNameList").innerHTML = accountNames.map(name => '<option value="' + escapeHTML(name) + '"></option>').join("");
-  $("allAccounts").innerHTML = accountNames.length ? accountNames.map(name => renderAccountDetail(name, composition[name])).join("") : '<div class="empty-state">No partitions yet.</div>';
+  const model = viewFunctions.buildDashboardViewModel(
+    getAccountComposition(),
+    getTotalComposition(),
+    transactions,
+    selectedAccount,
+    { escapeHTML, formatMoney, renderAccountCard, renderAccountDetail, renderTransaction }
+  );
+  selectedAccount = model.selectedAccount;
+  $("totalBalance").textContent = model.totalBalance;
+  $("totalCashBalance").textContent = model.totalCashBalance;
+  $("totalDigitalBalance").textContent = model.totalDigitalBalance;
+  $("accountCount").textContent = model.accountCount;
+  $("transactionCount").textContent = model.transactionCount;
+  $("accountGrid").innerHTML = model.accountGridHTML;
+  $("accountNameList").innerHTML = model.accountNameListHTML;
+  $("allAccounts").innerHTML = model.allAccountsHTML;
   renderPartitionDetail();
   renderDescriptionSuggestions();
-  const recent = [...transactions].reverse().slice(0, 6);
-  $("recentTransactions").innerHTML = recent.length ? recent.map(item => renderTransaction(item)).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
+  $("recentTransactions").innerHTML = model.recentTransactionsHTML;
   renderLedger();
-  updateAccountOptions(accountNames);
+  updateAccountOptions(model.accountNames);
 }
 function renderLedger() {
   const model = viewFunctions.buildLedgerView(
