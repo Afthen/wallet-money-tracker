@@ -52,7 +52,7 @@
       "headSha": "m1",
       "headRepo": "Afthen/wallet-money-tracker",
       "linkedIssueNumbers": [
-        1
+        100
       ],
       "supersededByPrNumbers": []
     },
@@ -63,9 +63,7 @@
       "headRef": "feature/superseded",
       "headSha": "s1",
       "headRepo": "Afthen/wallet-money-tracker",
-      "linkedIssueNumbers": [
-        2
-      ],
+      "linkedIssueNumbers": [],
       "supersededByPrNumbers": [
         3
       ]
@@ -78,7 +76,7 @@
       "headSha": "r1",
       "headRepo": "Afthen/wallet-money-tracker",
       "linkedIssueNumbers": [
-        3
+        101
       ],
       "supersededByPrNumbers": []
     },
@@ -90,7 +88,7 @@
       "headSha": "a1",
       "headRepo": "Afthen/wallet-money-tracker",
       "linkedIssueNumbers": [
-        4
+        102
       ],
       "supersededByPrNumbers": []
     },
@@ -102,7 +100,7 @@
       "headSha": "p1",
       "headRepo": "Afthen/wallet-money-tracker",
       "linkedIssueNumbers": [
-        5
+        103
       ],
       "supersededByPrNumbers": []
     }
@@ -156,7 +154,17 @@
       "aheadBy": 5,
       "behindBy": 2,
       "changedPathCount": 3,
-      "sensitivePathWarning": true
+      "sensitivePathWarning": true,
+      "changedPaths": [
+        "existing-google-sheets-wallet-money-tracker-plaintext.txt"
+      ]
     }
+  ],
+  "validIssueNumbers": [
+    7,
+    100,
+    101,
+    102,
+    103
   ]
 }
