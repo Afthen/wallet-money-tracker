@@ -230,9 +230,16 @@ async function run() {
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
       const scales = [1440, 50000];
       const output = [];
+      const queryCandidate = async (db, kind, start, end, selectedAccount) => {
+        if (kind === "legacy") return queryLegacy(db, start, end, selectedAccount);
+        if (kind === "indexed") return queryIndexed(db, start, end, selectedAccount);
+        if (kind === "normalized") return (await queryNormalized(db, start, end, selectedAccount)).metadata;
+        return queryPacked(db, start, end, selectedAccount);
+      };
       for (const count of scales) {
         const candidates = {};
-        let canonicalIds = null;
+        let canonicalDateIds = null;
+        let canonicalAccountIds = null;
         let canonicalTotals = null;
         for (const kind of ["legacy", "indexed", "normalized", "packed"]) {
           const name = "ledger-bench-" + kind + "-" + count;
@@ -241,33 +248,26 @@ async function run() {
           const before = (await navigator.storage.estimate()).usage || 0;
           const writeMs = await seed(db, kind, count);
           const after = (await navigator.storage.estimate()).usage || 0;
-          const queryRuns = [];
+          const dateQueryRuns = [];
+          const accountDateQueryRuns = [];
           const aggregateRuns = [];
-          let resultCount = 0;
+          let dateResultCount = 0;
+          let accountDateResultCount = 0;
           for (let repeat = 0; repeat < 3; repeat++) {
-            const start = performance.now();
-            let queryIds;
-            if (kind === "legacy") {
-              const rows = await queryLegacy(db, dateStart, dateEnd, account);
-              resultCount = rows.length;
-              queryIds = rows.map(item => item.id);
-            } else if (kind === "indexed") {
-              const rows = await queryIndexed(db, dateStart, dateEnd, account);
-              resultCount = rows.length;
-              queryIds = rows.map(item => item.id);
-            } else if (kind === "normalized") {
-              const result = await queryNormalized(db, dateStart, dateEnd, account);
-              resultCount = result.metadata.length;
-              queryIds = result.metadata.map(item => item.id);
-            } else {
-              const rows = await queryPacked(db, dateStart, dateEnd, account);
-              resultCount = rows.length;
-              queryIds = rows.map(item => item.id);
-            }
-            queryRuns.push(performance.now() - start);
-            queryIds.sort();
-            if (kind === "legacy" && repeat === 0) canonicalIds = queryIds;
-            else if (JSON.stringify(queryIds) !== JSON.stringify(canonicalIds)) throw new Error(kind + " returned a different account/date transaction set.");
+            const dateStartTime = performance.now();
+            const dateRows = await queryCandidate(db, kind, dateStart, dateEnd, null);
+            dateQueryRuns.push(performance.now() - dateStartTime);
+            const dateIds = dateRows.map(item => item.id).sort();
+            dateResultCount = dateIds.length;
+            if (kind === "legacy" && repeat === 0) canonicalDateIds = dateIds;
+            else if (JSON.stringify(dateIds) !== JSON.stringify(canonicalDateIds)) throw new Error(kind + " returned a different date-range transaction set.");
+            const accountStartTime = performance.now();
+            const accountRows = await queryCandidate(db, kind, dateStart, dateEnd, account);
+            accountDateQueryRuns.push(performance.now() - accountStartTime);
+            const accountIdsForRange = accountRows.map(item => item.id).sort();
+            accountDateResultCount = accountIdsForRange.length;
+            if (kind === "legacy" && repeat === 0) canonicalAccountIds = accountIdsForRange;
+            else if (JSON.stringify(accountIdsForRange) !== JSON.stringify(canonicalAccountIds)) throw new Error(kind + " returned a different account/date transaction set.");
             const aggregateStart = performance.now();
             let totals;
             if (kind === "normalized") totals = aggregateNormalized(await queryAll(db, "movements"));
@@ -281,18 +281,21 @@ async function run() {
           candidates[kind] = {
             writeMs,
             storageUsageDeltaBytes: Math.max(0, after - before),
-            accountDateQueryMedianMs: median(queryRuns),
+            dateQueryMedianMs: median(dateQueryRuns),
+            accountDateQueryMedianMs: median(accountDateQueryRuns),
             fullAggregationMedianMs: median(aggregateRuns),
-            accountDateResultCount: resultCount,
+            dateResultCount,
+            accountDateResultCount,
             measuredRepetitions: 3
           };
           console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, candidate: kind, writeMs }));
           db.close();
           await remove(name);
         }
-        const expected = candidates.legacy.accountDateResultCount;
-        if (["indexed", "normalized", "packed"].some(kind => candidates[kind].accountDateResultCount !== expected)) {
-          throw new Error("IndexedDB candidates returned different account/date query result counts.");
+        const expectedDate = candidates.legacy.dateResultCount;
+        const expectedAccount = candidates.legacy.accountDateResultCount;
+        if (["indexed", "normalized", "packed"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount)) {
+          throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
         console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, completed: true }));
