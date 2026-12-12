@@ -352,6 +352,7 @@ async function run() {
         let canonicalDateIds = null;
         let canonicalAccountDateIds = null;
         let canonicalAccountAllIds = null;
+        let canonicalRecentIds = null;
         let canonicalTotals = null;
         for (const kind of ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"]) {
           const name = "ledger-bench-" + kind + "-" + count;
@@ -372,7 +373,6 @@ async function run() {
           let accountDateResultCount = 0;
           let accountAllResultCount = 0;
           let recentResultCount = 0;
-          let canonicalRecentIds = null;
           const restoreIds = [
             ...Array.from({ length: 500 }, (_, i) => "synthetic-" + i),
             ...Array.from({ length: 500 }, (_, i) => "restore-missing-" + i)
