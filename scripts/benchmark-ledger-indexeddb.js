@@ -340,7 +340,7 @@ async function run() {
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions (512 transaction packed segments); three date, account/date, all-time-account, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions; three date-range, account/date, all-time-account, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output
       };
     });
