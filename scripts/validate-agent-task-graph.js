@@ -100,7 +100,8 @@ function main() {
   try { issues = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot: " + error.message] }) + String.fromCharCode(10)); process.exitCode = 2; return; }
   const errors = validateTaskGraph(issues);
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
-  const queue = buildTaskQueue(issues);\n  process.stdout.write(JSON.stringify({ ok: errors.length === 0, trackedIssues, readyCandidates: queue.readyCandidates, deferredCandidates: queue.deferredCandidates, errors }) + String.fromCharCode(10));
+  const queue = buildTaskQueue(issues);
+  process.stdout.write(JSON.stringify({ ok: errors.length === 0, trackedIssues, readyCandidates: queue.readyCandidates, deferredCandidates: queue.deferredCandidates, errors }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
 }
 if (require.main === module) main();
