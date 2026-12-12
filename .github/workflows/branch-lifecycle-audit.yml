@@ -39,6 +39,7 @@ jobs:
               github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
               github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
             ]);
+            const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
             const pullRequests = pulls.map(pr => {
               const supersededLines = (pr.body || '').split(/\r?\n/).filter(line => /superseded by/i.test(line)).join(' ');
               const supersededByPrNumbers = [...supersededLines.matchAll(/#(\d+)/g)].map(match => Number(match[1]));
@@ -70,8 +71,11 @@ jobs:
                 core.warning(`Could not compare branch ${item.name} with ${defaultBranch}: ${error.message}`);
               }
             }
-            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, issues: taskIssues, comparisons };
+            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, validIssueNumbers: [...realIssueNumbers], issues: taskIssues, comparisons };
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
+            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${realIssueNumbers.size} real issue numbers, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
       - name: Classify branch ownership and cleanup candidates
-        run: node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json
+        run: node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
+      - name: Warn about historical traceability gaps
+        if: always()
+        run: node -e "const fs=require('fs');if(!fs.existsSync('/tmp/branch-lifecycle-report.json'))process.exit(0);const r=JSON.parse(fs.readFileSync('/tmp/branch-lifecycle-report.json','utf8'));if(r.traceabilityGaps.length)console.warn('Historical branch traceability gaps: '+r.traceabilityGaps.map(x=>x.name).join(', '));"
