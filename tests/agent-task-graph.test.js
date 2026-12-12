@@ -11,3 +11,6 @@ test("rejects unsafe paths and incomplete checkpoints",()=>{const m=metadata(401
 test("rejects shared-resource collisions",()=>{const e=validateTaskGraph([wrapped(metadata(501,null,[],["src/a.ts"],["package-lock"])),wrapped(metadata(502,null,[],["src/b.ts"],["package-lock"]))]);assert.ok(e.some(x=>x.includes("shared-resource collision")));});
 test("does not reserve queued work against ready work",()=>{const q=metadata(601,null,[],["src/shared.ts"]);q.readiness="queued";assert.deepEqual(validateTaskGraph([wrapped(q),wrapped(metadata(602,null,[],["src/shared.ts"]))]),[]);});
 test("rejects issue number mismatch",()=>{const w=wrapped(metadata(701,null,[]));w.number=702;assert.ok(validateTaskGraph([w]).some(x=>x.includes("must match GitHub issue number")));});
+
+test("rejects incomplete task metadata markers",()=>{const issue={number:801,body:"<!-- agent-task:v1 -->"};assert.ok(validateTaskGraph([issue]).some(e=>e.includes("markers are incomplete or duplicated")));});
+test("rejects duplicate issue numbers in the captured snapshot",()=>{const item=wrapped(metadata(802,null,[]));assert.ok(validateTaskGraph([item,item]).some(e=>e.includes("duplicate issue number")));});
