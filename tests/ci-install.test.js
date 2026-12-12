@@ -124,7 +124,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
     assert.equal(manifest.start_url, "./");
     assert.equal(manifest.scope, "./");
     assert.equal(manifest.id, "./");
-    assert.match(fs.readFileSync(path.join(outputDirectory, "index.html"), "utf8"), /href="\.\//);
+    assert.match(fs.readFileSync(path.join(outputDirectory, "index.html"), "utf8"), /href="\.\//css/app\.css/);
     assert.match(fs.readFileSync(path.join(outputDirectory, "service-worker.js"), "utf8"), /"\.\/index\.html"/);
   } finally {
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
