@@ -622,13 +622,13 @@ async function main() {
     await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await largeHistoryPage.locator("#historyMonth").fill("2026-03");
     await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
-    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     if (await largeHistoryPage.locator("#ledgerTransactions .transaction-item").count() !== 50) {
       throw new Error("A 50k ledger date period did not render its first transparent chunk.");
     }
     if (await largeHistoryPage.locator("#loadMoreTransactions").isHidden()) throw new Error("Date-period pagination hid the remaining historical records.");
     await largeHistoryPage.locator("#loadMoreTransactions").click();
-    await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     await largeHistoryPage.locator("#searchInput").fill("Synthetic 2026-03-15");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     const largeSearchState = await largeHistoryPage.evaluate(() => ({
