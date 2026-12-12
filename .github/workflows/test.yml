@@ -47,6 +47,14 @@ jobs:
             }
       - name: Install dependencies
         run: npm install
+      - name: Export generated lockfile for deterministic bootstrap
+        if: github.event_name == 'pull_request' && github.head_ref == 'chore/lockfile-bootstrap'
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Verify generated TypeScript runtime
         run: |
           if [ -f tsconfig.build.json ]; then
