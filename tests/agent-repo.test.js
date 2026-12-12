@@ -112,3 +112,12 @@ test("manifest includes the strict UI controller runtime and Pages asset", () =>
   ));
   assert.ok(manifest.pages.assets.includes("js/ui-controller.js"));
 });
+
+test("manifest includes the strict reconciliation controller runtime and Pages asset", () => {
+  assert.ok(manifest.generatedArtifacts.some(artifact =>
+    artifact.source === "src/reconciliation-controller.ts" &&
+    artifact.output === "js/reconciliation-controller.js" &&
+    artifact.tsconfig === "tsconfig.reconciliation-controller.json"
+  ));
+  assert.ok(manifest.pages.assets.includes("js/reconciliation-controller.js"));
+});
