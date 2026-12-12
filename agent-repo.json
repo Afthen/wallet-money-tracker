@@ -41,6 +41,12 @@
       "tsconfig": "tsconfig.movement-form.json"
     },
     {
+      "source": "src/ui-controller.ts",
+      "output": "js/ui-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.ui-controller.json"
+    },
+    {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
       "buildScript": "build:types",
@@ -123,7 +129,10 @@
       "manifest.json",
       "icons/icon.svg",
       "icons/icon-192.png",
-      "icons/icon-512.png"
+      "icons/icon-512.png",
+      "tsconfig.ui-controller.json",
+      "src/ui-controller.ts",
+      "js/ui-controller.js"
     ]
   },
   "pages": {
@@ -136,6 +145,7 @@
       "manifest.json",
       "service-worker.js",
       "css/app.css",
+      "js/ui-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
