@@ -78,6 +78,8 @@ function validateIntegrationQueue(nodes, context) {
       if (pr.baseRef !== policy.targetBranch) staleReasons.push("pull request targets " + String(pr.baseRef) + " instead of " + policy.targetBranch);
       if (pr.headSha !== integration.headSha) staleReasons.push("pull request head SHA changed");
       if (pr.state !== "open" && integration.status !== "merged") staleReasons.push("pull request is not open");
+      if (integration.status !== "merged" && pr.draft === true) staleReasons.push("pull request is draft");
+      if (integration.status !== "merged" && pr.mergeable !== true) staleReasons.push("pull request is not confirmed mergeable");
     }
     if (typeof targetSha === "string" && integration.baseSha !== targetSha) staleReasons.push("target branch SHA changed");
     const blockers = Array.isArray(integration.blockers) ? integration.blockers : [];
