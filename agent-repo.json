@@ -55,6 +55,12 @@
       "tsconfig": "tsconfig.reconciliation-controller.json"
     },
     {
+      "source": "src/backup-controller.ts",
+      "output": "js/backup-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.backup-controller.json"
+    },
+    {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
       "buildScript": "build:types",
@@ -127,7 +133,12 @@
       "tests/agent-task-graph.test.js",
       ".github/workflows/branch-lifecycle-audit.yml",
       "scripts/branch-lifecycle-report.js",
-      "tests/branch-lifecycle-report.test.js"
+      "tests/branch-lifecycle-report.test.js",
+      "src/backup-controller.ts",
+      "js/backup-controller.js",
+      "tests/backup-controller.test.js",
+      "tsconfig.backup-controller.json",
+      "types/backup-controller.d.ts"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -180,6 +191,7 @@
       "css/app.css",
       "js/ui-controller.js",
       "js/reconciliation-controller.js",
+      "js/backup-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
