@@ -18,7 +18,7 @@ function accountDateKey(account, dateKey) {
 function makeTransactions(count) {
   const records = new Array(count);
   for (let i = 0; i < count; i++) {
-    const date = dateFor(i * 17);
+    const date = dateFor(i);
     const from = ACCOUNTS[i % ACCOUNTS.length];
     const to = ACCOUNTS[(i + 1 + (i % 3)) % ACCOUNTS.length];
     const denomination = i % DENOMINATIONS.length;
@@ -195,11 +195,18 @@ function runBenchmark(scales = [1440, 50000, 100000]) {
     const columnarBuildMs = performance.now() - columnarStart;
     const start = "2026-04-01", end = "2026-04-30", account = "Wallet";
     const expected = queryEnvelopeScan(records, start, end, account).sort();
+    const dateExpected = queryEnvelopeScan(records, start, end, null).sort();
     const query = {
       envelopeScan: measure(() => queryEnvelopeScan(records, start, end, account)),
       indexedEnvelope: measure(() => queryIndexedEnvelope(indexed, start, end, account)),
       normalizedMovements: measure(() => queryNormalized(normalized, start, end, account)),
       columnar: measure(() => queryColumnar(columnar, start, end, account))
+    };
+    const dateQuery = {
+      envelopeScan: measure(() => queryEnvelopeScan(records, start, end, null)),
+      indexedEnvelope: measure(() => queryIndexedEnvelope(indexed, start, end, null)),
+      normalizedMovements: measure(() => queryNormalized(normalized, start, end, null)),
+      columnar: measure(() => queryColumnar(columnar, start, end, null))
     };
     const aggregates = {
       envelope: aggregateEnvelope(records),
@@ -230,7 +237,9 @@ function runBenchmark(scales = [1440, 50000, 100000]) {
           denominationCounts: columnar.denominationCounts, digitalCents: columnar.digitalCents
         })
       },
+      dateQueryMedianMs: dateQuery,
       accountDateQueryMedianMs: query,
+      dateResultCount: dateExpected.length,
       fullAggregationMedianMs: {
         envelope: measure(() => aggregateEnvelope(records)),
         normalizedMovements: measure(() => aggregateNormalized(normalized)),
@@ -243,7 +252,7 @@ function runBenchmark(scales = [1440, 50000, 100000]) {
   }
   return {
     environment: { node: process.version, platform: process.platform, arch: process.arch },
-    methodology: "Node/V8 structured-serialization byte proxy; in-memory candidate query/aggregation medians after one warm-up and five measured iterations. This is not a browser IndexedDB benchmark.",
+    methodology: "Node/V8 structured-serialization byte proxy; chronological deterministic dates; in-memory candidate query/aggregation medians after one warm-up and five measured iterations. This is not a browser IndexedDB benchmark.",
     results
   };
 }
