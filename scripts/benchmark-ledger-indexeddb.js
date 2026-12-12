@@ -173,7 +173,7 @@ async function run() {
       const queryIndexed = async (db, start, end, account, compact = false) => {
         const range = account
           ? compact ? IDBKeyRange.bound([account, start], [account, end])
-            : IDBKeyRange.bound(keyFor(account, start), keyFor(account, end) + "\\uffff")
+            : IDBKeyRange.bound(keyFor(account, start), keyFor(account, end) + "\uffff")
           : IDBKeyRange.bound(start, end);
         return queryRange(db, "transactions", account ? "byAccountDate" : "byDate", range);
       };
