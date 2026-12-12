@@ -11,7 +11,7 @@ const outputDirectory = path.resolve(process.argv[2] || defaultOutput);
 const relativeToRoot = path.relative(repositoryRoot, outputDirectory);
 const relativeToTemp = path.relative(os.tmpdir(), outputDirectory);
 
-if (!relativeToRoot || relativeToRoot === ".." || relativeToRoot.startsWith(`..${path.sep}`)) {
+const outputContainsRepository = outputDirectory === repositoryRoot || repositoryRoot.startsWith(outputDirectory + path.sep);\nif (outputContainsRepository) {
   throw new Error("Pages output must not be the repository root or an ancestor of it.");
 }
 if (outputDirectory !== defaultOutput && (relativeToTemp === ".." || relativeToTemp.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToTemp))) {
