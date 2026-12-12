@@ -103,5 +103,4 @@ var WalletStorage;
     }
     WalletStorage.deleteTransaction = deleteTransaction;
 })(WalletStorage || (WalletStorage = {}));
-if (typeof module !== "undefined" && module.exports)
-    module.exports = WalletStorage;
+globalThis.WalletStorage = WalletStorage;
