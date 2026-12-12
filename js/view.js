@@ -1,0 +1,42 @@
+"use strict";
+var WalletView;
+(function (WalletView) {
+    function renderAccountDetail(name, account, helpers) {
+        return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
+    }
+    WalletView.renderAccountDetail = renderAccountDetail;
+    function renderAccountCard(name, amount, helpers) {
+        return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(name) + '"><span class="account-name">' + helpers.escapeHTML(name) + '</span><span class="account-balance">' + helpers.formatMoney(amount) + '</span><span class="account-meta">View partition</span></button>';
+    }
+    WalletView.renderAccountCard = renderAccountCard;
+    function renderPartitionActivity(item, accountName, helpers) {
+        const entries = item.entries.filter(entry => entry.account === accountName);
+        const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
+        const counts = helpers.denominations.map((denomination, index) => entries.reduce((sum, entry) => sum + helpers.numeric(entry.counts?.[index]), 0));
+        const cashParts = counts.map((count, index) => count ? count + ' × ₱' + helpers.denominations[index] : '').filter(Boolean);
+        const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
+        if (digital)
+            cashParts.push('Digital ' + helpers.signedMoney(digital));
+        const hasCash = entries.some(entry => Array.isArray(entry.counts) && entry.counts.some(count => helpers.numeric(count) !== 0));
+        const hasDigital = entries.some(entry => helpers.numeric(entry.digital) !== 0);
+        const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
+        const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
+        return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
+    }
+    WalletView.renderPartitionActivity = renderPartitionActivity;
+    function renderTransaction(item, actions, helpers) {
+        const net = helpers.transactionNet(item);
+        const detail = item.entries.map(entry => entry.account + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
+        const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
+        const movementDetails = item.entries.map(entry => {
+            const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
+            const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
+            const mode = helpers.inferMovementMode(entry);
+            const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
+            return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
+        }).join("");
+        return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
+    }
+    WalletView.renderTransaction = renderTransaction;
+})(WalletView || (WalletView = {}));
+globalThis.WalletView = WalletView;

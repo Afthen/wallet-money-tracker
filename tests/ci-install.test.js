@@ -103,6 +103,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
+      "js/view.js",
       "manifest.json",
       "service-worker.js"
     ].sort();
@@ -150,4 +151,18 @@ test("Pages deployment retrieves the complete generated runtime", () => {
   assert.match(workflow, /'js\/storage\.js'/);
   assert.match(workflow, /'js\/app\.js'/);
   assert.match(workflow, /'service-worker\.js'/);
+});
+
+test("regression workflow retrieves and byte-verifies the TypeScript view runtime", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /'tsconfig\.view\.json'/);
+  assert.match(workflow, /'src\/view\.ts'/);
+  assert.match(workflow, /'js\/view\.js'/);
+  assert.match(workflow, /cp js\/view\.js \/tmp\/view\.js\.committed/);
+  assert.match(workflow, /cmp --silent \/tmp\/view\.js\.committed js\/view\.js/);
+});
+
+test("Pages artifact includes the TypeScript view runtime", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
+  assert.match(workflow, /"js\/view\.js"/);
 });

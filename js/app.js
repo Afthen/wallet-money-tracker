@@ -3,6 +3,7 @@ const domainFunctions = typeof module !== "undefined" && module.exports
   : globalThis.WalletDomain;
 if (typeof module !== "undefined" && module.exports) require("./storage.js");
 const storageFunctions = globalThis.WalletStorage;
+const viewFunctions = globalThis.WalletView;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -134,24 +135,15 @@ function openCashReconciliation(preselectedAccount = "") {
   $("reconcileDenominations").querySelector("input")?.focus();
 }
 function renderAccountDetail(name, account) {
-  return '<button type="button" class="account-detail account-composition" data-open-partition="' + escapeHTML(name) + '"><span class="account-detail-copy"><strong>' + escapeHTML(name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + formatMoney(account.total) + '</span></button>';
+  return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
 }
 function renderAccountCard(name, amount) {
-  return '<button type="button" class="account-card" data-open-partition="' + escapeHTML(name) + '"><span class="account-name">' + escapeHTML(name) + '</span><span class="account-balance">' + formatMoney(amount) + '</span><span class="account-meta">View partition</span></button>';
+  return viewFunctions.renderAccountCard(name, amount, { escapeHTML, formatMoney });
 }
 function renderPartitionActivity(item, accountName) {
-  const entries = item.entries.filter(entry => entry.account === accountName);
-  const amount = entries.reduce((sum, entry) => sum + entryAmount(entry), 0);
-  const counts = DENOMINATIONS.map((denomination, index) => entries.reduce((sum, entry) => sum + numeric(entry.counts?.[index]), 0));
-  const cashParts = counts.map((count, index) => count ? count + ' × ₱' + DENOMINATIONS[index] : '').filter(Boolean);
-  const digital = entries.reduce((sum, entry) => sum + numeric(entry.digital), 0);
-  if (digital) cashParts.push('Digital ' + signedMoney(digital));
-  const hasCash = entries.some(entry => Array.isArray(entry.counts) && entry.counts.some(count => numeric(count) !== 0));
-  const hasDigital = entries.some(entry => numeric(entry.digital) !== 0);
-  const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
-  const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
-  const detail = modeLabel + (cashParts.length ? ' · ' + cashParts.join(' · ') : '');
-  return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + signedMoney(amount) + '</div></article>';
+  return viewFunctions.renderPartitionActivity(item, accountName, {
+    denominations: DENOMINATIONS, escapeHTML, signedMoney, entryAmount, numeric
+  });
 }
 function renderPartitionDetail() {
   const account = selectedPartition ? getAccountComposition()[selectedPartition] : null;
@@ -180,17 +172,10 @@ function renderPartitionDetail() {
   $('partitionSeeAll').hidden = !activity.length;
 }
 function renderTransaction(item, actions = false) {
-  const net = transactionNet(item);
-  const detail = item.entries.map(entry => entry.account + " " + signedMoney(entryAmount(entry))).join(" · ") || "No partition";
-  const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
-  const movementDetails = item.entries.map(entry => {
-    const cash = entry.counts.map((count, index) => count ? count + " × ₱" + DENOMINATIONS[index] : "").filter(Boolean);
-    const parts = cash.concat(entry.digital ? ["Digital " + signedMoney(entry.digital)] : []);
-    const mode = inferMovementMode(entry);
-    const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
-    return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + escapeHTML(entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + signedMoney(entryAmount(entry)) + '</span></div>';
-  }).join("");
-  return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + escapeHTML(item.description) + '</div><div class="transaction-meta">' + escapeHTML(item.date) + ' · ' + escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
+  return viewFunctions.renderTransaction(item, actions, {
+    denominations: DENOMINATIONS, escapeHTML, signedMoney, entryAmount,
+    transactionNet, inferMovementMode
+  });
 }
 function render() {
   $("legacyImportPanel").hidden = !needsLegacyImport;
