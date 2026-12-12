@@ -246,7 +246,7 @@ async function run() {
       const queryRecent = async (db, kind, limit) => {
         if (kind === "legacy") {
           const rows = await queryAll(db, "transactions");
-          return rows.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, limit);
+          return rows.sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, limit);
         }
         const tx = db.transaction("transactions", "readonly");
         const done = transactionDone(tx);
@@ -262,6 +262,7 @@ async function run() {
           request.onerror = () => reject(request.error);
         });
         await done;
+        rows.sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         return rows;
       };
       const updateDerivedIndexes = (record, kind) => {
