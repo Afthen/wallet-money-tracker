@@ -367,8 +367,8 @@ async function main() {
     const legacyImportContext = await browser.newContext({ serviceWorkers: "block" });
     const legacyImportPage = await legacyImportContext.newPage();
     const legacyImportPath = path.join(require("node:os").tmpdir(), "synthetic-wallet-legacy-import.tsv");
-    const legacyRow = ["Sun, Jan 4", "Opening cash", "Wallet", 0,0,0,1,0,0,0,0,0,0,100,100].join("\\t");
-    fs.writeFileSync(legacyImportPath, ["Synthetic Wallet Money Tracker export", "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet", legacyRow].join("\\n"));
+    const legacyRow = ["Sun, Jan 4", "Opening cash", "Wallet", 0,0,0,1,0,0,0,0,0,0,100,100].join("\t");
+    fs.writeFileSync(legacyImportPath, ["Synthetic Wallet Money Tracker export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", legacyRow].join("\n"));
     await legacyImportPage.goto("http://127.0.0.1:4173");
     await legacyImportPage.locator("#legacyImportPanel").waitFor({ state: "visible" });
     const legacyChooserPromise = legacyImportPage.waitForEvent("filechooser");

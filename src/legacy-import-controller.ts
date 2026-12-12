@@ -1,5 +1,5 @@
 namespace WalletLegacyImportController {
-  type Transaction = import("./domain").TransactionRecord;
+  type Transaction = import("../types/domain").TransactionRecord;
   interface ImportPlan {
     toAdd: Transaction[];
     skipped: number;
@@ -10,7 +10,7 @@ namespace WalletLegacyImportController {
     parseLegacyTSV(text: string): Transaction[];
     getAllTransactions(): Promise<Transaction[]>;
     planBackupRestore(existing: readonly Transaction[], incoming: readonly Transaction[]): ImportPlan;
-    commitLegacyImport(items: readonly Transaction[], metadata: import("./domain").LegacyImportMetadata): Promise<void>;
+    commitLegacyImport(items: readonly Transaction[], metadata: import("../types/domain").LegacyImportMetadata): Promise<void>;
     setNeedsLegacyImport(value: boolean): void;
     setTransactions(items: Transaction[]): void;
     sortTransactions(items: readonly Transaction[]): Transaction[];
