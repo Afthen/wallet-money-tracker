@@ -714,6 +714,9 @@ async function main() {
     });
     await largeHistoryPage.goto("http://127.0.0.1:4173");
     await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
+    // Balance rendering precedes the end of app initialization; wait for the form row
+    // so the screen-navigation event handlers are guaranteed to be installed.
+    await largeHistoryPage.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
     const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
     if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
     await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
