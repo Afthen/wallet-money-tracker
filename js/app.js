@@ -1,13 +1,11 @@
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
   : globalThis.WalletDomain;
-const DB_NAME = "wallet-money-tracker";
-const DB_VERSION = 1;
-const STORE = "transactions";
-const META = "metadata";
+const storageFunctions = typeof module !== "undefined" && module.exports
+  ? require("./storage.js")
+  : globalThis.WalletStorage;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
-let db;
 let transactions = [];
 let selectedAccount = "all";
 let ledgerLimit = 50;
@@ -15,53 +13,20 @@ let toastTimer;
 let editingTransactionId = null;
 let selectedPartition = null;
 
-function openDatabase() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: "id" });
-      if (!database.objectStoreNames.contains(META)) database.createObjectStore(META, { keyPath: "key" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-function transaction(store, mode = "readonly") {
-  return db.transaction(store, mode).objectStore(store);
-}
 function getMeta(key) {
-  return new Promise((resolve, reject) => {
-    const request = transaction(META).get(key);
-    request.onsuccess = () => resolve(request.result?.value);
-    request.onerror = () => reject(request.error);
-  });
+  return storageFunctions.getMeta(key);
 }
 function setMeta(key, value) {
-  return new Promise((resolve, reject) => {
-    const request = transaction(META, "readwrite").put({ key, value });
-    request.onsuccess = resolve;
-    request.onerror = () => reject(request.error);
-  });
+  return storageFunctions.setMeta(key, value);
 }
 function getAllTransactions() {
-  return new Promise((resolve, reject) => {
-    const request = transaction(STORE).getAll();
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
-  });
+  return storageFunctions.getAllTransactions();
 }
 function sortTransactions(records) {
   return domainFunctions.sortTransactions(records);
 }
 function saveTransaction(item) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(item);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Could not save transaction."));
-    tx.onabort = () => reject(tx.error || new Error("Saving transaction was interrupted."));
-  });
+  return storageFunctions.saveTransaction(item);
 }
 function moneyNumber(value) {
   return domainFunctions.moneyNumber(value);
@@ -90,14 +55,10 @@ async function importLegacyFile(file) {
   const existing = await getAllTransactions();
   const plan = planBackupRestore(existing, parsed);
   const importedAt = new Date().toISOString();
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE, META], "readwrite");
-    const store = tx.objectStore(STORE);
-    plan.toAdd.forEach(item => store.add(item));
-    tx.objectStore(META).put({ key: "legacyImportComplete", value: { importedAt, count: parsed.length, source: file.name || "local spreadsheet export" } });
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Historical import failed."));
-    tx.onabort = () => reject(tx.error || new Error("Import was interrupted."));
+  await storageFunctions.commitLegacyImport(plan.toAdd, {
+    importedAt,
+    count: parsed.length,
+    source: file.name || "local spreadsheet export"
   });
   needsLegacyImport = false;
   transactions = sortTransactions(await getAllTransactions());
@@ -396,17 +357,7 @@ async function restoreBackupFile(file) {
   const plan = planBackupRestore(existing, records);
   const added = plan.toAdd.length;
   if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE, META], "readwrite");
-    const store = tx.objectStore(STORE);
-    plan.toAdd.forEach(record => store.add(record));
-    if (importComplete || hasHistoricalData) {
-      tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
-    }
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
-    tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
-  });
+  await storageFunctions.commitBackupRestore(plan.toAdd, importComplete, hasHistoricalData, existing.length + added);
   needsLegacyImport = !(importComplete || hasHistoricalData);
   transactions = sortTransactions(await getAllTransactions());
   render();
@@ -458,13 +409,7 @@ async function saveTransactionEdit(event) {
   }
 }
 async function restoreDeletedTransaction(item) {
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).add(item);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Could not restore transaction."));
-    tx.onabort = () => reject(tx.error || new Error("Undo was interrupted."));
-  });
+  await storageFunctions.restoreDeletedTransaction(item);
   transactions.push(item);
   transactions = sortTransactions(transactions);
   render();
@@ -473,13 +418,7 @@ async function restoreDeletedTransaction(item) {
 async function deleteTransaction(id) {
   const item = transactions.find(record => record.id === id);
   if (!item || !confirm("Delete “" + item.description + "”? You can undo this for a few seconds.")) return;
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(id);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Could not delete transaction."));
-    tx.onabort = () => reject(tx.error || new Error("Deleting transaction was interrupted."));
-  });
+  await storageFunctions.deleteTransaction(id);
   transactions = transactions.filter(record => record.id !== id);
   render();
   toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
@@ -535,7 +474,7 @@ async function submitTransaction(event) {
 }
 async function init() {
   try {
-    db = await openDatabase();
+    await storageFunctions.openDatabase();
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
     transactions = sortTransactions(transactions);
