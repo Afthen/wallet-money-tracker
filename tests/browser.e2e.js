@@ -23,11 +23,20 @@ async function main() {
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
+  const assertTouchTarget = async (locator, label) => {
+    const bounds = await locator.boundingBox();
+    if (!bounds || bounds.width < 44 || bounds.height < 44) {
+      throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
+    }
+  };
   page.on("pageerror", error => failures.push(error.message));
   try {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
+
+    await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
+    await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E opening balance");
@@ -37,6 +46,8 @@ async function main() {
     if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
     await primaryMovement.locator(".digital-input").fill("100");
     await primaryMovement.locator(".movement-mode").selectOption("mixed");
+    await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove movement");
+    await assertTouchTarget(primaryMovement.locator(".denom-details summary"), "Cash denomination disclosure");
     if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
     if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
     await primaryMovement.locator('[data-denom="1000"]').fill("1");
@@ -85,7 +96,17 @@ async function main() {
     await page.locator("#descriptionInput").fill("E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#searchInput").fill("E2E opening balance");
+    const searchInput = page.locator("#searchInput");
+    if (await searchInput.getAttribute("aria-label") !== "Search activity by description or partition") throw new Error("Activity search has no accessible name.");
+    await searchInput.focus();
+    const searchFocus = await page.locator(".search-box").evaluate(element => {
+      const style = getComputedStyle(element);
+      return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
+    });
+    if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
+    await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
+    await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
+    await searchInput.fill("E2E opening balance");
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");

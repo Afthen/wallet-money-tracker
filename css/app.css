@@ -122,3 +122,16 @@
 }
 
 .date-filter-row{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin-top:12px}.date-filter-row label{display:block;min-width:0;color:var(--muted);font-size:10px;font-weight:600}.date-filter-row input{display:block;width:100%;min-width:0;height:38px;margin-top:5px;padding:0 7px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:11px system-ui}.date-filter-row .text-button{height:38px;padding:0 4px;white-space:nowrap}@media(max-width:380px){.date-filter-row{grid-template-columns:1fr 1fr}.date-filter-row .text-button{grid-column:1/-1;justify-self:end;height:28px}}
+
+
+/* Accessibility: visible keyboard focus and comfortable touch targets. */
+.search-box:focus-within{outline:3px solid rgba(49,94,232,.35);outline-offset:2px}
+.text-button{min-height:44px;padding:8px 10px}
+.icon-button{width:44px;height:44px}
+.filter-chip{min-height:44px;padding:10px 14px}
+.secondary-button{height:44px;min-height:44px}
+.remove-movement{width:44px;height:44px}
+.transaction-actions button{min-height:44px;padding:8px 12px}
+.denom-details summary,.transaction-breakdown summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
+.nav-item{min-height:44px}
+.movement-top input,.movement-mode-label select,.account-field input,.digital-field input,.denom-field input,.date-filter-row input{min-height:44px}
