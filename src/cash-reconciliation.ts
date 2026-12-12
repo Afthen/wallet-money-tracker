@@ -229,6 +229,34 @@ namespace WalletDomain {
     return { ...record, description: record.description.trim(), entries } as ValidatedTransactionRecord;
   }
 
+  export interface EditableMovement {
+    account: string;
+    counts: unknown;
+    digital: unknown;
+    amount: unknown;
+    [sourceMetadata: string]: unknown;
+  }
+
+  export function mergeEditedTransaction(
+    current: ValidatedTransactionRecord,
+    description: string,
+    date: string,
+    editedEntries: readonly EditableMovement[],
+    denominations: readonly Denomination[]
+  ): ValidatedTransactionRecord {
+    const previousByPartition = new Map<string, ValidatedMovement[]>();
+    current.entries.forEach(entry => {
+      if (!previousByPartition.has(entry.account)) previousByPartition.set(entry.account, []);
+      previousByPartition.get(entry.account)!.push(entry);
+    });
+    const entries = editedEntries.map(entry => {
+      if (!entry.account) throw new Error("Every movement needs a partition name.");
+      const previous = previousByPartition.get(entry.account)?.shift();
+      return previous ? { ...previous, ...entry } : entry;
+    });
+    return validateTransactionRecord({ ...current, description, date, entries }, denominations);
+  }
+
   export interface RestoreRecordLike {
     id: string;
   }
