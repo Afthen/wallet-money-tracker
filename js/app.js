@@ -130,6 +130,12 @@ function localDateString(date = new Date()) {
 function transactionDateKey(value) {
   return domainFunctions.transactionDateKey(value);
 }
+function formatDateHeading(key) {
+  if (!key) return "Date unavailable";
+  const date = new Date(key + "T12:00:00");
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+  return escapeHTML(date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
+}
 function matchesDateRange(value, start = "", end = "") {
   return domainFunctions.matchesDateRange(value, start, end);
 }
@@ -282,7 +288,7 @@ async function renderLedger() {
     endLabel,
     selectedAccount,
     transactions.length,
-    { matchesDateRange, renderTransaction }
+    { matchesDateRange, renderTransaction, transactionDateKey, formatDateHeading }
   );
   $("ledgerSummary").textContent =
     Math.min(transactions.length, result.total).toLocaleString() + " of " + result.total.toLocaleString() + " transactions shown";
@@ -292,6 +298,53 @@ async function renderLedger() {
     more.hidden = transactions.length >= result.total;
     more.textContent = "Load more (" + Math.max(0, result.total - transactions.length).toLocaleString() + " remaining)";
   }
+}
+function setHistoryRange(start, end, month, activePeriod, shouldRender = true) {
+  $("dateFromFilter").value = start;
+  $("dateToFilter").value = end;
+  $("historyMonth").value = month || "";
+  document.querySelectorAll("[data-history-period]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === activePeriod));
+  });
+  ledgerLimit = 50;
+  if (shouldRender) renderLedger();
+}
+function applyHistoryPeriod(period, shouldRender = true) {
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  let start = new Date(today);
+  let end = new Date(today);
+  if (period === "week") {
+    const mondayOffset = (today.getDay() + 6) % 7;
+    start.setDate(today.getDate() - mondayOffset);
+    end.setDate(start.getDate() + 6);
+  } else if (period === "month") {
+    start = new Date(today.getFullYear(), today.getMonth(), 1, 12);
+    end = new Date(today.getFullYear(), today.getMonth() + 1, 0, 12);
+  }
+  const startValue = localDateString(start);
+  const endValue = localDateString(end);
+  setHistoryRange(startValue, endValue, period === "month" ? startValue.slice(0, 7) : "", period, shouldRender);
+}
+function applyHistoryMonth(value) {
+  if (!/^\d{4}-\d{2}$/.test(value)) return;
+  const [year, month] = value.split("-").map(Number);
+  const start = new Date(year, month - 1, 1, 12);
+  const end = new Date(year, month, 0, 12);
+  setHistoryRange(localDateString(start), localDateString(end), value, null);
+}
+function shiftHistoryMonth(offset) {
+  const selected = $("historyMonth").value || localDateString().slice(0, 7);
+  const [year, month] = selected.split("-").map(Number);
+  const date = new Date(year, month - 1 + offset, 1, 12);
+  applyHistoryMonth(date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0"));
+}
+function syncHistoryNavigationFromCustomRange() {
+  const start = $("dateFromFilter").value;
+  const end = $("dateToFilter").value;
+  const month = start && end && start.slice(0, 7) === end.slice(0, 7) ? start.slice(0, 7) : "";
+  $("historyMonth").value = month;
+  document.querySelectorAll("[data-history-period]").forEach(button => button.setAttribute("aria-pressed", "false"));
 }
 function updateAccountOptions(names) {
   const filter = $("accountFilters");
@@ -474,6 +527,7 @@ async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
     await importLegacyIfNeeded();
+    applyHistoryPeriod("month", false);
     await refreshState();
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
@@ -487,12 +541,17 @@ async function init() {
       finally { event.target.value = ""; }
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
-    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => { ledgerLimit = 50; renderLedger(); }));
-    $("clearDateFilters").addEventListener("click", () => {
-      $("dateFromFilter").value = "";
-      $("dateToFilter").value = "";
+    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
+      syncHistoryNavigationFromCustomRange();
       ledgerLimit = 50;
       renderLedger();
+    }));
+    document.querySelectorAll("[data-history-period]").forEach(button => button.addEventListener("click", () => applyHistoryPeriod(button.dataset.historyPeriod)));
+    $("historyMonth").addEventListener("change", event => applyHistoryMonth(event.target.value));
+    $("previousHistoryMonth").addEventListener("click", () => shiftHistoryMonth(-1));
+    $("nextHistoryMonth").addEventListener("click", () => shiftHistoryMonth(1));
+    $("clearDateFilters").addEventListener("click", () => {
+      setHistoryRange("", "", "", null);
     });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
