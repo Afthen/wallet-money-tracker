@@ -30,22 +30,21 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
-            const files = [
-              'index.html',
-              'manifest.json',
-              'service-worker.js',
-              'css/app.css',
-              'js/app.js',
-              'js/domain.js',
-              'js/storage.js',
-              'js/view.js',
-              'js/movement-form.js',
-              'icons/icon.svg',
-              'icons/icon-192.png',
-              'icons/icon-512.png',
-              'package.json',
-              'scripts/build-pages-site.js'
-            ];
+            const manifestResponse = await github.rest.repos.getContent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path: 'agent-repo.json',
+              ref: context.sha
+            });
+            if (Array.isArray(manifestResponse.data) || manifestResponse.data.type !== 'file') {
+              throw new Error('Expected agent-repo.json at the triggering commit.');
+            }
+            const manifest = JSON.parse(Buffer.from(manifestResponse.data.content, 'base64').toString('utf8'));
+            const pages = manifest.pages;
+            if (!pages || !Array.isArray(pages.buildInputs) || !Array.isArray(pages.assets)) {
+              throw new Error('agent-repo.json must declare pages.buildInputs and pages.assets.');
+            }
+            const files = [...new Set(['agent-repo.json', ...pages.buildInputs, ...pages.assets])];
             for (const file of files) {
               const response = await github.rest.repos.getContent({
                 owner: context.repo.owner,
