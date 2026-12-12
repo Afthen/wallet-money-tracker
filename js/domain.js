@@ -319,6 +319,19 @@ var WalletDomain;
         return descriptions;
     }
     WalletDomain.getRecentDescriptions = getRecentDescriptions;
+    function formatMoney(value) {
+        return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+    }
+    WalletDomain.formatMoney = formatMoney;
+    function signedMoney(value) {
+        return (value > 0 ? "+" : "") + formatMoney(value);
+    }
+    WalletDomain.signedMoney = signedMoney;
+    function escapeHTML(value) {
+        const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+        return String(value ?? "").replace(/[&<>"']/g, char => replacements[char]);
+    }
+    WalletDomain.escapeHTML = escapeHTML;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;

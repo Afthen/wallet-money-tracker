@@ -115,13 +115,13 @@ function matchesDateRange(value, start = "", end = "") {
   return domainFunctions.matchesDateRange(value, start, end);
 }
 function formatMoney(value) {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+  return domainFunctions.formatMoney(value);
 }
 function signedMoney(value) {
-  return (value > 0 ? "+" : "") + formatMoney(value);
+  return domainFunctions.signedMoney(value);
 }
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  return domainFunctions.escapeHTML(value);
 }
 function getAccountComposition(records = transactions) {
   return domainFunctions.getAccountComposition(records, DENOMINATIONS);
@@ -617,5 +617,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();

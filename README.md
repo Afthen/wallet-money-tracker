@@ -38,7 +38,7 @@ Use the export control in the header to save a JSON backup outside the browser. 
 
 ## TypeScript runtime and development checks
 
-The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, and recent-description suggestions—are authored in `src/cash-reconciliation.ts`. Its generated browser script is committed at `js/domain.js`, loaded before `js/app.js`, and included in the offline app shell. Keep the generated file synchronized with its TypeScript source:
+The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, recent-description suggestions, PHP currency formatting, and HTML escaping—are authored in `src/cash-reconciliation.ts`. Its generated browser script is committed at `js/domain.js`, loaded before `js/app.js`, and included in the offline app shell. Keep the generated file synchronized with its TypeScript source:
 
 ```bash
 npm run build:types
