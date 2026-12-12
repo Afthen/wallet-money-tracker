@@ -137,3 +137,14 @@ test("branch lifecycle audit is registered as a first-class verification command
   assert.ok(manifest.ci.requiredFiles.includes(".github/workflows/branch-lifecycle-audit.yml"));
   assert.ok(manifest.ci.requiredFiles.includes("scripts/branch-lifecycle-report.js"));
 });
+
+
+test("manifest includes the strict backup controller runtime and Pages asset", () => {
+  assert.ok(manifest.generatedArtifacts.some(artifact =>
+    artifact.source === "src/backup-controller.ts" &&
+    artifact.output === "js/backup-controller.js" &&
+    artifact.tsconfig === "tsconfig.backup-controller.json"
+  ));
+  assert.ok(manifest.pages.assets.includes("js/backup-controller.js"));
+  assert.ok(manifest.ci.requiredFiles.includes("tests/backup-controller.test.js"));
+});
