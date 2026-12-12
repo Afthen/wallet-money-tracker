@@ -1,5 +1,3 @@
-declare const module: { exports: unknown } | undefined;
-
 namespace WalletUIController {
   export interface ToastAction {
     label: string;
@@ -57,4 +55,3 @@ namespace WalletUIController {
   }
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = WalletUIController;
