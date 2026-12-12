@@ -9,6 +9,10 @@ test("ledger representation candidates preserve account/date query and aggregati
   const normalized = benchmark.buildNormalized(records);
   const columnar = benchmark.buildColumnar(records);
   const expected = benchmark.queryEnvelopeScan(records, "2026-04-01", "2026-04-30", "Wallet").sort();
+  const expectedDate = benchmark.queryEnvelopeScan(records, "2026-04-01", "2026-04-30", null).sort();
+  assert.deepEqual(benchmark.queryIndexedEnvelope(indexed, "2026-04-01", "2026-04-30", null).sort(), expectedDate);
+  assert.deepEqual(benchmark.queryNormalized(normalized, "2026-04-01", "2026-04-30", null).sort(), expectedDate);
+  assert.deepEqual(benchmark.queryColumnar(columnar, "2026-04-01", "2026-04-30", null).sort(), expectedDate);
   assert.deepEqual(benchmark.queryIndexedEnvelope(indexed, "2026-04-01", "2026-04-30", "Wallet").sort(), expected);
   assert.deepEqual(benchmark.queryNormalized(normalized, "2026-04-01", "2026-04-30", "Wallet").sort(), expected);
   assert.deepEqual(benchmark.queryColumnar(columnar, "2026-04-01", "2026-04-30", "Wallet").sort(), expected);
