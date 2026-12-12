@@ -63,12 +63,19 @@ async function run() {
         const direction = index % 2 === 0 ? 1 : -1;
         const entries = [{ account: from, counts: counts.map(value => value * direction), digital: digital * direction, amount: amount * direction }];
         if (index % 50 < 19) entries.push({ account: to, counts: opposite.map(value => value * direction), digital: -digital * direction, amount: -amount * direction });
-        return { id: "synthetic-" + index, date, description: "Synthetic transaction " + index % 97, entries };
+        const imported = index % 4 === 0;
+        const createdAt = imported ? undefined : new Date(dayZero + index * 1000).toISOString();
+        return { id: "synthetic-" + index, date, description: "Synthetic transaction " + index % 97,
+          imported, sourceRow: imported ? index + 1 : undefined, createdAt, entries };
       };
+      const recentKeyFor = record => record.imported
+        ? "0|" + String(record.sourceRow || 0).padStart(16, "0")
+        : "1|" + String(record.createdAt || "");
       const makeSchema = (database, kind) => {
         const transactions = database.createObjectStore("transactions", { keyPath: "id" });
         if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate", "normalized", "packed"].includes(kind)) {
           transactions.createIndex("byDate", "dateKey");
+          transactions.createIndex("byRecent", "sortKey");
         }
         if (kind === "indexed" || kind === "indexedCompact") {
           transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
@@ -108,18 +115,19 @@ async function run() {
             const record = makeRecord(i);
             const dateKey = record.date;
             const accountDateKeys = [...new Set(record.entries.map(entry => keyFor(entry.account, dateKey)))];
+            const sortKey = recentKeyFor(record);
             if (kind === "legacy") {
               transactions.put(record);
             } else if (kind === "indexed" || kind === "indexedCompact") {
               const keys = kind === "indexedCompact"
                 ? [...new Set(record.entries.map(entry => entry.account))].map(name => [name, dateKey])
                 : accountDateKeys;
-              transactions.put({ ...record, dateKey, accountDateKeys: keys });
+              transactions.put({ ...record, dateKey, sortKey, accountDateKeys: keys });
             } else if (kind === "indexedDateOnly") {
-              transactions.put({ ...record, dateKey });
+              transactions.put({ ...record, dateKey, sortKey });
             } else if (kind === "indexedSeparate") {
               const accountNames = [...new Set(record.entries.map(entry => entry.account))];
-              transactions.put({ ...record, dateKey, accountNames });
+              transactions.put({ ...record, dateKey, sortKey, accountNames });
             } else if (kind === "normalized") {
               transactions.put({ id: record.id, date: record.date, dateKey, description: record.description, accountDateKeys });
               record.entries.forEach((entry, ordinal) => movements.put({
@@ -243,13 +251,13 @@ async function run() {
       const queryRecent = async (db, kind, limit) => {
         if (kind === "legacy") {
           const rows = await queryAll(db, "transactions");
-          return rows.sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)).slice(0, limit);
+          return rows.sort((a, b) => recentKeyFor(a).localeCompare(recentKeyFor(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(-limit).reverse();
         }
         const tx = db.transaction("transactions", "readonly");
         const done = transactionDone(tx);
         const rows = [];
         await new Promise((resolve, reject) => {
-          const request = tx.objectStore("transactions").index("byDate").openCursor(null, "prev");
+          const request = tx.objectStore("transactions").index("byRecent").openCursor(null, "prev");
           request.onsuccess = () => {
             const cursor = request.result;
             if (!cursor || rows.length >= limit) { resolve(); return; }
@@ -259,7 +267,6 @@ async function run() {
           request.onerror = () => reject(request.error);
         });
         await done;
-        rows.sort((a, b) => b.date.localeCompare(a.date) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
         return rows;
       };
       const updateDerivedIndexes = (record, kind) => {
@@ -270,6 +277,7 @@ async function run() {
           return record;
         }
         record.dateKey = record.date;
+        record.sortKey = recentKeyFor(record);
         const names = [...new Set(record.entries.map(entry => entry.account))];
         if (kind === "indexed") record.accountDateKeys = names.map(name => keyFor(name, record.dateKey));
         else if (kind === "indexedCompact") record.accountDateKeys = names.map(name => [name, record.dateKey]);
