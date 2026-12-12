@@ -133,6 +133,19 @@ test("restore planning skips identical ids and adds only new records", () => {
   assert.deepEqual(plan.toAdd.map(record => record.id), ["t-2"]);
 });
 
+test("restore planning ignores rebuildable IndexedDB index projections", () => {
+  const incoming = validRecord();
+  const stored = {
+    ...incoming,
+    dateKey: "2026-12-12",
+    accountDateKeys: ["00570061006c006c0065007400|2026-12-12"],
+    sortKey: "1|2026-12-12T07:00:00.000Z"
+  };
+  const plan = planBackupRestore([stored], [incoming]);
+  assert.equal(plan.skipped, 1);
+  assert.deepEqual(plan.toAdd, []);
+});
+
 test("legacy import merge planning protects existing local records from ID collisions", () => {
   const existing = [validRecord({ id: "legacy-1", description: "Local record" })];
   const incoming = [validRecord({ id: "legacy-1", description: "Different imported row" })];
