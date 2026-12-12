@@ -61,6 +61,12 @@
       "tsconfig": "tsconfig.backup-controller.json"
     },
     {
+      "source": "src/legacy-import-controller.ts",
+      "output": "js/legacy-import-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.legacy-import-controller.json"
+    },
+    {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
       "buildScript": "build:types",
@@ -138,7 +144,12 @@
       "js/backup-controller.js",
       "tests/backup-controller.test.js",
       "tsconfig.backup-controller.json",
-      "types/backup-controller.d.ts"
+      "types/backup-controller.d.ts",
+      "src/legacy-import-controller.ts",
+      "js/legacy-import-controller.js",
+      "tests/legacy-import-controller.test.js",
+      "tsconfig.legacy-import-controller.json",
+      "types/legacy-import-controller.d.ts"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -192,6 +203,7 @@
       "js/ui-controller.js",
       "js/reconciliation-controller.js",
       "js/backup-controller.js",
+      "js/legacy-import-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
