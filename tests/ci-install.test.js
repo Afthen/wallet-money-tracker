@@ -130,3 +130,11 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }
 });
+
+test("regression workflow retrieves and byte-verifies optional service-worker TypeScript output", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /'tsconfig\.service-worker\.json'/);
+  assert.match(workflow, /'src\/service-worker\.ts'/);
+  assert.match(workflow, /cp service-worker\.js \/tmp\/service-worker\.js\.committed/);
+  assert.match(workflow, /cmp --silent \/tmp\/service-worker\.js\.committed service-worker\.js/);
+});

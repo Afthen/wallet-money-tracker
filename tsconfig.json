@@ -20,5 +20,8 @@
     "types/**/*.ts",
     "tests/types/**/*.ts",
     "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/service-worker.ts"
   ]
 }

@@ -1,6 +1,6 @@
 # Wallet Money Tracker
 
-A modern, Android-first personal money tracker built with plain HTML and CSS, with TypeScript-authored domain logic compiled to browser JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
+A modern, Android-first personal money tracker built with plain HTML and CSS, with TypeScript-authored application logic compiled to browser JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
 
 ## Current foundation
 
@@ -30,7 +30,7 @@ On first launch, choose the original plaintext/TSV transaction export from your 
 
 The current importer reads the full original export and identifies **1,440 importable transaction groups**, **1,986 partition movements**, and **33 active partitions** (four zero-value groups are skipped). A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**.
 
-The spreadsheet's date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels rather than guessing a year. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
+The spreadsheet's imported date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels in records and backups, but interprets them as calendar year 2026 for filtering only. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
 
 ## Backup, restore, and transaction maintenance
 
@@ -38,7 +38,7 @@ Use the export control in the header to save a JSON backup outside the browser. 
 
 ## TypeScript runtime and development checks
 
-The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, recent-description suggestions, PHP currency formatting, and HTML escaping—are authored in `src/cash-reconciliation.ts`. Its generated browser script is committed at `js/domain.js`, loaded before `js/app.js`, and included in the offline app shell. Keep the generated file synchronized with its TypeScript source:
+The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, recent-description suggestions, PHP currency formatting, and HTML escaping—are authored in `src/cash-reconciliation.ts` and emitted to `js/domain.js`. The service worker is authored in `src/service-worker.ts` and emitted to `service-worker.js`. Both generated browser scripts are compiler-verified in CI; the service worker uses the WebWorker type library in its own strict TypeScript configuration. Keep both generated files synchronized with their TypeScript sources:
 
 ```bash
 npm run build:types
@@ -47,7 +47,7 @@ npm test
 npm run test:e2e
 ```
 
-The CI workflow checks that the committed `js/domain.js` exactly matches compiler output before running the existing Node and Chromium suites. Generated JavaScript remains necessary for browser execution; TypeScript is the maintained source for migrated logic.
+The CI workflow checks that the committed `js/domain.js` and `service-worker.js` exactly match compiler output before running the existing Node and Chromium suites. Generated JavaScript remains necessary for browser execution; TypeScript is the maintained source for migrated logic.
 
 Run the regression tests with Node.js 18 or newer:
 
@@ -68,9 +68,9 @@ Open http://localhost:8000.
 ## Deploy with GitHub Pages
 
 1. In the repository, open **Settings → Pages**.
-2. Select **Deploy from a branch**.
-3. Choose the branch containing the app and **/(root)**, then save.
-4. Open the published HTTPS URL on Android Chrome.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Open **Actions → Deploy GitHub Pages** and run the workflow on `main` (subsequent pushes to `main` deploy automatically).
+4. Open [the published Wallet Money Tracker](https://afthen.github.io/wallet-money-tracker/) on Android Chrome.
 5. Use Chrome's **Install app** or **Add to Home screen** action.
 
 ## Data and privacy
