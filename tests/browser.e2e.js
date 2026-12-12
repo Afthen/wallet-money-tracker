@@ -619,7 +619,7 @@ async function main() {
     await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
     const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
     if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
-    await largeHistoryPage.locator('[data-screen="ledgerScreen"]').click();
+    await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await largeHistoryPage.locator("#historyMonth").fill("2026-03");
     await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
