@@ -139,7 +139,7 @@ async function main() {
     if (await page.locator("#historyMonth").inputValue() !== "2025-12") throw new Error("Previous-month navigation did not cross the year boundary.");
     await page.locator("#nextHistoryMonth").click();
     if (await page.locator("#historyMonth").inputValue() !== "2026-01") throw new Error("Next-month navigation did not restore the selected month.");
-    await page.locator(".ledger-day-heading").getByText(/January 2, 2026/).waitFor();
+    await page.locator('.ledger-day-heading[data-date="2026-01-02"]').waitFor();
     const searchInput = page.locator("#searchInput");
     if (await searchInput.getAttribute("aria-label") !== "Search activity by description or partition") throw new Error("Activity search has no accessible name.");
     await searchInput.focus();
