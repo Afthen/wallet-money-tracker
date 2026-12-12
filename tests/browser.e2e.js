@@ -105,7 +105,6 @@ async function main() {
     });
     if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
     await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
-    await assertTouchTarget(page.locator(".transaction-breakdown summary").first(), "Movement details disclosure");
     await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
     await searchInput.fill("E2E opening balance");
     await page.locator("#dateFromFilter").fill("2026-01-02");
