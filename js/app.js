@@ -10,7 +10,9 @@ const uiControllerFunctions = typeof window !== "undefined"
   : { showScreen: () => {}, toast: () => {} };
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
 if (typeof module !== "undefined" && module.exports) require("./backup-controller.js");
+if (typeof module !== "undefined" && module.exports) require("./legacy-import-controller.js");
 const backupControllerFunctions = globalThis.WalletBackupController;
+const legacyImportControllerFunctions = globalThis.WalletLegacyImportController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -71,27 +73,25 @@ const backupController = backupControllerFunctions.create({
   schedule: (callback, delay) => setTimeout(callback, delay),
   revokeObjectURL: url => URL.revokeObjectURL(url)
 });
+const legacyImportController = legacyImportControllerFunctions.create({
+  getMeta,
+  parseLegacyTSV,
+  getAllTransactions,
+  planBackupRestore,
+  commitLegacyImport: (items, metadata) => storageFunctions.commitLegacyImport(items, metadata),
+  setNeedsLegacyImport: value => { needsLegacyImport = value; },
+  setTransactions: items => { transactions = items; },
+  sortTransactions,
+  render,
+  toast,
+  alert: message => window.alert(message),
+  now: () => new Date().toISOString()
+});
 async function importLegacyIfNeeded() {
-  needsLegacyImport = !(await getMeta("legacyImportComplete"));
+  await legacyImportController.refreshNeedsLegacyImport();
 }
 async function importLegacyFile(file) {
-  if (!file) return;
-  const legacyText = await file.text();
-  const parsed = parseLegacyTSV(legacyText);
-  if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
-  const existing = await getAllTransactions();
-  const plan = planBackupRestore(existing, parsed);
-  const importedAt = new Date().toISOString();
-  await storageFunctions.commitLegacyImport(plan.toAdd, {
-    importedAt,
-    count: parsed.length,
-    source: file.name || "local spreadsheet export"
-  });
-  needsLegacyImport = false;
-  transactions = sortTransactions(await getAllTransactions());
-  render();
-  const added = plan.toAdd.length;
-  toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
+  return legacyImportController.importLegacyFile(file);
 }
 function localDateString(date = new Date()) {
   return domainFunctions.localDateString(date);
@@ -396,14 +396,7 @@ async function init() {
     addMovementRow(transactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
-    $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
-    $("legacyImportFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try { await importLegacyFile(file); }
-      catch (error) { alert("Import failed: " + error.message); }
-      finally { event.target.value = ""; }
-    });
+    legacyImportController.bind($("legacyImportButton"), $("legacyImportFile"));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => { ledgerLimit = 50; renderLedger(); }));
     $("clearDateFilters").addEventListener("click", () => {
