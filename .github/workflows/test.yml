@@ -23,7 +23,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
             const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/service-worker.ts', 'js/domain.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
