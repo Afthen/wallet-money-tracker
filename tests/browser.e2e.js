@@ -24,6 +24,45 @@ async function main() {
   const page = await context.newPage();
   await page.addInitScript(() => {
     window.__fullLedgerReads = 0;
+    window.__uxResults = [];
+    window.__uxActiveTask = null;
+    const recordScreen = () => {
+      const active = window.__uxActiveTask;
+      const screen = document.querySelector(".screen.active")?.id;
+      if (active && screen) active.screens.add(screen);
+    };
+    document.addEventListener("click", event => {
+      const active = window.__uxActiveTask;
+      const target = event.target instanceof Element ? event.target.closest("button,[role=button],a") : null;
+      if (active && target) active.taps += 1;
+    }, true);
+    document.addEventListener("focusin", event => {
+      const active = window.__uxActiveTask;
+      const target = event.target;
+      if (active && target instanceof Element && target.matches("input:not([type=hidden]),select,textarea")) active.taps += 1;
+    }, true);
+    new MutationObserver(recordScreen).observe(document.documentElement, {
+      subtree: true, attributes: true, attributeFilter: ["class"]
+    });
+    window.__uxBeginTask = name => {
+      window.__uxActiveTask = { name, startedAt: performance.now(), taps: 0, screens: new Set() };
+      recordScreen();
+    };
+    window.__uxEndTask = () => {
+      recordScreen();
+      const active = window.__uxActiveTask;
+      if (!active) throw new Error("No active UX task to finish.");
+      const result = {
+        name: active.name,
+        taps: active.taps,
+        screenTransitions: Math.max(0, active.screens.size - 1),
+        screens: [...active.screens],
+        elapsedMs: Math.round(performance.now() - active.startedAt)
+      };
+      window.__uxResults.push(result);
+      window.__uxActiveTask = null;
+      return result;
+    };
     const originalGetAll = IDBObjectStore.prototype.getAll;
     IDBObjectStore.prototype.getAll = function (...args) {
       if (this.name === "transactions") window.__fullLedgerReads++;
@@ -38,6 +77,8 @@ async function main() {
       throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
     }
   };
+  const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
+  const endUxTask = () => page.evaluate(() => window.__uxEndTask());
   page.on("pageerror", error => failures.push(error.message));
   try {
     await page.goto("http://127.0.0.1:4173");
@@ -47,6 +88,7 @@ async function main() {
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
+    await beginUxTask("create-mixed-cash-digital-transaction");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E opening balance");
     await page.locator("#dateInput").fill("2026-01-02");
@@ -81,6 +123,7 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    await endUxTask();
     const initialStorageState = await page.evaluate(async () => ({
       fullLedgerReads: window.__fullLedgerReads,
       count: await WalletStorage.getTransactionCount(),
@@ -171,6 +214,7 @@ async function main() {
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await beginUxTask("edit-existing-transaction");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
@@ -189,7 +233,9 @@ async function main() {
     await page.locator("#searchInput").fill("E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
+    await endUxTask();
 
+    await beginUxTask("create-digital-transfer");
     await page.locator('[data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
@@ -202,6 +248,7 @@ async function main() {
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
@@ -225,6 +272,7 @@ async function main() {
 
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await beginUxTask("inspect-account-balance-and-composition");
     await page.locator('[data-screen="accountsScreen"]').click();
     await page.locator("#allAccounts").getByText("Everyday wallet", { exact: true }).waitFor();
     await page.locator("#allAccounts").getByText("Savings", { exact: true }).waitFor();
@@ -238,6 +286,7 @@ async function main() {
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
     if (await page.locator('#partitionActivity [data-movement-mode="mixed"]').count() !== 1 ||
         await page.locator('#partitionActivity [data-movement-mode="digital"]').count() !== 1) throw new Error("Partition activity did not distinguish mixed opening funds from the digital transfer.");
+    await endUxTask();
     await page.setViewportSize({ width: 360, height: 800 });
     const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (detailOverflow) throw new Error("Partition detail overflows a 360px phone viewport.");
@@ -257,13 +306,16 @@ async function main() {
     }
     await page.locator("#closeReconcile").click();
     await page.locator("#backToPartitions").click();
+    await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await input.fill("0");
     await reconciliationCounts[0].fill("1");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
+    await endUxTask();
 
+    await beginUxTask("find-delete-and-undo-transaction");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
@@ -275,6 +327,7 @@ async function main() {
     await page.getByText("Transaction deleted").waitFor();
     await page.locator("#toast .toast-action").click();
     await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
+    await endUxTask();
 
     const downloadPromise = page.waitForEvent("download");
     if (!(await page.evaluate(() => typeof window.WalletBackupController?.create === "function"))) throw new Error("The typed backup controller did not load.");
@@ -642,6 +695,18 @@ async function main() {
     await largeHistoryContext.close();
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
+    const uxMetrics = await page.evaluate(() => window.__uxResults);
+    if (uxMetrics.length !== 6) throw new Error("Expected six instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.some(metric => !Number.isFinite(metric.taps) || !Number.isFinite(metric.elapsedMs))) {
+      throw new Error("UX benchmark emitted an invalid interaction metric.");
+    }
+    process.stdout.write("UX_BENCHMARK " + JSON.stringify({
+      schemaVersion: 1,
+      commit: process.env.GITHUB_SHA || "local",
+      timing: "Playwright elapsed-time proxy, not human task time",
+      interactionDefinition: "button/link clicks plus form-control focus events",
+      tasks: uxMetrics
+    }) + "\\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
     await context.close();
