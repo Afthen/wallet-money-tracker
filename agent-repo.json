@@ -19,22 +19,26 @@
     {
       "source": "src/cash-reconciliation.ts",
       "output": "js/domain.js",
-      "buildScript": "build:types"
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.build.json"
     },
     {
       "source": "src/storage.ts",
       "output": "js/storage.js",
-      "buildScript": "build:types"
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.storage.json"
     },
     {
       "source": "src/view.ts",
       "output": "js/view.js",
-      "buildScript": "build:types"
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.view.json"
     },
     {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
-      "buildScript": "build:types"
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.service-worker.json"
     }
   ],
   "verification": [
