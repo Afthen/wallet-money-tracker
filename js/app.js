@@ -417,7 +417,7 @@ async function submitTransaction(event) {
 }
 async function init() {
   try {
-    await storageFunctions.openDatabase();
+    await storageFunctions.openDatabase(transactionDateKey);
     await importLegacyIfNeeded();
     transactions = await getAllTransactions();
     transactions = sortTransactions(transactions);
