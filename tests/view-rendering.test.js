@@ -391,3 +391,30 @@ test("dashboard view model preserves exact empty states", () => {
   assert.equal(model.allAccountsHTML, '<div class="empty-state">No partitions yet.</div>');
   assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your recent activity will appear here.</div>');
 });
+
+test("account filter markup selects all and the active partition", () => {
+  const all = view.renderAccountFilters(["Wallet", "Vault"], "all", escapeHTML);
+  assert.match(all, /class="filter-chip selected" data-account="all">All partitions/);
+  assert.match(all, /class="filter-chip " data-account="Wallet">Wallet/);
+  const wallet = view.renderAccountFilters(["Wallet", "Vault"], "Wallet", escapeHTML);
+  assert.match(wallet, /class="filter-chip " data-account="all">All partitions/);
+  assert.match(wallet, /class="filter-chip selected" data-account="Wallet">Wallet/);
+  assert.match(wallet, /class="filter-chip " data-account="Vault">Vault/);
+});
+
+test("account filter markup escapes partition names in data attributes and labels", () => {
+  const html = view.renderAccountFilters(['<img src=x onerror="alert(1)">', "Food & Bills"], "Food & Bills", escapeHTML);
+  assert.match(html, /data-account="&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;">&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
+  assert.match(html, /class="filter-chip selected" data-account="Food &amp; Bills">Food &amp; Bills/);
+  assert.doesNotMatch(html, /<img/);
+});
+
+test("account filters retain the all-partitions chip when no partitions exist", () => {
+  assert.equal(view.renderAccountFilters([], "all", escapeHTML), '<button class="filter-chip selected" data-account="all">All partitions</button>');
+});
+
+test("description suggestions escape option values and preserve order", () => {
+  const html = view.renderDescriptionSuggestions(['<script>alert(1)</script>', "Food & Bills"], escapeHTML);
+  assert.equal(html, '<option value="&lt;script&gt;alert(1)&lt;/script&gt;"></option><option value="Food &amp; Bills"></option>');
+  assert.equal(view.renderDescriptionSuggestions([], escapeHTML), "");
+});

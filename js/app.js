@@ -95,9 +95,7 @@ function getRecentDescriptions(records = transactions, limit = 8) {
   return domainFunctions.getRecentDescriptions(records, limit);
 }
 function renderDescriptionSuggestions() {
-  $("descriptionSuggestions").innerHTML = getRecentDescriptions().map(description =>
-    '<option value="' + escapeHTML(description) + '"></option>'
-  ).join("");
+  $("descriptionSuggestions").innerHTML = viewFunctions.renderDescriptionSuggestions(getRecentDescriptions(), escapeHTML);
 }
 function getBalances() {
   return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
@@ -205,7 +203,7 @@ function renderLedger() {
 function updateAccountOptions(names) {
   const filter = $("accountFilters");
   const current = selectedAccount;
-  filter.innerHTML = '<button class="filter-chip ' + (current === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name => '<button class="filter-chip ' + (current === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>').join("");
+  filter.innerHTML = viewFunctions.renderAccountFilters(names, current, escapeHTML);
   filter.querySelectorAll("[data-account]").forEach(button => button.addEventListener("click", () => {
     selectedAccount = button.dataset.account;
     renderLedger();
