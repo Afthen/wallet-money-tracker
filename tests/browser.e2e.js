@@ -167,12 +167,6 @@ async function main() {
     await page.locator("#clearDateFilters").click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
-    await page.locator('#accountFilters [data-account="Savings"]').click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
-    await page.locator('#accountFilters [data-account="Everyday wallet"]').click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
@@ -218,6 +212,15 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A digital transfer changed aggregate physical cash.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
+
+    await page.locator("#clearDateFilters").click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await page.locator('#accountFilters [data-account="Savings"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
+    await page.locator('#accountFilters [data-account="Everyday wallet"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
 
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
