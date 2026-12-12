@@ -73,3 +73,27 @@ test("rejects absolute and parent-traversal artifact paths", () => {
   absolute.generatedArtifacts[0].tsconfig = path.resolve(root, "tsconfig.build.json");
   assert.ok(validateAgentRepository(root, absolute).some(error => error.includes("tsconfig must be a repository-relative path")));
 });
+
+test("rejects unsafe, missing, and repository-only Pages assets", () => {
+  const unsafe = structuredClone(manifest);
+  unsafe.pages.assets.push("../outside.txt");
+  assert.ok(validateAgentRepository(root, unsafe).some(error => error.includes("safe repository-relative path")));
+
+  const forbidden = structuredClone(manifest);
+  forbidden.pages.assets.push("AGENTS.md");
+  assert.ok(validateAgentRepository(root, forbidden).some(error => error.includes("forbidden repository-only")));
+
+  const missing = structuredClone(manifest);
+  missing.pages.assets.push("missing/file.js");
+  assert.ok(validateAgentRepository(root, missing).some(error => error.includes("file does not exist")));
+});
+
+test("rejects overlapping CI retrieval lists and duplicate deployment paths", () => {
+  const overlap = structuredClone(manifest);
+  overlap.ci.optionalFiles.push(overlap.ci.requiredFiles[0]);
+  assert.ok(validateAgentRepository(root, overlap).some(error => error.includes("both required and optional")));
+
+  const duplicate = structuredClone(manifest);
+  duplicate.pages.assets.push(duplicate.pages.assets[0]);
+  assert.ok(validateAgentRepository(root, duplicate).some(error => error.includes("contains duplicate path")));
+});
