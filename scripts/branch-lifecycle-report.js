@@ -28,18 +28,27 @@ function buildBranchLifecycleReport(snapshot) {
     prsByHead.get(pr.headRef).push(pr);
   }
   const ownersByBranch = new Map();
+  const historicalIssuesByBranch = new Map();
   const issueNumbersSeen = new Set();
   for (const issue of issues) {
     if (!issue || !Number.isInteger(issue.number) || issueNumbersSeen.has(issue.number)) { errors.push("task issue snapshot contains an invalid or duplicate issue number"); continue; }
     issueNumbersSeen.add(issue.number);
-    if (issue.state === "closed") continue;
-    if (issue.taskMetadataError) { errors.push("issue #" + issue.number + ": task metadata could not be parsed"); continue; }
+    if (issue.state !== "closed" && issue.taskMetadataError) { errors.push("issue #" + issue.number + ": task metadata could not be parsed"); continue; }
+    if (issue.state === "closed" && issue.taskMetadataError) continue;
     const metadata = issue && issue.taskMetadata;
     const branchName = metadata && metadata.checkpoint && metadata.checkpoint.branch;
-    if (metadata && (typeof branchName !== "string" || !branchName)) { errors.push("issue #" + issue.number + ": task metadata has no checkpoint branch"); continue; }
+    if (metadata && (typeof branchName !== "string" || !branchName)) {
+      if (issue.state !== "closed") errors.push("issue #" + issue.number + ": task metadata has no checkpoint branch");
+      continue;
+    }
     if (typeof branchName !== "string" || !branchName) continue;
-    if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
-    ownersByBranch.get(branchName).push(issue.number);
+    if (issue.state === "closed") {
+      if (!historicalIssuesByBranch.has(branchName)) historicalIssuesByBranch.set(branchName, []);
+      historicalIssuesByBranch.get(branchName).push(issue.number);
+    } else {
+      if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
+      ownersByBranch.get(branchName).push(issue.number);
+    }
   }
   for (const [branchName, owners] of ownersByBranch) if (owners.length > 1) errors.push("multiple task issues own branch " + branchName + ": " + owners.map(x => "#" + x).join(", "));
   const comparisonByBranch = new Map(comparisons.filter(item => item && typeof item.branch === "string").map(item => [item.branch, item]));
@@ -49,11 +58,13 @@ function buildBranchLifecycleReport(snapshot) {
     const related = prsByHead.get(branch.name) || [];
     const exact = related.filter(pr => pr.headSha === branch.sha);
     const owners = ownersByBranch.get(branch.name) || [];
+    const historicalIssues = historicalIssuesByBranch.get(branch.name) || [];
     const linkedIssues = related.flatMap(pr => Array.isArray(pr.linkedIssueNumbers) ? pr.linkedIssueNumbers : []).filter(number => validIssueNumbers.has(number));
-    const issueNumbers = [...new Set([...owners, ...linkedIssues])].sort((a,b) => a-b);
+    const issueNumbers = [...new Set([...owners, ...historicalIssues, ...linkedIssues])].sort((a,b) => a-b);
     const traceabilityGap = issueNumbers.length === 0;
+    const activeIssueLinks = [...new Set([...owners, ...linkedIssues])];
     let status = "unclassified", safeForOwnerCleanup = false, reason = "";
-    if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; if (traceabilityGap) errors.push("active PR branch " + branch.name + " has no reference to a real issue"); }
+    if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; if (activeIssueLinks.length === 0) errors.push("active PR branch " + branch.name + " has no reference to a real issue"); }
     else if (exact.some(pr => !!pr.mergedAt)) { status = "merged-pr"; safeForOwnerCleanup = true; reason = "branch tip exactly matches a merged PR head; no post-PR commits"; }
     else if (exact.some(pr => pr.state === "closed" && !pr.mergedAt)) {
       const superseders = exact.flatMap(pr => supersededByMergedPr(pr, prsByNumber));
