@@ -148,6 +148,7 @@ namespace WalletDomain {
     counts: DenominationCountTuple;
     digital: number;
     amount: number;
+    [sourceMetadata: string]: unknown;
   }
 
   export type DigitalTransferTuple = [DigitalTransferMovement, DigitalTransferMovement];
