@@ -263,22 +263,12 @@ function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
 }
 function addMovementRow(account, containerId = "movementRows") {
-  const container = document.createElement("div");
-  container.innerHTML = movementTemplate(account);
-  const card = container.firstElementChild;
-  const rows = $(containerId);
-  card.querySelector(".remove-movement").addEventListener("click", () => {
-    if (rows.children.length > 1) { card.remove(); updateEntryTotal(containerId); }
+  return movementFormFunctions.addMovementRow($(containerId), account, {
+    denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
+    createTemplateContainer: () => document.createElement("div"),
+    renderTemplate: movementTemplate,
+    updateTotals: () => updateEntryTotal(containerId)
   });
-  card.querySelectorAll("input").forEach(input => input.addEventListener("input", () => updateEntryTotal(containerId)));
-  card.querySelector(".movement-mode").addEventListener("change", event => {
-    setMovementMode(card, event.target.value);
-    updateEntryTotal(containerId);
-  });
-  setMovementMode(card, "digital");
-  rows.appendChild(card);
-  updateEntryTotal(containerId);
-  return card;
 }
 function setMovementMode(card, mode) {
   movementFormFunctions.setMovementMode(card, mode);
