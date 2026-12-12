@@ -309,6 +309,50 @@ async function main() {
     await raceContext.close();
     fs.unlinkSync(backupPath);
 
+
+    await page.evaluate(() => {
+      const dateInput = document.querySelector("#dateInput");
+      dateInput.value = "";
+      WalletUIController.showScreen("partitionDetailScreen", () => "2026-12-12");
+    });
+    if (!(await page.locator("#accountsScreen").evaluate(element => element.classList.contains("active")))) {
+      throw new Error("Partition detail navigation did not activate the Accounts screen.");
+    }
+    if (!(await page.locator('.nav-item[data-screen="accountsScreen"]').evaluate(element => element.classList.contains("active")))) {
+      throw new Error("Partition detail navigation did not highlight the Accounts navigation item.");
+    }
+    await page.evaluate(() => WalletUIController.showScreen("addScreen", () => "2026-12-12"));
+    if (await page.locator("#dateInput").inputValue() !== "2026-12-12") {
+      throw new Error("Opening Add did not initialize an empty date field.");
+    }
+
+    await page.evaluate(() => WalletUIController.toast("Synthetic failure action", {
+      label: "Fail",
+      run: async () => { throw new Error("synthetic failure"); }
+    }));
+    await page.locator("#toast .toast-action").click();
+    await page.locator("#toast").getByText("Could not undo: synthetic failure").waitFor();
+    if (!(await page.locator("#toast").evaluate(element => element.classList.contains("show")))) {
+      throw new Error("Toast action failure feedback was hidden.");
+    }
+
+    await page.evaluate(() => {
+      WalletUIController.toast("First timer");
+      window.setTimeout(() => WalletUIController.toast("Second timer"), 1000);
+    });
+    await page.waitForTimeout(2400);
+    const replacementToast = await page.locator("#toast").evaluate(element => ({
+      text: element.textContent,
+      visible: element.classList.contains("show")
+    }));
+    if (replacementToast.text !== "Second timer" || !replacementToast.visible) {
+      throw new Error("An older toast timer hid a newer toast.");
+    }
+    await page.waitForTimeout(1100);
+    if (await page.locator("#toast").evaluate(element => element.classList.contains("show"))) {
+      throw new Error("The replacement toast did not expire after its own duration.");
+    }
+
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
     const offlineErrors = [];
@@ -347,12 +391,12 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v39");
+      const current = await caches.open("wallet-money-tracker-v40");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
-    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v39")) throw new Error("The expected app-shell cache was not created.");
+    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+    if (!cachedShell.names.includes("wallet-money-tracker-v40")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
