@@ -12,7 +12,8 @@
     "validate:agent": "node scripts/validate-agent-repo.js",
     "validate:agent-tasks": "node scripts/validate-agent-task-graph.js",
     "audit:branches": "node scripts/branch-lifecycle-report.js",
-    "benchmark:ledger": "node scripts/benchmark-ledger-architecture.js"
+    "benchmark:ledger": "node scripts/benchmark-ledger-architecture.js",
+    "benchmark:ledger:indexeddb": "node scripts/benchmark-ledger-indexeddb.js"
   },
   "engines": {
     "node": ">=18"

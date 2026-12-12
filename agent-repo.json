@@ -16,7 +16,8 @@
     "validateAgent": "validate:agent",
     "validateAgentTasks": "validate:agent-tasks",
     "auditBranches": "audit:branches",
-    "benchmarkLedger": "benchmark:ledger"
+    "benchmarkLedger": "benchmark:ledger",
+    "benchmarkLedgerIndexedDb": "benchmark:ledger:indexeddb"
   },
   "generatedArtifacts": [
     {
@@ -113,6 +114,11 @@
       "id": "ledger-architecture-benchmark",
       "command": "benchmarkLedger",
       "scope": "Synthetic current-scale and 50k+/100k ledger representation benchmark"
+    },
+    {
+      "id": "ledger-indexeddb-benchmark",
+      "command": "benchmarkLedgerIndexedDb",
+      "scope": "Real Chromium IndexedDB comparison at current, 50k, and 100k synthetic transaction scales"
     }
   ],
   "ci": {
@@ -148,7 +154,8 @@
       "scripts/benchmark-backup-format.js",
       "tests/backup-format.test.js",
       "scripts/benchmark-ledger-architecture.js",
-      "tests/ledger-architecture-benchmark.test.js"
+      "tests/ledger-architecture-benchmark.test.js",
+      "scripts/benchmark-ledger-indexeddb.js"
     ],
     "optionalFiles": [
       "package-lock.json",
