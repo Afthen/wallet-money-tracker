@@ -139,7 +139,8 @@ test("restore planning ignores rebuildable IndexedDB index projections", () => {
     ...incoming,
     dateKey: "2026-12-12",
     accountDateKeys: ["00570061006c006c0065007400|2026-12-12"],
-    sortKey: "1|2026-12-12T07:00:00.000Z"
+    sortKey: "1|2026-12-12T07:00:00.000Z",
+    entries: incoming.entries.map(entry => ({ ...entry, amount: 999 }))
   };
   const plan = planBackupRestore([stored], [incoming]);
   assert.equal(plan.skipped, 1);
