@@ -469,6 +469,31 @@ function stableSerialize(value) {
 function planBackupRestore(existing, incoming) {
   return domainFunctions.planBackupRestore(existing, incoming);
 }
+async function restoreBackupFile(file) {
+  const data = JSON.parse(await file.text());
+  const records = validateBackup(data);
+  const existing = await getAllTransactions();
+  const importComplete = await getMeta("legacyImportComplete");
+  const hasHistoricalData = existing.some(record => record.imported) || records.some(record => record.imported);
+  const plan = planBackupRestore(existing, records);
+  const added = plan.toAdd.length;
+  if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, META], "readwrite");
+    const store = tx.objectStore(STORE);
+    plan.toAdd.forEach(record => store.add(record));
+    if (importComplete || hasHistoricalData) {
+      tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
+    }
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
+    tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
+  });
+  needsLegacyImport = !(importComplete || hasHistoricalData);
+  transactions = sortTransactions(await getAllTransactions());
+  render();
+  toast(added + " transaction(s) restored");
+}
 function openTransactionEditor(id) {
   const item = transactions.find(record => record.id === id);
   if (!item) return;
