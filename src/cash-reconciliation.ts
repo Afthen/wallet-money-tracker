@@ -380,6 +380,14 @@ namespace WalletDomain {
       delete record.dateKey;
       delete record.accountDateKeys;
       delete record.sortKey;
+      if (Array.isArray(record.entries)) {
+        record.entries = record.entries.map(value => {
+          if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+          const movement = { ...(value as Record<string, unknown>) };
+          delete movement.amount;
+          return movement;
+        });
+      }
       return record;
     };
     const byId = new Map<string, TExisting>(existing.map(item => [item.id, item]));
