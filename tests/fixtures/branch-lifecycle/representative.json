@@ -88,7 +88,6 @@
       "headSha": "a1",
       "headRepo": "Afthen/wallet-money-tracker",
       "linkedIssueNumbers": [
-        999,
         102
       ],
       "supersededByPrNumbers": []
@@ -166,8 +165,6 @@
     100,
     101,
     102,
-    103,
-    104,
-    105
+    103
   ]
 }
