@@ -9,6 +9,17 @@ var WalletMovementForm;
         denominations.open = mode !== "digital";
     }
     WalletMovementForm.setMovementMode = setMovementMode;
+    function updateMovementTotals(container, totalElement, helpers) {
+        const movements = [...container.querySelectorAll(".movement-card")];
+        let total = 0;
+        movements.forEach(card => {
+            const entry = readMovement(card, helpers);
+            total += entry.amount;
+            card.querySelector(".movement-value").textContent = helpers.formatMoney(entry.amount);
+        });
+        totalElement.textContent = helpers.formatMoney(total);
+    }
+    WalletMovementForm.updateMovementTotals = updateMovementTotals;
     function readMovement(card, helpers) {
         const mode = card.querySelector(".movement-mode").value;
         const counts = mode === "digital"
