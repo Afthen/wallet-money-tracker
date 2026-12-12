@@ -193,24 +193,10 @@ function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 function getAccountComposition(records = transactions) {
-  // Partition names are user data; a null-prototype map keeps names like __proto__ safe.
-  const accounts = Object.create(null);
-  records.forEach(item => item.entries.forEach(entry => {
-    if (!accounts[entry.account]) accounts[entry.account] = { counts: Array(DENOMINATIONS.length).fill(0), digital: 0 };
-    (Array.isArray(entry.counts) ? entry.counts : []).forEach((count, index) => { if (index < DENOMINATIONS.length) accounts[entry.account].counts[index] += numeric(count); });
-    accounts[entry.account].digital += numeric(entry.digital);
-  }));
-  Object.values(accounts).forEach(account => {
-    account.cash = account.counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
-    account.total = account.cash + account.digital;
-  });
-  return accounts;
+  return domainFunctions.getAccountComposition(records, DENOMINATIONS);
 }
 function getTotalComposition(records = transactions) {
-  const accounts = Object.values(getAccountComposition(records));
-  const cash = accounts.reduce((sum, account) => sum + account.cash, 0);
-  const digital = accounts.reduce((sum, account) => sum + account.digital, 0);
-  return { cash, digital, total: cash + digital };
+  return domainFunctions.getTotalComposition(records, DENOMINATIONS);
 }
 function getRecentDescriptions(records = transactions, limit = 8) {
   const maximum = Number.isSafeInteger(limit) ? Math.max(0, limit) : 8;
