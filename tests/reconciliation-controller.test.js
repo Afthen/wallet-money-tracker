@@ -21,6 +21,7 @@ function createHarness(accounts = {}) {
   };
   const calls = { calculations: [], toasts: [], controls: [] };
   const context = {
+    Error,
     document: { getElementById: id => elements[id] ?? null },
     WalletDomain: {
       calculateCashReconciliation(expected, counted, values) {
