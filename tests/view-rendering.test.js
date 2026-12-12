@@ -79,3 +79,46 @@ test("movement-card template preserves denomination inputs and escapes the parti
   assert.match(html, /class="denom-details" hidden/);
   assert.doesNotMatch(html, /<img/);
 });
+
+test("ledger view filters by text, inclusive dates, and account while preserving newest-first order", () => {
+  const records = [
+    { id: "rent", date: "2026-01-01", description: "Monthly Rent", entries: [{ account: "Wallet" }], createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "groceries", date: "2026-01-03", description: "Groceries", entries: [{ account: "Cash" }], createdAt: "2026-01-03T00:00:00.000Z" },
+    { id: "topup", date: "2026-01-02", description: "Wallet top-up", entries: [{ account: "Wallet" }], createdAt: "2026-01-02T00:00:00.000Z" },
+    { id: "legacy", date: "2025-12-31", description: "Legacy wallet", entries: [{ account: "Wallet" }], imported: true, sourceRow: 1 }
+  ];
+  const rendered = [];
+  const model = view.buildLedgerView(records, "wallet", "2026-01-01", "2026-01-02", "Wallet", 1, {
+    matchesDateRange: (value, start, end) => (!start || value >= start) && (!end || value <= end),
+    renderTransaction: (item, actions) => {
+      rendered.push({ id: item.id, actions });
+      return '<article data-id="' + item.id + '" data-actions="' + actions + '"></article>';
+    }
+  });
+  assert.equal(model.summary, "1 of 2 transactions shown");
+  assert.equal(model.moreHidden, false);
+  assert.equal(model.moreText, "Load more (1 remaining)");
+  assert.match(model.html, /data-id="topup" data-actions="true"/);
+  assert.deepEqual(rendered, [{ id: "topup", actions: true }]);
+});
+
+test("ledger view returns exact empty state and hides load-more when no records match", () => {
+  const model = view.buildLedgerView([], "missing", "", "", "all", 50, {
+    matchesDateRange: () => true,
+    renderTransaction: () => { throw new Error("No transaction should be rendered."); }
+  });
+  assert.equal(model.summary, "0 of 0 transactions shown");
+  assert.equal(model.html, '<div class="empty-state">No matching transactions.</div>');
+  assert.equal(model.moreHidden, true);
+  assert.equal(model.moreText, "Load more (0 remaining)");
+});
+
+test("ledger view searches partition names as well as descriptions", () => {
+  const records = [{ id: "cash", date: "2026-02-01", description: "Deposit", entries: [{ account: "Emergency Fund" }], createdAt: "2026-02-01T00:00:00.000Z" }];
+  const model = view.buildLedgerView(records, "emergency", "", "", "all", 50, {
+    matchesDateRange: () => true,
+    renderTransaction: item => '<article data-id="' + item.id + '"></article>'
+  });
+  assert.match(model.html, /data-id="cash"/);
+  assert.equal(model.summary, "1 of 1 transactions shown");
+});
