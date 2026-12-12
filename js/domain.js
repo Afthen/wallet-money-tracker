@@ -299,6 +299,15 @@ var WalletDomain;
             delete record.dateKey;
             delete record.accountDateKeys;
             delete record.sortKey;
+            if (Array.isArray(record.entries)) {
+                record.entries = record.entries.map(value => {
+                    if (!value || typeof value !== "object" || Array.isArray(value))
+                        return value;
+                    const movement = { ...value };
+                    delete movement.amount;
+                    return movement;
+                });
+            }
             return record;
         };
         const byId = new Map(existing.map(item => [item.id, item]));
