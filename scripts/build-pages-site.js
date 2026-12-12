@@ -54,7 +54,7 @@ for (const relativePath of files) {
 
 for (const relativePath of files) {
   const source = path.join(repositoryRoot, relativePath);
-  if (!fs.statSync(source).isFile()) {
+  if (!fs.lstatSync(source).isFile()) {
     throw new Error("Required Pages asset is not a file: " + relativePath);
   }
 }
