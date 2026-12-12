@@ -196,7 +196,7 @@ function render() {
   renderPartitionDetail();
   renderDescriptionSuggestions();
   const recent = [...transactions].reverse().slice(0, 6);
-  $("recentTransactions").innerHTML = recent.length ? recent.map(renderTransaction).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
+  $("recentTransactions").innerHTML = recent.length ? recent.map(item => renderTransaction(item)).join("") : '<div class="empty-state">Your recent activity will appear here.</div>';
   renderLedger();
   updateAccountOptions(accountNames);
 }
