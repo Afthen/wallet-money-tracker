@@ -291,6 +291,34 @@ var WalletDomain;
         return result.filter(item => item.entries.length > 0).map(item => validateTransactionRecord(item, denominations));
     }
     WalletDomain.parseLegacyTSV = parseLegacyTSV;
+    function localDateString(date = new Date()) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return year + "-" + month + "-" + day;
+    }
+    WalletDomain.localDateString = localDateString;
+    function getRecentDescriptions(records, limit = 8) {
+        const maximum = Number.isSafeInteger(limit) ? Math.max(0, limit) : 8;
+        if (maximum === 0)
+            return [];
+        const seen = new Set();
+        const descriptions = [];
+        for (const record of [...records].reverse()) {
+            const description = typeof record.description === "string" ? record.description.trim() : "";
+            if (!description)
+                continue;
+            const key = description.toLowerCase();
+            if (seen.has(key))
+                continue;
+            seen.add(key);
+            descriptions.push(description);
+            if (descriptions.length >= maximum)
+                break;
+        }
+        return descriptions;
+    }
+    WalletDomain.getRecentDescriptions = getRecentDescriptions;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
