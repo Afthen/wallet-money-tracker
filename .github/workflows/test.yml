@@ -24,7 +24,7 @@ jobs:
           script: |
             const fs = require('fs');
             const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
-            const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.storage.json', 'tsconfig.view.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/storage.ts', 'src/view.ts', 'src/service-worker.ts', 'js/domain.js', 'js/storage.js', 'js/view.js', 'service-worker.js', '.github/workflows/deploy-pages.yml', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+            const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.storage.json', 'tsconfig.view.json', 'tsconfig.movement-form.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/storage.ts', 'src/view.ts', 'src/movement-form.ts', 'src/service-worker.ts', 'js/domain.js', 'js/storage.js', 'js/view.js', 'js/movement-form.js', 'service-worker.js', '.github/workflows/deploy-pages.yml', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
               try {
@@ -57,6 +57,9 @@ jobs:
             if [ -f tsconfig.view.json ]; then
               cp js/view.js /tmp/view.js.committed
             fi
+            if [ -f tsconfig.movement-form.json ]; then
+              cp js/movement-form.js /tmp/movement-form.js.committed
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
@@ -77,6 +80,13 @@ jobs:
               cmp --silent /tmp/view.js.committed js/view.js || {
                 echo "Committed js/view.js differs from TypeScript compiler output."
                 diff -u /tmp/view.js.committed js/view.js
+                exit 1
+              }
+            fi
+            if [ -f tsconfig.movement-form.json ]; then
+              cmp --silent /tmp/movement-form.js.committed js/movement-form.js || {
+                echo "Committed js/movement-form.js differs from TypeScript compiler output."
+                diff -u /tmp/movement-form.js.committed js/movement-form.js
                 exit 1
               }
             fi

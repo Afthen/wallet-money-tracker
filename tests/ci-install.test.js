@@ -104,6 +104,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
       "js/domain.js",
       "js/storage.js",
       "js/view.js",
+      "js/movement-form.js",
       "manifest.json",
       "service-worker.js"
     ].sort();
@@ -165,4 +166,20 @@ test("regression workflow retrieves and byte-verifies the TypeScript view runtim
 test("Pages artifact includes the TypeScript view runtime", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
   assert.match(workflow, /"js\/view\.js"/);
+});
+
+test("regression workflow retrieves and byte-verifies the TypeScript movement-form runtime", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /'tsconfig\.movement-form\.json'/);
+  assert.match(workflow, /'src\/movement-form\.ts'/);
+  assert.match(workflow, /'js\/movement-form\.js'/);
+  assert.match(workflow, /cp js\/movement-form\.js \/tmp\/movement-form\.js\.committed/);
+  assert.match(workflow, /cmp --silent \/tmp\/movement-form\.js\.committed js\/movement-form\.js/);
+});
+
+test("Pages deployment and builder include the TypeScript movement-form runtime", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
+  const builder = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
+  assert.match(workflow, /'js\/movement-form\.js'/);
+  assert.match(builder, /"js\/movement-form\.js"/);
 });
