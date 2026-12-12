@@ -160,6 +160,10 @@ async function main() {
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Date filtering retained a transaction outside the selected range.");
     await page.locator("#clearDateFilters").click();
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
+    await page.locator('#accountFilters [data-account="Savings"]').click();
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
+    await page.locator('#accountFilters [data-account="Everyday wallet"]').click();
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
