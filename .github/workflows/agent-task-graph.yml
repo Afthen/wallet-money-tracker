@@ -34,16 +34,16 @@ jobs:
             }
             fs.mkdirSync('scripts', { recursive: true });
             fs.writeFileSync('scripts/validate-agent-task-graph.js', Buffer.from(source.data.content, 'base64'));
-            const issues = await github.paginate(github.rest.issues.listForRepo, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'all',
-              per_page: 100
-            });
-            const snapshot = issues
-              .filter(issue => !issue.pull_request)
+            const [issues, pulls] = await Promise.all([
+              github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
+              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
+            ]);
+            const issueNodes = issues.filter(issue => !issue.pull_request).map(({ number, title, state, body }) => ({ number, title, state, body }));
+            const taskPullRequestNodes = pulls
+              .filter(pr => (pr.body || '').includes('<!-- agent-task:v1 -->'))
               .map(({ number, title, state, body }) => ({ number, title, state, body }));
+            const snapshot = [...issueNodes, ...taskPullRequestNodes].sort((a, b) => a.number - b.number);
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info(`Retrieved validator at ${context.sha}; captured ${snapshot.length} issues. No issue or repository state is modified.`);
+            core.info(`Retrieved validator at ${context.sha}; captured ${issueNodes.length} issues and ${taskPullRequestNodes.length} task-bearing PR records. Ordinary PRs without task metadata are excluded. No issue or repository state is modified.`);
       - name: Validate hierarchy, readiness, and write-set ownership
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json
