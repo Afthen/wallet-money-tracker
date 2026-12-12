@@ -20,7 +20,7 @@ const REQUIRED_CI_FILES = [
   "tests/branch-lifecycle-report.test.js"
 ];
 const REQUIRED_PAGE_ASSETS = [
-  "index.html", "manifest.json", "service-worker.js", "css/app.css", "js/ui-controller.js", "js/reconciliation-controller.js", "js/app.js",
+  "index.html", "manifest.json", "service-worker.js", "css/app.css", "js/ui-controller.js", "js/reconciliation-controller.js", "js/backup-controller.js", "js/app.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"
 ];
 const FORBIDDEN_PAGE_PATHS = new Set([
