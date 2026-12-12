@@ -151,6 +151,51 @@ var WalletDomain;
         return { ...record, description: record.description.trim(), entries };
     }
     WalletDomain.validateTransactionRecord = validateTransactionRecord;
+    function validateBackup(data, denominations) {
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+            throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+        }
+        const backup = data;
+        if (backup.app !== "Wallet Money Tracker" || backup.version !== 1 || !Array.isArray(backup.transactions)) {
+            throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+        }
+        const seen = new Set();
+        const records = backup.transactions.map(record => validateTransactionRecord(record, denominations));
+        for (const record of records) {
+            if (seen.has(record.id))
+                throw new Error("The backup contains duplicate transaction ids.");
+            seen.add(record.id);
+        }
+        return records;
+    }
+    WalletDomain.validateBackup = validateBackup;
+    function stableSerialize(value) {
+        if (Array.isArray(value))
+            return "[" + value.map(stableSerialize).join(",") + "]";
+        if (value && typeof value === "object") {
+            const record = value;
+            return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(record[key])).join(",") + "}";
+        }
+        return JSON.stringify(value);
+    }
+    WalletDomain.stableSerialize = stableSerialize;
+    function planBackupRestore(existing, incoming) {
+        const byId = new Map(existing.map(item => [item.id, item]));
+        const toAdd = [];
+        let skipped = 0;
+        for (const record of incoming) {
+            const current = byId.get(record.id);
+            if (current && stableSerialize(current) !== stableSerialize(record)) {
+                throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
+            }
+            if (current)
+                skipped++;
+            else
+                toAdd.push(record);
+        }
+        return { toAdd, skipped };
+    }
+    WalletDomain.planBackupRestore = planBackupRestore;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
