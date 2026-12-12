@@ -82,10 +82,16 @@ namespace WalletStorage {
   }
 
   function addRecordDelta(deltas: Map<string, SummaryDelta>, record: StoredTransaction, direction: number): void {
+    if (!Array.isArray(record.entries) || record.entries.length === 0) {
+      throw new Error("A stored transaction must contain at least one movement.");
+    }
     const seen = new Set<string>();
-    for (const entry of record.entries || []) {
+    for (const entry of record.entries) {
       const account = String(entry.account ?? "");
-      if (!account) throw new Error("A stored movement is missing its partition name.");
+      if (!account.trim()) throw new Error("A stored movement is missing its partition name.");
+      if (!Array.isArray(entry.counts) || entry.counts.length !== 9) {
+        throw new Error("A stored movement must contain exactly nine denomination counts.");
+      }
       let delta = deltas.get(account);
       if (!delta) {
         delta = { counts: Array(9).fill(0), digitalCents: 0, transactionCount: 0 };
@@ -97,8 +103,12 @@ namespace WalletStorage {
         delta.counts[index] = (delta.counts[index] ?? 0) + direction * count;
         if (!Number.isSafeInteger(delta.counts[index])) throw new Error("A partition denomination total exceeded the safe integer range.");
       }
-      const digitalCents = Math.round(Number(entry.digital ?? 0) * 100);
-      if (!Number.isSafeInteger(digitalCents)) throw new Error("A stored digital amount is not a safe number of cents.");
+      const digitalAmount = Number(entry.digital ?? 0);
+      const scaledDigital = digitalAmount * 100;
+      const digitalCents = Math.round(scaledDigital);
+      if (!Number.isFinite(digitalAmount) || !Number.isSafeInteger(digitalCents) || Math.abs(scaledDigital - digitalCents) > 1e-7) {
+        throw new Error("A stored digital amount is not a safe whole-cent value.");
+      }
       delta.digitalCents += direction * digitalCents;
       if (!Number.isSafeInteger(delta.digitalCents)) throw new Error("A partition digital total exceeded the safe integer range.");
       seen.add(account);
@@ -119,9 +129,15 @@ namespace WalletStorage {
         digitalCents: 0,
         transactionCount: 0
       };
-      for (let index = 0; index < 9; index++) summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
+      for (let index = 0; index < 9; index++) {
+        summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
+        if (!Number.isSafeInteger(summary.counts[index])) throw new Error("A partition denomination total exceeded the safe integer range.");
+      }
       summary.digitalCents += delta.digitalCents;
       summary.transactionCount += delta.transactionCount;
+      if (!Number.isSafeInteger(summary.digitalCents) || !Number.isSafeInteger(summary.transactionCount)) {
+        throw new Error("A partition summary exceeded the safe integer range.");
+      }
       summaries.set(account, summary);
     }
   }
