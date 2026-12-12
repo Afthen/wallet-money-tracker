@@ -24,8 +24,38 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Check out the published commit
-        uses: actions/checkout@v4
+      - name: Retrieve the allowlisted site source at the triggering commit
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const files = [
+              'index.html',
+              'manifest.json',
+              'service-worker.js',
+              'css/app.css',
+              'js/app.js',
+              'js/domain.js',
+              'icons/icon.svg',
+              'icons/icon-192.png',
+              'icons/icon-512.png',
+              'package.json',
+              'scripts/build-pages-site.js'
+            ];
+            for (const file of files) {
+              const response = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: file,
+                ref: context.sha
+              });
+              if (Array.isArray(response.data) || response.data.type !== 'file') {
+                throw new Error(`Expected a file at the triggering commit: ${file}`);
+              }
+              fs.mkdirSync(path.dirname(file), { recursive: true });
+              fs.writeFileSync(file, Buffer.from(response.data.content, 'base64'));
+            }
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
