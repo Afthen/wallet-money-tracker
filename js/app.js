@@ -126,11 +126,10 @@ function parseLegacyTSV(text) {
   return result.filter(item => item.entries.length > 0).map(validateTransactionRecord);
 }
 function entryAmount(entry) {
-  const counts = Array.isArray(entry.counts) ? entry.counts : [];
-  return counts.reduce((sum, count, index) => sum + numeric(count) * DENOMINATIONS[index], 0) + numeric(entry.digital);
+  return domainFunctions.entryAmount(entry, DENOMINATIONS);
 }
 function transactionNet(item) {
-  return item.entries.reduce((sum, entry) => sum + entryAmount(entry), 0);
+  return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
 let needsLegacyImport = false;
 async function importLegacyIfNeeded() {

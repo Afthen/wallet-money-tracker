@@ -52,6 +52,26 @@ namespace WalletDomain {
     }));
     return { expectedTotal, countedTotal, variance: countedTotal - expectedTotal, differences, denominationDetails };
   }
+  export interface MovementLike {
+    counts?: unknown;
+    digital?: unknown;
+  }
+
+  export interface TransactionLike {
+    entries: MovementLike[];
+  }
+
+  export function entryAmount(entry: MovementLike, denominations: readonly Denomination[]): number {
+    const counts: unknown[] = Array.isArray(entry.counts) ? entry.counts : [];
+    return counts.reduce<number>(
+      (sum, count, index) => sum + asFiniteNumber(count) * denominations[index]!,
+      0
+    ) + asFiniteNumber(entry.digital);
+  }
+
+  export function transactionNet(item: TransactionLike, denominations: readonly Denomination[]): number {
+    return item.entries.reduce((sum, entry) => sum + entryAmount(entry, denominations), 0);
+  }
 }
 
 declare const module: { exports: unknown } | undefined;

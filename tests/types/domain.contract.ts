@@ -56,7 +56,12 @@ const migratedReconciliation: CashReconciliation = WalletDomain.calculateCashRec
 );
 
 // Keep the representative shapes visible to the compiler without emitting runtime code.
+const migratedEntryAmount: number = WalletDomain.entryAmount(movement, [...DENOMINATIONS]);
+const migratedTransactionNet: number = WalletDomain.transactionNet(transaction, [...DENOMINATIONS]);
+
 void migratedReconciliation;
+void migratedEntryAmount;
+void migratedTransactionNet;
 void backup;
 void transfer;
 void reconciliation;

@@ -1,6 +1,6 @@
 # Wallet Money Tracker
 
-A modern, Android-first personal money tracker built with plain HTML, CSS, and JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
+A modern, Android-first personal money tracker built with plain HTML and CSS, with TypeScript-authored domain logic compiled to browser JavaScript. It is designed to launch quickly, work offline, and keep financial records on the device.
 
 ## Current foundation
 
@@ -38,7 +38,7 @@ Use the export control in the header to save a JSON backup outside the browser. 
 
 ## TypeScript runtime and development checks
 
-The first migrated runtime domain function, cash reconciliation, is authored in `src/cash-reconciliation.ts`. Its generated browser script is committed at `js/domain.js`, loaded before `js/app.js`, and included in the offline app shell. Keep the generated file synchronized with its TypeScript source:
+The migrated runtime domain functions, including cash reconciliation, movement amounts, and transaction net calculations, are authored in `src/cash-reconciliation.ts`. Its generated browser script is committed at `js/domain.js`, loaded before `js/app.js`, and included in the offline app shell. Keep the generated file synchronized with its TypeScript source:
 
 ```bash
 npm run build:types

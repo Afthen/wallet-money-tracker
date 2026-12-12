@@ -32,6 +32,15 @@ var WalletDomain;
         return { expectedTotal, countedTotal, variance: countedTotal - expectedTotal, differences, denominationDetails };
     }
     WalletDomain.calculateCashReconciliation = calculateCashReconciliation;
+    function entryAmount(entry, denominations) {
+        const counts = Array.isArray(entry.counts) ? entry.counts : [];
+        return counts.reduce((sum, count, index) => sum + asFiniteNumber(count) * denominations[index], 0) + asFiniteNumber(entry.digital);
+    }
+    WalletDomain.entryAmount = entryAmount;
+    function transactionNet(item, denominations) {
+        return item.entries.reduce((sum, entry) => sum + entryAmount(entry, denominations), 0);
+    }
+    WalletDomain.transactionNet = transactionNet;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;

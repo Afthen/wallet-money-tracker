@@ -59,6 +59,9 @@ test("recalculates movement amounts from denomination counts and digital amount"
   assert.equal(entryAmount(record.entries[0]), 62.5);
   assert.equal(record.entries[1].amount, -62.5);
   assert.equal(transactionNet(record), 0);
+  assert.equal(entryAmount({ counts: "invalid", digital: "not money" }), 0);
+  assert.equal(entryAmount({ counts: [1, ...Array(8).fill(0)], digital: -0.5 }), 999.5);
+  assert.equal(transactionNet({ entries: [{ counts: Array(9).fill(0), digital: 2 }, { counts: Array(9).fill(0), digital: -2 }] }), 0);
 });
 
 test("preserves imported history metadata during validation", () => {
@@ -263,6 +266,7 @@ test("static HTML ids are unique and JavaScript id references resolve", () => {
   assert.ok(html.indexOf('src="./js/domain.js"') < html.indexOf('src="./js/app.js"'), "generated domain script must load before the app");
   assert.ok(serviceWorker.includes('"./js/domain.js"'), "service worker must precache the generated domain script");
   assert.ok(domain.includes("calculateCashReconciliation"), "generated domain script must expose cash reconciliation");
+  assert.ok(domain.includes("entryAmount") && domain.includes("transactionNet"), "generated domain script must expose movement and transaction totals");
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
   const idSet = new Set(ids);
   const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
