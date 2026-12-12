@@ -5,9 +5,9 @@ if (typeof module !== "undefined" && module.exports) require("./storage.js");
 const storageFunctions = globalThis.WalletStorage;
 const viewFunctions = globalThis.WalletView;
 const movementFormFunctions = globalThis.WalletMovementForm;
-const uiControllerFunctions = typeof module !== "undefined" && module.exports
-  ? require("./ui-controller.js")
-  : globalThis.WalletUIController;
+const uiControllerFunctions = typeof window !== "undefined"
+  ? globalThis.WalletUIController
+  : { showScreen: () => {}, toast: () => {} };
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
