@@ -217,6 +217,30 @@ async function main() {
     await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
     await restoreContext.close();
 
+    const historicalBackup = {
+      ...backup,
+      transactions: backup.transactions.map((record, index) => index === 0 ? { ...record, date: "Sun, Jan 4" } : record)
+    };
+    const historicalPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-historical-date.json");
+    fs.writeFileSync(historicalPath, JSON.stringify(historicalBackup));
+    const historicalContext = await browser.newContext({ serviceWorkers: "block" });
+    const historicalPage = await historicalContext.newPage();
+    await historicalPage.goto("http://127.0.0.1:4173");
+    await historicalPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    historicalPage.once("dialog", dialog => dialog.accept());
+    await historicalPage.locator("#restoreFile").setInputFiles(historicalPath);
+    await historicalPage.locator("#transactionCount").getByText("2 transactions").waitFor();
+    await historicalPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await historicalPage.locator("#dateFromFilter").fill("2026-01-04");
+    await historicalPage.locator("#dateToFilter").fill("2026-01-04");
+    await historicalPage.locator("#dateToFilter").dispatchEvent("change");
+    const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
+    if (await historicalMatches.count() !== 1) throw new Error("A restored yearless historical date was not included in its 2026 calendar-date range.");
+    await historicalMatches.getByText(historicalBackup.transactions[0].description).waitFor();
+    if (!(await historicalMatches.innerText()).includes("Sun, Jan 4")) throw new Error("Date filtering rewrote the original historical date label.");
+    fs.unlinkSync(historicalPath);
+    await historicalContext.close();
+
     const raceContext = await browser.newContext({ serviceWorkers: "block" });
     const raceTargetPage = await raceContext.newPage();
     const concurrentWriterPage = await raceContext.newPage();
@@ -258,7 +282,7 @@ async function main() {
     fs.unlinkSync(backupPath);
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
-    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, duplicate skip, conflict rejection).\\n");
+    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection).\\n");
   } finally {
     await context.close();
     await browser.close();
