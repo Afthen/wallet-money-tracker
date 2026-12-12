@@ -17,7 +17,7 @@ async function run() {
     });
     await page.goto("http://127.0.0.1:" + server.address().port);
     return await page.evaluate(async () => {
-      const accountNames = ["Wallet", "Bank", "Reserve", "Travel envelope", "Cash jar", "Digital wallet", "Emergency fund"];
+      const accountNames = Array.from({ length: 33 }, (_, index) => index === 0 ? "Wallet" : "Synthetic partition " + String(index + 1).padStart(2, "0"));
       const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
       const accountIds = new Map(accountNames.map((name, index) => [name, index]));
       const dayZero = Date.UTC(2026, 0, 1);
@@ -60,13 +60,10 @@ async function run() {
         counts[denomination] = units;
         const opposite = counts.map(value => -value);
         const amount = units * denominations[denomination] + digital;
-        return {
-          id: "synthetic-" + index, date, description: "Synthetic transfer " + index % 97,
-          entries: [
-            { account: from, counts, digital, amount },
-            { account: to, counts: opposite, digital: -digital, amount: -amount }
-          ]
-        };
+        const direction = index % 2 === 0 ? 1 : -1;
+        const entries = [{ account: from, counts: counts.map(value => value * direction), digital: digital * direction, amount: amount * direction }];
+        if (index % 50 < 19) entries.push({ account: to, counts: opposite.map(value => value * direction), digital: -digital * direction, amount: -amount * direction });
+        return { id: "synthetic-" + index, date, description: "Synthetic transaction " + index % 97, entries };
       };
       const makeSchema = (database, kind) => {
         const transactions = database.createObjectStore("transactions", { keyPath: "id" });

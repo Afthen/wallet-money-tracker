@@ -4,7 +4,7 @@ const { performance } = require("node:perf_hooks");
 const v8 = require("node:v8");
 
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
-const ACCOUNTS = ["Wallet", "Bank", "Reserve", "Travel envelope", "Cash jar", "Digital wallet", "Emergency fund"];
+const ACCOUNTS = Array.from({ length: 33 }, (_, index) => index === 0 ? "Wallet" : "Synthetic partition " + String(index + 1).padStart(2, "0"));
 const DAY_MS = 86400000;
 const DAY_ZERO = Date.UTC(2026, 0, 1);
 
@@ -29,16 +29,16 @@ function makeTransactions(count) {
     const opposite = counts.map(value => -value);
     const digital = digitalCents / 100;
     const value = units * DENOMINATIONS[denomination] + digital;
+    const direction = i % 2 === 0 ? 1 : -1;
+    const entries = [{ account: from, counts: counts.map(count => count * direction), digital: digital * direction, amount: value * direction }];
+    if (i % 50 < 19) entries.push({ account: to, counts: opposite.map(count => count * direction), digital: -digital * direction, amount: -value * direction });
     records[i] = {
       id: "synthetic-" + i,
       date,
-      description: "Synthetic transfer " + (i % 97),
+      description: "Synthetic transaction " + (i % 97),
       imported: i % 4 === 0,
       createdAt: i % 4 === 0 ? undefined : new Date(DAY_ZERO + i * 1000).toISOString(),
-      entries: [
-        { account: from, counts, digital, amount: value },
-        { account: to, counts: opposite, digital: -digital, amount: -value }
-      ]
+      entries
     };
   }
   return records;
