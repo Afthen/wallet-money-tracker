@@ -338,7 +338,7 @@ namespace WalletDomain {
 
   export function parseLegacyTSV(text: string, denominations: readonly Denomination[]): ValidatedTransactionRecord[] {
     const normalizedText = text.replace(/^\uFEFF/, "");
-    if (/=ArrayFormula\s*\\(/i.test(normalizedText.slice(0, 12000))) {
+    if (/=ArrayFormula\s*\(/i.test(normalizedText.slice(0, 12000))) {
       throw new Error("This is the formula-version spreadsheet export, not the plaintext transaction export. Choose the plaintext/TSV export to import historical transactions.");
     }
     const lines = normalizedText.split(/\r?\n/);
