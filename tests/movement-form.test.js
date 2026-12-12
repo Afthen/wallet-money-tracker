@@ -23,7 +23,8 @@ function fakeCard({ mode = "digital", account = " Wallet ", digital = "0", count
   for (const denomination of denominations) {
     controls.set('[data-denom="' + denomination + '"]', { value: String(counts[denomination] ?? 0) });
   }
-  return { querySelector: selector => controls.get(selector) || null, controls };
+  const card = { querySelector: selector => controls.get(selector) || null };
+  return { card, controls };
 }
 
 test("movement mode toggles digital and denomination controls exactly", () => {
