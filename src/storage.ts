@@ -94,7 +94,7 @@ namespace WalletStorage {
       for (let index = 0; index < 9; index++) {
         const count = Number(entry.counts?.[index] ?? 0);
         if (!Number.isSafeInteger(count)) throw new Error("A stored denomination count is not a safe integer.");
-        delta.counts[index] += direction * count;
+        delta.counts[index] = (delta.counts[index] ?? 0) + direction * count;
         if (!Number.isSafeInteger(delta.counts[index])) throw new Error("A partition denomination total exceeded the safe integer range.");
       }
       const digitalCents = Math.round(Number(entry.digital ?? 0) * 100);
@@ -119,7 +119,7 @@ namespace WalletStorage {
         digitalCents: 0,
         transactionCount: 0
       };
-      for (let index = 0; index < 9; index++) summary.counts[index] += delta.counts[index];
+      for (let index = 0; index < 9; index++) summary.counts[index] = (summary.counts[index] ?? 0) + delta.counts[index];
       summary.digitalCents += delta.digitalCents;
       summary.transactionCount += delta.transactionCount;
       summaries.set(account, summary);
@@ -139,7 +139,7 @@ namespace WalletStorage {
           transactionCount: 0
         };
         for (let index = 0; index < 9; index++) {
-          summary.counts[index] += delta.counts[index];
+          summary.counts[index] = (summary.counts[index] ?? 0) + delta.counts[index];
           if (!Number.isSafeInteger(summary.counts[index])) {
             tx.abort();
             return;
@@ -226,6 +226,7 @@ namespace WalletStorage {
           if (!transactions.indexNames.contains("byRecent")) transactions.createIndex("byRecent", "sortKey");
 
           const summaryStore = upgrade.objectStore(ACCOUNT_SUMMARIES);
+          summaryStore.clear();
           const metadataStore = upgrade.objectStore(META);
           const summaries = new Map<string, AccountSummary>();
           let transactionCount = 0;
