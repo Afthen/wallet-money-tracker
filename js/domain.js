@@ -1,6 +1,20 @@
 "use strict";
 var WalletDomain;
 (function (WalletDomain) {
+    function numeric(value) {
+        const number = Number(String(value ?? "").trim());
+        return Number.isFinite(number) ? number : 0;
+    }
+    WalletDomain.numeric = numeric;
+    function moneyNumber(value) {
+        const raw = String(value ?? "").trim();
+        if (!raw || raw === "—" || raw === "-")
+            return 0;
+        const negative = /\(.*\)/.test(raw) || /^-/.test(raw);
+        const number = Number(raw.replace(/[₱,\s()]/g, ""));
+        return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
+    }
+    WalletDomain.moneyNumber = moneyNumber;
     const asFiniteNumber = (value) => {
         const number = Number(String(value ?? "").trim());
         return Number.isFinite(number) ? number : 0;
