@@ -222,11 +222,18 @@ async function run() {
         }
         return totals;
       };
+      const sameTotals = (left, right) => {
+        if (!right || left.size !== right.size) return false;
+        for (const [name, value] of left) if (!right.has(name) || Math.abs(value - right.get(name)) > 1e-7) return false;
+        return true;
+      };
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
       const scales = [1440, 50000];
       const output = [];
       for (const count of scales) {
         const candidates = {};
+        let canonicalIds = null;
+        let canonicalTotals = null;
         for (const kind of ["legacy", "indexed", "normalized", "packed"]) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
@@ -239,25 +246,36 @@ async function run() {
           let resultCount = 0;
           for (let repeat = 0; repeat < 3; repeat++) {
             const start = performance.now();
-            if (kind === "legacy") resultCount = (await queryLegacy(db, dateStart, dateEnd, account)).length;
-            else if (kind === "indexed") resultCount = (await queryIndexed(db, dateStart, dateEnd, account)).length;
-            else if (kind === "normalized") resultCount = (await queryNormalized(db, dateStart, dateEnd, account)).metadata.length;
-            else resultCount = (await queryPacked(db, dateStart, dateEnd, account)).length;
-            queryRuns.push(performance.now() - start);
-            const aggregateStart = performance.now();
-            if (kind === "normalized") {
-              const rows = await queryAll(db, "movements");
-              const totals = aggregateNormalized(rows);
-              if (totals.size !== accountNames.length) throw new Error("Normalized aggregation omitted an account.");
-            } else if (kind === "packed") {
-              const segments = await queryAll(db, "segments");
-              const totals = aggregatePacked(segments);
-              if (totals.size !== accountNames.length) throw new Error("Packed aggregation omitted an account.");
+            let queryIds;
+            if (kind === "legacy") {
+              const rows = await queryLegacy(db, dateStart, dateEnd, account);
+              resultCount = rows.length;
+              queryIds = rows.map(item => item.id);
+            } else if (kind === "indexed") {
+              const rows = await queryIndexed(db, dateStart, dateEnd, account);
+              resultCount = rows.length;
+              queryIds = rows.map(item => item.id);
+            } else if (kind === "normalized") {
+              const result = await queryNormalized(db, dateStart, dateEnd, account);
+              resultCount = result.metadata.length;
+              queryIds = result.metadata.map(item => item.id);
             } else {
-              const rows = await queryAll(db, "transactions");
-              const totals = aggregateEnvelope(rows);
-              if (totals.size !== accountNames.length) throw new Error("Envelope aggregation omitted an account.");
+              const rows = await queryPacked(db, dateStart, dateEnd, account);
+              resultCount = rows.length;
+              queryIds = rows.map(item => item.id);
             }
+            queryRuns.push(performance.now() - start);
+            queryIds.sort();
+            if (kind === "legacy" && repeat === 0) canonicalIds = queryIds;
+            else if (JSON.stringify(queryIds) !== JSON.stringify(canonicalIds)) throw new Error(kind + " returned a different account/date transaction set.");
+            const aggregateStart = performance.now();
+            let totals;
+            if (kind === "normalized") totals = aggregateNormalized(await queryAll(db, "movements"));
+            else if (kind === "packed") totals = aggregatePacked(await queryAll(db, "segments"));
+            else totals = aggregateEnvelope(await queryAll(db, "transactions"));
+            if (totals.size !== accountNames.length) throw new Error(kind + " aggregation omitted an account.");
+            if (kind === "legacy" && repeat === 0) canonicalTotals = totals;
+            else if (!sameTotals(totals, canonicalTotals)) throw new Error(kind + " aggregation changed account balances.");
             aggregateRuns.push(performance.now() - aggregateStart);
           }
           candidates[kind] = {
