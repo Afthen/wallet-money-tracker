@@ -158,7 +158,7 @@ async function main() {
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
     await page.locator("#dateFromFilter").fill("2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
-    await page.locator("#ledgerSummary").getByText("Invalid date range").waitFor();
+    await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "Invalid date range");
     await page.locator("#ledgerTransactions").getByText("Start date must be on or before end date.").waitFor();
     await page.locator("#dateToFilter").fill("2026-01-03");
     await page.locator("#dateToFilter").dispatchEvent("change");
