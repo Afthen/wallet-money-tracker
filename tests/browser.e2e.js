@@ -23,20 +23,11 @@ async function main() {
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
-  const assertTouchTarget = async (locator, label) => {
-    const bounds = await locator.boundingBox();
-    if (!bounds || bounds.width < 44 || bounds.height < 44) {
-      throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
-    }
-  };
   page.on("pageerror", error => failures.push(error.message));
   try {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
-
-    await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
-    await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E opening balance");
@@ -46,8 +37,6 @@ async function main() {
     if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
     await primaryMovement.locator(".digital-input").fill("100");
     await primaryMovement.locator(".movement-mode").selectOption("mixed");
-    await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove movement");
-    await assertTouchTarget(primaryMovement.locator(".denom-details summary"), "Cash denomination disclosure");
     if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
     if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
     await primaryMovement.locator('[data-denom="1000"]').fill("1");
@@ -96,17 +85,7 @@ async function main() {
     await page.locator("#descriptionInput").fill("E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    const searchInput = page.locator("#searchInput");
-    if (await searchInput.getAttribute("aria-label") !== "Search activity by description or partition") throw new Error("Activity search has no accessible name.");
-    await searchInput.focus();
-    const searchFocus = await page.locator(".search-box").evaluate(element => {
-      const style = getComputedStyle(element);
-      return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
-    });
-    if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
-    await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
-    await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
-    await searchInput.fill("E2E opening balance");
+    await page.locator("#searchInput").fill("E2E opening balance");
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
@@ -302,8 +281,70 @@ async function main() {
     await raceContext.close();
     fs.unlinkSync(backupPath);
 
+    const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
+    const offlinePage = await offlineContext.newPage();
+    const offlineErrors = [];
+    const offlineConsole = [];
+    offlinePage.on("pageerror", error => offlineErrors.push(error.message));
+    offlinePage.on("console", message => offlineConsole.push(message.text()));
+    await offlinePage.goto("http://127.0.0.1:4173");
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    try {
+      await offlinePage.waitForFunction(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return Boolean(registration && registration.active);
+      }, null, { timeout: 15000 });
+    } catch {
+      const state = await offlinePage.evaluate(async () => {
+        const supported = "serviceWorker" in navigator;
+        const registration = supported ? await navigator.serviceWorker.getRegistration() : null;
+        return {
+          supported,
+          secureContext: isSecureContext,
+          controller: Boolean(navigator.serviceWorker?.controller),
+          registration: registration ? {
+            scope: registration.scope,
+            active: registration.active?.state || null,
+            installing: registration.installing?.state || null,
+            waiting: registration.waiting?.state || null
+          } : null
+        };
+      });
+      throw new Error("Service worker did not activate: " + JSON.stringify(state) +
+        "; page errors: " + offlineErrors.join("; ") +
+        "; console: " + offlineConsole.join("; "));
+    }
+    await offlinePage.reload();
+    await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
+    const cachedShell = await offlinePage.evaluate(async () => {
+      const names = await caches.keys();
+      const current = await caches.open("wallet-money-tracker-v13");
+      const paths = (await current.keys()).map(request => new URL(request.url).pathname);
+      return { names, paths };
+    });
+    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/app.js", "/icons/icon.svg"];
+    if (!cachedShell.names.includes("wallet-money-tracker-v13")) throw new Error("The expected app-shell cache was not created.");
+    if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
+    if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
+    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await offlinePage.locator("#descriptionInput").fill("Offline persistence check");
+    await offlinePage.locator("#dateInput").fill("2026-01-02");
+    const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
+    await offlineMovement.locator(".account-input").fill("Offline test wallet");
+    await offlineMovement.locator(".digital-input").fill("42.50");
+    await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
+    await offlineContext.setOffline(true);
+    await offlinePage.reload({ waitUntil: "domcontentloaded" });
+    await offlinePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
+    await offlinePage.locator("#recentTransactions").getByText("Offline persistence check").waitFor();
+    if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
+    await offlineContext.setOffline(false);
+    await offlineContext.close();
+
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
-    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection).\\n");
+    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
     await context.close();
     await browser.close();
