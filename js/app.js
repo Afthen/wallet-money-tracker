@@ -589,9 +589,9 @@ async function init() {
       panel.hidden = !panel.hidden;
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
       if (!panel.hidden) {
-      $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.account || "";
-      $("transferSource").focus();
-    }
+        $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.account || "";
+        $("transferSource").focus();
+      }
     });
     $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));
