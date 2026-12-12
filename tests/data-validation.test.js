@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -404,6 +404,23 @@ test("recent description suggestions are newest-first, case-insensitively unique
   assert.deepEqual(getRecentDescriptions(records, 0), []);
   assert.deepEqual(getRecentDescriptions(records, 1.5), getRecentDescriptions(records));
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
+});
+
+test("PHP formatting preserves locale, two-decimal precision, and signed display", () => {
+  const expected = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  assert.equal(formatMoney(1234.5), expected.format(1234.5));
+  assert.equal(formatMoney(-12.3), expected.format(-12.3));
+  assert.equal(formatMoney(0), expected.format(0));
+  assert.equal(signedMoney(12.3), "+" + expected.format(12.3));
+  assert.equal(signedMoney(-12.3), expected.format(-12.3));
+  assert.equal(signedMoney(0), expected.format(0));
+});
+
+test("HTML escaping covers markup delimiters and nullish values", () => {
+  assert.equal(escapeHTML("&<>\"'"), "&amp;&lt;&gt;&quot;&#39;");
+  assert.equal(escapeHTML(null), "");
+  assert.equal(escapeHTML(undefined), "");
+  assert.equal(escapeHTML(42), "42");
 });
 
 test("TypeScript date normalization handles leap days, weekdays, and impossible dates", () => {
