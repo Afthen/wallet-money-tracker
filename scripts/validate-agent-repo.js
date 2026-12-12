@@ -61,7 +61,7 @@ function validateAgentRepository(rootDirectory, manifest) {
         errors.push(prefix + " must be an object.");
         continue;
       }
-      for (const field of ["source", "output", "buildScript"]) {
+      for (const field of ["source", "output", "buildScript", "tsconfig"]) {
         if (typeof artifact[field] !== "string" || artifact[field].length === 0) {
           errors.push(prefix + "." + field + " must be a non-empty string.");
         }
@@ -79,6 +79,20 @@ function validateAgentRepository(rootDirectory, manifest) {
       if (typeof artifact.buildScript === "string" &&
           (!packageJson.scripts || typeof packageJson.scripts[artifact.buildScript] !== "string")) {
         errors.push(prefix + " references missing build script: " + artifact.buildScript);
+      }
+      if (typeof artifact.tsconfig === "string") {
+        const configPath = path.join(root, artifact.tsconfig);
+        try {
+          const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+          if (config.compilerOptions?.outFile !== artifact.output) {
+            errors.push(prefix + " output does not match " + artifact.tsconfig + " compilerOptions.outFile.");
+          }
+          if (!Array.isArray(config.files) || !config.files.includes(artifact.source)) {
+            errors.push(prefix + " source is not listed in " + artifact.tsconfig + " files.");
+          }
+        } catch (error) {
+          errors.push(prefix + " cannot validate TypeScript config " + artifact.tsconfig + ": " + error.message);
+        }
       }
     }
   }
