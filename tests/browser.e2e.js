@@ -8,11 +8,11 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 const tapAndFill = async (locator, value) => {
   await locator.click();
-  await tapAndFill(locator, value);
+  await locator.fill(value);
 };
 const tapAndSelect = async (locator, value) => {
   await locator.click();
-  await tapAndSelect(locator, value);
+  await locator.selectOption(value);
 };
 
 function installUxInstrumentation() {
