@@ -353,18 +353,7 @@ async function main() {
     const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
       const confirmationText = confirmation.message();
       const concurrentRecord = await concurrentWriterPage.evaluate(({ tuple, accounts }) => { const item = WalletDomain.validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "synthetic", accounts, transactions: [tuple] }, [1000,500,200,100,50,20,10,5,1])[0]; item.description = "Concurrent conflicting record"; return item; }, { tuple: backup.transactions[1], accounts: backup.accounts });
-      await concurrentWriterPage.evaluate(record => new Promise((resolve, reject) => {
-        const request = indexedDB.open("wallet-money-tracker", 2);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const database = request.result;
-          const tx = database.transaction("transactions", "readwrite");
-          tx.objectStore("transactions").add(record);
-          tx.oncomplete = () => { database.close(); resolve(); };
-          tx.onerror = () => { database.close(); reject(tx.error); };
-          tx.onabort = () => { database.close(); reject(tx.error); };
-        };
-      }), concurrentRecord);
+      await concurrentWriterPage.evaluate(record => WalletStorage.saveTransaction(record), concurrentRecord);
       const failurePromise = raceTargetPage.waitForEvent("dialog");
       await confirmation.accept();
       const failure = await failurePromise;
