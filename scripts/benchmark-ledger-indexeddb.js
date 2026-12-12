@@ -407,7 +407,14 @@ async function run() {
             const recentIds = recentRows.map(item => item.id);
             recentResultCount = recentIds.length;
             if (kind === "legacy" && repeat === 0) canonicalRecentIds = recentIds;
-            else if (JSON.stringify(recentIds) !== JSON.stringify(canonicalRecentIds)) throw new Error(kind + " returned a different recent-history set.");
+            else if (JSON.stringify(recentIds) !== JSON.stringify(canonicalRecentIds)) {
+              const expected = new Set(canonicalRecentIds);
+              const actual = new Set(recentIds);
+              throw new Error(kind + " recent-history mismatch: expected=" + canonicalRecentIds.slice(0, 8).join(",") +
+                " actual=" + recentIds.slice(0, 8).join(",") +
+                " missing=" + [...expected].filter(id => !actual.has(id)).slice(0, 8).join(",") +
+                " extra=" + [...actual].filter(id => !expected.has(id)).slice(0, 8).join(","));
+            }
             if (repeat === 0) editIds.push(...accountAllRows.slice(0, 100).map(item => item.id));
             const aggregateStart = performance.now();
             const totals = aggregateEnvelope(await queryAll(db, "transactions"));
