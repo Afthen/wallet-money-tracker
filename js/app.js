@@ -677,5 +677,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();
