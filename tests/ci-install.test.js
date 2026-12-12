@@ -134,8 +134,9 @@ test("CI and Pages workflows retrieve file lists from the repository manifest", 
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
   assert.match(regression, /manifest\.ci\.requiredFiles/);
   assert.match(regression, /manifest\.ci\.optionalFiles/);
-  assert.match(deployment, /manifest\.pages\.buildInputs/);
-  assert.match(deployment, /manifest\.pages\.assets/);
+  assert.match(deployment, /const pages = manifest\.pages/);
+  assert.match(deployment, /pages\.buildInputs/);
+  assert.match(deployment, /pages\.assets/);
 });
 
 test("CI manifest declares the TypeScript view inputs and output", () => {
