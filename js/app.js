@@ -509,7 +509,10 @@ function validateTransactionRecord(item) {
     });
     const digital = typeof entry.digital === "number" ? entry.digital : typeof entry.digital === "string" && entry.digital.trim() ? Number(entry.digital) : NaN;
     if (!Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
-    const amount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0) + digital;
+    const cashAmount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0);
+    if (!Number.isSafeInteger(cashAmount)) throw new Error("The calculated physical cash amount exceeds the safe integer range.");
+    const amount = cashAmount + digital;
+    if (!Number.isFinite(amount)) throw new Error("The calculated movement amount must be finite.");
     return { ...entry, account: entry.account.trim(), counts, digital, amount };
   });
   return { ...item, description: item.description.trim(), entries };
