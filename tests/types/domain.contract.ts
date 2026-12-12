@@ -1,0 +1,52 @@
+import type {
+  CashReconciliation,
+  DigitalTransferMovements,
+  Movement,
+  TransactionRecord,
+  WalletBackupV1
+} from "../../types/domain";
+
+const counts = [0, 0, 0, 0, 1, 0, 0, 0, 0] as const;
+
+const movement = {
+  account: "Everyday wallet",
+  counts: [...counts],
+  digital: 12.5,
+  amount: 62.5
+} satisfies Movement;
+
+const transaction = {
+  id: "synthetic-transaction",
+  date: "2026-12-12",
+  description: "Synthetic opening balance",
+  entries: [movement],
+  imported: false,
+  createdAt: "2026-12-12T00:00:00.000Z"
+} satisfies TransactionRecord;
+
+const backup = {
+  app: "Wallet Money Tracker",
+  version: 1,
+  exportedAt: "2026-12-12T00:00:00.000Z",
+  transactions: [transaction]
+} satisfies WalletBackupV1;
+
+const transfer = [
+  { account: "Source", counts: [...counts], digital: -10, amount: -10 },
+  { account: "Destination", counts: [...counts], digital: 10, amount: 10 }
+] satisfies DigitalTransferMovements;
+
+const reconciliation = {
+  expectedTotal: 50,
+  countedTotal: 50,
+  variance: 0,
+  differences: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  denominationDetails: [
+    { denomination: 50, expected: 1, counted: 1, difference: 0 }
+  ]
+} satisfies CashReconciliation;
+
+// Keep the representative shapes visible to the compiler without emitting runtime code.
+void backup;
+void transfer;
+void reconciliation;
