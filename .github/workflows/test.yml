@@ -23,14 +23,24 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const paths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
-            for (const path of paths) {
-              const response = await github.rest.repos.getContent({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                path,
-                ref: context.sha
-              });
+            const requiredPaths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const appShellPaths = ['service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+            for (const path of [...requiredPaths, ...appShellPaths]) {
+              let response;
+              try {
+                response = await github.rest.repos.getContent({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  path,
+                  ref: context.sha
+                });
+              } catch (error) {
+                if (appShellPaths.includes(path) && error.status === 404) {
+                  core.info(`Optional app-shell asset not present at this commit: ${path}`);
+                  continue;
+                }
+                throw error;
+              }
               const content = Buffer.from(response.data.content, 'base64');
               fs.mkdirSync(require('path').dirname(path), { recursive: true });
               fs.writeFileSync(path, content);
