@@ -8,7 +8,12 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 function installUxInstrumentation() {
   window.__fullLedgerReads = 0;
-  window.__uxResults = [];
+  try {
+    window.__uxResults = JSON.parse(sessionStorage.getItem("wallet-ux-results") || "[]");
+    if (!Array.isArray(window.__uxResults)) window.__uxResults = [];
+  } catch {
+    window.__uxResults = [];
+  }
   window.__uxActiveTask = null;
   const recordScreen = () => {
     const active = window.__uxActiveTask;
@@ -64,6 +69,7 @@ function installUxInstrumentation() {
       elapsedMs: Math.round(performance.now() - active.startedAt)
     };
     window.__uxResults.push(result);
+    try { sessionStorage.setItem("wallet-ux-results", JSON.stringify(window.__uxResults)); } catch {}
     window.__uxActiveTask = null;
     return result;
   };
