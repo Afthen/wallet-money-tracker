@@ -337,17 +337,17 @@ namespace WalletDomain {
   }
 
   export function parseLegacyTSV(text: string, denominations: readonly Denomination[]): ValidatedTransactionRecord[] {
-    const normalizedText = text.replace(/^\\uFEFF/, "");
-    if (/=ArrayFormula\\s*\\(/i.test(normalizedText.slice(0, 12000))) {
+    const normalizedText = text.replace(/^\uFEFF/, "");
+    if (/=ArrayFormula\s*\\(/i.test(normalizedText.slice(0, 12000))) {
       throw new Error("This is the formula-version spreadsheet export, not the plaintext transaction export. Choose the plaintext/TSV export to import historical transactions.");
     }
-    const lines = normalizedText.split(/\\r?\\n/);
+    const lines = normalizedText.split(/\r?\n/);
     const result: LegacyTransactionCandidate[] = [];
     let currentDate = "";
     let current: LegacyTransactionCandidate | null = null;
     let sequence = 0;
     for (let i = 2; i < lines.length; i++) {
-      const columns = lines[i]!.split("\\t");
+      const columns = lines[i]!.split("\t");
       while (columns.length < 15) columns.push("");
       if (columns[0]!.trim()) currentDate = columns[0]!.trim();
       const description = columns[1]!.trim();
