@@ -39,7 +39,14 @@ jobs:
             if (!Array.isArray(requiredPaths) || !Array.isArray(optionalPaths) || !requiredPaths.includes('agent-repo.json')) {
               throw new Error('agent-repo.json must declare ci.requiredFiles and ci.optionalFiles, including itself.');
             }
-            for (const filePath of [...requiredPaths, ...optionalPaths]) {
+            const allPaths = [...requiredPaths, ...optionalPaths];
+            for (const filePath of allPaths) {
+              if (typeof filePath !== 'string' || filePath.startsWith('/') || filePath.includes('\\\\') ||
+                  filePath.split('/').some(segment => !segment || segment === '.' || segment === '..')) {
+                throw new Error(`Unsafe repository source path in agent-repo.json: ${filePath}`);
+              }
+            }
+            for (const filePath of allPaths) {
               let response;
               try {
                 response = await github.rest.repos.getContent({
