@@ -70,7 +70,7 @@ async function run() {
       };
       const makeSchema = (database, kind) => {
         const transactions = database.createObjectStore("transactions", { keyPath: "id" });
-        if (kind === "indexed" || kind === "normalized" || kind === "packed") {
+        if (kind === "indexed" || kind === "indexedCompact" || kind === "normalized" || kind === "packed") {
           transactions.createIndex("byDate", "dateKey");
           transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
         }
@@ -110,8 +110,11 @@ async function run() {
             const accountDateKeys = [...new Set(record.entries.map(entry => keyFor(entry.account, dateKey)))];
             if (kind === "legacy") {
               transactions.put(record);
-            } else if (kind === "indexed") {
-              transactions.put({ ...record, dateKey, accountDateKeys });
+            } else if (kind === "indexed" || kind === "indexedCompact") {
+              const keys = kind === "indexedCompact"
+                ? [...new Set(record.entries.map(entry => entry.account))].map(name => [name, dateKey])
+                : accountDateKeys;
+              transactions.put({ ...record, dateKey, accountDateKeys: keys });
             } else if (kind === "normalized") {
               transactions.put({ id: record.id, date: record.date, dateKey, description: record.description, accountDateKeys });
               record.entries.forEach((entry, ordinal) => movements.put({
@@ -167,8 +170,13 @@ async function run() {
       const rangeFor = (start, end, account) => account
         ? IDBKeyRange.bound(keyFor(account, start), keyFor(account, end) + "\uffff")
         : IDBKeyRange.bound(start, end);
-      const queryIndexed = async (db, start, end, account) =>
-        queryRange(db, "transactions", account ? "byAccountDate" : "byDate", rangeFor(start, end, account));
+      const queryIndexed = async (db, start, end, account, compact = false) => {
+        const range = account
+          ? compact ? IDBKeyRange.bound([account, start], [account, end])
+            : IDBKeyRange.bound(keyFor(account, start), keyFor(account, end) + "\\uffff")
+          : IDBKeyRange.bound(start, end);
+        return queryRange(db, "transactions", account ? "byAccountDate" : "byDate", range);
+      };
       const queryNormalized = async (db, start, end, account) => {
         const tx = db.transaction(["transactions", "movements"], "readonly");
         const done = transactionDone(tx);
@@ -233,6 +241,7 @@ async function run() {
       const queryCandidate = async (db, kind, start, end, selectedAccount) => {
         if (kind === "legacy") return queryLegacy(db, start, end, selectedAccount);
         if (kind === "indexed") return queryIndexed(db, start, end, selectedAccount);
+        if (kind === "indexedCompact") return queryIndexed(db, start, end, selectedAccount, true);
         if (kind === "normalized") return (await queryNormalized(db, start, end, selectedAccount)).metadata;
         return queryPacked(db, start, end, selectedAccount);
       };
@@ -241,7 +250,7 @@ async function run() {
         let canonicalDateIds = null;
         let canonicalAccountIds = null;
         let canonicalTotals = null;
-        for (const kind of ["legacy", "indexed", "normalized", "packed"]) {
+        for (const kind of ["legacy", "indexed", "indexedCompact", "normalized", "packed"]) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
           const db = await open(name, database => makeSchema(database, kind));
@@ -294,7 +303,7 @@ async function run() {
         }
         const expectedDate = candidates.legacy.dateResultCount;
         const expectedAccount = candidates.legacy.accountDateResultCount;
-        if (["indexed", "normalized", "packed"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount)) {
+        if (["indexed", "indexedCompact", "normalized", "packed"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount)) {
           throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
