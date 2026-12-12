@@ -167,6 +167,8 @@ jobs:
         run: npm run validate:agent
       - name: Run regression suite
         run: npm test
+      - name: Benchmark compact backup formats
+        run: node scripts/benchmark-backup-format.js
       - name: Run browser end-to-end test
         run: npm run test:e2e
       - name: Build and validate the Pages artifact
