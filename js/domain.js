@@ -328,7 +328,8 @@ var WalletDomain;
     }
     WalletDomain.signedMoney = signedMoney;
     function escapeHTML(value) {
-        return String(value !== null && value !== void 0 ? value : "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+        const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+        return String(value !== null && value !== void 0 ? value : "").replace(/[&<>"']/g, char => replacements[char]);
     }
     WalletDomain.escapeHTML = escapeHTML;
 })(WalletDomain || (WalletDomain = {}));
