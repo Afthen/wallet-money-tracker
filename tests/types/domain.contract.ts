@@ -74,6 +74,8 @@ const migratedEntryAmount: number = WalletDomain.entryAmount(movement, [...DENOM
 const migratedTransactionNet: number = WalletDomain.transactionNet(transaction, [...DENOMINATIONS]);
 
 void migratedReconciliation;
+void migratedLocalDate;
+void migratedSuggestions;
 void migratedLegacyImport;
 void migratedDateKey;
 void migratedDateFilter;
