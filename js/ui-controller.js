@@ -54,5 +54,3 @@ var WalletUIController;
     }
     WalletUIController.toast = toast;
 })(WalletUIController || (WalletUIController = {}));
-if (typeof module !== "undefined" && module.exports)
-    module.exports = WalletUIController;
