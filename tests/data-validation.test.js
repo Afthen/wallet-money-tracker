@@ -265,6 +265,21 @@ test("application shell does not load remote assets or fetch remote data", () =>
   assert.doesNotMatch(app, /\bfetch\s*\(\s*["']https?:\/\//i);
 });
 
+test("PWA manifest declares valid 192px and 512px raster icons that are precached", () => {
+  const manifest = JSON.parse(readProjectFile("manifest.json"));
+  const serviceWorker = readProjectFile("service-worker.js");
+  assert.equal(manifest.id, "./");
+  for (const size of [192, 512]) {
+    const icon = manifest.icons.find(item => item.sizes === size + "x" + size && item.type === "image/png");
+    assert.ok(icon, "manifest must declare a " + size + "px PNG icon");
+    const file = fs.readFileSync(path.join(__dirname, "..", icon.src.replace(/^\.\//, "")));
+    assert.deepEqual([...file.subarray(0, 8)], [137,80,78,71,13,10,26,10], "icon must be a PNG");
+    assert.equal(file.readUInt32BE(16), size, "PNG width must match manifest");
+    assert.equal(file.readUInt32BE(20), size, "PNG height must match manifest");
+    assert.ok(serviceWorker.includes('"' + icon.src + '"'), "service worker must precache each install icon");
+  }
+});
+
 test("responsive breakpoints remain present in the application stylesheet", () => {
   const css = readProjectFile("css/app.css");
   assert.match(css, /@media\s*\(max-width:\s*380px\)/);
