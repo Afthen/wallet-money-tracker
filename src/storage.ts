@@ -111,5 +111,4 @@ namespace WalletStorage {
   }
 }
 
-declare const module: { exports: unknown } | undefined;
-if (typeof module !== "undefined" && module.exports) module.exports = WalletStorage;
+(globalThis as typeof globalThis & { WalletStorage: typeof WalletStorage }).WalletStorage = WalletStorage;
