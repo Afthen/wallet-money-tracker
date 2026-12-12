@@ -239,6 +239,58 @@ var WalletDomain;
         return Boolean(key) && (!start || key >= start) && (!end || key <= end);
     }
     WalletDomain.matchesDateRange = matchesDateRange;
+    function parseLegacyTSV(text, denominations) {
+        const normalizedText = text.replace(/^\uFEFF/, "");
+        if (/=ArrayFormula\s*\(/i.test(normalizedText.slice(0, 12000))) {
+            throw new Error("This is the formula-version spreadsheet export, not the plaintext transaction export. Choose the plaintext/TSV export to import historical transactions.");
+        }
+        const lines = normalizedText.split(/\r?\n/);
+        const result = [];
+        let currentDate = "";
+        let current = null;
+        let sequence = 0;
+        for (let i = 2; i < lines.length; i++) {
+            const columns = lines[i].split("\t");
+            while (columns.length < 15)
+                columns.push("");
+            if (columns[0].trim())
+                currentDate = columns[0].trim();
+            const description = columns[1].trim();
+            const account = columns[2].trim();
+            if (description) {
+                current = {
+                    id: "legacy-" + (++sequence),
+                    date: currentDate || "Date not recorded",
+                    description,
+                    entries: [],
+                    imported: true,
+                    sourceRow: i + 1,
+                    sourceNetAmount: moneyNumber(columns[14])
+                };
+                result.push(current);
+            }
+            if (!current)
+                continue;
+            const counts = denominations.map((_, index) => numeric(columns[3 + index]));
+            const digital = moneyNumber(columns[12]);
+            const calculated = counts.reduce((sum, count, index) => sum + count * denominations[index], 0) + digital;
+            const sourceAmount = moneyNumber(columns[13]);
+            if (calculated === 0 && sourceAmount === 0)
+                continue;
+            // Merged spreadsheet cells export their value only in the top-left cell.
+            // Match the formula summary: use the current description when Partition is blank.
+            const effectiveAccount = account || description || current.description;
+            current.entries.push({
+                account: effectiveAccount,
+                counts,
+                digital,
+                amount: calculated,
+                sourceAmount
+            });
+        }
+        return result.filter(item => item.entries.length > 0).map(item => validateTransactionRecord(item, denominations));
+    }
+    WalletDomain.parseLegacyTSV = parseLegacyTSV;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
