@@ -59,7 +59,7 @@ var WalletView;
         return descriptions.map(description => '<option value="' + escapeHTML(description) + '"></option>').join("");
     }
     WalletView.renderDescriptionSuggestions = renderDescriptionSuggestions;
-    function buildDashboardViewModel(accounts, aggregate, transactions, selectedAccount, helpers) {
+    function buildDashboardViewModel(accounts, aggregate, transactions, selectedAccount, helpers, totalTransactionCount = transactions.length) {
         const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
         const accountNames = accountEntries.map(([name]) => name);
         const normalizedAccount = selectedAccount !== "all" && !accountNames.includes(selectedAccount)
@@ -73,7 +73,7 @@ var WalletView;
             totalCashBalance: helpers.formatMoney(aggregate.cash),
             totalDigitalBalance: helpers.formatMoney(aggregate.digital),
             accountCount: accountNames.length + (accountNames.length === 1 ? " partition" : " partitions"),
-            transactionCount: transactions.length.toLocaleString() + " transactions",
+            transactionCount: totalTransactionCount.toLocaleString() + " transactions",
             accountGridHTML: accountEntries.length
                 ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
                 : '<div class="empty-state">No partitions yet.</div>',
