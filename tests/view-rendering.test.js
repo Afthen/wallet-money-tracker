@@ -181,7 +181,7 @@ test("reconciliation result preserves the supplied denomination order", () => {
       { denomination: 100, expected: 1, counted: 2, difference: 1 }
     ]
   }, helpers);
-  assert.ok(html.indexOf("₱500") < html.indexOf("₱100"));
+  assert.ok(html.indexOf("<span>₱500</span>") < html.indexOf("<span>₱100</span>"));
   assert.match(html, /Ledger 1 · Counted 0 · -1/);
   assert.match(html, /Ledger 1 · Counted 2 · \+1/);
 });
