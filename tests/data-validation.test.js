@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -392,6 +392,36 @@ test("recent description suggestions are newest-first, case-insensitively unique
   assert.deepEqual(getRecentDescriptions(records, 2), ["Parking", "Internet"]);
   assert.deepEqual(getRecentDescriptions(records, 0), []);
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
+});
+
+test("TypeScript date normalization handles leap days, weekdays, and impossible dates", () => {
+  assert.equal(transactionDateKey("2024-02-29"), "2024-02-29");
+  assert.equal(transactionDateKey("Thu, Feb 29, 2024"), "2024-02-29");
+  assert.equal(transactionDateKey("2023-02-29"), "");
+  assert.equal(transactionDateKey("2026-04-31"), "");
+  assert.equal(transactionDateKey("Wed, Feb 29, 2023"), "");
+  assert.equal(transactionDateKey("2026-1-04"), "");
+});
+
+test("ledger ordering preserves imported source order and never mutates the input", () => {
+  const records = [
+    { id: "local-late", imported: false, createdAt: "2026-12-02T00:00:00Z" },
+    { id: "import-2", imported: true, sourceRow: 2 },
+    { id: "local-early", imported: false, createdAt: "2026-12-01T00:00:00Z" },
+    { id: "import-1", imported: true, sourceRow: 1 }
+  ];
+  const original = structuredClone(records);
+  assert.deepEqual(sortTransactions(records).map(record => record.id), ["import-1", "import-2", "local-early", "local-late"]);
+  assert.deepEqual(records, original);
+});
+
+test("ledger ordering keeps stable ties and tolerates absent or invalid timestamps", () => {
+  const records = [
+    { id: "first", imported: false, createdAt: "invalid" },
+    { id: "second", imported: false, createdAt: "invalid" },
+    { id: "third", imported: false }
+  ];
+  assert.deepEqual(sortTransactions(records).map(record => record.id), ["first", "second", "third"]);
 });
 
 test("normalizes yearless imported dates to 2026 without changing their stored labels", () => {

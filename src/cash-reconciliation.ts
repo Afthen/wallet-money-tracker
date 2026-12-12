@@ -285,6 +285,46 @@ namespace WalletDomain {
     return { toAdd, skipped };
   }
 
+  export interface DateSortableRecord {
+    imported?: unknown;
+    sourceRow?: unknown;
+    createdAt?: unknown;
+  }
+
+  export function sortTransactions<T extends DateSortableRecord>(records: readonly T[]): T[] {
+    return [...records].sort((a, b) => {
+      if (a.imported !== b.imported) return a.imported ? -1 : 1;
+      if (a.imported && b.imported) return Number(a.sourceRow || 0) - Number(b.sourceRow || 0);
+      return Date.parse(String(a.createdAt || 0)) - Date.parse(String(b.createdAt || 0));
+    });
+  }
+
+  export function transactionDateKey(value: unknown): string {
+    const raw = String(value ?? "").trim();
+    const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    let year: number, month: number, day: number;
+    if (iso) {
+      year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]);
+    } else {
+      const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*)?([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$/i);
+      if (!legacy) return "";
+      const months: Record<string, number> = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+      month = months[legacy[1]!.toLowerCase()]!;
+      day = Number(legacy[2]!);
+      year = legacy[3] ? Number(legacy[3]) : 2026;
+    }
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return "";
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) return "";
+    return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+
+  export function matchesDateRange(value: unknown, start = "", end = ""): boolean {
+    if (!start && !end) return true;
+    const key = transactionDateKey(value);
+    return Boolean(key) && (!start || key >= start) && (!end || key <= end);
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;
