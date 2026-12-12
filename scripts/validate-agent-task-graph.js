@@ -75,7 +75,7 @@ function buildTaskQueue(issues) {
   for (const issue of Array.isArray(issues) ? issues : []) {
     let metadata;
     try { metadata = metadataFromIssue(issue); } catch { continue; }
-    if (!metadata) continue;
+    if (!metadata || (Array.isArray(metadata.children) && metadata.children.length > 0)) continue;
     const reasons = [];
     if (metadata.readiness !== "ready") reasons.push("readiness is " + metadata.readiness);
     for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) reasons.push("blocker: " + blocker);
