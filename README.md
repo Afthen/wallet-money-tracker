@@ -24,7 +24,7 @@ A modern, Android-first personal money tracker built with plain HTML and CSS, wi
 
 ## Historical import
 
-On first launch, choose the original plaintext/TSV transaction export from your device. The formula-version spreadsheet export is retained as a reference and is not an import source; the importer detects it and rejects it rather than misreading its multiline formulas as transactions. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use JSON backups for ongoing recovery.
+On first launch, choose the original plaintext/TSV transaction export from your device. The formula-version spreadsheet export is retained as a reference and is not an import source; the importer detects it and rejects it rather than misreading its multiline formulas as transactions. The app parses it in the browser and stores the resulting transactions in IndexedDB. The selected file is read locally and is not uploaded or sent to a server. Keep the original export outside version control, retain a separate copy, and use version-2 backup files for ongoing recovery.
 
 ## Historical reconciliation
 
@@ -34,7 +34,7 @@ The spreadsheet's imported date labels do not include a year (for example, `Sun,
 
 ## Backup, restore, and transaction maintenance
 
-Use the export control in the header to save a compact version-2 backup outside the browser. Modern browsers gzip the portable `.wmt.gz` file locally; browsers without compression support export the same compact version-2 payload as `.wmt.json`. Restore works offline, validates the complete dictionary and every tuple before writing, adds records that are not already present, skips matching IDs, and rejects conflicting IDs without applying a partial restore. The obsolete version-1 object format is not supported. A restore that includes historical imported records (or runs on a device already marked as imported) preserves the import-complete marker; a backup containing only manual entries leaves the first-time historical import available. Transaction editing uses the same partition-movement form as entry, preserving import/source metadata while recalculating cash and digital totals. Physical denomination counts are signed whole numbers: use negative counts for cash outflows and positive counts for inflows. Digital amounts may also be positive or negative, but each movement total must be finite, representable in whole PHP cents, and within JavaScript's safe cent-precision range. Historical TSV imports and JSON backup restores apply the same transaction validation before any records are written. Deletion requires confirmation and can be undone for eight seconds; retain JSON backups for longer-term recovery.
+Use the export control in the header to save a compact version-2 backup outside the browser. Modern browsers gzip the portable `.wmt.gz` file locally; browsers without compression support export the same compact version-2 payload as `.wmt.json`. Restore works offline, validates the complete dictionary and every tuple before writing, adds records that are not already present, skips matching IDs, and rejects conflicting IDs without applying a partial restore. The obsolete version-1 object format is not supported. A restore that includes historical imported records (or runs on a device already marked as imported) preserves the import-complete marker; a backup containing only manual entries leaves the first-time historical import available. Transaction editing uses the same partition-movement form as entry, preserving import/source metadata while recalculating cash and digital totals. Physical denomination counts are signed whole numbers: use negative counts for cash outflows and positive counts for inflows. Digital amounts may also be positive or negative, but each movement total must be finite, representable in whole PHP cents, and within JavaScript's safe cent-precision range. Historical TSV imports and version-2 backup restores apply the same transaction validation before any records are written. Deletion requires confirmation and can be undone for eight seconds; retain version-2 backup files for longer-term recovery.
 
 ## TypeScript runtime and development checks
 
@@ -46,6 +46,8 @@ npm run typecheck
 npm test
 npm run test:e2e
 ```
+
+Run `node scripts/benchmark-backup-format.js` to reproduce the synthetic 1,000-transaction size comparison. The current CI run measured 852,508 bytes for the old pretty-printed object representation, 168,665 bytes for compact v2 JSON (80.2% smaller), and 7,244 bytes for gzip v2 (99.2% smaller). These are deterministic synthetic fixtures, not owner data.
 
 The CI workflow checks that the committed `js/domain.js`, `js/storage.js`, `js/view.js`, `js/movement-form.js`, `js/ui-controller.js`, and `service-worker.js` exactly match compiler output before running the existing Node and Chromium suites. Generated JavaScript remains necessary for browser execution; TypeScript is the maintained source for migrated logic.
 
