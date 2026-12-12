@@ -104,6 +104,243 @@
           "minLength": 1
         }
       }
+    },
+    "integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pullRequest",
+        "targetBranch",
+        "baseSha",
+        "headSha",
+        "status",
+        "eligible",
+        "blockers",
+        "nextTransition",
+        "mergeGate",
+        "checks",
+        "reviewState"
+      ],
+      "properties": {
+        "pullRequest": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetBranch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "headSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "status": {
+          "enum": [
+            "blocked",
+            "queued",
+            "eligible",
+            "held",
+            "merged"
+          ]
+        },
+        "eligible": {
+          "type": "boolean"
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nextTransition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mergeGate": {
+          "enum": [
+            "free",
+            "held",
+            "released"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "headSha",
+              "conclusion",
+              "runId"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "headSha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "conclusion": {
+                "enum": [
+                  "success",
+                  "failure",
+                  "cancelled",
+                  "skipped",
+                  "neutral",
+                  "timed_out",
+                  "action_required",
+                  "stale",
+                  "pending"
+                ]
+              },
+              "runId": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "reviewState": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "decision",
+            "unresolvedThreads"
+          ],
+          "properties": {
+            "decision": {
+              "enum": [
+                "none",
+                "approved",
+                "changes_requested"
+              ]
+            },
+            "unresolvedThreads": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "blocked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "eligible": {
+                "const": false
+              },
+              "blockers": {
+                "minItems": 1
+              },
+              "mergeGate": {
+                "enum": [
+                  "free",
+                  "released"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "queued"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "eligible": {
+                "const": false
+              },
+              "mergeGate": {
+                "enum": [
+                  "free",
+                  "released"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "eligible"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "eligible": {
+                "const": true
+              },
+              "blockers": {
+                "maxItems": 0
+              },
+              "mergeGate": {
+                "const": "free"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "held"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "eligible": {
+                "const": true
+              },
+              "blockers": {
+                "maxItems": 0
+              },
+              "mergeGate": {
+                "const": "held"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "merged"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "eligible": {
+                "const": true
+              },
+              "mergeGate": {
+                "const": "released"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }
