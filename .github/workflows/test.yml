@@ -93,6 +93,9 @@ jobs:
             if [ -f tsconfig.backup-controller.json ]; then
               cp js/backup-controller.js /tmp/backup-controller.js.committed
             fi
+            if [ -f tsconfig.legacy-import-controller.json ]; then
+              cp js/legacy-import-controller.js /tmp/legacy-import-controller.js.committed
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
@@ -141,6 +144,13 @@ jobs:
               cmp --silent /tmp/backup-controller.js.committed js/backup-controller.js || {
                 echo "Committed js/backup-controller.js differs from TypeScript compiler output."
                 diff -u /tmp/backup-controller.js.committed js/backup-controller.js
+                exit 1
+              }
+            fi
+            if [ -f tsconfig.legacy-import-controller.json ]; then
+              cmp --silent /tmp/legacy-import-controller.js.committed js/legacy-import-controller.js || {
+                echo "Committed js/legacy-import-controller.js differs from TypeScript compiler output."
+                diff -u /tmp/legacy-import-controller.js.committed js/legacy-import-controller.js
                 exit 1
               }
             fi
