@@ -202,19 +202,19 @@ function render() {
   updateAccountOptions(accountNames);
 }
 function renderLedger() {
-  const query = $("searchInput").value.trim().toLowerCase();
-  const startDate = $("dateFromFilter").value;
-  const endDate = $("dateToFilter").value;
-  const filtered = [...transactions].sort((a, b) => { if (a.imported !== b.imported) return a.imported ? -1 : 1; if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0); return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0); }).reverse().filter(item => {
-    const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
-    const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
-    const dateMatch = matchesDateRange(item.date, startDate, endDate);
-    return accountMatch && textMatch && dateMatch;
-  });
-  $("ledgerSummary").textContent = Math.min(filtered.length, ledgerLimit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown";
-  $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(item => renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>';
+  const model = viewFunctions.buildLedgerView(
+    transactions,
+    $("searchInput").value.trim().toLowerCase(),
+    $("dateFromFilter").value,
+    $("dateToFilter").value,
+    selectedAccount,
+    ledgerLimit,
+    { matchesDateRange, renderTransaction }
+  );
+  $("ledgerSummary").textContent = model.summary;
+  $("ledgerTransactions").innerHTML = model.html;
   const more = $("loadMoreTransactions");
-  if (more) { more.hidden = filtered.length <= ledgerLimit; more.textContent = "Load more (" + (filtered.length - ledgerLimit).toLocaleString() + " remaining)"; }
+  if (more) { more.hidden = model.moreHidden; more.textContent = model.moreText; }
 }
 function updateAccountOptions(names) {
   const filter = $("accountFilters");

@@ -43,5 +43,26 @@ var WalletView;
         return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
+    function buildLedgerView(transactions, query, startDate, endDate, selectedAccount, limit, helpers) {
+        const filtered = [...transactions].sort((a, b) => {
+            if (a.imported !== b.imported)
+                return a.imported ? -1 : 1;
+            if (a.imported && b.imported)
+                return (a.sourceRow || 0) - (b.sourceRow || 0);
+            return Date.parse(String(a.createdAt || 0)) - Date.parse(String(b.createdAt || 0));
+        }).reverse().filter(item => {
+            const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
+            const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
+            const dateMatch = helpers.matchesDateRange(item.date, startDate, endDate);
+            return accountMatch && textMatch && dateMatch;
+        });
+        return {
+            summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown",
+            html: filtered.length ? filtered.slice(0, limit).map(item => helpers.renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>',
+            moreHidden: filtered.length <= limit,
+            moreText: "Load more (" + (filtered.length - limit).toLocaleString() + " remaining)"
+        };
+    }
+    WalletView.buildLedgerView = buildLedgerView;
 })(WalletView || (WalletView = {}));
 globalThis.WalletView = WalletView;
