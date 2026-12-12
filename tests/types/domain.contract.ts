@@ -6,7 +6,7 @@ import type {
   DigitalTransferMovements,
   Movement,
   TransactionRecord,
-  WalletBackupV1
+  WalletBackupV2
 } from "../../types/domain";
 
 const counts = [0, 0, 0, 0, 1, 0, 0, 0, 0] as const;
@@ -29,10 +29,14 @@ const transaction = {
 
 const backup = {
   app: "Wallet Money Tracker",
-  version: 1,
+  version: 2,
   exportedAt: "2026-12-12T00:00:00.000Z",
-  transactions: [transaction]
-} satisfies WalletBackupV1;
+  accounts: ["Everyday wallet"],
+  transactions: [[
+    transaction.id, transaction.date, transaction.description, 1, transaction.createdAt!, null, null,
+    [[0, [...counts], 12.5, null]]
+  ]]
+} satisfies WalletBackupV2;
 
 const transfer = [
   { account: "Source", counts: [...counts], digital: -10, amount: -10 },

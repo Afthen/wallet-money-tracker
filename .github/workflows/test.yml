@@ -169,6 +169,10 @@ jobs:
         run: npm test
       - name: Benchmark compact backup formats
         run: node scripts/benchmark-backup-format.js
+      - name: Benchmark canonical ledger representations
+        run: npm run benchmark:ledger
+      - name: Benchmark browser IndexedDB candidates
+        run: npm run benchmark:ledger:indexeddb
       - name: Run browser end-to-end test
         run: npm run test:e2e
       - name: Build and validate the Pages artifact
