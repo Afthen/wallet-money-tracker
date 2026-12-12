@@ -14,29 +14,26 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out triggering commit
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
-      - name: Verify exact triggering commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          actual_sha="$(git rev-parse HEAD)"
-          if [ "$actual_sha" != "$EXPECTED_SHA" ]; then
-            echo "Checked out $actual_sha, expected exact triggering commit $EXPECTED_SHA."
-            exit 1
-          fi
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Capture read-only issue snapshot
+      - name: Retrieve exact validator and capture read-only issue snapshot
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
+            const source = await github.rest.repos.getContent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path: 'scripts/validate-agent-task-graph.js',
+              ref: context.sha
+            });
+            if (Array.isArray(source.data) || source.data.type !== 'file') {
+              throw new Error('Expected validator source at the exact triggering commit.');
+            }
+            fs.mkdirSync('scripts', { recursive: true });
+            fs.writeFileSync('scripts/validate-agent-task-graph.js', Buffer.from(source.data.content, 'base64'));
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -47,6 +44,6 @@ jobs:
               .filter(issue => !issue.pull_request)
               .map(({ number, title, state, body }) => ({ number, title, state, body }));
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info(`Captured ${snapshot.length} issues; task metadata is parsed locally and no issue is modified.`);
-      - name: Validate hierarchy and write-set ownership
+            core.info(`Retrieved validator at ${context.sha}; captured ${snapshot.length} issues. No issue or repository state is modified.`);
+      - name: Validate hierarchy, readiness, and write-set ownership
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json
