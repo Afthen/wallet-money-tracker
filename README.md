@@ -80,7 +80,7 @@ Open http://localhost:8000.
 Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell is cached after the first successful online visit. Historical data remains in local IndexedDB; choose the source export once on each device that needs the original ledger.
 
 
-- Activity supports inclusive calendar date-range filters. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
+- Activity opens on the current month and supports Today / This week / This month, direct month-and-year selection, previous/next month navigation, inclusive custom date ranges, text search, and account filters. Results are grouped by calendar day and loaded from indexed IndexedDB ranges in transparent chunks. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
 ## Formula-reference alignment
 
 The restored formula-version export has been compared with the app's ledger calculations. Its columns are Date (A), Description (B), Partition (C), nine physical denominations (D:L), digital value (M), calculated Amount (N), and grouped Net Amount (O). The denomination order and digital column match the app.
