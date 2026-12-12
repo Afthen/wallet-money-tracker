@@ -49,3 +49,9 @@ test("detects verification entries that point to undeclared commands", () => {
   changed.verification[0].command = "notDeclared";
   assert.ok(validateAgentRepository(root, changed).some(error => error.includes("reference a key in commands")));
 });
+
+test("agent operating instructions discover the executable repository contract", () => {
+  const instructions = fs.readFileSync(path.join(root, "AGENTS.md"), "utf8");
+  assert.match(instructions, /agent-repo\\.json/);
+  assert.match(instructions, /npm run validate:agent/);
+});
