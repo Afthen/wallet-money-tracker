@@ -23,7 +23,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const paths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
+            const paths = ['index.html', 'css/app.css', 'package.json', 'js/app.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
             for (const path of paths) {
               const response = await github.rest.repos.getContent({
                 owner: context.repo.owner,
