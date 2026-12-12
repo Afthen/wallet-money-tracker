@@ -306,7 +306,7 @@ var WalletStorage;
         });
     }
     WalletStorage.getRecentTransactions = getRecentTransactions;
-    function searchTransactions(query, limit = 50) {
+    function searchTransactions(query, limit = 50, account) {
         const needle = query.trim().toLowerCase();
         const safeLimit = Math.max(0, Math.floor(limit));
         if (!needle || !safeLimit)
@@ -325,7 +325,8 @@ var WalletStorage;
                 const record = cursor.value;
                 const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
                 const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
-                if (descriptionMatch || accountMatch) {
+                const selectedAccountMatch = !account || (record.entries || []).some(entry => entry.account === account);
+                if ((descriptionMatch || accountMatch) && selectedAccountMatch) {
                     total++;
                     if (records.length < safeLimit)
                         records.push(record);
