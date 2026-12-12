@@ -20,6 +20,7 @@ let accountSummaries = [];
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
+let ledgerRenderRevision = 0;
 let editingTransactionId = null;
 let selectedPartition = null;
 
@@ -258,6 +259,7 @@ async function refreshState() {
   await renderLedger();
 }
 async function renderLedger() {
+  const revision = ++ledgerRenderRevision;
   const query = $("searchInput").value.trim().toLowerCase();
   const startLabel = $("dateFromFilter").value;
   const endLabel = $("dateToFilter").value;
@@ -265,6 +267,14 @@ async function renderLedger() {
   const dateBounded = Boolean(startLabel || endLabel);
   const start = startLabel ? transactionDateKey(startLabel) : "";
   const end = endLabel ? transactionDateKey(endLabel) : "\uffff";
+  const more = $("loadMoreTransactions");
+  if (start && endLabel && end < start) {
+    transactions = [];
+    $("ledgerSummary").textContent = "Invalid date range";
+    $("ledgerTransactions").innerHTML = '<div class="empty-state">Start date must be on or before end date.</div>';
+    if (more) more.hidden = true;
+    return;
+  }
   let result;
   if (dateBounded && query) {
     result = await storageFunctions.searchTransactions(query, ledgerLimit, account, start, end);
@@ -280,6 +290,7 @@ async function renderLedger() {
   } else {
     result = { records: await storageFunctions.getRecentTransactions(ledgerLimit), total: totalTransactionCount };
   }
+  if (revision !== ledgerRenderRevision) return;
   transactions = sortTransactions(result.records);
   const model = viewFunctions.buildLedgerView(
     transactions,
@@ -293,7 +304,6 @@ async function renderLedger() {
   $("ledgerSummary").textContent =
     Math.min(transactions.length, result.total).toLocaleString() + " of " + result.total.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = model.html;
-  const more = $("loadMoreTransactions");
   if (more) {
     more.hidden = transactions.length >= result.total;
     more.textContent = "Load more (" + Math.max(0, result.total - transactions.length).toLocaleString() + " remaining)";
