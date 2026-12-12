@@ -1,6 +1,13 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
-const mergePolicy=require("../agent-merge-queue.json");
+const mergePolicy={
+  schemaVersion:1,
+  targetBranch:"main",
+  maxConcurrentHeldGates:1,
+  statuses:["blocked","queued","eligible","held","merged"],
+  mergeGateStates:["free","held","released"],
+  requiredChecks:["Regression tests","Agent task graph audit","Branch lifecycle audit"]
+};
 const fixture=name=>JSON.parse(fs.readFileSync(path.join(__dirname,"fixtures/agent-task-graph",name),"utf8"));
 const metadata=(issue,parent,children,writeSet=[],sharedResources=[])=>({schemaVersion:1,issue,parent,children,dependencies:[],writeSet,sharedResources,readiness:"ready",blockers:[],checkpoint:{state:"test",branch:"test-branch",base:"abcdef1234567",nextAction:"run tests"}});
 const wrapped=value=>({number:value.issue,body:["<!-- agent-task:v1 -->",String.fromCharCode(96).repeat(3)+"json",JSON.stringify(value),String.fromCharCode(96).repeat(3),"<!-- /agent-task:v1 -->"].join(String.fromCharCode(10))});
