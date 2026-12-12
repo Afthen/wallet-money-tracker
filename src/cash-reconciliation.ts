@@ -229,6 +229,62 @@ namespace WalletDomain {
     return { ...record, description: record.description.trim(), entries } as ValidatedTransactionRecord;
   }
 
+  export interface RestoreRecordLike {
+    id: string;
+  }
+
+  export interface RestorePlan<T extends RestoreRecordLike = RestoreRecordLike> {
+    toAdd: T[];
+    skipped: number;
+  }
+
+  export function validateBackup(
+    data: unknown,
+    denominations: readonly Denomination[]
+  ): ValidatedTransactionRecord[] {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+    }
+    const backup = data as Record<string, unknown>;
+    if (backup.app !== "Wallet Money Tracker" || backup.version !== 1 || !Array.isArray(backup.transactions)) {
+      throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
+    }
+    const seen = new Set<string>();
+    const records = backup.transactions.map(record => validateTransactionRecord(record, denominations));
+    for (const record of records) {
+      if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
+      seen.add(record.id);
+    }
+    return records;
+  }
+
+  export function stableSerialize(value: unknown): string | undefined {
+    if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(record[key])).join(",") + "}";
+    }
+    return JSON.stringify(value);
+  }
+
+  export function planBackupRestore<TExisting extends RestoreRecordLike, TIncoming extends RestoreRecordLike>(
+    existing: readonly TExisting[],
+    incoming: readonly TIncoming[]
+  ): RestorePlan<TIncoming> {
+    const byId = new Map<string, TExisting>(existing.map(item => [item.id, item]));
+    const toAdd: TIncoming[] = [];
+    let skipped = 0;
+    for (const record of incoming) {
+      const current = byId.get(record.id);
+      if (current && stableSerialize(current) !== stableSerialize(record)) {
+        throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
+      }
+      if (current) skipped++;
+      else toAdd.push(record);
+    }
+    return { toAdd, skipped };
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;

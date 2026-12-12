@@ -111,6 +111,19 @@ test("preserves imported history metadata during validation", () => {
   assert.equal(checked.sourceNetAmount, 40);
 });
 
+test("backup validation accepts an empty version-one backup", () => {
+  assert.deepEqual(validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), []);
+});
+
+test("restore equality is independent of nested object property order", () => {
+  const record = validRecord();
+  const reordered = Object.fromEntries(Object.entries(record).reverse());
+  reordered.entries = record.entries.map(entry => Object.fromEntries(Object.entries(entry).reverse()));
+  const plan = planBackupRestore([record], [reordered]);
+  assert.equal(plan.skipped, 1);
+  assert.deepEqual(plan.toAdd, []);
+});
+
 test("restore planning skips identical ids and adds only new records", () => {
   const existing = [validRecord()];
   const incoming = [validRecord(), validRecord({ id: "t-2", description: "New entry" })];

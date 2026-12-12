@@ -461,35 +461,13 @@ function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
 }
 function validateBackup(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data) || data.app !== "Wallet Money Tracker" || data.version !== 1 || !Array.isArray(data.transactions)) {
-    throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
-  }
-  const seen = new Set();
-  const records = data.transactions.map(validateTransactionRecord);
-  for (const record of records) {
-    if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
-    seen.add(record.id);
-  }
-  return records;
+  return domainFunctions.validateBackup(data, DENOMINATIONS);
 }
 function stableSerialize(value) {
-  if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
-  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
-  return JSON.stringify(value);
+  return domainFunctions.stableSerialize(value);
 }
 function planBackupRestore(existing, incoming) {
-  const byId = new Map(existing.map(item => [item.id, item]));
-  const toAdd = [];
-  let skipped = 0;
-  for (const record of incoming) {
-    const current = byId.get(record.id);
-    if (current && stableSerialize(current) !== stableSerialize(record)) {
-      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
-    }
-    if (current) skipped++;
-    else toAdd.push(record);
-  }
-  return { toAdd, skipped };
+  return domainFunctions.planBackupRestore(existing, incoming);
 }
 async function restoreBackupFile(file) {
   const data = JSON.parse(await file.text());
