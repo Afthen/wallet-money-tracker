@@ -119,7 +119,7 @@ namespace WalletStorage {
         digitalCents: 0,
         transactionCount: 0
       };
-      for (let index = 0; index < 9; index++) summary.counts[index] = (summary.counts[index] ?? 0) + delta.counts[index];
+      for (let index = 0; index < 9; index++) summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
       summary.digitalCents += delta.digitalCents;
       summary.transactionCount += delta.transactionCount;
       summaries.set(account, summary);
@@ -139,7 +139,7 @@ namespace WalletStorage {
           transactionCount: 0
         };
         for (let index = 0; index < 9; index++) {
-          summary.counts[index] = (summary.counts[index] ?? 0) + delta.counts[index];
+          summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
           if (!Number.isSafeInteger(summary.counts[index])) {
             tx.abort();
             return;
