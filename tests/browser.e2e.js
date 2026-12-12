@@ -612,7 +612,7 @@ async function main() {
       };
     });
     await largeHistoryPage.goto("http://127.0.0.1:4173");
-    await largeHistoryPage.locator("#totalBalance").getByText(/50,000\.00/).waitFor();
+    await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
     const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
     if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
     await largeHistoryPage.locator('[data-screen="ledgerScreen"]').click();
