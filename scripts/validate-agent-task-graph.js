@@ -85,7 +85,7 @@ function validateIntegrationQueue(nodes, context) {
     if (integration.status === "queued" && (integration.eligible !== false || integration.mergeGate === "held")) errors.push(prefix + "queued status must be ineligible with a free or released gate");
     if (integration.status === "eligible" && (integration.eligible !== true || integration.mergeGate !== "free" || blockers.length !== 0)) errors.push(prefix + "eligible status requires eligibility, no blockers, and a free gate");
     if (integration.status === "held" && (integration.eligible !== true || integration.mergeGate !== "held" || blockers.length !== 0)) errors.push(prefix + "held status requires eligibility, no blockers, and a held gate");
-    if (integration.status === "merged" && (integration.eligible !== true || integration.mergeGate !== "released" || !pr || pr.state !== "closed" || !pr.mergedAt)) errors.push(prefix + "merged status requires a merged PR and released gate");
+    if (integration.status === "merged" && (integration.eligible !== false || integration.mergeGate !== "released" || !pr || pr.state !== "closed" || !pr.mergedAt)) errors.push(prefix + "merged status requires an ineligible record, merged PR, and released gate");
     if (integration.mergeGate === "held") held.push({ issue: number, pullRequest: integration.pullRequest, targetBranch: integration.targetBranch });
     if (integration.status === "held" && integration.mergeGate !== "held") errors.push(prefix + "held status must hold the gate");
     if (integration.mergeGate === "held" && integration.status !== "held") errors.push(prefix + "a held gate requires held status");
