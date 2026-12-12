@@ -102,6 +102,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
       "index.html",
       "js/app.js",
       "js/domain.js",
+      "js/storage.js",
       "manifest.json",
       "service-worker.js"
     ].sort();
@@ -133,6 +134,10 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
 
 test("regression workflow retrieves and byte-verifies optional service-worker TypeScript output", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.match(workflow, /'tsconfig\.storage\.json'/);
+  assert.match(workflow, /'src\/storage\.ts'/);
+  assert.match(workflow, /cp js\/storage\.js \/tmp\/storage\.js\.committed/);
+  assert.match(workflow, /cmp --silent \/tmp\/storage\.js\.committed js\/storage\.js/);
   assert.match(workflow, /'tsconfig\.service-worker\.json'/);
   assert.match(workflow, /'src\/service-worker\.ts'/);
   assert.match(workflow, /cp service-worker\.js \/tmp\/service-worker\.js\.committed/);

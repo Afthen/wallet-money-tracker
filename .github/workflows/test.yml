@@ -24,7 +24,7 @@ jobs:
           script: |
             const fs = require('fs');
             const requiredPaths = ['.github/workflows/test.yml', 'index.html', 'css/app.css', 'package.json', 'js/app.js', 'scripts/ci-install-dependencies.sh', 'scripts/build-pages-site.js', 'tests/ci-install.test.js', 'tests/data-validation.test.js', 'tests/browser.e2e.js'];
-            const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/service-worker.ts', 'js/domain.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+            const optionalPaths = ['package-lock.json', 'tsconfig.json', 'tsconfig.build.json', 'tsconfig.storage.json', 'tsconfig.service-worker.json', 'types/domain.ts', 'tests/types/domain.contract.ts', 'tests/typescript.test.js', 'src/cash-reconciliation.ts', 'src/storage.ts', 'src/service-worker.ts', 'js/domain.js', 'js/storage.js', 'service-worker.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
             for (const path of [...requiredPaths, ...optionalPaths]) {
               let response;
               try {
@@ -51,6 +51,9 @@ jobs:
         run: |
           if [ -f tsconfig.build.json ]; then
             cp js/domain.js /tmp/domain.js.committed
+            if [ -f tsconfig.storage.json ]; then
+              cp js/storage.js /tmp/storage.js.committed
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
@@ -60,6 +63,13 @@ jobs:
               diff -u /tmp/domain.js.committed js/domain.js
               exit 1
             }
+            if [ -f tsconfig.storage.json ]; then
+              cmp --silent /tmp/storage.js.committed js/storage.js || {
+                echo "Committed js/storage.js differs from TypeScript compiler output."
+                diff -u /tmp/storage.js.committed js/storage.js
+                exit 1
+              }
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cmp --silent /tmp/service-worker.js.committed service-worker.js || {
                 echo "Committed service-worker.js differs from TypeScript compiler output."

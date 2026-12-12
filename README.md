@@ -38,7 +38,7 @@ Use the export control in the header to save a JSON backup outside the browser. 
 
 ## TypeScript runtime and development checks
 
-The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, recent-description suggestions, PHP currency formatting, and HTML escaping—are authored in `src/cash-reconciliation.ts` and emitted to `js/domain.js`. The service worker is authored in `src/service-worker.ts` and emitted to `service-worker.js`. Both generated browser scripts are compiler-verified in CI; the service worker uses the WebWorker type library in its own strict TypeScript configuration. Keep both generated files synchronized with their TypeScript sources:
+The migrated runtime domain functions—including cash reconciliation, movement and transaction totals, numeric/currency parsing, ledger-derived account composition, transfer construction, movement-mode inference, transaction validation, backup/restore planning, date normalization/filtering, ledger ordering, legacy TSV parsing, local date formatting, recent-description suggestions, PHP currency formatting, and HTML escaping—are authored in `src/cash-reconciliation.ts` and emitted to `js/domain.js`. The IndexedDB persistence layer is authored in `src/storage.ts` and emitted to `js/storage.js`. The service worker is authored in `src/service-worker.ts` and emitted to `service-worker.js`. All generated browser scripts are compiler-verified in CI; storage uses the DOM/IndexedDB types and the service worker uses the WebWorker type library in separate strict TypeScript configurations. Keep generated files synchronized with their TypeScript sources:
 
 ```bash
 npm run build:types
@@ -47,7 +47,7 @@ npm test
 npm run test:e2e
 ```
 
-The CI workflow checks that the committed `js/domain.js` and `service-worker.js` exactly match compiler output before running the existing Node and Chromium suites. Generated JavaScript remains necessary for browser execution; TypeScript is the maintained source for migrated logic.
+The CI workflow checks that the committed `js/domain.js`, `js/storage.js`, and `service-worker.js` exactly match compiler output before running the existing Node and Chromium suites. Generated JavaScript remains necessary for browser execution; TypeScript is the maintained source for migrated logic.
 
 Run the regression tests with Node.js 18 or newer:
 
