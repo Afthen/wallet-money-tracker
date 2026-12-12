@@ -289,3 +289,105 @@ test("partition detail uses the no-cash message and hides see-all for empty acti
   assert.equal(model.activityHTML, '<div class="empty-state">No transactions for this partition yet.</div>');
   assert.equal(model.seeAllHidden, true);
 });
+
+test("dashboard view model sorts partitions, escapes options, formats totals, and resets stale filters", () => {
+  const accounts = {
+    "Wallet <Main>": { total: 150, cash: 100, digital: 50, counts: denominations.map(() => 0) },
+    "Food & Bills": { total: 25.5, cash: 0, digital: 25.5, counts: denominations.map(() => 0) }
+  };
+  const renderedCards = [];
+  const renderedDetails = [];
+  const model = view.buildDashboardViewModel(accounts, {
+    total: 175.5, cash: 100, digital: 75.5
+  }, [], "Removed partition", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: (name, amount) => {
+      renderedCards.push([name, amount]);
+      return '<article data-account="' + escapeHTML(name) + '">' + amount + '</article>';
+    },
+    renderAccountDetail: (name, account) => {
+      renderedDetails.push([name, account.total]);
+      return '<section data-account="' + escapeHTML(name) + '"></section>';
+    },
+    renderTransaction: () => ""
+  });
+  assert.deepEqual(model.accountNames, ["Food & Bills", "Wallet <Main>"]);
+  assert.equal(model.selectedAccount, "all");
+  assert.equal(model.totalBalance, "₱175.50");
+  assert.equal(model.totalCashBalance, "₱100.00");
+  assert.equal(model.totalDigitalBalance, "₱75.50");
+  assert.equal(model.accountCount, "2 partitions");
+  assert.equal(model.transactionCount, "0 transactions");
+  assert.match(model.accountNameListHTML, /value="Wallet &lt;Main&gt;"/);
+  assert.match(model.accountNameListHTML, /value="Food &amp; Bills"/);
+  assert.deepEqual(renderedCards, [["Food & Bills", 25.5], ["Wallet <Main>", 150]]);
+  assert.deepEqual(renderedDetails, [["Food & Bills", 25.5], ["Wallet <Main>", 150]]);
+  assert.match(model.accountGridHTML, /data-account="Wallet &lt;Main&gt;"/);
+  assert.match(model.allAccountsHTML, /data-account="Food &amp; Bills"/);
+});
+
+test("dashboard view model preserves a valid selected partition and singular count", () => {
+  const model = view.buildDashboardViewModel({
+    Wallet: { total: 1, cash: 1, digital: 0, counts: denominations.map(() => 0) }
+  }, { total: 1, cash: 1, digital: 0 }, [], "Wallet", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: name => name,
+    renderAccountDetail: name => name,
+    renderTransaction: () => ""
+  });
+  assert.equal(model.selectedAccount, "Wallet");
+  assert.equal(model.accountCount, "1 partition");
+  assert.equal(model.accountGridHTML, "Wallet");
+  assert.equal(model.allAccountsHTML, "Wallet");
+});
+
+test("dashboard view model renders the six newest transactions only", () => {
+  const transactions = Array.from({ length: 8 }, (_, index) => ({
+    id: "recent-" + index,
+    date: "2026-01-01",
+    description: "Recent " + index,
+    entries: [{ account: "Wallet", counts: denominations.map(() => 0), digital: index }]
+  }));
+  const rendered = [];
+  const model = view.buildDashboardViewModel({}, {
+    total: 0, cash: 0, digital: 0
+  }, transactions, "all", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: () => "",
+    renderAccountDetail: () => "",
+    renderTransaction: (item, actions) => {
+      rendered.push({ id: item.id, actions });
+      return '<article data-id="' + item.id + '"></article>';
+    }
+  });
+  assert.deepEqual(rendered, [
+    { id: "recent-7", actions: false },
+    { id: "recent-6", actions: false },
+    { id: "recent-5", actions: false },
+    { id: "recent-4", actions: false },
+    { id: "recent-3", actions: false },
+    { id: "recent-2", actions: false }
+  ]);
+  assert.match(model.recentTransactionsHTML, /data-id="recent-7"/);
+  assert.doesNotMatch(model.recentTransactionsHTML, /data-id="recent-1"/);
+});
+
+test("dashboard view model preserves exact empty states", () => {
+  const model = view.buildDashboardViewModel({}, {
+    total: 0, cash: 0, digital: 0
+  }, [], "all", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: () => { throw new Error("No account should be rendered."); },
+    renderAccountDetail: () => { throw new Error("No account should be rendered."); },
+    renderTransaction: () => { throw new Error("No transaction should be rendered."); }
+  });
+  assert.equal(model.accountCount, "0 partitions");
+  assert.equal(model.accountGridHTML, '<div class="empty-state">No partitions yet.</div>');
+  assert.equal(model.accountNameListHTML, "");
+  assert.equal(model.allAccountsHTML, '<div class="empty-state">No partitions yet.</div>');
+  assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your recent activity will appear here.</div>');
+});
