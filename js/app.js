@@ -161,6 +161,30 @@ function localDateString(date = new Date()) {
   const day = String(date.getDate()).padStart(2, "0");
   return year + "-" + month + "-" + day;
 }
+function transactionDateKey(value) {
+  const raw = String(value ?? "").trim();
+  const iso = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  let year, month, day;
+  if (iso) {
+    year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]);
+  } else {
+    const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\\s*)?([A-Za-z]{3})\\s+(\\d{1,2})(?:,\\s*(\\d{4}))?$/i);
+    if (!legacy) return "";
+    const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+    month = months[legacy[1].toLowerCase()];
+    day = Number(legacy[2]);
+    year = legacy[3] ? Number(legacy[3]) : 2026;
+  }
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return "";
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) return "";
+  return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+}
+function matchesDateRange(value, start = "", end = "") {
+  if (!start && !end) return true;
+  const key = transactionDateKey(value);
+  return Boolean(key) && (!start || key >= start) && (!end || key <= end);
+}
 function formatMoney(value) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
 }
@@ -346,10 +370,13 @@ function render() {
 }
 function renderLedger() {
   const query = $("searchInput").value.trim().toLowerCase();
+  const startDate = $("dateFromFilter").value;
+  const endDate = $("dateToFilter").value;
   const filtered = [...transactions].sort((a, b) => { if (a.imported !== b.imported) return a.imported ? -1 : 1; if (a.imported && b.imported) return (a.sourceRow || 0) - (b.sourceRow || 0); return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0); }).reverse().filter(item => {
     const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
     const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
-    return accountMatch && textMatch;
+    const dateMatch = matchesDateRange(item.date, startDate, endDate);
+    return accountMatch && textMatch && dateMatch;
   });
   $("ledgerSummary").textContent = Math.min(filtered.length, ledgerLimit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown";
   $("ledgerTransactions").innerHTML = filtered.length ? filtered.slice(0, ledgerLimit).map(item => renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>';
@@ -691,6 +718,13 @@ async function init() {
       finally { event.target.value = ""; }
     });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
+    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => { ledgerLimit = 50; renderLedger(); }));
+    $("clearDateFilters").addEventListener("click", () => {
+      $("dateFromFilter").value = "";
+      $("dateToFilter").value = "";
+      ledgerLimit = 50;
+      renderLedger();
+    });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
     $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
@@ -749,5 +783,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();

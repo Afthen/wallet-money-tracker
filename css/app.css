@@ -120,3 +120,5 @@
   .account-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .account-detail-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.date-filter-row{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin-top:12px}.date-filter-row label{display:block;min-width:0;color:var(--muted);font-size:10px;font-weight:600}.date-filter-row input{display:block;width:100%;min-width:0;height:38px;margin-top:5px;padding:0 7px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:11px system-ui}.date-filter-row .text-button{height:38px;padding:0 4px;white-space:nowrap}@media(max-width:380px){.date-filter-row{grid-template-columns:1fr 1fr}.date-filter-row .text-button{grid-column:1/-1;justify-self:end;height:28px}}

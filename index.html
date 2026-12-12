@@ -49,6 +49,11 @@
       <section class="screen" id="ledgerScreen">
         <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
         <label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search description or partition"></label>
+        <div class="date-filter-row" aria-label="Filter transactions by date range">
+          <label>From<input id="dateFromFilter" type="date"></label>
+          <label>To<input id="dateToFilter" type="date"></label>
+          <button class="text-button" id="clearDateFilters" type="button">Clear dates</button>
+        </div>
         <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All partitions</button></div>
         <div class="ledger-summary" id="ledgerSummary"></div>
         <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
