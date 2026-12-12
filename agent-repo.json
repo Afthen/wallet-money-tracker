@@ -39,6 +39,12 @@
       "output": "service-worker.js",
       "buildScript": "build:types",
       "tsconfig": "tsconfig.service-worker.json"
+    },
+    {
+      "source": "src/movement-form.ts",
+      "output": "js/movement-form.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.movement-form.json"
     }
   ],
   "verification": [
@@ -72,5 +78,70 @@
       "command": "validateAgent",
       "scope": "Validate machine-readable repository metadata"
     }
-  ]
+  ],
+  "ci": {
+    "requiredFiles": [
+      ".github/workflows/test.yml",
+      "index.html",
+      "css/app.css",
+      "package.json",
+      "AGENTS.md",
+      "agent-repo.json",
+      "scripts/validate-agent-repo.js",
+      "tests/agent-repo.test.js",
+      "js/app.js",
+      "scripts/ci-install-dependencies.sh",
+      "scripts/build-pages-site.js",
+      "tests/ci-install.test.js",
+      "tests/data-validation.test.js",
+      "tests/browser.e2e.js"
+    ],
+    "optionalFiles": [
+      "package-lock.json",
+      "tsconfig.json",
+      "tsconfig.build.json",
+      "tsconfig.storage.json",
+      "tsconfig.view.json",
+      "tsconfig.movement-form.json",
+      "tsconfig.service-worker.json",
+      "types/domain.ts",
+      "tests/types/domain.contract.ts",
+      "tests/typescript.test.js",
+      "src/cash-reconciliation.ts",
+      "src/storage.ts",
+      "src/view.ts",
+      "src/movement-form.ts",
+      "src/service-worker.ts",
+      "js/domain.js",
+      "js/storage.js",
+      "js/view.js",
+      "js/movement-form.js",
+      "service-worker.js",
+      ".github/workflows/deploy-pages.yml",
+      "manifest.json",
+      "icons/icon.svg",
+      "icons/icon-192.png",
+      "icons/icon-512.png"
+    ]
+  },
+  "pages": {
+    "buildInputs": [
+      "package.json",
+      "scripts/build-pages-site.js"
+    ],
+    "assets": [
+      "index.html",
+      "manifest.json",
+      "service-worker.js",
+      "css/app.css",
+      "js/app.js",
+      "js/domain.js",
+      "js/storage.js",
+      "js/view.js",
+      "js/movement-form.js",
+      "icons/icon.svg",
+      "icons/icon-192.png",
+      "icons/icon-512.png"
+    ]
+  }
 }
