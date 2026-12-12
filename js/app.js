@@ -512,7 +512,9 @@ function validateTransactionRecord(item) {
     const cashAmount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0);
     if (!Number.isSafeInteger(cashAmount)) throw new Error("The calculated physical cash amount exceeds the safe integer range.");
     const amount = cashAmount + digital;
-    if (!Number.isSafeInteger(Math.round(amount * 100))) throw new Error("The calculated movement amount exceeds the safe cent-precision range.");
+    const cents = amount * 100;
+    const roundedCents = Math.round(cents);
+    if (!Number.isSafeInteger(roundedCents) || Math.abs(cents - roundedCents) > 1e-7) throw new Error("The calculated movement amount must use whole cents within the safe precision range.");
     return { ...entry, account: entry.account.trim(), counts, digital, amount };
   });
   return { ...item, description: item.description.trim(), entries };
