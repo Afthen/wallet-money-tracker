@@ -13,6 +13,13 @@ namespace WalletMovementForm {
     formatMoney(value: number): string;
   }
 
+
+  export interface MovementRowHelpers extends MovementFormHelpers {
+    createTemplateContainer(): HTMLDivElement;
+    renderTemplate(account: string): string;
+    updateTotals(): void;
+  }
+
   export function setMovementMode(card: HTMLElement, mode: string): void {
     card.querySelector<HTMLSelectElement>(".movement-mode")!.value = mode;
     card.querySelector<HTMLElement>(".digital-field")!.hidden = mode === "cash";
@@ -21,6 +28,30 @@ namespace WalletMovementForm {
     denominations.open = mode !== "digital";
   }
 
+
+
+  export function addMovementRow(rows: HTMLElement, account: string, helpers: MovementRowHelpers): HTMLElement {
+    const templateContainer = helpers.createTemplateContainer();
+    templateContainer.innerHTML = helpers.renderTemplate(account);
+    const card = templateContainer.firstElementChild as HTMLElement;
+    card.querySelector<HTMLButtonElement>(".remove-movement")!.addEventListener("click", () => {
+      if (rows.children.length > 1) {
+        card.remove();
+        helpers.updateTotals();
+      }
+    });
+    card.querySelectorAll<HTMLInputElement>("input").forEach(input =>
+      input.addEventListener("input", () => helpers.updateTotals())
+    );
+    card.querySelector<HTMLSelectElement>(".movement-mode")!.addEventListener("change", event => {
+      setMovementMode(card, (event.target as HTMLSelectElement).value);
+      helpers.updateTotals();
+    });
+    setMovementMode(card, "digital");
+    rows.appendChild(card);
+    helpers.updateTotals();
+    return card;
+  }
 
   export function updateMovementTotals(
     container: HTMLElement,
