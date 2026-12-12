@@ -141,6 +141,45 @@ namespace WalletDomain {
     return { cash, digital, total: cash + digital };
   }
 
+  export type DenominationCountTuple = [number, number, number, number, number, number, number, number, number];
+
+  export interface DigitalTransferMovement {
+    account: string;
+    counts: DenominationCountTuple;
+    digital: number;
+    amount: number;
+  }
+
+  export type DigitalTransferTuple = [DigitalTransferMovement, DigitalTransferMovement];
+
+  export type MovementMode = "digital" | "cash" | "mixed";
+
+  export function inferMovementMode(entry: MovementLike | null | undefined): MovementMode {
+    const counts = entry?.counts;
+    const hasCash = Array.isArray(counts) && counts.some(value => numeric(value) !== 0);
+    const hasDigital = numeric(entry?.digital) !== 0;
+    return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
+  }
+
+  export function buildDigitalTransfer(
+    source: unknown,
+    destination: unknown,
+    amount: unknown,
+    denominations: readonly Denomination[]
+  ): DigitalTransferTuple {
+    const from = String(source ?? "").trim();
+    const to = String(destination ?? "").trim();
+    const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
+    if (!from || !to) throw new Error("Choose both a source and destination partition.");
+    if (from.toLocaleLowerCase() === to.toLocaleLowerCase()) throw new Error("Source and destination must be different partitions.");
+    if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
+    const counts = Array(denominations.length).fill(0) as DenominationCountTuple;
+    return [
+      { account: from, counts: [...counts] as DenominationCountTuple, digital: -value, amount: -value },
+      { account: to, counts: [...counts] as DenominationCountTuple, digital: value, amount: value }
+    ];
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;
