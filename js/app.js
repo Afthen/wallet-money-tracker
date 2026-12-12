@@ -68,15 +68,10 @@ function saveTransaction(item) {
   });
 }
 function moneyNumber(value) {
-  const raw = String(value ?? "").trim();
-  if (!raw || raw === "—" || raw === "-") return 0;
-  const negative = /\(.*\)/.test(raw) || /^-/.test(raw);
-  const number = Number(raw.replace(/[₱,\s()]/g, ""));
-  return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
+  return domainFunctions.moneyNumber(value);
 }
 function numeric(value) {
-  const n = Number(String(value ?? "").trim());
-  return Number.isFinite(n) ? n : 0;
+  return domainFunctions.numeric(value);
 }
 function parseLegacyTSV(text) {
   const normalizedText = text.replace(/^\uFEFF/, "");
@@ -776,5 +771,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { moneyNumber, numeric, validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();
