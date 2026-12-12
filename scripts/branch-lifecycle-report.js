@@ -1,0 +1,78 @@
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+function supersededByMergedPr(pr, prsByNumber) {
+  const ids = Array.isArray(pr.supersededByPrNumbers) ? pr.supersededByPrNumbers : [];
+  return ids.filter(number => { const candidate = prsByNumber.get(number); return !!candidate && !!candidate.mergedAt; });
+}
+function buildBranchLifecycleReport(snapshot) {
+  const errors = [];
+  if (!snapshot || typeof snapshot !== "object") return { errors: ["snapshot must be an object"] };
+  const defaultBranch = snapshot.defaultBranch;
+  const branches = Array.isArray(snapshot.branches) ? snapshot.branches : [];
+  const prs = Array.isArray(snapshot.pullRequests) ? snapshot.pullRequests : [];
+  const issues = Array.isArray(snapshot.issues) ? snapshot.issues : [];
+  const comparisons = Array.isArray(snapshot.comparisons) ? snapshot.comparisons : [];
+  if (typeof defaultBranch !== "string" || !defaultBranch) errors.push("defaultBranch must be a non-empty string");
+  if (!branches.some(branch => branch.name === defaultBranch)) errors.push("default branch is missing from branch snapshot");
+  const branchNames = new Set();
+  for (const item of branches) { if (!item || typeof item.name !== "string" || !item.name || typeof item.sha !== "string" || !item.sha) errors.push("every branch requires a name and SHA"); else if (branchNames.has(item.name)) errors.push("duplicate branch name: " + item.name); else branchNames.add(item.name); }
+  const prsByNumber = new Map(), prsByHead = new Map();
+  for (const pr of prs) {
+    if (!pr || !Number.isInteger(pr.number) || typeof pr.headRef !== "string" || typeof pr.headSha !== "string") { errors.push("every PR requires a number, headRef, and headSha"); continue; }
+    prsByNumber.set(pr.number, pr);
+    if (pr.headRepo && snapshot.repositoryFullName && pr.headRepo !== snapshot.repositoryFullName) continue;
+    if (!prsByHead.has(pr.headRef)) prsByHead.set(pr.headRef, []);
+    prsByHead.get(pr.headRef).push(pr);
+  }
+  const ownersByBranch = new Map();
+  for (const issue of issues) {
+    const metadata = issue && issue.taskMetadata;
+    const branchName = metadata && metadata.checkpoint && metadata.checkpoint.branch;
+    if (typeof branchName !== "string" || !branchName) continue;
+    if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
+    ownersByBranch.get(branchName).push(issue.number);
+  }
+  const comparisonByBranch = new Map(comparisons.filter(item => item && typeof item.branch === "string").map(item => [item.branch, item]));
+  const report = [];
+  for (const branch of branches) {
+    if (branch.name === defaultBranch) continue;
+    const related = prsByHead.get(branch.name) || [];
+    const exact = related.filter(pr => pr.headSha === branch.sha);
+    const owners = ownersByBranch.get(branch.name) || [];
+    const linkedIssues = related.flatMap(pr => Array.isArray(pr.linkedIssueNumbers) ? pr.linkedIssueNumbers : []);
+    const issueNumbers = [...new Set([...owners, ...linkedIssues])].sort((a,b) => a-b);
+    let status = "unclassified", safeForOwnerCleanup = false, reason = "";
+    if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; }
+    else if (exact.some(pr => !!pr.mergedAt)) { status = "merged-pr"; safeForOwnerCleanup = true; reason = "branch tip exactly matches a merged PR head; no post-PR commits"; }
+    else if (exact.some(pr => pr.state === "closed" && !pr.mergedAt)) {
+      const superseders = exact.flatMap(pr => supersededByMergedPr(pr, prsByNumber));
+      if (superseders.length) { status = "superseded-closed-pr"; safeForOwnerCleanup = true; reason = "closed PR branch is explicitly superseded by merged PR(s) #" + [...new Set(superseders)].join(", #"); }
+      else { status = "closed-unmerged-preserve"; reason = "closed PR has no verified merged superseder"; }
+    } else if (related.length) { status = "branch-tip-after-pr-head"; reason = "branch tip differs from its associated PR head; post-PR commits require review"; }
+    else if (owners.length) { status = "task-owned-no-pr"; reason = "task metadata names this branch, but no PR head is associated"; }
+    else {
+      const comparison = comparisonByBranch.get(branch.name);
+      if (!comparison) { status = "untracked-no-comparison"; reason = "no PR, task owner, or main comparison evidence"; }
+      else if (comparison.aheadBy === 0) { status = "fully-contained-in-main"; safeForOwnerCleanup = true; reason = "branch has no commits ahead of main"; }
+      else { status = "untracked-with-unique-commits"; reason = "branch has commits not contained in main; preserve for manual review"; }
+    }
+    const comparison = comparisonByBranch.get(branch.name);
+    report.push({ name: branch.name, sha: branch.sha, status, safeForOwnerCleanup, reason, issueNumbers, prNumbers: related.map(pr => pr.number).sort((a,b)=>a-b), aheadBy: comparison ? comparison.aheadBy : null, behindBy: comparison ? comparison.behindBy : null, changedPathCount: comparison ? comparison.changedPathCount : null, sensitivePathWarning: !!(comparison && comparison.sensitivePathWarning) });
+  }
+  report.sort((a,b)=>a.name.localeCompare(b.name));
+  const counts = {};
+  for (const item of report) counts[item.status] = (counts[item.status] || 0) + 1;
+  const cleanupCandidates = report.filter(item => item.safeForOwnerCleanup).map(({name,sha,status,reason,issueNumbers,prNumbers})=>({name,sha,status,reason,issueNumbers,prNumbers}));
+  return { ok: errors.length === 0, defaultBranch, summary: { totalBranches: branches.length, nonMainBranches: report.length, pullRequests: prs.length, trackedIssues: issues.length, cleanupCandidateCount: cleanupCandidates.length, counts }, branches: report, cleanupCandidates, errors };
+}
+function main() {
+  const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/branch-lifecycle/representative.json");
+  let snapshot;
+  try { snapshot = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ok:false,errors:["cannot read branch snapshot: "+error.message]})+String.fromCharCode(10)); process.exitCode=2; return; }
+  const report = buildBranchLifecycleReport(snapshot);
+  process.stdout.write(JSON.stringify(report)+String.fromCharCode(10));
+  if (!report.ok) process.exitCode=1;
+}
+if (require.main === module) main();
+module.exports = { buildBranchLifecycleReport, supersededByMergedPr };
