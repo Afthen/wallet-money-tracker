@@ -151,6 +151,22 @@ var WalletDomain;
         return { ...record, description: record.description.trim(), entries };
     }
     WalletDomain.validateTransactionRecord = validateTransactionRecord;
+    function mergeEditedTransaction(current, description, date, editedEntries, denominations) {
+        const previousByPartition = new Map();
+        current.entries.forEach(entry => {
+            if (!previousByPartition.has(entry.account))
+                previousByPartition.set(entry.account, []);
+            previousByPartition.get(entry.account).push(entry);
+        });
+        const entries = editedEntries.map(entry => {
+            if (!entry.account)
+                throw new Error("Every movement needs a partition name.");
+            const previous = previousByPartition.get(entry.account)?.shift();
+            return previous ? { ...previous, ...entry } : entry;
+        });
+        return validateTransactionRecord({ ...current, description, date, entries }, denominations);
+    }
+    WalletDomain.mergeEditedTransaction = mergeEditedTransaction;
     function validateBackup(data, denominations) {
         if (!data || typeof data !== "object" || Array.isArray(data)) {
             throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
