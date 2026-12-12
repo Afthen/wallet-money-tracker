@@ -41,9 +41,9 @@ jobs:
               per_page: 100
             });
             const snapshot = issues
-              .filter(issue => !issue.pull_request)
+              .filter(issue => !issue.pull_request || (issue.body || "").includes("<!-- agent-task:v1 -->"))
               .map(({ number, title, state, body }) => ({ number, title, state, body }));
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info(`Retrieved validator at ${context.sha}; captured ${snapshot.length} issues. No issue or repository state is modified.`);
+            core.info(`Retrieved validator at ${context.sha}; captured ${snapshot.length} task-bearing issue/PR records. Ordinary PRs without task metadata are excluded. No issue or repository state is modified.`);
       - name: Validate hierarchy, readiness, and write-set ownership
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json
