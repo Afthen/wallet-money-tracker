@@ -88,6 +88,30 @@ namespace WalletView {
     return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
   }
 
+
+  export interface CashReconciliationViewData {
+    expectedTotal: number;
+    countedTotal: number;
+    variance: number;
+    denominationDetails: Array<{
+      denomination: number;
+      expected: number;
+      counted: number;
+      difference: number;
+    }>;
+  }
+
+  export function renderReconciliationResult(
+    comparison: CashReconciliationViewData,
+    helpers: Pick<ViewHelpers, "formatMoney">
+  ): string {
+    const mismatches = comparison.denominationDetails.filter(item => item.difference !== 0);
+    const mismatchHTML = mismatches.length
+      ? '<div class="reconcile-mismatches">' + mismatches.map(item => '<div><span>₱' + item.denomination + '</span><span>Ledger ' + item.expected + ' · Counted ' + item.counted + ' · ' + (item.difference > 0 ? "+" : "") + item.difference + '</span></div>').join("") + '</div>'
+      : '<p class="reconcile-match-note">All denomination counts match.</p>';
+    return '<div class="reconcile-totals"><span>Ledger cash<b>' + helpers.formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + helpers.formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (comparison.variance === 0 ? "balanced" : "unbalanced") + '">' + (comparison.variance > 0 ? "Over by " : comparison.variance < 0 ? "Short by " : "Balanced · ") + helpers.formatMoney(Math.abs(comparison.variance)) + '</strong>' + mismatchHTML;
+  }
+
   export interface LedgerRecord {
     id: string;
     date: string;
