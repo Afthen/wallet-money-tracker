@@ -1,0 +1,20 @@
+[
+  {
+    "number": 100,
+    "title": "fixture",
+    "state": "open",
+    "body": "<!-- agent-task:v1 -->\n```json\n{\n  \"schemaVersion\": 1,\n  \"issue\": 100,\n  \"parent\": null,\n  \"children\": [\n    101,\n    102\n  ],\n  \"dependencies\": [],\n  \"writeSet\": [],\n  \"sharedResources\": [],\n  \"readiness\": \"ready\",\n  \"blockers\": [],\n  \"checkpoint\": {\n    \"state\": \"fixture\",\n    \"branch\": \"fixture\",\n    \"base\": \"abcdef1234567\",\n    \"nextAction\": \"run\"\n  }\n}\n```\n<!-- /agent-task:v1 -->"
+  },
+  {
+    "number": 101,
+    "title": "fixture",
+    "state": "open",
+    "body": "<!-- agent-task:v1 -->\n```json\n{\n  \"schemaVersion\": 1,\n  \"issue\": 101,\n  \"parent\": 100,\n  \"children\": [],\n  \"dependencies\": [],\n  \"writeSet\": [\n    \"src/a.ts\"\n  ],\n  \"sharedResources\": [],\n  \"readiness\": \"ready\",\n  \"blockers\": [],\n  \"checkpoint\": {\n    \"state\": \"fixture\",\n    \"branch\": \"fixture\",\n    \"base\": \"abcdef1234567\",\n    \"nextAction\": \"run\"\n  }\n}\n```\n<!-- /agent-task:v1 -->"
+  },
+  {
+    "number": 102,
+    "title": "fixture",
+    "state": "open",
+    "body": "<!-- agent-task:v1 -->\n```json\n{\n  \"schemaVersion\": 1,\n  \"issue\": 102,\n  \"parent\": 100,\n  \"children\": [],\n  \"dependencies\": [],\n  \"writeSet\": [\n    \"src/b.ts\"\n  ],\n  \"sharedResources\": [],\n  \"readiness\": \"ready\",\n  \"blockers\": [],\n  \"checkpoint\": {\n    \"state\": \"fixture\",\n    \"branch\": \"fixture\",\n    \"base\": \"abcdef1234567\",\n    \"nextAction\": \"run\"\n  }\n}\n```\n<!-- /agent-task:v1 -->"
+  }
+]
