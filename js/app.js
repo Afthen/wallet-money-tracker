@@ -196,7 +196,8 @@ function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
 function getAccountComposition(records = transactions) {
-  const accounts = {};
+  // Partition names are user data; a null-prototype map keeps names like __proto__ safe.
+  const accounts = Object.create(null);
   records.forEach(item => item.entries.forEach(entry => {
     if (!accounts[entry.account]) accounts[entry.account] = { counts: Array(DENOMINATIONS.length).fill(0), digital: 0 };
     (Array.isArray(entry.counts) ? entry.counts : []).forEach((count, index) => { if (index < DENOMINATIONS.length) accounts[entry.account].counts[index] += numeric(count); });

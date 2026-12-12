@@ -153,6 +153,23 @@ test("partition composition separates physical denominations from digital balanc
   assert.equal(composition["Bank / savings"].total, 250.25);
 });
 
+test("partition aggregation supports names that collide with Object prototype properties", () => {
+  const zero = Array(9).fill(0);
+  const records = [{ entries: [
+    { account: "__proto__", counts: [0,0,0,0,1,0,0,0,0], digital: 10 },
+    { account: "constructor", counts: zero, digital: 20 },
+    { account: "toString", counts: [0,0,0,1,0,0,0,0,0], digital: 0 }
+  ] }];
+  const composition = getAccountComposition(records);
+  assert.deepEqual(Object.keys(composition).sort(), ["__proto__", "constructor", "toString"]);
+  assert.equal(composition["__proto__"].cash, 50);
+  assert.equal(composition["__proto__"].digital, 10);
+  assert.equal(composition["__proto__"].total, 60);
+  assert.equal(composition.constructor.total, 20);
+  assert.equal(composition.toString.total, 100);
+  assert.equal(getTotalComposition(records).total, 180);
+});
+
 test("guided digital transfers create equal and opposite movements", () => {
   const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
   assert.equal(entries.length, 2);
