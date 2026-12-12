@@ -66,3 +66,8 @@ Imported records and new entries are stored in the browser's IndexedDB on the de
 
 
 - Activity supports inclusive calendar date-range filters. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
+## Formula-reference alignment
+
+The restored formula-version export has been reviewed against the app's ledger calculations. Its columns are Date (A), Description (B), Partition (C), nine physical denominations (D:L), digital value (M), calculated Amount (N), and grouped Net Amount (O). The app uses the same denomination order and calculates each movement from the nine signed denomination counts plus the digital amount; transaction totals are derived from grouped movements rather than stored as independent balances.
+
+The formula-generated partition summary carries a blank Partition cell forward as the row's Description. The app preserves that fallback when importing the compatible plaintext export. The formula export's row-level Amount formula, however, returns blank when Partition is blank, while the summary rollup still includes those denomination/digital movements under the Description fallback. This is a difference between the spreadsheet's row display and its summary rollup, not a reason to discard those movements. A synthetic regression test protects the app's summary-compatible fallback. The formula-version export remains a reference only and is rejected as an import source.
