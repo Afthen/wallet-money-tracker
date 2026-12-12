@@ -374,12 +374,20 @@ namespace WalletDomain {
     existing: readonly TExisting[],
     incoming: readonly TIncoming[]
   ): RestorePlan<TIncoming> {
+    const comparable = (value: RestoreRecordLike): unknown => {
+      const record = { ...(value as unknown as Record<string, unknown>) };
+      // These fields are rebuildable IndexedDB projections, not owner-authored ledger data.
+      delete record.dateKey;
+      delete record.accountDateKeys;
+      delete record.sortKey;
+      return record;
+    };
     const byId = new Map<string, TExisting>(existing.map(item => [item.id, item]));
     const toAdd: TIncoming[] = [];
     let skipped = 0;
     for (const record of incoming) {
       const current = byId.get(record.id);
-      if (current && stableSerialize(current) !== stableSerialize(record)) {
+      if (current && stableSerialize(comparable(current)) !== stableSerialize(comparable(record))) {
         throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
       }
       if (current) skipped++;
