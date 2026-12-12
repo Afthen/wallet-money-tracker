@@ -55,3 +55,21 @@ test("agent operating instructions discover the executable repository contract",
   assert.match(instructions, /agent-repo\.json/);
   assert.match(instructions, /npm run validate:agent/);
 });
+
+test("manifest includes the current movement-form generated runtime", () => {
+  assert.ok(manifest.generatedArtifacts.some(artifact =>
+    artifact.source === "src/movement-form.ts" &&
+    artifact.output === "js/movement-form.js" &&
+    artifact.tsconfig === "tsconfig.movement-form.json"
+  ));
+});
+
+test("rejects absolute and parent-traversal artifact paths", () => {
+  const traversal = structuredClone(manifest);
+  traversal.generatedArtifacts[0].source = "../../outside.ts";
+  assert.ok(validateAgentRepository(root, traversal).some(error => error.includes("source must be a repository-relative path")));
+
+  const absolute = structuredClone(manifest);
+  absolute.generatedArtifacts[0].tsconfig = path.resolve(root, "tsconfig.build.json");
+  assert.ok(validateAgentRepository(root, absolute).some(error => error.includes("tsconfig must be a repository-relative path")));
+});
