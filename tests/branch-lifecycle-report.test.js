@@ -25,3 +25,5 @@ test("fails when an active PR has no real issue link",()=>{const s=fixture();s.p
 test("passes when an active PR references a real issue",()=>{const s=fixture();s.pullRequests[3].linkedIssueNumbers=[102];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.equal(r.branches.find(x=>x.name==="feature/active").traceabilityGap,false);});
 
 test("closed task issues do not claim active branch ownership",()=>{const s=fixture();s.issues[0].state="closed";const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/task-owned");assert.equal(b.traceabilityGap,true);assert.deepEqual(b.issueNumbers,[]);});
+
+test("closed task metadata cannot satisfy active PR issue-link enforcement",()=>{const s=fixture();s.issues[0].state="closed";s.issues[0].taskMetadata.checkpoint.branch="feature/active";s.pullRequests[3].linkedIssueNumbers=[999];const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/active");assert.equal(b.traceabilityGap,true);assert.ok(r.errors.some(x=>x.includes("active PR branch feature/active")));});
