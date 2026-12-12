@@ -6,6 +6,74 @@ const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
+function installUxInstrumentation() {
+  window.__fullLedgerReads = 0;
+  window.__uxResults = [];
+  window.__uxActiveTask = null;
+  const recordScreen = () => {
+    const active = window.__uxActiveTask;
+    const screen = document.querySelector(".screen.active")?.id;
+    if (!active || !screen || screen === active.lastScreen) return;
+    if (active.lastScreen) active.screenTransitions += 1;
+    active.lastScreen = screen;
+    active.screens.add(screen);
+  };
+  document.addEventListener("click", event => {
+    const active = window.__uxActiveTask;
+    const target = event.target;
+    if (active && target instanceof Element &&
+        !target.closest("input:not([type=hidden]),select,textarea,label")) active.taps += 1;
+  }, true);
+  document.addEventListener("focusin", event => {
+    const active = window.__uxActiveTask;
+    const target = event.target;
+    if (active && target instanceof Element && target.matches("input:not([type=hidden]),select,textarea")) active.taps += 1;
+  }, true);
+  window.addEventListener("error", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.errors += 1;
+  });
+  window.addEventListener("unhandledrejection", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.errors += 1;
+  });
+  const nativeConfirm = window.confirm.bind(window);
+  window.confirm = message => {
+    if (window.__uxActiveTask) {
+      window.__uxActiveTask.confirmations += 1;
+      window.__uxActiveTask.taps += 1;
+    }
+    return nativeConfirm(message);
+  };
+  new MutationObserver(recordScreen).observe(document.documentElement, {
+    subtree: true, attributes: true, attributeFilter: ["class"]
+  });
+  window.__uxBeginTask = name => {
+    window.__uxActiveTask = {
+      name, startedAt: performance.now(), taps: 0, screenTransitions: 0,
+      screens: new Set(), lastScreen: null, confirmations: 0, errors: 0
+    };
+    recordScreen();
+  };
+  window.__uxEndTask = () => {
+    recordScreen();
+    const active = window.__uxActiveTask;
+    if (!active) throw new Error("No active UX task to finish.");
+    const result = {
+      name: active.name, completed: true, taps: active.taps,
+      screenTransitions: active.screenTransitions, screens: [...active.screens],
+      confirmations: active.confirmations, errors: active.errors,
+      elapsedMs: Math.round(performance.now() - active.startedAt)
+    };
+    window.__uxResults.push(result);
+    window.__uxActiveTask = null;
+    return result;
+  };
+  const originalGetAll = IDBObjectStore.prototype.getAll;
+  IDBObjectStore.prototype.getAll = function (...args) {
+    if (this.name === "transactions") window.__fullLedgerReads++;
+    return originalGetAll.apply(this, args);
+  };
+}
+
 async function main() {
   const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -22,55 +90,10 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
-  await page.addInitScript(() => {
-    window.__fullLedgerReads = 0;
-    window.__uxResults = [];
-    window.__uxActiveTask = null;
-    const recordScreen = () => {
-      const active = window.__uxActiveTask;
-      const screen = document.querySelector(".screen.active")?.id;
-      if (active && screen) active.screens.add(screen);
-    };
-    document.addEventListener("click", event => {
-      const active = window.__uxActiveTask;
-      const target = event.target instanceof Element ? event.target.closest("button,[role=button],a") : null;
-      if (active && target) active.taps += 1;
-    }, true);
-    document.addEventListener("focusin", event => {
-      const active = window.__uxActiveTask;
-      const target = event.target;
-      if (active && target instanceof Element && target.matches("input:not([type=hidden]),select,textarea")) active.taps += 1;
-    }, true);
-    new MutationObserver(recordScreen).observe(document.documentElement, {
-      subtree: true, attributes: true, attributeFilter: ["class"]
-    });
-    window.__uxBeginTask = name => {
-      window.__uxActiveTask = { name, startedAt: performance.now(), taps: 0, screens: new Set() };
-      recordScreen();
-    };
-    window.__uxEndTask = () => {
-      recordScreen();
-      const active = window.__uxActiveTask;
-      if (!active) throw new Error("No active UX task to finish.");
-      const result = {
-        name: active.name,
-        taps: active.taps,
-        screenTransitions: Math.max(0, active.screens.size - 1),
-        screens: [...active.screens],
-        elapsedMs: Math.round(performance.now() - active.startedAt)
-      };
-      window.__uxResults.push(result);
-      window.__uxActiveTask = null;
-      return result;
-    };
-    const originalGetAll = IDBObjectStore.prototype.getAll;
-    IDBObjectStore.prototype.getAll = function (...args) {
-      if (this.name === "transactions") window.__fullLedgerReads++;
-      return originalGetAll.apply(this, args);
-    };
-  });
+  await page.addInitScript(installUxInstrumentation);
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
+  const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
     const bounds = await locator.boundingBox();
     if (!bounds || bounds.width < 44 || bounds.height < 44) {
@@ -471,6 +494,7 @@ async function main() {
 
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
+    await offlinePage.addInitScript(installUxInstrumentation);
     const offlineErrors = [];
     const offlineConsole = [];
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
@@ -515,6 +539,7 @@ async function main() {
     if (!cachedShell.names.includes("wallet-money-tracker-v44")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
+    await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await offlinePage.locator("#descriptionInput").fill("Offline persistence check");
     await offlinePage.locator("#dateInput").fill("2026-01-02");
@@ -523,6 +548,7 @@ async function main() {
     await offlineMovement.locator(".digital-input").fill("42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.setOffline(true);
     await offlinePage.reload({ waitUntil: "domcontentloaded" });
     await offlinePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
@@ -530,6 +556,18 @@ async function main() {
     await offlinePage.locator("#recentTransactions").getByText("Offline persistence check").waitFor();
     if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
     await offlineContext.setOffline(false);
+    await offlinePage.evaluate(() => window.__uxBeginTask("create-cash-only-transaction"));
+    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await offlinePage.locator("#descriptionInput").fill("Cash-only entry check");
+    const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("New transactions did not default to the most recently used partition.");
+    }
+    await cashOnlyMovement.locator(".movement-mode").selectOption("cash");
+    await cashOnlyMovement.locator('[data-denom="1000"]').fill("1");
+    await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
     const migrationContext = await browser.newContext({ serviceWorkers: "block" });
@@ -673,6 +711,8 @@ async function main() {
     const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
     if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
     await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await largeHistoryPage.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    await largeHistoryPage.locator("#historyMonth").waitFor({ state: "visible" });
     await largeHistoryPage.locator("#historyMonth").fill("2026-03");
     await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
@@ -695,18 +735,19 @@ async function main() {
     await largeHistoryContext.close();
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
-    const uxMetrics = await page.evaluate(() => window.__uxResults);
-    if (uxMetrics.length !== 6) throw new Error("Expected six instrumented UX tasks; received " + uxMetrics.length);
-    if (uxMetrics.some(metric => !Number.isFinite(metric.taps) || !Number.isFinite(metric.elapsedMs))) {
-      throw new Error("UX benchmark emitted an invalid interaction metric.");
+    const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
+    if (uxMetrics.length !== 8) throw new Error("Expected eight instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
+        !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
+      throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
     }
     process.stdout.write("UX_BENCHMARK " + JSON.stringify({
       schemaVersion: 1,
       commit: process.env.GITHUB_SHA || "local",
       timing: "Playwright elapsed-time proxy, not human task time",
-      interactionDefinition: "button/link clicks plus form-control focus events",
+      interactionDefinition: "non-form-control clicks, form-control focus, and confirmation dialogs",
       tasks: uxMetrics
-    }) + "\\n");
+    }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
     await context.close();
