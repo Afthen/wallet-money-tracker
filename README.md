@@ -20,7 +20,7 @@ A modern, Android-first personal money tracker built with plain HTML and CSS, wi
 - Includes deterministic Node regression tests for backup validation and ledger accounting, plus static checks for duplicate HTML IDs, unresolved JavaScript ID references, remote app dependencies, and responsive breakpoints.
 - Uses a service worker to cache only the app shell; historical export files are not fetched or cached by the app.
 - Avoids remote font/CDN dependencies.
-- Renders the newest 50 history rows first; older rows load on demand.
+- Loads Home balances from rebuildable per-account summaries and only the recent activity needed for the screen. Activity uses IndexedDB date/account indexes for bounded queries; the app does not load the entire ledger into memory at startup.
 
 ## Historical import
 
