@@ -2,7 +2,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const {validateTaskGraph,pathsOverlap}=require("../scripts/validate-agent-task-graph");
 const fixture=name=>JSON.parse(fs.readFileSync(path.join(__dirname,"fixtures/agent-task-graph",name),"utf8"));
 const metadata=(issue,parent,children,writeSet=[],sharedResources=[])=>({schemaVersion:1,issue,parent,children,dependencies:[],writeSet,sharedResources,readiness:"ready",blockers:[],checkpoint:{state:"test",branch:"test-branch",base:"abcdef1234567",nextAction:"run tests"}});
-const wrapped=value=>({number:value.issue,body:"<!-- agent-task:v1 -->\\n"+String.fromCharCode(96).repeat(3)+"json\\n"+JSON.stringify(value)+"\\n"+String.fromCharCode(96).repeat(3)+"\\n<!-- /agent-task:v1 -->"});
+const wrapped=value=>({number:value.issue,body:["<!-- agent-task:v1 -->",String.fromCharCode(96).repeat(3)+"json",JSON.stringify(value),String.fromCharCode(96).repeat(3),"<!-- /agent-task:v1 -->"].join(String.fromCharCode(10))});
 test("accepts reciprocal hierarchy with disjoint active write sets",()=>assert.deepEqual(validateTaskGraph(fixture("valid-disjoint.json")),[]));
 test("rejects exact and ancestor/descendant write-set collisions",()=>{const e=validateTaskGraph(fixture("overlap.json"));assert.ok(e.some(x=>x.includes("write-set collision")&&x.includes("#101")&&x.includes("#102")));assert.equal(pathsOverlap("src/module/","src/module/file.ts"),true);assert.equal(pathsOverlap("src/a.ts","src/b.ts"),false);});
 test("rejects missing reciprocal links",()=>{const e=validateTaskGraph([wrapped(metadata(201,200,[])),wrapped(metadata(200,null,[]))]);assert.ok(e.some(x=>x.includes("does not list this child")));});
