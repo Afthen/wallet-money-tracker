@@ -458,31 +458,7 @@ async function exportBackup() {
 }
 
 function validateTransactionRecord(item) {
-  if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("A transaction must be an object.");
-  if (typeof item.id !== "string" || !item.id.trim()) throw new Error("Every transaction needs a non-empty id.");
-  if (typeof item.description !== "string" || !item.description.trim()) throw new Error("Every transaction needs a description.");
-  if (typeof item.date !== "string" || !item.date.trim()) throw new Error("Every transaction needs a date.");
-  if (!Array.isArray(item.entries) || !item.entries.length) throw new Error("Every transaction needs at least one partition movement.");
-  const entries = item.entries.map((entry, index) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Movement " + (index + 1) + " is invalid.");
-    if (typeof entry.account !== "string" || !entry.account.trim()) throw new Error("Movement " + (index + 1) + " needs a partition name.");
-    if (!Array.isArray(entry.counts) || entry.counts.length !== DENOMINATIONS.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
-    const counts = entry.counts.map(value => {
-      const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
-      if (!Number.isSafeInteger(number)) throw new Error("Denomination counts must be whole numbers; use a negative count for cash outflow.");
-      return number;
-    });
-    const digital = typeof entry.digital === "number" ? entry.digital : typeof entry.digital === "string" && entry.digital.trim() ? Number(entry.digital) : NaN;
-    if (!Number.isFinite(digital)) throw new Error("Digital amounts must be finite numbers.");
-    const cashAmount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0);
-    if (!Number.isSafeInteger(cashAmount)) throw new Error("The calculated physical cash amount exceeds the safe integer range.");
-    const amount = cashAmount + digital;
-    const cents = amount * 100;
-    const roundedCents = Math.round(cents);
-    if (!Number.isSafeInteger(roundedCents) || Math.abs(cents - roundedCents) > 1e-7) throw new Error("The calculated movement amount must use whole cents within the safe precision range.");
-    return { ...entry, account: entry.account.trim(), counts, digital, amount };
-  });
-  return { ...item, description: item.description.trim(), entries };
+  return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
 }
 function validateBackup(data) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.app !== "Wallet Money Tracker" || data.version !== 1 || !Array.isArray(data.transactions)) {
