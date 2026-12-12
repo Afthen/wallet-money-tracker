@@ -103,7 +103,7 @@ test("backup validation errors propagate without committing or refreshing", asyn
 });
 test("invalid JSON propagates before backup validation", async () => {
   const h = createHarness();
-  await assert.rejects(h.controller.restoreBackupFile({ text: async () => "{" }), SyntaxError);
+  await assert.rejects(h.controller.restoreBackupFile({ text: async () => "{" }), error => error.name === "SyntaxError" && /JSON/.test(error.message));
   assert.equal(h.calls.validations, 0);
   assert.equal(h.calls.commits.length, 0);
 });
