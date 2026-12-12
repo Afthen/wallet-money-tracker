@@ -120,7 +120,7 @@ function parseLegacyTSV(text) {
       sourceAmount
     });
   }
-  return result.filter(item => item.entries.length > 0);
+  return result.filter(item => item.entries.length > 0).map(validateTransactionRecord);
 }
 function entryAmount(entry) {
   const counts = Array.isArray(entry.counts) ? entry.counts : [];
