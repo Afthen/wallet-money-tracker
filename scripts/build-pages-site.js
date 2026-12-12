@@ -31,6 +31,7 @@ const files = [
   "css/app.css",
   "js/app.js",
   "js/domain.js",
+  "js/storage.js",
   "icons/icon.svg",
   "icons/icon-192.png",
   "icons/icon-512.png"
