@@ -412,6 +412,18 @@ namespace WalletDomain {
     return descriptions;
   }
 
+  export function formatMoney(value: number): string {
+    return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
+  }
+
+  export function signedMoney(value: number): string {
+    return (value > 0 ? "+" : "") + formatMoney(value);
+  }
+
+  export function escapeHTML(value: unknown): string {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;
