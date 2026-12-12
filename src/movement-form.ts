@@ -6,6 +6,12 @@ namespace WalletMovementForm {
     amount: number;
   }
 
+  export function hasMonetaryValues(movements: readonly MovementFormValue[]): boolean {
+    return movements.some(movement =>
+      movement.digital !== 0 || movement.counts.some(count => count !== 0)
+    );
+  }
+
   export interface MovementFormHelpers {
     denominations: readonly number[];
     numeric(value: unknown): number;
