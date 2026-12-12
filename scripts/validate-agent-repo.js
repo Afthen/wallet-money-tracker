@@ -26,7 +26,7 @@ function validateAgentRepository(rootDirectory, manifest) {
   const errors = [];
   const root = path.resolve(rootDirectory);
   const resolveRepositoryPath = relativePath => {
-    if (typeof relativePath !== "string" || relativePath.length === 0 || path.isAbsolute(relativePath)) return null;
+    if (typeof relativePath !== "string" || relativePath.length === 0 || path.isAbsolute(relativePath) || relativePath.includes("\\\\")) return null;
     const resolved = path.resolve(root, relativePath);
     return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null;
   };
