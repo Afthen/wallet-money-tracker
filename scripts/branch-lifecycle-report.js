@@ -12,6 +12,7 @@ function buildBranchLifecycleReport(snapshot) {
   const branches = Array.isArray(snapshot.branches) ? snapshot.branches : [];
   const prs = Array.isArray(snapshot.pullRequests) ? snapshot.pullRequests : [];
   const issues = Array.isArray(snapshot.issues) ? snapshot.issues : [];
+  const validIssueNumbers = new Set((Array.isArray(snapshot.validIssueNumbers) ? snapshot.validIssueNumbers : []).filter(Number.isInteger));
   const comparisons = Array.isArray(snapshot.comparisons) ? snapshot.comparisons : [];
   if (typeof snapshot.repositoryFullName !== "string" || !snapshot.repositoryFullName) errors.push("repositoryFullName must be a non-empty string");
   if (typeof defaultBranch !== "string" || !defaultBranch) errors.push("defaultBranch must be a non-empty string");
@@ -47,10 +48,11 @@ function buildBranchLifecycleReport(snapshot) {
     const related = prsByHead.get(branch.name) || [];
     const exact = related.filter(pr => pr.headSha === branch.sha);
     const owners = ownersByBranch.get(branch.name) || [];
-    const linkedIssues = related.flatMap(pr => Array.isArray(pr.linkedIssueNumbers) ? pr.linkedIssueNumbers : []);
+    const linkedIssues = related.flatMap(pr => Array.isArray(pr.linkedIssueNumbers) ? pr.linkedIssueNumbers : []).filter(number => validIssueNumbers.has(number));
     const issueNumbers = [...new Set([...owners, ...linkedIssues])].sort((a,b) => a-b);
+    const traceabilityGap = issueNumbers.length === 0;
     let status = "unclassified", safeForOwnerCleanup = false, reason = "";
-    if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; }
+    if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; if (traceabilityGap) errors.push("active PR branch " + branch.name + " has no reference to a real issue"); }
     else if (exact.some(pr => !!pr.mergedAt)) { status = "merged-pr"; safeForOwnerCleanup = true; reason = "branch tip exactly matches a merged PR head; no post-PR commits"; }
     else if (exact.some(pr => pr.state === "closed" && !pr.mergedAt)) {
       const superseders = exact.flatMap(pr => supersededByMergedPr(pr, prsByNumber));
@@ -66,13 +68,14 @@ function buildBranchLifecycleReport(snapshot) {
       else { status = "untracked-with-unique-commits"; reason = "branch has commits not contained in main; preserve for manual review"; }
     }
     const comparison = comparisonByBranch.get(branch.name);
-    report.push({ name: branch.name, sha: branch.sha, status, safeForOwnerCleanup, reason, issueNumbers, prNumbers: related.map(pr => pr.number).sort((a,b)=>a-b), aheadBy: comparison ? comparison.aheadBy : null, behindBy: comparison ? comparison.behindBy : null, changedPathCount: comparison ? comparison.changedPathCount : null, sensitivePathWarning: !!(comparison && comparison.sensitivePathWarning) });
+    report.push({ name: branch.name, sha: branch.sha, status, safeForOwnerCleanup, reason, issueNumbers, traceabilityGap, prNumbers: related.map(pr => pr.number).sort((a,b)=>a-b), aheadBy: comparison ? comparison.aheadBy : null, behindBy: comparison ? comparison.behindBy : null, changedPathCount: comparison ? comparison.changedPathCount : null, sensitivePathWarning: !!(comparison && comparison.sensitivePathWarning) });
   }
   report.sort((a,b)=>a.name.localeCompare(b.name));
   const counts = {};
   for (const item of report) counts[item.status] = (counts[item.status] || 0) + 1;
   const cleanupCandidates = errors.length ? [] : report.filter(item => item.safeForOwnerCleanup).map(({name,sha,status,reason,issueNumbers,prNumbers})=>({name,sha,status,reason,issueNumbers,prNumbers}));
-  return { ok: errors.length === 0, defaultBranch, summary: { totalBranches: branches.length, nonMainBranches: report.length, pullRequests: prs.length, trackedIssues: issues.length, cleanupCandidateCount: cleanupCandidates.length, counts }, branches: report, cleanupCandidates, errors };
+  const traceabilityGaps = report.filter(item => item.traceabilityGap).map(({name,sha,status,prNumbers})=>({name,sha,status,prNumbers}));
+  return { ok: errors.length === 0, defaultBranch, summary: { totalBranches: branches.length, nonMainBranches: report.length, pullRequests: prs.length, trackedIssues: validIssueNumbers.size, cleanupCandidateCount: cleanupCandidates.length, traceabilityGapCount: traceabilityGaps.length, counts }, branches: report, cleanupCandidates, traceabilityGaps, errors };
 }
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/branch-lifecycle/representative.json");
