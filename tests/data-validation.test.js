@@ -208,6 +208,9 @@ test("partition aggregation supports names that collide with Object prototype pr
   assert.equal(composition.constructor.total, 20);
   assert.equal(composition.toString.total, 100);
   assert.equal(getTotalComposition(records).total, 180);
+  assert.equal(Object.getPrototypeOf(composition), null);
+  assert.equal(composition["__proto__"].counts[4], 1);
+  assert.equal(getTotalComposition([]).total, 0);
 });
 
 test("guided digital transfers create equal and opposite movements", () => {
