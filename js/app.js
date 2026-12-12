@@ -461,60 +461,13 @@ function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
 }
 function validateBackup(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data) || data.app !== "Wallet Money Tracker" || data.version !== 1 || !Array.isArray(data.transactions)) {
-    throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");
-  }
-  const seen = new Set();
-  const records = data.transactions.map(validateTransactionRecord);
-  for (const record of records) {
-    if (seen.has(record.id)) throw new Error("The backup contains duplicate transaction ids.");
-    seen.add(record.id);
-  }
-  return records;
+  return domainFunctions.validateBackup(data, DENOMINATIONS);
 }
 function stableSerialize(value) {
-  if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
-  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
-  return JSON.stringify(value);
+  return domainFunctions.stableSerialize(value);
 }
 function planBackupRestore(existing, incoming) {
-  const byId = new Map(existing.map(item => [item.id, item]));
-  const toAdd = [];
-  let skipped = 0;
-  for (const record of incoming) {
-    const current = byId.get(record.id);
-    if (current && stableSerialize(current) !== stableSerialize(record)) {
-      throw new Error("Backup id conflict for “" + record.id + "”. No data was changed.");
-    }
-    if (current) skipped++;
-    else toAdd.push(record);
-  }
-  return { toAdd, skipped };
-}
-async function restoreBackupFile(file) {
-  const data = JSON.parse(await file.text());
-  const records = validateBackup(data);
-  const existing = await getAllTransactions();
-  const importComplete = await getMeta("legacyImportComplete");
-  const hasHistoricalData = existing.some(record => record.imported) || records.some(record => record.imported);
-  const plan = planBackupRestore(existing, records);
-  const added = plan.toAdd.length;
-  if (!confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?")) return;
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE, META], "readwrite");
-    const store = tx.objectStore(STORE);
-    plan.toAdd.forEach(record => store.add(record));
-    if (importComplete || hasHistoricalData) {
-      tx.objectStore(META).put({ key: "legacyImportComplete", value: importComplete || { restoredAt: new Date().toISOString(), count: existing.length + added, source: "JSON backup restore" } });
-    }
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error || new Error("Restore transaction failed."));
-    tx.onabort = () => reject(tx.error || new Error("Restore was interrupted."));
-  });
-  needsLegacyImport = !(importComplete || hasHistoricalData);
-  transactions = sortTransactions(await getAllTransactions());
-  render();
-  toast(added + " transaction(s) restored");
+  return domainFunctions.planBackupRestore(existing, incoming);
 }
 function openTransactionEditor(id) {
   const item = transactions.find(record => record.id === id);
