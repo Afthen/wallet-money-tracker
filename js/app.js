@@ -8,6 +8,7 @@ const movementFormFunctions = globalThis.WalletMovementForm;
 const uiControllerFunctions = typeof window !== "undefined"
   ? globalThis.WalletUIController
   : { showScreen: () => {}, toast: () => {} };
+const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -105,31 +106,14 @@ function getBalances() {
 function calculateCashReconciliation(expectedCounts, countedCounts) {
   return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
+function reconciliationDependencies() {
+  return { denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast };
+}
 function refreshReconcileResult() {
-  const account = $("reconcileAccount").value;
-  const inputs = [...$("reconcileDenominations").querySelectorAll("[data-count-denom]")];
-  const values = inputs.map(input => input.value.trim());
-  const result = $("reconcileResult");
-  if (!account) { result.textContent = "Choose a partition."; return; }
-  if (values.some(value => value === "")) { result.textContent = "Enter all nine denomination counts to compare."; return; }
-  try {
-    const expected = getAccountComposition()[account]?.counts || Array(DENOMINATIONS.length).fill(0);
-    const comparison = calculateCashReconciliation(expected, values);
-    result.innerHTML = viewFunctions.renderReconciliationResult(comparison, { formatMoney });
-  } catch (error) {
-    result.textContent = error.message;
-  }
+  reconciliationControllerFunctions.refresh(reconciliationDependencies());
 }
 function openCashReconciliation(preselectedAccount = "") {
-  const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
-  const controls = viewFunctions.renderReconciliationControls(names, DENOMINATIONS, escapeHTML);
-  $("reconcileAccount").innerHTML = controls.accountsHTML;
-  if (names.includes(preselectedAccount)) $("reconcileAccount").value = preselectedAccount;
-  $("reconcileDenominations").innerHTML = controls.denominationsHTML;
-  $("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
-  if (!names.length) { toast("Import or add a partition before reconciling cash"); return; }
-  $("reconcileDialog").showModal();
-  $("reconcileDenominations").querySelector("input")?.focus();
+  reconciliationControllerFunctions.open(preselectedAccount, reconciliationDependencies());
 }
 function renderAccountDetail(name, account) {
   return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
