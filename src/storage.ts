@@ -341,14 +341,24 @@ namespace WalletStorage {
   export function searchTransactions<T extends { id: string; description?: string; entries?: Array<{ account?: string }> }>(
     query: string,
     limit = 50,
-    account?: string
+    account?: string,
+    start?: string,
+    end?: string
   ): Promise<{ records: T[]; total: number }> {
     const needle = query.trim().toLowerCase();
     const safeLimit = Math.max(0, Math.floor(limit));
     if (!needle || !safeLimit) return Promise.resolve({ records: [], total: 0 });
     return new Promise((resolve, reject) => {
       const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
-      const request = store.index("byRecent").openCursor(null, "prev");
+      const dateBounded = Boolean(start || end);
+      const indexName = dateBounded ? (account ? "byAccountDate" : "byDate") : (account ? "byAccountDate" : "byRecent");
+      const prefix = account ? accountKeyPart(account) + "|" : "";
+      const range = dateBounded
+        ? account
+          ? IDBKeyRange.bound(prefix + (start || ""), prefix + (end || "\uffff"))
+          : IDBKeyRange.bound(start || "", end || "\uffff")
+        : account ? IDBKeyRange.bound(prefix, prefix + "\uffff") : null;
+      const request = store.index(indexName).openCursor(range, "prev");
       const records: T[] = [];
       let total = 0;
       request.onsuccess = () => {
@@ -360,8 +370,7 @@ namespace WalletStorage {
         const record = cursor.value as T;
         const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
         const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
-        const selectedAccountMatch = !account || (record.entries || []).some(entry => entry.account === account);
-        if ((descriptionMatch || accountMatch) && selectedAccountMatch) {
+        if (descriptionMatch || accountMatch) {
           total++;
           if (records.length < safeLimit) records.push(record);
         }
@@ -382,21 +391,28 @@ namespace WalletStorage {
     });
   }
 
-  export function getTransactionsByDateRange<T extends { id: string }>(
+  export async function getTransactionsByDateRange<T extends { id: string }>(
     start: string,
     end: string,
-    account?: string
-  ): Promise<T[]> {
-    return new Promise((resolve, reject) => {
-      const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
-      const indexName = account ? "byAccountDate" : "byDate";
-      const range = account
-        ? IDBKeyRange.bound(accountKeyPart(account) + "|" + (start || ""), accountKeyPart(account) + "|" + (end || "\uffff"))
-        : IDBKeyRange.bound(start || "", end || "\uffff");
-      const request = store.index(indexName).getAll(range) as IDBRequest<T[]>;
-      request.onsuccess = () => resolve(request.result || []);
-      request.onerror = () => reject(request.error);
-    });
+    account?: string,
+    limit = 50
+  ): Promise<{ records: T[]; total: number }> {
+    const safeLimit = Math.max(0, Math.floor(limit));
+    const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+    const indexName = account ? "byAccountDate" : "byDate";
+    const range = account
+      ? IDBKeyRange.bound(accountKeyPart(account) + "|" + (start || ""), accountKeyPart(account) + "|" + (end || "\uffff"))
+      : IDBKeyRange.bound(start || "", end || "\uffff");
+    const index = store.index(indexName);
+    const [records, total] = await Promise.all([
+      cursorRows<T>(store, indexName, range, "prev", safeLimit),
+      new Promise<number>((resolve, reject) => {
+        const request = index.count(range);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      })
+    ]);
+    return { records, total };
   }
 
   export function saveTransaction<T extends StoredTransaction>(item: T): Promise<void> {
