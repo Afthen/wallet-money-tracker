@@ -209,3 +209,83 @@ test("reconciliation controls preserve empty account and denomination lists", ()
   assert.equal(controls.accountsHTML, "");
   assert.equal(controls.denominationsHTML, "");
 });
+
+test("partition detail renders the exact missing-partition fallback", () => {
+  const model = view.buildPartitionDetailView("Missing", null, [], {
+    denominations,
+    formatMoney,
+    renderPartitionActivity: () => { throw new Error("No activity should be rendered."); }
+  });
+  assert.equal(model.name, "Partition unavailable");
+  assert.equal(model.balance, "₱0.00");
+  assert.equal(model.cashBalance, "Cash ₱0.00");
+  assert.equal(model.digitalBalance, "Digital ₱0.00");
+  assert.equal(model.denominationsHTML, '<p class="composition-empty">This partition is no longer in the ledger.</p>');
+  assert.equal(model.activityHTML, '<div class="empty-state">No activity available.</div>');
+  assert.equal(model.seeAllHidden, true);
+});
+
+test("partition detail formats cash, digital, and non-zero denominations", () => {
+  const model = view.buildPartitionDetailView("Wallet", {
+    total: 1525.5,
+    cash: 1500,
+    digital: 25.5,
+    counts: [1, 1, 0, 0, 0, 0, 0, 0, 0]
+  }, [], {
+    denominations,
+    formatMoney,
+    renderPartitionActivity: () => ""
+  });
+  assert.equal(model.name, "Wallet");
+  assert.equal(model.balance, "₱1525.50");
+  assert.equal(model.cashBalance, "Cash ₱1500.00");
+  assert.equal(model.digitalBalance, "Digital ₱25.50");
+  assert.equal(model.denominationsHTML, '<span>1 × ₱1000</span><span>1 × ₱500</span>');
+  assert.equal(model.activityHTML, '<div class="empty-state">No transactions for this partition yet.</div>');
+  assert.equal(model.seeAllHidden, true);
+});
+
+test("partition detail filters activity and preserves newest-first order with a 20-row limit", () => {
+  const transactions = Array.from({ length: 22 }, (_, index) => ({
+    id: "tx-" + index,
+    date: "2026-01-" + String(index + 1).padStart(2, "0"),
+    description: "Transaction " + index,
+    entries: [{ account: index === 0 ? "Other" : "Wallet", counts: denominations.map(() => 0), digital: index }]
+  }));
+  const rendered = [];
+  const model = view.buildPartitionDetailView("Wallet", {
+    total: 21,
+    cash: 0,
+    digital: 21,
+    counts: denominations.map(() => 0)
+  }, transactions, {
+    denominations,
+    formatMoney,
+    renderPartitionActivity: item => {
+      rendered.push(item.id);
+      return '<article data-id="' + item.id + '"></article>';
+    }
+  });
+  assert.equal(rendered.length, 20);
+  assert.equal(rendered[0], "tx-21");
+  assert.equal(rendered[19], "tx-2");
+  assert.match(model.activityHTML, /data-id="tx-21"/);
+  assert.doesNotMatch(model.activityHTML, /data-id="tx-1"/);
+  assert.equal(model.seeAllHidden, false);
+});
+
+test("partition detail uses the no-cash message and hides see-all for empty activity", () => {
+  const model = view.buildPartitionDetailView("Wallet", {
+    total: 10,
+    cash: 0,
+    digital: 10,
+    counts: denominations.map(() => 0)
+  }, [{ id: "other", date: "2026-01-01", description: "Other", entries: [{ account: "Vault", counts: denominations.map(() => 0), digital: 10 }] }], {
+    denominations,
+    formatMoney,
+    renderPartitionActivity: () => ""
+  });
+  assert.equal(model.denominationsHTML, '<p class="composition-empty">No physical cash recorded.</p>');
+  assert.equal(model.activityHTML, '<div class="empty-state">No transactions for this partition yet.</div>');
+  assert.equal(model.seeAllHidden, true);
+});
