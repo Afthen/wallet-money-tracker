@@ -58,9 +58,13 @@ const backupController = backupControllerFunctions.create({
   encodeBackup: async (records, exportedAt) => {
     const payload = JSON.stringify(domainFunctions.createBackupV2(records, exportedAt, DENOMINATIONS));
     if (typeof CompressionStream !== "undefined") {
-      const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream("gzip"));
-      const compressed = await new Response(stream).blob();
-      return { blob: new Blob([compressed], { type: "application/gzip" }), filename: "wallet-money-tracker-backup.wmt.gz" };
+      try {
+        const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream("gzip"));
+        const compressed = await new Response(stream).blob();
+        return { blob: new Blob([compressed], { type: "application/gzip" }), filename: "wallet-money-tracker-backup.wmt.gz" };
+      } catch {
+        // A browser may expose the API without supporting gzip; compact JSON remains portable.
+      }
     }
     return { blob: new Blob([payload], { type: "application/json" }), filename: "wallet-money-tracker-backup.wmt.json" };
   },

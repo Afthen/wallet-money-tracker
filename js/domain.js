@@ -194,6 +194,8 @@ var WalletDomain;
                     throw new Error("Movement source amount metadata is invalid.");
                 return [accountIndex, [...entry.counts], entry.digital, typeof entry.sourceAmount === "number" ? entry.sourceAmount : null];
             });
+            if (record.createdAt !== undefined && typeof record.createdAt !== "string")
+                throw new Error("Transaction createdAt metadata is invalid.");
             const importedFlag = record.imported === undefined ? 0 : record.imported === true ? 2 : record.imported === false ? 1 : -1;
             if (importedFlag < 0)
                 throw new Error("Transaction import metadata must be boolean.");
