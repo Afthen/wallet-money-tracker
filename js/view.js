@@ -1,6 +1,14 @@
 "use strict";
 var WalletView;
 (function (WalletView) {
+    function renderReconciliationResult(comparison, helpers) {
+        const mismatches = comparison.denominationDetails.filter(item => item.difference !== 0);
+        const mismatchHTML = mismatches.length
+            ? '<div class="reconcile-mismatches">' + mismatches.map(item => '<div><span>₱' + item.denomination + '</span><span>Ledger ' + item.expected + ' · Counted ' + item.counted + ' · ' + (item.difference > 0 ? "+" : "") + item.difference + '</span></div>').join("") + '</div>'
+            : '<p class="reconcile-match-note">All denomination counts match.</p>';
+        return '<div class="reconcile-totals"><span>Ledger cash<b>' + helpers.formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + helpers.formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (comparison.variance === 0 ? "balanced" : "unbalanced") + '">' + (comparison.variance > 0 ? "Over by " : comparison.variance < 0 ? "Short by " : "Balanced · ") + helpers.formatMoney(Math.abs(comparison.variance)) + '</strong>' + mismatchHTML;
+    }
+    WalletView.renderReconciliationResult = renderReconciliationResult;
     function renderAccountDetail(name, account, helpers) {
         return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
     }
