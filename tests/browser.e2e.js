@@ -315,8 +315,8 @@ async function main() {
       dateInput.value = "";
       WalletUIController.showScreen("partitionDetailScreen", () => "2026-12-12");
     });
-    if (!(await page.locator("#accountsScreen").evaluate(element => element.classList.contains("active")))) {
-      throw new Error("Partition detail navigation did not activate the Accounts screen.");
+    if (!(await page.locator("#partitionDetailScreen").evaluate(element => element.classList.contains("active")))) {
+      throw new Error("Partition detail navigation did not activate the detail screen.");
     }
     if (!(await page.locator('.nav-item[data-screen="accountsScreen"]').evaluate(element => element.classList.contains("active")))) {
       throw new Error("Partition detail navigation did not highlight the Accounts navigation item.");
