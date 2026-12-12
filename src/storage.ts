@@ -340,7 +340,8 @@ namespace WalletStorage {
 
   export function searchTransactions<T extends { id: string; description?: string; entries?: Array<{ account?: string }> }>(
     query: string,
-    limit = 50
+    limit = 50,
+    account?: string
   ): Promise<{ records: T[]; total: number }> {
     const needle = query.trim().toLowerCase();
     const safeLimit = Math.max(0, Math.floor(limit));
@@ -359,7 +360,8 @@ namespace WalletStorage {
         const record = cursor.value as T;
         const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
         const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
-        if (descriptionMatch || accountMatch) {
+        const selectedAccountMatch = !account || (record.entries || []).some(entry => entry.account === account);
+        if ((descriptionMatch || accountMatch) && selectedAccountMatch) {
           total++;
           if (records.length < safeLimit) records.push(record);
         }
