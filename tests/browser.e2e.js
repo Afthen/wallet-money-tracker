@@ -364,6 +364,27 @@ async function main() {
       throw new Error("The replacement toast did not expire after its own duration.");
     }
 
+    const legacyImportContext = await browser.newContext({ serviceWorkers: "block" });
+    const legacyImportPage = await legacyImportContext.newPage();
+    const legacyImportPath = path.join(require("node:os").tmpdir(), "synthetic-wallet-legacy-import.tsv");
+    const legacyRow = ["Sun, Jan 4", "Opening cash", "Wallet", 0,0,0,1,0,0,0,0,0,0,100,100].join("\\t");
+    fs.writeFileSync(legacyImportPath, ["Synthetic Wallet Money Tracker export", "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet", legacyRow].join("\\n"));
+    await legacyImportPage.goto("http://127.0.0.1:4173");
+    await legacyImportPage.locator("#legacyImportPanel").waitFor({ state: "visible" });
+    const legacyChooserPromise = legacyImportPage.waitForEvent("filechooser");
+    await legacyImportPage.locator("#legacyImportButton").click();
+    const legacyChooser = await legacyChooserPromise;
+    await legacyChooser.setFiles(legacyImportPath);
+    await legacyImportPage.locator("#recentTransactions").getByText("Opening cash").waitFor();
+    if (!(await legacyImportPage.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Legacy TSV import did not reconstruct the expected balance.");
+    if (await legacyImportPage.locator("#legacyImportPanel").isVisible()) throw new Error("Successful legacy import did not clear the first-run import prompt.");
+    if (await legacyImportPage.locator("#legacyImportFile").inputValue() !== "") throw new Error("Legacy import file input was not reset after selection.");
+    await legacyImportPage.locator("#legacyImportFile").setInputFiles(legacyImportPath);
+    await legacyImportPage.locator("#toast").getByText("0 historical transactions imported; 1 matching records skipped").waitFor();
+    if (!(await legacyImportPage.locator("#totalBalance").innerText()).includes("100.00")) throw new Error("Duplicate legacy import changed the wallet balance.");
+    await legacyImportContext.close();
+    fs.unlinkSync(legacyImportPath);
+
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
     const offlineErrors = [];
@@ -402,12 +423,12 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v42");
+      const current = await caches.open("wallet-money-tracker-v43");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
-    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v42")) throw new Error("The expected app-shell cache was not created.");
+    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/legacy-import-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+    if (!cachedShell.names.includes("wallet-money-tracker-v43")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
