@@ -1,4 +1,4 @@
-const CACHE_NAME = "wallet-money-tracker-v19";
+const CACHE_NAME = "wallet-money-tracker-v20";
 const APP_FILES = [
   "./",
   "./index.html",
