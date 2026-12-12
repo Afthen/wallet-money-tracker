@@ -113,6 +113,33 @@ async function main() {
     await page.locator("#descriptionInput").fill("E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator('[data-history-period="week"]').click();
+    const weekRange = await page.evaluate(() => {
+      const today = new Date();
+      const monday = new Date(today);
+      monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      const format = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+      return { start: format(monday), end: format(sunday) };
+    });
+    if (await page.locator("#dateFromFilter").inputValue() !== weekRange.start ||
+        await page.locator("#dateToFilter").inputValue() !== weekRange.end) throw new Error("This week navigation did not use Monday-to-Sunday calendar boundaries.");
+    await page.locator('[data-history-period="today"]').click();
+    const todayRange = await page.locator("#dateFromFilter").inputValue();
+    if (todayRange !== await page.locator("#dateToFilter").inputValue()) throw new Error("Today navigation did not select exactly one calendar day.");
+    await page.locator('[data-history-period="month"]').click();
+    const currentMonth = await page.locator("#historyMonth").inputValue();
+    if (!currentMonth) throw new Error("This month navigation did not expose the selected month.");
+    await page.locator("#historyMonth").fill("2026-01");
+    await page.locator("#historyMonth").dispatchEvent("change");
+    if (await page.locator("#dateFromFilter").inputValue() !== "2026-01-01" ||
+        await page.locator("#dateToFilter").inputValue() !== "2026-01-31") throw new Error("Direct month selection did not cover the complete selected month.");
+    await page.locator("#previousHistoryMonth").click();
+    if (await page.locator("#historyMonth").inputValue() !== "2025-12") throw new Error("Previous-month navigation did not cross the year boundary.");
+    await page.locator("#nextHistoryMonth").click();
+    if (await page.locator("#historyMonth").inputValue() !== "2026-01") throw new Error("Next-month navigation did not restore the selected month.");
+    await page.locator(".ledger-day-heading").getByText(/January 2, 2026/).waitFor();
     const searchInput = page.locator("#searchInput");
     if (await searchInput.getAttribute("aria-label") !== "Search activity by description or partition") throw new Error("Activity search has no accessible name.");
     await searchInput.focus();
