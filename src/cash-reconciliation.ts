@@ -229,8 +229,12 @@ namespace WalletDomain {
     return { ...record, description: record.description.trim(), entries } as ValidatedTransactionRecord;
   }
 
-  export interface RestorePlan {
-    toAdd: ValidatedTransactionRecord[];
+  export interface RestoreRecordLike {
+    id: string;
+  }
+
+  export interface RestorePlan<T extends RestoreRecordLike = RestoreRecordLike> {
+    toAdd: T[];
     skipped: number;
   }
 
@@ -263,12 +267,12 @@ namespace WalletDomain {
     return JSON.stringify(value);
   }
 
-  export function planBackupRestore(
-    existing: readonly ValidatedTransactionRecord[],
-    incoming: readonly ValidatedTransactionRecord[]
-  ): RestorePlan {
-    const byId = new Map<string, ValidatedTransactionRecord>(existing.map(item => [item.id, item]));
-    const toAdd: ValidatedTransactionRecord[] = [];
+  export function planBackupRestore<T extends RestoreRecordLike>(
+    existing: readonly T[],
+    incoming: readonly T[]
+  ): RestorePlan<T> {
+    const byId = new Map<string, T>(existing.map(item => [item.id, item]));
+    const toAdd: T[] = [];
     let skipped = 0;
     for (const record of incoming) {
       const current = byId.get(record.id);
