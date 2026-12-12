@@ -104,6 +104,7 @@ test("builds an allowlisted Pages artifact without publishing repository-only fi
       "js/domain.js",
       "js/storage.js",
       "js/view.js",
+      "js/movement-form.js",
       "manifest.json",
       "service-worker.js"
     ].sort();
