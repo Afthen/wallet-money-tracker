@@ -154,9 +154,11 @@ async function main() {
     await page.locator("#dateFromFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").fill("2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
     await page.locator("#dateFromFilter").fill("2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Date filtering retained a transaction outside the selected range.");
     await page.locator("#clearDateFilters").click();
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
