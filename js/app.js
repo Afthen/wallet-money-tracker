@@ -259,8 +259,7 @@ function toast(message, action = null) {
   toastTimer = setTimeout(() => element.classList.remove("show"), action ? 8000 : 2300);
 }
 function movementTemplate(account = "") {
-  const denominationFields = DENOMINATIONS.map(value => '<label class="denom-field">₱' + value + '<input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0"></label>').join("");
-  return '<div class="movement-card"><div class="movement-top"><span class="movement-title">Partition movement</span><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><label class="field-label movement-mode-label">Money type<select class="movement-mode"><option value="digital">Digital</option><option value="cash">Physical cash</option><option value="mixed">Cash + digital</option></select></label><label class="denom-field digital-field">Amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div><details class="denom-details" hidden><summary>Physical cash denominations</summary><div class="denom-grid">' + denominationFields + '</div></details></div>';
+  return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
 }
 function addMovementRow(account, containerId = "movementRows") {
   const container = document.createElement("div");
