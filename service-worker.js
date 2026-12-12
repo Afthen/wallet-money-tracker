@@ -1,6 +1,6 @@
 "use strict";
 const serviceWorker = self;
-const CACHE_NAME = "wallet-money-tracker-v41";
+const CACHE_NAME = "wallet-money-tracker-v42";
 const APP_FILES = [
     "./",
     "./index.html",
@@ -12,6 +12,7 @@ const APP_FILES = [
     "./js/movement-form.js",
     "./js/ui-controller.js",
     "./js/reconciliation-controller.js",
+    "./js/backup-controller.js",
     "./js/app.js",
     "./icons/icon.svg",
     "./icons/icon-192.png",

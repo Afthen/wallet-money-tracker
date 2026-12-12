@@ -90,6 +90,9 @@ jobs:
             if [ -f tsconfig.reconciliation-controller.json ]; then
               cp js/reconciliation-controller.js /tmp/reconciliation-controller.js.committed
             fi
+            if [ -f tsconfig.backup-controller.json ]; then
+              cp js/backup-controller.js /tmp/backup-controller.js.committed
+            fi
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
@@ -131,6 +134,13 @@ jobs:
               cmp --silent /tmp/reconciliation-controller.js.committed js/reconciliation-controller.js || {
                 echo "Committed js/reconciliation-controller.js differs from TypeScript compiler output."
                 diff -u /tmp/reconciliation-controller.js.committed js/reconciliation-controller.js
+                exit 1
+              }
+            fi
+            if [ -f tsconfig.backup-controller.json ]; then
+              cmp --silent /tmp/backup-controller.js.committed js/backup-controller.js || {
+                echo "Committed js/backup-controller.js differs from TypeScript compiler output."
+                diff -u /tmp/backup-controller.js.committed js/backup-controller.js
                 exit 1
               }
             fi
