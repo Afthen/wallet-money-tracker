@@ -86,3 +86,94 @@ test("aggregate movement totals refresh each card and the selected total element
   assert.equal(second.controls.get(".movement-value").textContent, "₱1000.00");
   assert.equal(totalElement.textContent, "₱1010.25");
 });
+
+function fakeMovementCard() {
+  const listeners = {};
+  const controls = new Map();
+  const removeButton = { addEventListener: (name, callback) => { listeners.remove = callback; } };
+  const modeSelect = {
+    value: "mixed",
+    addEventListener: (name, callback) => { listeners.mode = callback; }
+  };
+  const digitalField = { hidden: false };
+  const denominationDetails = { hidden: false, open: true };
+  const movementValue = { textContent: "" };
+  controls.set(".remove-movement", removeButton);
+  controls.set(".movement-mode", modeSelect);
+  controls.set(".digital-field", digitalField);
+  controls.set(".denom-details", denominationDetails);
+  controls.set(".movement-value", movementValue);
+  const input = { addEventListener: (name, callback) => { listeners.input = callback; } };
+  const card = {
+    parentNode: null,
+    querySelector: selector => controls.get(selector) || null,
+    querySelectorAll: selector => selector === "input" ? [input] : [],
+    remove() {
+      if (this.parentNode) {
+        this.parentNode.children = this.parentNode.children.filter(child => child !== this);
+        this.parentNode = null;
+      }
+    }
+  };
+  return { card, controls, listeners, input, movementValue };
+}
+
+function fakeRows() {
+  return {
+    children: [],
+    appendChild(card) {
+      card.parentNode = this;
+      this.children.push(card);
+    }
+  };
+}
+
+test("movement row creation initializes mode, wires local events, and protects the final row", () => {
+  const rows = fakeRows();
+  const cards = [];
+  let totalRefreshes = 0;
+  const rowHelpers = {
+    ...helpers,
+    createTemplateContainer() {
+      const wrapper = { firstElementChild: null };
+      Object.defineProperty(wrapper, "innerHTML", {
+        set() {
+          const fake = fakeMovementCard();
+          wrapper.firstElementChild = fake.card;
+          cards.push(fake);
+        }
+      });
+      return wrapper;
+    },
+    renderTemplate: account => '<div data-account="' + account + '"></div>',
+    updateTotals: () => { totalRefreshes += 1; }
+  };
+
+  const first = form.addMovementRow(rows, "Wallet", rowHelpers);
+  assert.equal(rows.children.length, 1);
+  assert.equal(first, cards[0].card);
+  assert.equal(cards[0].controls.get(".movement-mode").value, "digital");
+  assert.equal(cards[0].controls.get(".digital-field").hidden, false);
+  assert.equal(cards[0].controls.get(".denom-details").hidden, true);
+  assert.equal(cards[0].controls.get(".denom-details").open, false);
+  assert.equal(totalRefreshes, 1);
+
+  cards[0].listeners.input();
+  assert.equal(totalRefreshes, 2);
+
+  cards[0].controls.get(".movement-mode").value = "mixed";
+  cards[0].listeners.mode({ target: cards[0].controls.get(".movement-mode") });
+  assert.equal(cards[0].controls.get(".denom-details").hidden, false);
+  assert.equal(totalRefreshes, 3);
+
+  const second = form.addMovementRow(rows, "Savings", rowHelpers);
+  assert.equal(rows.children.length, 2);
+  assert.equal(totalRefreshes, 4);
+  cards[0].listeners.remove();
+  assert.equal(rows.children.length, 1);
+  assert.equal(totalRefreshes, 5);
+  cards[1].listeners.remove();
+  assert.equal(rows.children.length, 1);
+  assert.equal(totalRefreshes, 5);
+  assert.equal(rows.children[0], second);
+});
