@@ -13,7 +13,7 @@ const FORBIDDEN_PAGE_PREFIXES = [".github/", "src/", "tests/", "scripts/", "type
 
 function isSafeRelativePath(value) {
   return typeof value === "string" && value.length > 0 && !value.startsWith("/") &&
-    !value.includes("\\\\") && value.split("/").every(part => part && part !== "." && part !== "..");
+    !value.includes("\\") && value.split("/").every(part => part && part !== "." && part !== "..");
 }
 
 function validatePathList(value, label, errors, root, { mustExist = false, pageAssets = false } = {}) {
