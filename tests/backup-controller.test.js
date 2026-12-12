@@ -13,7 +13,13 @@ function createHarness(options = {}) {
   const dependencies = {
     getTransactions: () => options.currentTransactions || stored,
     getAllTransactions: async () => stored.slice(),
-    getMeta: async key => { calls.metaKey = key; return options.importComplete || false; },
+    getTransactionsByIds: async ids => stored.filter(item => ids.includes(item.id)),
+    getTransactionCount: async () => stored.length,
+    getMeta: async key => {
+      if (key === "legacyImportComplete") calls.metaKey = key;
+      if (key === "hasHistoricalData") return options.hasHistoricalData ?? stored.some(item => item.imported);
+      return options.importComplete || false;
+    },
     encodeBackup: async (records, exportedAt) => {
       const blob = { parts: [JSON.stringify({ app: "Wallet Money Tracker", version: 2, exportedAt, accounts: [], transactions: [] })], options: { type: "application/gzip" } };
       calls.blobs.push(blob);
@@ -24,6 +30,10 @@ function createHarness(options = {}) {
     validateBackup: data => { calls.validations += 1; if (options.validationError) throw options.validationError; return Array.from(options.incoming || []); },
     planBackupRestore: (existing, incoming) => { const toAdd = Array.from(incoming).filter(item => !existing.some(current => current.id === item.id)); return { toAdd }; },
     commitBackupRestore: async (items, importComplete, hasHistoricalData, restoredCount) => { calls.commits.push({ items: Array.from(items), importComplete, hasHistoricalData, restoredCount }); if (options.commitError) throw options.commitError; stored = stored.concat(Array.from(items)); },
+    refreshState: async () => {
+      calls.transactionSets.push(Array.from(stored).sort((a, b) => a.date.localeCompare(b.date)));
+      calls.renders += 1;
+    },
     setNeedsLegacyImport: value => calls.legacyFlags.push(value),
     setTransactions: items => calls.transactionSets.push(Array.from(items)),
     sortTransactions: items => Array.from(items).sort((a, b) => a.date.localeCompare(b.date)),
