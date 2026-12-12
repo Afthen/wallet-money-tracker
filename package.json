@@ -5,12 +5,14 @@
   "description": "Offline-first personal wallet tracker",
   "scripts": {
     "test": "node --test",
-    "test:e2e": "node tests/browser.e2e.js"
+    "test:e2e": "node tests/browser.e2e.js",
+    "typecheck": "tsc --noEmit --pretty false"
   },
   "engines": {
     "node": ">=18"
   },
   "devDependencies": {
-    "playwright": "^1.58.0"
+    "playwright": "^1.58.0",
+    "typescript": "^5.9.3"
   }
 }
