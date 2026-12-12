@@ -51,6 +51,34 @@ var WalletView;
         return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
+    function buildDashboardViewModel(accounts, aggregate, transactions, selectedAccount, helpers) {
+        const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
+        const accountNames = accountEntries.map(([name]) => name);
+        const normalizedAccount = selectedAccount !== "all" && !accountNames.includes(selectedAccount)
+            ? "all"
+            : selectedAccount;
+        const recent = [...transactions].reverse().slice(0, 6);
+        return {
+            selectedAccount: normalizedAccount,
+            accountNames,
+            totalBalance: helpers.formatMoney(aggregate.total),
+            totalCashBalance: helpers.formatMoney(aggregate.cash),
+            totalDigitalBalance: helpers.formatMoney(aggregate.digital),
+            accountCount: accountNames.length + (accountNames.length === 1 ? " partition" : " partitions"),
+            transactionCount: transactions.length.toLocaleString() + " transactions",
+            accountGridHTML: accountEntries.length
+                ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
+                : '<div class="empty-state">No partitions yet.</div>',
+            accountNameListHTML: accountNames.map(name => '<option value="' + helpers.escapeHTML(name) + '"></option>').join(""),
+            allAccountsHTML: accountEntries.length
+                ? accountEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("")
+                : '<div class="empty-state">No partitions yet.</div>',
+            recentTransactionsHTML: recent.length
+                ? recent.map(item => helpers.renderTransaction(item, false)).join("")
+                : '<div class="empty-state">Your recent activity will appear here.</div>'
+        };
+    }
+    WalletView.buildDashboardViewModel = buildDashboardViewModel;
     function buildPartitionDetailView(selectedPartition, account, transactions, helpers) {
         if (!account) {
             return {
