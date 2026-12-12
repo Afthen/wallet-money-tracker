@@ -1,0 +1,40 @@
+name: Agent task graph audit
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out triggering commit
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Capture read-only issue snapshot
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100
+            });
+            const snapshot = issues
+              .filter(issue => !issue.pull_request)
+              .map(({ number, title, state, body }) => ({ number, title, state, body }));
+            fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
+            core.info(`Captured ${snapshot.length} issues; task metadata is parsed locally and no issue is modified.`);
+      - name: Validate hierarchy and write-set ownership
+        run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json
