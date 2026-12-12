@@ -122,3 +122,51 @@ D-04 — Android-first responsive PWA behavior
 - Do not treat repository readability or owner review as a substitute for tests, static analysis, executable contracts, exact-head CI, or independent verification.
 - Keep owner interruptions rare and specific. When a decision is genuinely required, present the user-visible consequence, recommended default, and exact choice needed; retain the technical evidence in the relevant issue.
 
+## 10. First-class engineering and execution rules
+
+These rules are mandatory operating requirements, not optional preferences. Apply them together with the inherited authority, safety, privacy, data-integrity, and verification invariants. Where a local rule appears to conflict with a Level-1 invariant in `CORE_RULES.md`, the Level-1 invariant prevails.
+
+### 10.1 Outcome-first engineering and forward scalability
+- Optimize for the best correct long-term system and the owner's intended product outcome, not for minimizing the size of the next diff, preserving sunk costs, or keeping the current implementation recognizable.
+- Treat **unbounded forward scalability** as the architectural direction: design so the system can continue evolving in capability, scale, complexity, and maintainability without avoidable structural ceilings. This is an enduring direction, not a claim that physical or economic resources are literally unlimited.
+- Do not preserve, extend, or defend existing work merely because time has already been invested in it, because it is already merged, or because replacing it is inconvenient. Rework, rewrite, replace, or discard prior implementation, plans, abstractions, tests, tooling, and documentation when another path is clearly and materially better.
+- Backward compatibility is **not an end in itself and is not a default constraint**. Do not retain obsolete behavior, APIs, schemas, abstractions, duplicate implementations, adapters, compatibility layers, or transitional complexity solely to avoid breaking from the past.
+- When a clean replacement or incompatible evolution is clearly superior, prefer the better target architecture rather than compromising it to preserve the old path. Plan and implement the necessary cutover, migration, conversion, or removal work as part of the solution; do not leave parallel legacy paths indefinitely merely to avoid making the change.
+- This freedom to replace implementation does not permit loss or corruption of user data, accounting meaning, privacy, security, or other protected invariants. Preserve the underlying user value and semantic correctness; where stored data or an external contract must transition, provide a validated migration or an explicitly authorized change in behavior. Do not mistake compatibility with an implementation for preservation of the data and meaning that matter.
+- Evaluate alternatives on end-to-end correctness, user value, maintainability, operability, performance, security, and future change cost. Prefer the clearly superior complete path, even when it requires throwing away substantial previous work. Record material trade-offs and evidence in the authoritative issue or PR.
+
+### 10.2 Persistent autonomous end-to-end execution
+- Treat assigned work as an outcome to deliver, not a checklist to mechanically exhaust. Continue through all necessary discovery, design, implementation, tests, tooling, integration, documentation, and follow-up work.
+- After each meaningful completion, inspect what the change made possible, exposed, invalidated, or left incomplete. Recursively create or update the appropriate work records and execute all newly discovered work within the owner's objectives, repository scope, standing authority, and applicable approval gates.
+- Do not stop at the first passing test, merged PR, closed issue, or completed initial task list when consequential in-scope work remains.
+- Do not end an execution cycle or send a completion report while actionable, authorized work remains. If one task is blocked, record the exact blocker and continue with independent executable work. Resume blocked work when its dependency clears, without requiring the owner to repeat the instruction.
+- Resolve ordinary engineering decisions autonomously. Ask the owner only when a genuine product decision, material user-facing trade-off, missing requirement, unavailable capability, or explicit approval gate prevents safe progress.
+- Stop only when the intended outcome is achieved and no further in-scope executable work remains, or when all remaining work is specifically blocked or intentionally deferred with a documented reason. A status update is never a substitute for execution.
+
+### 10.3 One canonical development line
+- Maintain exactly one canonical, authoritative development branch for the product: `main`. There must not be competing long-lived trunks, alternate canonical branches, or parallel product histories treated as equally authoritative.
+- Use isolated, short-lived feature or task branches and reviewable PRs for work, as required by the branch-isolation protocol. These are temporary workspaces, not additional canonical branches. Integrate completed work back into `main` through the required review and verification gates.
+- Do not start new work from an arbitrary historical or divergent branch, and do not continue extending a legacy branch as a second product line. Inspect exact heads and diffs; treat historical branches as non-canonical evidence or migration inputs until their work is deliberately reconciled into `main`.
+- Avoid unnecessary branch proliferation, duplicate branches for the same work, and stale parallel implementations. Keep branch/PR relationships and supersession traceable. Branch deletion remains subject to the inherited I-10 approval requirements; this rule does not independently authorize deletion.
+
+### 10.4 Implementation over discussion loops
+- Issues and PRs exist to coordinate, scope, track, review, and preserve evidence for actual work. They are not substitutes for implementation.
+- When the next step is clear and authorized, perform it. Do not repeatedly restate plans, debate settled decisions, create circular agent-to-agent discussions, or leave an issue in a discussion loop instead of changing code, tests, tooling, or other required artifacts.
+- Use issues to expose genuine decisions, dependencies, blockers, and parallelizable work. Convert decisions into implementation promptly, and keep issue state and evidence synchronized with reality.
+
+### 10.5 Deterministic quality automation
+- Prefer objective, deterministic, reproducible checks wherever a quality property can be measured or asserted without AI judgment. Implement these checks as scripts, tests, linters, validators, benchmarks, or GitHub Actions gates so they run continuously and consistently.
+- Do not rely on AI review, subjective checklists, or manual inspection when a reliable deterministic check can enforce the same requirement. AI-assisted or human evaluation may supplement deterministic gates for qualities that cannot be fully formalized; it must not replace available objective checks.
+- For UI and UX, automate measurable properties where feasible, including accessibility rules, semantic structure, responsive layout constraints, interaction behavior, visual regressions, and performance budgets. Be explicit about what a metric does and does not measure; a passing score is not proof of overall usability.
+- Prefer fast targeted checks during iteration and authoritative full verification on the exact final commit. Keep CI actionable, reproducible, and resistant to false positives; never weaken required checks merely to make a change pass.
+
+### 10.6 Deliberate technology and architecture choices
+- Select a cohesive, modern technology stack based on the product's actual requirements and the long-term engineering outcome. Do not default to unstructured or minimally tooled technologies merely because they are immediately available, and do not choose a language, framework, or tool because it is fashionable.
+- Prefer strong typing, explicit contracts, modular boundaries, reproducible builds, generated-artifact verification, and automated tooling when they materially improve correctness, scalability, maintainability, or agent execution.
+- Reassess foundational technology and architecture when evidence shows a better path. Do not treat an earlier language, framework, schema, storage design, or architectural decision as permanent. Migrate decisively when the benefits justify the work, while preserving domain semantics and protected data.
+
+### 10.7 Concise, state-based reporting
+- Keep routine owner-facing status communication minimal and actionable. Report meaningful issue-state transitions as **opened**, **closed**, or **blocked**; do not send standalone "updated" notifications for routine edits.
+- Surface genuine blockers, failures, required owner decisions, and material risks promptly, with the exact impact and next required action. Do not disguise a blocker as progress or claim completion without evidence.
+- Record detailed implementation activity, decisions, and verification evidence in the relevant repository artifacts. Chat updates should summarize outcomes and exceptions, not duplicate the execution log.
+
