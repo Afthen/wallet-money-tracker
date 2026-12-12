@@ -7,7 +7,7 @@ const path = require("node:path");
 const REQUIRED_COMMANDS = ["test", "e2e", "typecheck", "buildTypes", "buildPages", "validateAgent"];
 const REQUIRED_REPOSITORY_FIELDS = ["defaultBranch", "delivery", "runtime", "persistence", "transactionDataTransport"];
 const REQUIRED_CI_FILES = [".github/workflows/test.yml", "AGENTS.md", "agent-repo.json", "package.json", "scripts/validate-agent-repo.js", "tests/agent-repo.test.js"];
-const REQUIRED_PAGE_ASSETS = ["index.html", "manifest.json", "service-worker.js", "css/app.css", "js/app.js"];
+const REQUIRED_PAGE_ASSETS = ["index.html", "manifest.json", "service-worker.js", "css/app.css", "js/app.js", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 const FORBIDDEN_PAGE_PATHS = new Set(["AGENTS.md", "AGENTS.index.json", "CORE_RULES.md", "README.md", "agent-repo.json", "package.json", "package-lock.json", "existing-google-sheets-wallet-money-tracker-formula.txt"]);
 const FORBIDDEN_PAGE_PREFIXES = [".github/", "src/", "tests/", "scripts/", "types/", "node_modules/", "_site/"];
 
