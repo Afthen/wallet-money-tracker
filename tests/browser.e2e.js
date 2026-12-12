@@ -6,6 +6,15 @@ const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
+const tapAndFill = async (locator, value) => {
+  await locator.click();
+  await tapAndFill(locator, value);
+};
+const tapAndSelect = async (locator, value) => {
+  await locator.click();
+  await tapAndSelect(locator, value);
+};
+
 function installUxInstrumentation() {
   window.__fullLedgerReads = 0;
   try {
@@ -23,16 +32,8 @@ function installUxInstrumentation() {
     active.lastScreen = screen;
     active.screens.add(screen);
   };
-  document.addEventListener("click", event => {
-    const active = window.__uxActiveTask;
-    const target = event.target;
-    if (active && target instanceof Element &&
-        !target.closest("input:not([type=hidden]),select,textarea,label")) active.taps += 1;
-  }, true);
-  document.addEventListener("focusin", event => {
-    const active = window.__uxActiveTask;
-    const target = event.target;
-    if (active && target instanceof Element && target.matches("input:not([type=hidden]),select,textarea")) active.taps += 1;
+  document.addEventListener("click", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.taps += 1;
   }, true);
   window.addEventListener("error", () => {
     if (window.__uxActiveTask) window.__uxActiveTask.errors += 1;
@@ -120,33 +121,33 @@ async function main() {
 
     await beginUxTask("create-mixed-cash-digital-transaction");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#descriptionInput").fill("E2E opening balance");
-    await page.locator("#dateInput").fill("2026-01-02");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
+    await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("New movements should default to digital entry.");
     if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
-    await primaryMovement.locator(".digital-input").fill("100");
-    await primaryMovement.locator(".movement-mode").selectOption("mixed");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "100");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
     await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove movement");
     await assertTouchTarget(primaryMovement.locator(".denom-details summary"), "Cash denomination disclosure");
     if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
     if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
-    await primaryMovement.locator('[data-denom="1000"]').fill("1");
+    await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Mixed mode did not combine digital and cash amounts.");
-    await primaryMovement.locator(".movement-mode").selectOption("digital");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "digital");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Digital mode included a hidden cash denomination.");
-    await primaryMovement.locator(".movement-mode").selectOption("mixed");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
     await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
-    await cashMovement.locator(".digital-input").fill("250");
-    await cashMovement.locator(".movement-mode").selectOption("cash");
+    await tapAndFill(cashMovement.locator(".digital-input"), "250");
+    await tapAndSelect(cashMovement.locator(".movement-mode"), "cash");
     if (await cashMovement.locator(".digital-field").isVisible()) throw new Error("Cash mode should hide the digital amount field.");
     if (!(await cashMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash mode should open the denomination inputs immediately.");
-    await cashMovement.locator('[data-denom="1000"]').fill("1");
+    await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     const cashOnlyAmount = await cashMovement.locator(".movement-value").innerText();
     if (!cashOnlyAmount.includes("1,000.00") || cashOnlyAmount.includes("1,250.00")) throw new Error("Cash mode included a hidden stale digital amount.");
     await cashMovement.locator(".remove-movement").click();
-    await primaryMovement.locator(".account-input").fill("Everyday wallet");
+    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
     await page.setViewportSize({ width: 360, height: 800 });
     const entryOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (entryOverflow) throw new Error("Amount-first movement form overflows a 360px phone viewport.");
@@ -183,7 +184,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const initialSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (initialSuggestions[0] !== "E2E opening balance" || new Set(initialSuggestions.map(value => value.toLowerCase())).size !== initialSuggestions.length || initialSuggestions.length > 8) throw new Error("Recent description suggestions were not newest-first, unique, and capped.");
-    await page.locator("#descriptionInput").fill("E2E freeform description");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator('[data-history-period="week"]').click();
@@ -204,7 +205,7 @@ async function main() {
     await page.locator('[data-history-period="month"]').click();
     const currentMonth = await page.locator("#historyMonth").inputValue();
     if (!currentMonth) throw new Error("This month navigation did not expose the selected month.");
-    await page.locator("#historyMonth").fill("2026-01");
+    await tapAndFill(page.locator("#historyMonth"), "2026-01");
     await page.locator("#historyMonth").dispatchEvent("change");
     if (await page.locator("#dateFromFilter").inputValue() !== "2026-01-01" ||
         await page.locator("#dateToFilter").inputValue() !== "2026-01-31") throw new Error("Direct month selection did not cover the complete selected month.");
@@ -223,25 +224,25 @@ async function main() {
     if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
     await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
     await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
-    await searchInput.fill("E2E opening balance");
-    await page.locator("#dateFromFilter").fill("2026-01-02");
-    await page.locator("#dateToFilter").fill("2026-01-02");
+    await tapAndFill(searchInput, "E2E opening balance");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-02");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
-    await page.locator("#dateFromFilter").fill("2026-01-03");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "Invalid date range");
     await page.locator("#ledgerTransactions").getByText("Start date must be on or before end date.").waitFor();
-    await page.locator("#dateToFilter").fill("2026-01-03");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-03");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "0 of 0 transactions shown");
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("A valid empty date range returned a transaction.");
     await page.locator("#clearDateFilters").click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
-    await page.locator("#dateFromFilter").fill("2026-01-02");
-    await page.locator("#dateToFilter").fill("2026-01-02");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-02");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     await beginUxTask("edit-existing-transaction");
@@ -252,26 +253,26 @@ async function main() {
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
     if (await editedMovement.locator(".movement-mode").inputValue() !== "mixed") throw new Error("Editor did not infer the existing mixed movement mode.");
     if (!(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed records should reopen with denomination controls visible.");
-    await page.locator("#editDescription").fill("E2E edited opening balance");
-    await page.locator("#editMovementRows .digital-input").first().fill("125");
+    await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
+    await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const updatedSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (updatedSuggestions[0] !== "E2E edited opening balance") throw new Error("Recent description suggestions did not refresh after editing a transaction.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#searchInput").fill("E2E edited opening balance");
+    await tapAndFill(page.locator("#searchInput"), "E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
     await beginUxTask("create-digital-transfer");
     await page.locator('[data-screen="addScreen"]').click();
-    await page.locator("#descriptionInput").fill("E2E savings transfer");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
-    await page.locator("#transferSource").fill("Everyday wallet");
-    await page.locator("#transferDestination").fill("Savings");
-    await page.locator("#transferAmount").fill("25");
+    await tapAndFill(page.locator("#transferSource"), "Everyday wallet");
+    await tapAndFill(page.locator("#transferDestination"), "Savings");
+    await tapAndFill(page.locator("#transferAmount"), "25");
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#applyTransferButton").click();
     await page.getByText("Balanced transfer movements added").waitFor();
@@ -341,15 +342,15 @@ async function main() {
     await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
-    for (const input of reconciliationCounts) await input.fill("0");
-    await reconciliationCounts[0].fill("1");
+    for (const input of reconciliationCounts) await tapAndFill(input, "0");
+    await tapAndFill(reconciliationCounts[0], "1");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
     await endUxTask();
 
     await beginUxTask("find-delete-and-undo-transaction");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#searchInput").fill("E2E savings transfer");
+    await tapAndFill(page.locator("#searchInput"), "E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
     await transaction.locator(".transaction-breakdown summary").click();
@@ -417,8 +418,8 @@ async function main() {
     await historicalPage.locator("#restoreFile").setInputFiles(historicalPath);
     await historicalPage.locator("#transactionCount").getByText("2 transactions").waitFor();
     await historicalPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await historicalPage.locator("#dateFromFilter").fill("2026-01-04");
-    await historicalPage.locator("#dateToFilter").fill("2026-01-04");
+    await tapAndFill(historicalPage.locator("#dateFromFilter"), "2026-01-04");
+    await tapAndFill(historicalPage.locator("#dateToFilter"), "2026-01-04");
     await historicalPage.locator("#dateToFilter").dispatchEvent("change");
     await historicalPage.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
@@ -552,11 +553,11 @@ async function main() {
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await offlinePage.locator("#descriptionInput").fill("Offline persistence check");
-    await offlinePage.locator("#dateInput").fill("2026-01-02");
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Offline persistence check");
+    await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
-    await offlineMovement.locator(".account-input").fill("Offline test wallet");
-    await offlineMovement.locator(".digital-input").fill("42.50");
+    await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
+    await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
@@ -571,13 +572,13 @@ async function main() {
     await offlineContext.setOffline(false);
     await offlinePage.evaluate(() => window.__uxBeginTask("create-cash-only-transaction"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await offlinePage.locator("#descriptionInput").fill("Cash-only entry check");
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
     if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
       throw new Error("New transactions did not default to the most recently used partition.");
     }
-    await cashOnlyMovement.locator(".movement-mode").selectOption("cash");
-    await cashOnlyMovement.locator('[data-denom="1000"]').fill("1");
+    await tapAndSelect(cashOnlyMovement.locator(".movement-mode"), "cash");
+    await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
@@ -729,7 +730,7 @@ async function main() {
     await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await largeHistoryPage.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await largeHistoryPage.locator("#historyMonth").waitFor({ state: "visible" });
-    await largeHistoryPage.locator("#historyMonth").fill("2026-03");
+    await tapAndFill(largeHistoryPage.locator("#historyMonth"), "2026-03");
     await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     if (await largeHistoryPage.locator("#ledgerTransactions .transaction-item").count() !== 50) {
@@ -738,7 +739,7 @@ async function main() {
     if (await largeHistoryPage.locator("#loadMoreTransactions").isHidden()) throw new Error("Date-period pagination hid the remaining historical records.");
     await largeHistoryPage.locator("#loadMoreTransactions").click();
     await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
-    await largeHistoryPage.locator("#searchInput").fill("Synthetic 2026-03-15");
+    await tapAndFill(largeHistoryPage.locator("#searchInput"), "Synthetic 2026-03-15");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     const largeSearchState = await largeHistoryPage.evaluate(() => ({
       fullLedgerReads: window.__fullLedgerReads,
@@ -761,7 +762,7 @@ async function main() {
       schemaVersion: 1,
       commit: process.env.GITHUB_SHA || "local",
       timing: "Playwright elapsed-time proxy, not human task time",
-      interactionDefinition: "non-form-control clicks, form-control focus, and confirmation dialogs",
+      interactionDefinition: "explicit control clicks before each fill/select action, other clicks, and confirmation dialogs",
       tasks: uxMetrics
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
