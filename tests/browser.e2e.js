@@ -96,7 +96,6 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
-  await page.addInitScript(installUxInstrumentation);
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   const auxiliaryUxMetrics = [];
@@ -112,6 +111,8 @@ async function main() {
   try {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
@@ -300,6 +301,8 @@ async function main() {
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
 
     await page.reload();
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.evaluate(installUxInstrumentation);
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     await beginUxTask("inspect-account-balance-and-composition");
     await page.locator('[data-screen="accountsScreen"]').click();
@@ -500,13 +503,13 @@ async function main() {
 
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
-    await offlinePage.addInitScript(installUxInstrumentation);
     const offlineErrors = [];
     const offlineConsole = [];
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
     offlinePage.on("console", message => offlineConsole.push(message.text()));
     await offlinePage.goto("http://127.0.0.1:4173");
     await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     try {
       await offlinePage.waitForFunction(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
@@ -558,6 +561,8 @@ async function main() {
     await offlineContext.setOffline(true);
     await offlinePage.reload({ waitUntil: "domcontentloaded" });
     await offlinePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
     await offlinePage.locator("#recentTransactions").getByText("Offline persistence check").waitFor();
     if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
