@@ -48,9 +48,8 @@ jobs:
             const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
               const body = issue.body || '';
               const start = body.indexOf('<!-- agent-task:v1 -->'), end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
-              const endMarkerMissing = end < 0;
               if (start < 0 && end < 0) return [];
-              if (start < 0 || endMarkerMissing) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              if (start < 0 || end < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
               const block = body.slice(start, end), match = block.match(/```json\s*([\s\S]*?)```/i);
               if (!match) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
               try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(match[1]) }]; }
