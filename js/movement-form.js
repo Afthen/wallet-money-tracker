@@ -10,7 +10,7 @@ var WalletMovementForm;
     }
     WalletMovementForm.setMovementMode = setMovementMode;
     function updateMovementTotals(container, totalElement, helpers) {
-        const movements = [...container.querySelectorAll(".movement-card")];
+        const movements = Array.from(container.querySelectorAll(".movement-card"));
         let total = 0;
         movements.forEach(card => {
             const entry = readMovement(card, helpers);
