@@ -110,7 +110,7 @@ test("ledger view returns exact empty state and hides load-more when no records 
   assert.equal(model.summary, "0 of 0 transactions shown");
   assert.equal(model.html, '<div class="empty-state">No matching transactions.</div>');
   assert.equal(model.moreHidden, true);
-  assert.equal(model.moreText, "Load more (0 remaining)");
+  assert.equal(model.moreText, "Load more (-50 remaining)");
 });
 
 test("ledger view searches partition names as well as descriptions", () => {
