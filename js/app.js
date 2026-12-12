@@ -4,6 +4,7 @@ const domainFunctions = typeof module !== "undefined" && module.exports
 if (typeof module !== "undefined" && module.exports) require("./storage.js");
 const storageFunctions = globalThis.WalletStorage;
 const viewFunctions = globalThis.WalletView;
+const movementFormFunctions = globalThis.WalletMovementForm;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -280,20 +281,15 @@ function addMovementRow(account, containerId = "movementRows") {
   return card;
 }
 function setMovementMode(card, mode) {
-  card.querySelector(".movement-mode").value = mode;
-  card.querySelector(".digital-field").hidden = mode === "cash";
-  const denominations = card.querySelector(".denom-details");
-  denominations.hidden = mode === "digital";
-  denominations.open = mode !== "digital";
+  movementFormFunctions.setMovementMode(card, mode);
 }
 function inferMovementMode(entry) {
   return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card) {
-  const mode = card.querySelector(".movement-mode").value;
-  const counts = mode === "digital" ? Array(DENOMINATIONS.length).fill(0) : DENOMINATIONS.map(value => numeric(card.querySelector('[data-denom="' + value + '"]').value));
-  const digital = mode === "cash" ? 0 : numeric(card.querySelector(".digital-input").value);
-  return { account: card.querySelector(".account-input").value.trim(), counts, digital, amount: counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + digital };
+  return movementFormFunctions.readMovement(card, {
+    denominations: DENOMINATIONS, numeric, entryAmount
+  });
 }
 function updateEntryTotal(containerId = "movementRows") {
   const movements = [...$(containerId).querySelectorAll(".movement-card")];
