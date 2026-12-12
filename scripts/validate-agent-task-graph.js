@@ -68,6 +68,31 @@ function validateTaskGraph(issues) {
   }
   return errors;
 }
+function buildTaskQueue(issues) {
+  const errors = validateTaskGraph(issues);
+  const allIssues = new Map((Array.isArray(issues) ? issues : []).filter(issue => issue && Number.isInteger(issue.number)).map(issue => [issue.number, issue]));
+  const readyCandidates = [], deferredCandidates = [];
+  for (const issue of Array.isArray(issues) ? issues : []) {
+    let metadata;
+    try { metadata = metadataFromIssue(issue); } catch { continue; }
+    if (!metadata) continue;
+    const reasons = [];
+    if (metadata.readiness !== "ready") reasons.push("readiness is " + metadata.readiness);
+    for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) reasons.push("blocker: " + blocker);
+    for (const dependency of Array.isArray(metadata.dependencies) ? metadata.dependencies : []) {
+      const dependencyIssue = allIssues.get(dependency);
+      if (!dependencyIssue) reasons.push("dependency #" + dependency + " is missing from the issue snapshot");
+      else if (dependencyIssue.state !== "closed") reasons.push("dependency #" + dependency + " is " + dependencyIssue.state);
+    }
+    if (errors.length) reasons.push("task graph validation failed; resolve graph diagnostics first");
+    const candidate = { issue: issue.number, title: issue.title || "", writeSet: Array.isArray(metadata.writeSet) ? metadata.writeSet : [] };
+    if (reasons.length === 0) readyCandidates.push(candidate);
+    else deferredCandidates.push({ ...candidate, reasons });
+  }
+  readyCandidates.sort((a, b) => a.issue - b.issue);
+  deferredCandidates.sort((a, b) => a.issue - b.issue);
+  return { readyCandidates, deferredCandidates };
+}
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
   
@@ -75,8 +100,8 @@ function main() {
   try { issues = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot: " + error.message] }) + String.fromCharCode(10)); process.exitCode = 2; return; }
   const errors = validateTaskGraph(issues);
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
-  process.stdout.write(JSON.stringify({ ok: errors.length === 0, trackedIssues, errors }) + String.fromCharCode(10));
+  const queue = buildTaskQueue(issues);\n  process.stdout.write(JSON.stringify({ ok: errors.length === 0, trackedIssues, readyCandidates: queue.readyCandidates, deferredCandidates: queue.deferredCandidates, errors }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
 }
 if (require.main === module) main();
-module.exports = { metadataFromIssue, pathsOverlap, validateTaskGraph };
+module.exports = { metadataFromIssue, pathsOverlap, validateTaskGraph, buildTaskQueue };
