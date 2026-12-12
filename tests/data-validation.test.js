@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { validateBackup, validateTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -271,4 +271,20 @@ test("recent description suggestions are newest-first, case-insensitively unique
   assert.deepEqual(getRecentDescriptions(records, 2), ["Parking", "Internet"]);
   assert.deepEqual(getRecentDescriptions(records, 0), []);
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
+});
+
+test("normalizes yearless imported dates to 2026 without changing their stored labels", () => {
+  assert.equal(transactionDateKey("Sun, Jan 4"), "2026-01-04");
+  assert.equal(transactionDateKey("Jan 4"), "2026-01-04");
+  assert.equal(transactionDateKey("Fri, Jan 1, 2027"), "2027-01-01");
+  assert.equal(transactionDateKey("2026-12-11"), "2026-12-11");
+  assert.equal(transactionDateKey("Date not recorded"), "");
+  assert.equal(transactionDateKey("Feb 29"), "");
+});
+test("date ranges include both endpoints and reject unknown dates only when filtering", () => {
+  assert.equal(matchesDateRange("Sun, Jan 4", "2026-01-04", "2026-01-04"), true);
+  assert.equal(matchesDateRange("2026-01-03", "2026-01-03", "2026-01-04"), true);
+  assert.equal(matchesDateRange("2026-01-05", "2026-01-03", "2026-01-04"), false);
+  assert.equal(matchesDateRange("Date not recorded", "2026-01-01", ""), false);
+  assert.equal(matchesDateRange("Date not recorded"), true);
 });

@@ -31,6 +31,7 @@ async function main() {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("E2E opening balance");
+    await page.locator("#dateInput").fill("2026-01-02");
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("New movements should default to digital entry.");
     if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
@@ -85,6 +86,18 @@ async function main() {
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#searchInput").fill("E2E opening balance");
+    await page.locator("#dateFromFilter").fill("2026-01-02");
+    await page.locator("#dateToFilter").fill("2026-01-02");
+    await page.locator("#dateToFilter").dispatchEvent("change");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
+    await page.locator("#dateFromFilter").fill("2026-01-03");
+    await page.locator("#dateFromFilter").dispatchEvent("change");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Date filtering retained a transaction outside the selected range.");
+    await page.locator("#clearDateFilters").click();
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
+    await page.locator("#dateFromFilter").fill("2026-01-02");
+    await page.locator("#dateToFilter").fill("2026-01-02");
+    await page.locator("#dateToFilter").dispatchEvent("change");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");

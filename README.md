@@ -63,3 +63,6 @@ Open http://localhost:8000.
 ## Data and privacy
 
 Imported records and new entries are stored in the browser's IndexedDB on the device. They are not sent to a server. Use **Export backup** regularly; clearing browser site data can erase the local database. The app shell is cached after the first successful online visit. Historical data remains in local IndexedDB; choose the source export once on each device that needs the original ledger.
+
+
+- Activity supports inclusive calendar date-range filters. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
