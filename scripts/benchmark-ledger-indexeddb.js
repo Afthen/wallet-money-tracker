@@ -331,7 +331,7 @@ async function run() {
         return performance.now() - start;
       };
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
-      const scales = [1440, 50000];
+      const scales = [1440, 50000, 100000];
       const output = [];
       const queryDateIndexed = async (db, start, end, selectedAccount) => {
         const rows = await queryRange(db, "transactions", "byDate", IDBKeyRange.bound(start, end));
