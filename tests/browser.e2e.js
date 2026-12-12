@@ -301,7 +301,7 @@ async function main() {
 
     restorePage.once("dialog", dialog => dialog.accept());
     await restorePage.locator("#restoreFile").setInputFiles(backupPath);
-    await restorePage.locator("#toast").getByText("0 transaction(s) restored").waitFor();
+    await restorePage.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("0 transaction(s) restored"));
     if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Restoring identical records created duplicates.");
 
     const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[2] += " conflict"; return tuple; }) };
