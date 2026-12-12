@@ -60,7 +60,7 @@ var WalletView;
             summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown",
             html: filtered.length ? filtered.slice(0, limit).map(item => helpers.renderTransaction(item, true)).join("") : '<div class="empty-state">No matching transactions.</div>',
             moreHidden: filtered.length <= limit,
-            moreText: "Load more (" + (filtered.length - limit).toLocaleString() + " remaining)"
+            moreText: "Load more (" + Math.max(0, filtered.length - limit).toLocaleString() + " remaining)"
         };
     }
     WalletView.buildLedgerView = buildLedgerView;

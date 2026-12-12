@@ -122,3 +122,17 @@ test("ledger view searches partition names as well as descriptions", () => {
   assert.match(model.html, /data-id="cash"/);
   assert.equal(model.summary, "1 of 1 transactions shown");
 });
+
+test("ledger view clamps remaining count to zero below the page size", () => {
+  const records = [
+    { id: "one", date: "2026-02-01", description: "One", entries: [], createdAt: "2026-02-01T00:00:00.000Z" },
+    { id: "two", date: "2026-02-02", description: "Two", entries: [], createdAt: "2026-02-02T00:00:00.000Z" }
+  ];
+  const model = view.buildLedgerView(records, "", "", "", "all", 50, {
+    matchesDateRange: () => true,
+    renderTransaction: item => '<article data-id="' + item.id + '"></article>'
+  });
+  assert.equal(model.summary, "2 of 2 transactions shown");
+  assert.equal(model.moreHidden, true);
+  assert.equal(model.moreText, "Load more (0 remaining)");
+});
