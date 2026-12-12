@@ -96,8 +96,6 @@
       "tests/data-validation.test.js",
       "tests/browser.e2e.js",
       "tests/movement-form.test.js",
-      "tests/view-rendering.test.js",
-      "tests/movement-form.test.js",
       "tests/view-rendering.test.js"
     ],
     "optionalFiles": [
