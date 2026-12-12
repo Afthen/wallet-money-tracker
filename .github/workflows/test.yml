@@ -41,7 +41,7 @@ jobs:
             }
             const allPaths = [...requiredPaths, ...optionalPaths];
             for (const filePath of allPaths) {
-              if (typeof filePath !== 'string' || filePath.startsWith('/') || filePath.includes('\\\\') ||
+              if (typeof filePath !== 'string' || filePath.startsWith('/') || filePath.includes('\\') ||
                   filePath.split('/').some(segment => !segment || segment === '.' || segment === '..')) {
                 throw new Error(`Unsafe repository source path in agent-repo.json: ${filePath}`);
               }
