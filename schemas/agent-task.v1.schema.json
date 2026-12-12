@@ -332,7 +332,7 @@
           "then": {
             "properties": {
               "eligible": {
-                "const": true
+                "const": false
               },
               "mergeGate": {
                 "const": "released"
