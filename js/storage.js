@@ -306,14 +306,22 @@ var WalletStorage;
         });
     }
     WalletStorage.getRecentTransactions = getRecentTransactions;
-    function searchTransactions(query, limit = 50, account) {
+    function searchTransactions(query, limit = 50, account, start, end) {
         const needle = query.trim().toLowerCase();
         const safeLimit = Math.max(0, Math.floor(limit));
         if (!needle || !safeLimit)
             return Promise.resolve({ records: [], total: 0 });
         return new Promise((resolve, reject) => {
             const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
-            const request = store.index("byRecent").openCursor(null, "prev");
+            const dateBounded = Boolean(start || end);
+            const indexName = dateBounded ? (account ? "byAccountDate" : "byDate") : (account ? "byAccountDate" : "byRecent");
+            const prefix = account ? accountKeyPart(account) + "|" : "";
+            const range = dateBounded
+                ? account
+                    ? IDBKeyRange.bound(prefix + (start || ""), prefix + (end || "\uffff"))
+                    : IDBKeyRange.bound(start || "", end || "\uffff")
+                : account ? IDBKeyRange.bound(prefix, prefix + "\uffff") : null;
+            const request = store.index(indexName).openCursor(range, "prev");
             const records = [];
             let total = 0;
             request.onsuccess = () => {
@@ -325,8 +333,7 @@ var WalletStorage;
                 const record = cursor.value;
                 const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
                 const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
-                const selectedAccountMatch = !account || (record.entries || []).some(entry => entry.account === account);
-                if ((descriptionMatch || accountMatch) && selectedAccountMatch) {
+                if (descriptionMatch || accountMatch) {
                     total++;
                     if (records.length < safeLimit)
                         records.push(record);
@@ -337,6 +344,7 @@ var WalletStorage;
         });
     }
     WalletStorage.searchTransactions = searchTransactions;
+
     function getRecentTransactionsByAccount(account, limit = 50) {
         const safeLimit = Math.max(0, Math.floor(limit));
         if (!safeLimit)
@@ -349,19 +357,26 @@ var WalletStorage;
         });
     }
     WalletStorage.getRecentTransactionsByAccount = getRecentTransactionsByAccount;
-    function getTransactionsByDateRange(start, end, account) {
-        return new Promise((resolve, reject) => {
-            const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
-            const indexName = account ? "byAccountDate" : "byDate";
-            const range = account
-                ? IDBKeyRange.bound(accountKeyPart(account) + "|" + (start || ""), accountKeyPart(account) + "|" + (end || "\uffff"))
-                : IDBKeyRange.bound(start || "", end || "\uffff");
-            const request = store.index(indexName).getAll(range);
-            request.onsuccess = () => resolve(request.result || []);
-            request.onerror = () => reject(request.error);
-        });
+    async function getTransactionsByDateRange(start, end, account, limit = 50) {
+        const safeLimit = Math.max(0, Math.floor(limit));
+        const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+        const indexName = account ? "byAccountDate" : "byDate";
+        const range = account
+            ? IDBKeyRange.bound(accountKeyPart(account) + "|" + (start || ""), accountKeyPart(account) + "|" + (end || "\uffff"))
+            : IDBKeyRange.bound(start || "", end || "\uffff");
+        const index = store.index(indexName);
+        const [records, total] = await Promise.all([
+            cursorRows(store, indexName, range, "prev", safeLimit),
+            new Promise((resolve, reject) => {
+                const request = index.count(range);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            })
+        ]);
+        return { records, total };
     }
     WalletStorage.getTransactionsByDateRange = getTransactionsByDateRange;
+
     function saveTransaction(item) {
         const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
         const transactions = tx.objectStore(STORE);
