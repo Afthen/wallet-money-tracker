@@ -338,6 +338,37 @@ namespace WalletStorage {
     });
   }
 
+  export function searchTransactions<T extends { id: string; description?: string; entries?: Array<{ account?: string }> }>(
+    query: string,
+    limit = 50
+  ): Promise<{ records: T[]; total: number }> {
+    const needle = query.trim().toLowerCase();
+    const safeLimit = Math.max(0, Math.floor(limit));
+    if (!needle || !safeLimit) return Promise.resolve({ records: [], total: 0 });
+    return new Promise((resolve, reject) => {
+      const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+      const request = store.index("byRecent").openCursor(null, "prev");
+      const records: T[] = [];
+      let total = 0;
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) {
+          resolve({ records, total });
+          return;
+        }
+        const record = cursor.value as T;
+        const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
+        const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
+        if (descriptionMatch || accountMatch) {
+          total++;
+          if (records.length < safeLimit) records.push(record);
+        }
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   export function getRecentTransactionsByAccount<T extends { id: string }>(account: string, limit = 50): Promise<T[]> {
     const safeLimit = Math.max(0, Math.floor(limit));
     if (!safeLimit) return Promise.resolve([]);
