@@ -163,12 +163,12 @@ function localDateString(date = new Date()) {
 }
 function transactionDateKey(value) {
   const raw = String(value ?? "").trim();
-  const iso = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   let year, month, day;
   if (iso) {
     year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]);
   } else {
-    const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\\s*)?([A-Za-z]{3})\\s+(\\d{1,2})(?:,\\s*(\\d{4}))?$/i);
+    const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*)?([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$/i);
     if (!legacy) return "";
     const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
     month = months[legacy[1].toLowerCase()];
