@@ -71,7 +71,8 @@ function buildBranchLifecycleReport(snapshot) {
       if (superseders.length) { status = "superseded-closed-pr"; safeForOwnerCleanup = true; reason = "closed PR branch is explicitly superseded by merged PR(s) #" + [...new Set(superseders)].join(", #"); }
       else { status = "closed-unmerged-preserve"; reason = "closed PR has no verified merged superseder"; }
     } else if (related.length) { status = "branch-tip-after-pr-head"; reason = "branch tip differs from its associated PR head; post-PR commits require review"; }
-    else if (owners.length) { status = "task-owned-no-pr"; reason = "task metadata names this branch, but no PR head is associated"; }
+    else if (owners.length) { status = "task-owned-no-pr"; reason = "open task metadata owns this branch, but no PR head is associated"; }
+    else if (historicalIssues.length) { status = "historically-owned-no-pr"; reason = "a closed task preserves historical branch traceability; no active owner or PR head is associated"; }
     else {
       const comparison = comparisonByBranch.get(branch.name);
       if (!comparison) { status = "untracked-no-comparison"; reason = "no PR, task owner, or main comparison evidence"; }
