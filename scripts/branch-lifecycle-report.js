@@ -13,6 +13,7 @@ function buildBranchLifecycleReport(snapshot) {
   const prs = Array.isArray(snapshot.pullRequests) ? snapshot.pullRequests : [];
   const issues = Array.isArray(snapshot.issues) ? snapshot.issues : [];
   const comparisons = Array.isArray(snapshot.comparisons) ? snapshot.comparisons : [];
+  if (typeof snapshot.repositoryFullName !== "string" || !snapshot.repositoryFullName) errors.push("repositoryFullName must be a non-empty string");
   if (typeof defaultBranch !== "string" || !defaultBranch) errors.push("defaultBranch must be a non-empty string");
   if (!branches.some(branch => branch.name === defaultBranch)) errors.push("default branch is missing from branch snapshot");
   const branchNames = new Set();
@@ -26,13 +27,19 @@ function buildBranchLifecycleReport(snapshot) {
     prsByHead.get(pr.headRef).push(pr);
   }
   const ownersByBranch = new Map();
+  const issueNumbersSeen = new Set();
   for (const issue of issues) {
+    if (!issue || !Number.isInteger(issue.number) || issueNumbersSeen.has(issue.number)) { errors.push("task issue snapshot contains an invalid or duplicate issue number"); continue; }
+    issueNumbersSeen.add(issue.number);
+    if (issue.taskMetadataError) { errors.push("issue #" + issue.number + ": task metadata could not be parsed"); continue; }
     const metadata = issue && issue.taskMetadata;
     const branchName = metadata && metadata.checkpoint && metadata.checkpoint.branch;
+    if (metadata && (typeof branchName !== "string" || !branchName)) { errors.push("issue #" + issue.number + ": task metadata has no checkpoint branch"); continue; }
     if (typeof branchName !== "string" || !branchName) continue;
     if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
     ownersByBranch.get(branchName).push(issue.number);
   }
+  for (const [branchName, owners] of ownersByBranch) if (owners.length > 1) errors.push("multiple task issues own branch " + branchName + ": " + owners.map(x => "#" + x).join(", "));
   const comparisonByBranch = new Map(comparisons.filter(item => item && typeof item.branch === "string").map(item => [item.branch, item]));
   const report = [];
   for (const branch of branches) {
@@ -54,6 +61,7 @@ function buildBranchLifecycleReport(snapshot) {
     else {
       const comparison = comparisonByBranch.get(branch.name);
       if (!comparison) { status = "untracked-no-comparison"; reason = "no PR, task owner, or main comparison evidence"; }
+      else if (comparison.status === "comparison-error" || !Number.isInteger(comparison.aheadBy)) { status = "untracked-comparison-error"; reason = "main comparison failed; preserve pending retry"; }
       else if (comparison.aheadBy === 0) { status = "fully-contained-in-main"; safeForOwnerCleanup = true; reason = "branch has no commits ahead of main"; }
       else { status = "untracked-with-unique-commits"; reason = "branch has commits not contained in main; preserve for manual review"; }
     }
