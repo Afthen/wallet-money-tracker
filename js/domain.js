@@ -196,6 +196,49 @@ var WalletDomain;
         return { toAdd, skipped };
     }
     WalletDomain.planBackupRestore = planBackupRestore;
+    function sortTransactions(records) {
+        return [...records].sort((a, b) => {
+            if (a.imported !== b.imported)
+                return a.imported ? -1 : 1;
+            if (a.imported && b.imported)
+                return Number(a.sourceRow || 0) - Number(b.sourceRow || 0);
+            return Date.parse(String(a.createdAt || 0)) - Date.parse(String(b.createdAt || 0));
+        });
+    }
+    WalletDomain.sortTransactions = sortTransactions;
+    function transactionDateKey(value) {
+        const raw = String(value ?? "").trim();
+        const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        let year, month, day;
+        if (iso) {
+            year = Number(iso[1]);
+            month = Number(iso[2]);
+            day = Number(iso[3]);
+        }
+        else {
+            const legacy = raw.match(/^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*)?([A-Za-z]{3})\s+(\d{1,2})(?:,\s*(\d{4}))?$/i);
+            if (!legacy)
+                return "";
+            const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+            month = months[legacy[1].toLowerCase()];
+            day = Number(legacy[2]);
+            year = legacy[3] ? Number(legacy[3]) : 2026;
+        }
+        if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day))
+            return "";
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day)
+            return "";
+        return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+    }
+    WalletDomain.transactionDateKey = transactionDateKey;
+    function matchesDateRange(value, start = "", end = "") {
+        if (!start && !end)
+            return true;
+        const key = transactionDateKey(value);
+        return Boolean(key) && (!start || key >= start) && (!end || key <= end);
+    }
+    WalletDomain.matchesDateRange = matchesDateRange;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
