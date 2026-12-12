@@ -22,7 +22,7 @@ function invokeInstaller({ lockfile = false, event, ref }) {
     encoding: "utf8",
     env: {
       ...process.env,
-      PATH: bin + path.delimiter + process.env.PATH,
+      PATH: `${bin}:${process.env.PATH}`,
       CAPTURE_NPM_ARGS: capture,
       GITHUB_EVENT_NAME: event,
       GITHUB_REF: ref
