@@ -85,6 +85,30 @@ var WalletDomain;
         return { cash, digital, total: cash + digital };
     }
     WalletDomain.getTotalComposition = getTotalComposition;
+    function inferMovementMode(entry) {
+        const counts = entry?.counts;
+        const hasCash = Array.isArray(counts) && counts.some(value => numeric(value) !== 0);
+        const hasDigital = numeric(entry?.digital) !== 0;
+        return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
+    }
+    WalletDomain.inferMovementMode = inferMovementMode;
+    function buildDigitalTransfer(source, destination, amount, denominations) {
+        const from = String(source ?? "").trim();
+        const to = String(destination ?? "").trim();
+        const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
+        if (!from || !to)
+            throw new Error("Choose both a source and destination partition.");
+        if (from.toLocaleLowerCase() === to.toLocaleLowerCase())
+            throw new Error("Source and destination must be different partitions.");
+        if (!Number.isFinite(value) || value <= 0)
+            throw new Error("Enter a transfer amount greater than zero.");
+        const counts = Array(denominations.length).fill(0);
+        return [
+            { account: from, counts: [...counts], digital: -value, amount: -value },
+            { account: to, counts: [...counts], digital: value, amount: value }
+        ];
+    }
+    WalletDomain.buildDigitalTransfer = buildDigitalTransfer;
 })(WalletDomain || (WalletDomain = {}));
 if (typeof module !== "undefined" && module.exports) {
     module.exports = WalletDomain;
