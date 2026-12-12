@@ -1,3 +1,6 @@
+const domainFunctions = typeof module !== "undefined" && module.exports
+  ? require("./domain.js")
+  : globalThis.WalletDomain;
 const DB_NAME = "wallet-money-tracker";
 const DB_VERSION = 1;
 const STORE = "transactions";
@@ -240,23 +243,7 @@ function getBalances() {
   return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
 }
 function calculateCashReconciliation(expectedCounts, countedCounts) {
-  if (!Array.isArray(expectedCounts) || expectedCounts.length !== DENOMINATIONS.length ||
-      !Array.isArray(countedCounts) || countedCounts.length !== DENOMINATIONS.length) {
-    throw new Error("A cash count must include all nine denominations.");
-  }
-  const counted = countedCounts.map(value => {
-    const number = typeof value === "number" ? value : Number(String(value ?? "").trim());
-    if (!Number.isSafeInteger(number) || number < 0) throw new Error("Counted cash must use non-negative whole numbers.");
-    return number;
-  });
-  const expected = expectedCounts.map(value => numeric(value));
-  const expectedTotal = expected.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
-  const countedTotal = counted.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
-  const differences = counted.map((count, index) => count - expected[index]);
-  const denominationDetails = differences.map((difference, index) => ({
-    denomination: DENOMINATIONS[index], expected: expected[index], counted: counted[index], difference
-  }));
-  return { expectedTotal, countedTotal, variance: countedTotal - expectedTotal, differences, denominationDetails };
+  return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
 function refreshReconcileResult() {
   const account = $("reconcileAccount").value;
