@@ -425,9 +425,7 @@ function setMovementMode(card, mode) {
   denominations.open = mode !== "digital";
 }
 function inferMovementMode(entry) {
-  const hasCash = Array.isArray(entry?.counts) && entry.counts.some(value => numeric(value) !== 0);
-  const hasDigital = numeric(entry?.digital) !== 0;
-  return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
+  return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card) {
   const mode = card.querySelector(".movement-mode").value;
@@ -616,17 +614,7 @@ async function deleteTransaction(id) {
 }
 
 function buildDigitalTransfer(source, destination, amount) {
-  const from = String(source ?? "").trim();
-  const to = String(destination ?? "").trim();
-  const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
-  if (!from || !to) throw new Error("Choose both a source and destination partition.");
-  if (from.toLocaleLowerCase() === to.toLocaleLowerCase()) throw new Error("Source and destination must be different partitions.");
-  if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
-  const counts = Array(DENOMINATIONS.length).fill(0);
-  return [
-    { account: from, counts: [...counts], digital: -value, amount: -value },
-    { account: to, counts: [...counts], digital: value, amount: value }
-  ];
+  return domainFunctions.buildDigitalTransfer(source, destination, amount, DENOMINATIONS);
 }
 function applyGuidedTransfer() {
   const error = $("transferError");
