@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -600,4 +600,53 @@ test("transaction edit merge preserves the blank-partition error and validates e
     digital: 1,
     amount: 1
   }]), /must contain exactly nine denomination counts/);
+});
+
+test("new transaction construction preserves local metadata and normalizes the description", () => {
+  const entries = [{
+    account: "Wallet",
+    counts: [0,0,0,0,0,0,0,0,0],
+    digital: 12.5,
+    amount: 12.5,
+    movementNote: "preserved"
+  }];
+  const created = createTransactionRecord(
+    "local-test-1",
+    "2026-12-12",
+    "  New transaction  ",
+    entries,
+    "2026-12-12T07:00:00.000Z"
+  );
+  assert.equal(created.id, "local-test-1");
+  assert.equal(created.date, "2026-12-12");
+  assert.equal(created.description, "New transaction");
+  assert.equal(created.imported, false);
+  assert.equal(created.createdAt, "2026-12-12T07:00:00.000Z");
+  assert.equal(created.entries[0].account, "Wallet");
+  assert.equal(created.entries[0].digital, 12.5);
+  assert.equal(created.entries[0].movementNote, "preserved");
+});
+
+test("new transaction construction uses the existing runtime validator", () => {
+  assert.throws(() => createTransactionRecord(
+    "",
+    "2026-12-12",
+    "Description",
+    [{ account: "Wallet", counts: Array(9).fill(0), digital: 1, amount: 1 }],
+    "2026-12-12T07:00:00.000Z"
+  ), /non-empty id/);
+  assert.throws(() => createTransactionRecord(
+    "local-test-2",
+    "2026-12-12",
+    "   ",
+    [{ account: "Wallet", counts: Array(9).fill(0), digital: 1, amount: 1 }],
+    "2026-12-12T07:00:00.000Z"
+  ), /needs a description/);
+  assert.throws(() => createTransactionRecord(
+    "local-test-3",
+    "2026-12-12",
+    "Description",
+    [{ account: "Wallet", counts: [0], digital: 1, amount: 1 }],
+    "2026-12-12T07:00:00.000Z"
+  ), /must contain exactly nine denomination counts/);
 });

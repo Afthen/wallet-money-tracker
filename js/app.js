@@ -292,6 +292,9 @@ function validateTransactionRecord(item) {
 function mergeEditedTransaction(current, description, date, entries) {
   return domainFunctions.mergeEditedTransaction(current, description, date, entries, DENOMINATIONS);
 }
+function createTransactionRecord(id, date, description, entries, createdAt) {
+  return domainFunctions.createTransactionRecord(id, date, description, entries, createdAt, DENOMINATIONS);
+}
 function validateBackup(data) {
   return domainFunctions.validateBackup(data, DENOMINATIONS);
 }
@@ -401,7 +404,7 @@ async function submitTransaction(event) {
   if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
   if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
   try {
-    const item = validateTransactionRecord({ id: "local-" + crypto.randomUUID(), date: $("dateInput").value, description, entries: movements, imported: false, createdAt: new Date().toISOString() });
+    const item = createTransactionRecord("local-" + crypto.randomUUID(), $("dateInput").value, description, movements, new Date().toISOString());
     await saveTransaction(item);
     transactions.push(item);
     $("transactionForm").reset();
@@ -500,5 +503,5 @@ async function init() {
     console.error(error);
   }
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") init();

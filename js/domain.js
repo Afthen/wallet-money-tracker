@@ -167,6 +167,17 @@ var WalletDomain;
         return validateTransactionRecord({ ...current, description, date, entries }, denominations);
     }
     WalletDomain.mergeEditedTransaction = mergeEditedTransaction;
+    function createTransactionRecord(id, date, description, entries, createdAt, denominations) {
+        return validateTransactionRecord({
+            id,
+            date,
+            description,
+            entries,
+            imported: false,
+            createdAt
+        }, denominations);
+    }
+    WalletDomain.createTransactionRecord = createTransactionRecord;
     function validateBackup(data, denominations) {
         if (!data || typeof data !== "object" || Array.isArray(data)) {
             throw new Error("This is not a supported Wallet Money Tracker version 1 backup.");

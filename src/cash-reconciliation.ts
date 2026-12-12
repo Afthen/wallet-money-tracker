@@ -257,6 +257,24 @@ namespace WalletDomain {
     return validateTransactionRecord({ ...current, description, date, entries }, denominations);
   }
 
+  export function createTransactionRecord(
+    id: string,
+    date: string,
+    description: string,
+    entries: readonly EditableMovement[],
+    createdAt: string,
+    denominations: readonly Denomination[]
+  ): ValidatedTransactionRecord {
+    return validateTransactionRecord({
+      id,
+      date,
+      description,
+      entries,
+      imported: false,
+      createdAt
+    }, denominations);
+  }
+
   export interface RestoreRecordLike {
     id: string;
   }
