@@ -85,6 +85,62 @@ namespace WalletDomain {
   export function transactionNet(item: TransactionLike, denominations: readonly Denomination[]): number {
     return item.entries.reduce((sum, entry) => sum + entryAmount(entry, denominations), 0);
   }
+  export interface AccountMovementLike extends MovementLike {
+    account: string;
+  }
+
+  export interface AccountTransactionLike {
+    entries: AccountMovementLike[];
+  }
+
+  export interface AccountComposition {
+    counts: number[];
+    digital: number;
+    cash: number;
+    total: number;
+  }
+
+  export interface TotalComposition {
+    cash: number;
+    digital: number;
+    total: number;
+  }
+
+  export function getAccountComposition(
+    records: readonly AccountTransactionLike[],
+    denominations: readonly Denomination[]
+  ): Record<string, AccountComposition> {
+    const accounts = Object.create(null) as Record<string, AccountComposition>;
+    records.forEach(item => item.entries.forEach(entry => {
+      const account = accounts[entry.account] ?? (accounts[entry.account] = {
+        counts: Array(denominations.length).fill(0),
+        digital: 0,
+        cash: 0,
+        total: 0
+      });
+      const counts: unknown[] = Array.isArray(entry.counts) ? entry.counts : [];
+      counts.forEach((count, index) => {
+        if (index < denominations.length) account.counts[index] = account.counts[index]! + numeric(count);
+      });
+      account.digital += numeric(entry.digital);
+    }));
+    Object.values(accounts).forEach(account => {
+      account.cash = account.counts.reduce((sum, count, index) => sum + count * denominations[index]!, 0);
+      account.total = account.cash + account.digital;
+    });
+    return accounts;
+  }
+
+  export function getTotalComposition(
+    records: readonly AccountTransactionLike[],
+    denominations: readonly Denomination[]
+  ): TotalComposition {
+    const accounts = Object.values(getAccountComposition(records, denominations));
+    const cash = accounts.reduce((sum, account) => sum + account.cash, 0);
+    const digital = accounts.reduce((sum, account) => sum + account.digital, 0);
+    return { cash, digital, total: cash + digital };
+  }
+
 }
 
 declare const module: { exports: unknown } | undefined;
