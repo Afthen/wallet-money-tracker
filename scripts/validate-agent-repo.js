@@ -10,7 +10,15 @@ const REQUIRED_REPOSITORY_FIELDS = ["defaultBranch", "delivery", "runtime", "per
 function validateAgentRepository(rootDirectory, manifest) {
   const errors = [];
   const root = path.resolve(rootDirectory);
-  const exists = relativePath => fs.existsSync(path.join(root, relativePath));
+  const resolveRepositoryPath = relativePath => {
+    if (typeof relativePath !== "string" || relativePath.length === 0 || path.isAbsolute(relativePath)) return null;
+    const resolved = path.resolve(root, relativePath);
+    return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null;
+  };
+  const exists = relativePath => {
+    const resolved = resolveRepositoryPath(relativePath);
+    return resolved !== null && fs.existsSync(resolved);
+  };
   const packagePath = path.join(root, "package.json");
   let packageJson;
 
@@ -67,31 +75,43 @@ function validateAgentRepository(rootDirectory, manifest) {
         }
       }
       if (typeof artifact.source === "string") {
-        if (seenSources.has(artifact.source)) errors.push(prefix + " duplicates source: " + artifact.source);
-        seenSources.add(artifact.source);
-        if (!exists(artifact.source)) errors.push(prefix + " source file does not exist: " + artifact.source);
+        if (resolveRepositoryPath(artifact.source) === null) {
+          errors.push(prefix + ".source must be a repository-relative path.");
+        } else {
+          if (seenSources.has(artifact.source)) errors.push(prefix + " duplicates source: " + artifact.source);
+          seenSources.add(artifact.source);
+          if (!exists(artifact.source)) errors.push(prefix + " source file does not exist: " + artifact.source);
+        }
       }
       if (typeof artifact.output === "string") {
-        if (seenOutputs.has(artifact.output)) errors.push(prefix + " duplicates output: " + artifact.output);
-        seenOutputs.add(artifact.output);
-        if (!exists(artifact.output)) errors.push(prefix + " generated output does not exist: " + artifact.output);
+        if (resolveRepositoryPath(artifact.output) === null) {
+          errors.push(prefix + ".output must be a repository-relative path.");
+        } else {
+          if (seenOutputs.has(artifact.output)) errors.push(prefix + " duplicates output: " + artifact.output);
+          seenOutputs.add(artifact.output);
+          if (!exists(artifact.output)) errors.push(prefix + " generated output does not exist: " + artifact.output);
+        }
       }
       if (typeof artifact.buildScript === "string" &&
           (!packageJson.scripts || typeof packageJson.scripts[artifact.buildScript] !== "string")) {
         errors.push(prefix + " references missing build script: " + artifact.buildScript);
       }
       if (typeof artifact.tsconfig === "string") {
-        const configPath = path.join(root, artifact.tsconfig);
-        try {
-          const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-          if (config.compilerOptions?.outFile !== artifact.output) {
-            errors.push(prefix + " output does not match " + artifact.tsconfig + " compilerOptions.outFile.");
+        const configPath = resolveRepositoryPath(artifact.tsconfig);
+        if (configPath === null) {
+          errors.push(prefix + ".tsconfig must be a repository-relative path.");
+        } else {
+          try {
+            const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+            if (config.compilerOptions?.outFile !== artifact.output) {
+              errors.push(prefix + " output does not match " + artifact.tsconfig + " compilerOptions.outFile.");
+            }
+            if (!Array.isArray(config.files) || !config.files.includes(artifact.source)) {
+              errors.push(prefix + " source is not listed in " + artifact.tsconfig + " files.");
+            }
+          } catch (error) {
+            errors.push(prefix + " cannot validate TypeScript config " + artifact.tsconfig + ": " + error.message);
           }
-          if (!Array.isArray(config.files) || !config.files.includes(artifact.source)) {
-            errors.push(prefix + " source is not listed in " + artifact.tsconfig + " files.");
-          }
-        } catch (error) {
-          errors.push(prefix + " cannot validate TypeScript config " + artifact.tsconfig + ": " + error.message);
         }
       }
     }
