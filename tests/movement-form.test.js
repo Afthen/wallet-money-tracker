@@ -1,10 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/domain.js");
+const domain = require("../js/domain.js");
 require("../js/movement-form.js");
 
 const form = globalThis.WalletMovementForm;
-const domain = globalThis.WalletDomain;
 const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const helpers = {
   denominations,
