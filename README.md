@@ -28,7 +28,7 @@ On first launch, choose the original plaintext/TSV transaction export from your 
 
 ## Historical reconciliation
 
-The current importer reads the full original export and identifies **1,440 transaction groups**, **1,986 partition movements**, and **33 distinct partitions**. A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**, including the overall total of **₱1,074.15**.
+The current importer reads the full original export and identifies **1,440 importable transaction groups**, **1,986 partition movements**, and **33 active partitions** (four zero-value groups are skipped). A calculation check against the spreadsheet's final partition summary matches all **10 partitions with non-zero ending balances**, including the overall total of **₱1,074.15**.
 
 The spreadsheet's date labels do not include a year (for example, `Sun, Jan 4`). The app preserves those labels rather than guessing a year. Historical balances should continue to be checked against the original sheet before relying on the app as the sole accounting record.
 
@@ -68,6 +68,25 @@ Imported records and new entries are stored in the browser's IndexedDB on the de
 - Activity supports inclusive calendar date-range filters. Historical imported labels without a year are interpreted as 2026 for filtering only; their original stored/displayed labels and backup data remain unchanged.
 ## Formula-reference alignment
 
-The restored formula-version export has been reviewed against the app's ledger calculations. Its columns are Date (A), Description (B), Partition (C), nine physical denominations (D:L), digital value (M), calculated Amount (N), and grouped Net Amount (O). The app uses the same denomination order and calculates each movement from the nine signed denomination counts plus the digital amount; transaction totals are derived from grouped movements rather than stored as independent balances.
+The restored formula-version export has been compared with the app's ledger calculations. Its columns are Date (A), Description (B), Partition (C), nine physical denominations (D:L), digital value (M), calculated Amount (N), and grouped Net Amount (O). The denomination order and digital column match the app.
 
-The sheet uses merged cells to visually group transaction descriptions and, in some rows, combine Description and Partition. The formula explicitly carries Description forward with SCAN, then assigns a blank Partition to that carried-forward Description (`IF(raw_parts="", desc, raw_parts)`). The app's parser mirrors this: blank Description cells continue the current transaction, and a blank Partition falls back to the current Description. This is consistent with a horizontally merged Description/Partition cell. Importantly, the TSV export does not preserve merge-range metadata, so it cannot tell us whether a particular blank Partition was instead caused by a vertically merged Partition cell. The formula itself does not forward-fill Partition values; if vertical merges in column C were used, that part of the formula would not reproduce their displayed meaning. The row-level Amount formula also returns blank when Partition is blank, while the generated partition summary still includes the denomination/digital movement under the Description fallback. Synthetic tests protect the formula's explicit fallback and vertical Description carry-forward. The formula-version export remains a reference only and is rejected as an import source.
+The blank cells are consistent with the sheet's merged-cell layout. The Description formula uses SCAN to carry a vertically merged description down its transaction block. When Partition is blank, the summary formula uses that carried-forward Description as the partition label. In the data, 548 rows have a blank Description with a populated Partition (description continuation rows); 19 non-zero movement rows have a populated Description and blank Partition (consistent with horizontally merged Description/Partition cells); and 11 rows have both label cells blank but no movement values. There are no non-zero movement rows with both label cells blank. The app now also handles that last case safely by using the current transaction description as the fallback partition if a future merged range produces one.
+
+The source contains 1,444 Description blocks; four have no monetary movements (three `Papalit` blocks and one `Transfer to GCash` block), so the importer correctly filters them and retains 1,440 transactions with 1,986 movements. After evaluating the three simple arithmetic expressions in digital-value cells (rows 1901, 1915, and 1925), the reconstructed ledger matches the formula-generated ending summary exactly for all 10 non-zero balances, totalling **₱1,074.15**. The source contains 34 resolved labels, but `Handog` has 11 zero-value rows and no movements, so the app correctly does not create an empty 34th account. The expression cells evaluate to -₱281.51, -₱263.00, and -₱520.00; they are formulas, not malformed amounts. The 19 blank-Partition movements are included in the summary's D:M rollup and contribute **₱3,180 net** (₱7,700 gross movement).
+
+One spreadsheet formula defect remains in the reference: the row-level Amount formula returns blank whenever C (Partition) is blank, even when B contains the horizontally merged label and D:M contains a movement. The grouped Net Amount formula sums that Amount column, so it omits those 19 movements from the transaction net display. The ending partition summary does not have this defect because it independently sums D:M using the Description fallback. The app computes movement and transaction totals directly from denomination and digital values, so it does not inherit this omission.
+
+A corrected Amount formula should use the same resolved partition rule as the summary, rather than testing C alone:
+
+```gs
+=ArrayFormula(LET(
+  row_sums, MMULT(N(D3:M), ({1000; 500; 200; 100; 50; 20; 10; 5; 1; 1})),
+  raw_desc, TRIM(B3:B),
+  desc, SCAN("", raw_desc, LAMBDA(a,b, IF(b="", a, b))),
+  raw_parts, TRIM(C3:C),
+  all_parts, IF(raw_parts="", desc, raw_parts),
+  IF(all_parts="", "", ROUND(row_sums,2))
+))
+```
+
+This keeps the restored formula export unchanged as historical reference material. The formula-version export remains rejected as an import source; use the plaintext/TSV export for import.
