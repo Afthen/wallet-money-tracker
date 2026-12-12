@@ -259,8 +259,8 @@ async function run() {
         return queryPacked(db, start, end, selectedAccount);
       };
       const queryAccountAll = async (db, kind, selectedAccount) => {
-        if (kind === "indexed") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound(keyFor(selectedAccount, ""), keyFor(selectedAccount, "\\uffff")));
-        if (kind === "indexedCompact") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound([selectedAccount, ""], [selectedAccount, "\\uffff"]));
+        if (kind === "indexed") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound(keyFor(selectedAccount, ""), keyFor(selectedAccount, "\uffff")));
+        if (kind === "indexedCompact") return queryRange(db, "transactions", "byAccountDate", IDBKeyRange.bound([selectedAccount, ""], [selectedAccount, "\uffff"]));
         if (kind === "indexedSeparate") return queryRange(db, "transactions", "byAccount", IDBKeyRange.only(selectedAccount));
         const rows = await queryAll(db, kind === "normalized" ? "transactions" : "transactions");
         return rows.filter(item => (item.entries || []).some(entry => entry.account === selectedAccount) || (item.accountNames || []).includes(selectedAccount));
