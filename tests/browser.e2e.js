@@ -551,6 +551,92 @@ async function main() {
     }
     await migrationContext.close();
 
+    const largeHistoryContext = await browser.newContext({ serviceWorkers: "block" });
+    const largeSeedPage = await largeHistoryContext.newPage();
+    await largeSeedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await largeSeedPage.goto("http://127.0.0.1:4173");
+    await largeSeedPage.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("wallet-money-tracker", 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        const transactions = db.createObjectStore("transactions", { keyPath: "id" });
+        transactions.createIndex("byDate", "dateKey");
+        transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
+        transactions.createIndex("byRecent", "sortKey");
+        db.createObjectStore("metadata", { keyPath: "key" });
+        db.createObjectStore("accountSummaries", { keyPath: "account" });
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readwrite");
+        const transactions = tx.objectStore("transactions");
+        const account = "Wallet";
+        const accountKey = Array.from(account, character => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+        for (let index = 0; index < 50000; index++) {
+          const date = new Date(2026, 0, 1 + index % 365, 12);
+          const dateKey = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+          const createdAt = new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString();
+          transactions.put({
+            id: "large-" + index,
+            date: dateKey,
+            dateKey,
+            description: "Synthetic " + dateKey,
+            entries: [{ account, counts: [0,0,0,0,0,0,0,0,0], digital: 1 }],
+            createdAt,
+            sortKey: "1|" + createdAt,
+            accountDateKeys: [accountKey + "|" + dateKey]
+          });
+        }
+        tx.objectStore("metadata").put({ key: "transactionCount", value: 50000 });
+        tx.objectStore("metadata").put({ key: "hasHistoricalData", value: false });
+        tx.objectStore("metadata").put({ key: "legacyImportComplete", value: true });
+        tx.objectStore("accountSummaries").put({
+          account,
+          counts: [0,0,0,0,0,0,0,0,0],
+          digitalCents: 5000000,
+          transactionCount: 50000
+        });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }));
+    const largeHistoryPage = await largeHistoryContext.newPage();
+    await largeHistoryPage.addInitScript(() => {
+      window.__fullLedgerReads = 0;
+      const originalGetAll = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        if (this.name === "transactions") window.__fullLedgerReads++;
+        return originalGetAll.apply(this, args);
+      };
+    });
+    await largeHistoryPage.goto("http://127.0.0.1:4173");
+    await largeHistoryPage.locator("#totalBalance").getByText(/50,000\.00/).waitFor();
+    const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
+    if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
+    await largeHistoryPage.locator('[data-screen="ledgerScreen"]').click();
+    await largeHistoryPage.locator("#historyMonth").fill("2026-03");
+    await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
+    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    if (await largeHistoryPage.locator("#ledgerTransactions .transaction-item").count() !== 50) {
+      throw new Error("A 50k ledger date period did not render its first transparent chunk.");
+    }
+    if (await largeHistoryPage.locator("#loadMoreTransactions").isHidden()) throw new Error("Date-period pagination hid the remaining historical records.");
+    await largeHistoryPage.locator("#loadMoreTransactions").click();
+    await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    await largeHistoryPage.locator("#searchInput").fill("Synthetic 2026-03-15");
+    await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
+    const largeSearchState = await largeHistoryPage.evaluate(() => ({
+      fullLedgerReads: window.__fullLedgerReads,
+      count: document.querySelectorAll("#ledgerTransactions .transaction-item").length,
+      summary: document.querySelector("#ledgerSummary").textContent
+    }));
+    if (largeSearchState.fullLedgerReads !== 0 || largeSearchState.count !== 50 || !/50 of 1[0-9]{2} transactions shown/.test(largeSearchState.summary)) {
+      throw new Error("50k date/search query did not remain bounded and complete: " + JSON.stringify(largeSearchState));
+    }
+    await largeHistoryContext.close();
+
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
