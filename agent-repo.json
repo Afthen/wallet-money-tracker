@@ -47,6 +47,12 @@
       "tsconfig": "tsconfig.ui-controller.json"
     },
     {
+      "source": "src/reconciliation-controller.ts",
+      "output": "js/reconciliation-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.reconciliation-controller.json"
+    },
+    {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
       "buildScript": "build:types",
@@ -132,7 +138,11 @@
       "icons/icon-512.png",
       "tsconfig.ui-controller.json",
       "src/ui-controller.ts",
-      "js/ui-controller.js"
+      "js/ui-controller.js",
+      "types/reconciliation-controller.d.ts",
+      "tsconfig.reconciliation-controller.json",
+      "src/reconciliation-controller.ts",
+      "js/reconciliation-controller.js"
     ]
   },
   "pages": {
@@ -146,6 +156,7 @@
       "service-worker.js",
       "css/app.css",
       "js/ui-controller.js",
+      "js/reconciliation-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
