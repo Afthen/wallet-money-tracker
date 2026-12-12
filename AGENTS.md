@@ -98,6 +98,7 @@ D-04 — Android-first responsive PWA behavior
 ### 9.1 Optimize the repository for agents
 - Optimize repository structure and engineering workflows for reliable agent discovery, execution, modification, diagnosis, and verification—not for human browsing or presentation.
 - Prefer explicit machine-readable contracts, schemas, manifests, dependency maps, structured task records, executable specifications, and deterministic interfaces wherever they improve correctness or reduce agent context and iteration cost.
+- Use the root `agent-repo.json` as the machine-readable operational map for canonical npm commands, generated TypeScript source/config/output relationships, and verification layers. Run `npm run validate:agent` when changing repository tooling or these declarations. Keep policy in `AGENTS.md`/`CORE_RULES.md`; keep `AGENTS.index.json` dedicated to nested policy-contract registration.
 - Prefer code and tests that expose clear boundaries, invariants, state transitions, side effects, and failure modes. Favor small independently verifiable units and predictable commands over implicit conventions.
 - Make routine setup, build, generation, validation, testing, diagnostics, and maintenance executable through stable scripts or APIs. Agents should not need to infer undocumented command sequences or manually inspect output to decide whether a task succeeded.
 - Make generated artifacts reproducible and compiler-/tool-verified. Record provenance and freshness mechanically where feasible.
