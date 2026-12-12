@@ -71,7 +71,7 @@ function buildBranchLifecycleReport(snapshot) {
   report.sort((a,b)=>a.name.localeCompare(b.name));
   const counts = {};
   for (const item of report) counts[item.status] = (counts[item.status] || 0) + 1;
-  const cleanupCandidates = report.filter(item => item.safeForOwnerCleanup).map(({name,sha,status,reason,issueNumbers,prNumbers})=>({name,sha,status,reason,issueNumbers,prNumbers}));
+  const cleanupCandidates = errors.length ? [] : report.filter(item => item.safeForOwnerCleanup).map(({name,sha,status,reason,issueNumbers,prNumbers})=>({name,sha,status,reason,issueNumbers,prNumbers}));
   return { ok: errors.length === 0, defaultBranch, summary: { totalBranches: branches.length, nonMainBranches: report.length, pullRequests: prs.length, trackedIssues: issues.length, cleanupCandidateCount: cleanupCandidates.length, counts }, branches: report, cleanupCandidates, errors };
 }
 function main() {
