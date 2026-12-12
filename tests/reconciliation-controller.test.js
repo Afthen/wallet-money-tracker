@@ -59,7 +59,7 @@ function createHarness(accounts = {}) {
 test("open renders sorted accounts, preselects the requested partition, opens the dialog and focuses the first count", () => {
   const harness = createHarness({ Savings: { counts: Array(9).fill(0) }, Wallet: { counts: Array(9).fill(0) } });
   harness.controller.open("Wallet", harness.dependencies);
-  assert.deepEqual(harness.calls.controls[0].names, ["Savings", "Wallet"]);
+  assert.deepEqual(Array.from(harness.calls.controls[0].names), ["Savings", "Wallet"]);
   assert.equal(harness.elements.reconcileAccount.value, "Wallet");
   assert.equal(harness.elements.reconcileDialog.opened, true);
   assert.equal(harness.inputs[0].focused, true);
@@ -89,7 +89,7 @@ test("refresh delegates the nine-count comparison and renders its result", () =>
   harness.elements.reconcileAccount.value = "Wallet";
   harness.inputs[0].value = "1";
   harness.controller.refresh(harness.dependencies);
-  assert.deepEqual(harness.calls.calculations[0].expected, [1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(Array.from(harness.calls.calculations[0].expected), [1, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(harness.calls.calculations[0].counted.length, 9);
   assert.equal(harness.elements.reconcileResult.innerHTML, "rendered:0");
 });
