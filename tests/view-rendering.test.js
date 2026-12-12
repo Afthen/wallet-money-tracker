@@ -157,3 +157,18 @@ test("reconciliation result renders negative shortage with negative denomination
   assert.match(html, /class="reconcile-variance unbalanced">Short by ₱50\.00/);
   assert.match(html, /Ledger 3 · Counted 2 · -1/);
 });
+
+test("reconciliation result preserves denomination order across multiple mismatches", () => {
+  const html = view.renderReconciliationResult({
+    expectedTotal: 600,
+    countedTotal: 700,
+    variance: 100,
+    denominationDetails: [
+      { denomination: 500, expected: 1, counted: 0, difference: -1 },
+      { denomination: 100, expected: 1, counted: 2, difference: 1 }
+    ]
+  }, helpers);
+  assert.ok(html.indexOf("₱500") < html.indexOf("₱100"));
+  assert.match(html, /Ledger 1 · Counted 0 · -1/);
+  assert.match(html, /Ledger 1 · Counted 2 · \+1/);
+});
