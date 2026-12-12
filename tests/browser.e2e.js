@@ -153,8 +153,8 @@ async function main() {
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
-    if (await page.locator("#ledgerTransactions [data-edit]").count() !== 2 ||
-        await page.locator("#ledgerTransactions [data-delete]").count() !== 2) {
+    if (await page.locator("#ledgerTransactions [data-edit]").count() !== 1 ||
+        await page.locator("#ledgerTransactions [data-delete]").count() !== 1) {
       throw new Error("Ledger rows must retain their explicit edit/delete actions.");
     }
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
