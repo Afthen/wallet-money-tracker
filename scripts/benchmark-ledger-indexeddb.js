@@ -268,7 +268,8 @@ async function run() {
       for (const count of scales) {
         const candidates = {};
         let canonicalDateIds = null;
-        let canonicalAccountIds = null;
+        let canonicalAccountDateIds = null;
+        let canonicalAccountAllIds = null;
         let canonicalTotals = null;
         for (const kind of ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"]) {
           const name = "ledger-bench-" + kind + "-" + count;
@@ -297,15 +298,15 @@ async function run() {
             accountDateQueryRuns.push(performance.now() - accountStartTime);
             const accountIdsForRange = accountRows.map(item => item.id).sort();
             accountDateResultCount = accountIdsForRange.length;
-            if (kind === "legacy" && repeat === 0) canonicalAccountIds = accountIdsForRange;
-            else if (JSON.stringify(accountIdsForRange) !== JSON.stringify(canonicalAccountIds)) throw new Error(kind + " returned a different account/date transaction set.");
+            if (kind === "legacy" && repeat === 0) canonicalAccountDateIds = accountIdsForRange;
+            else if (JSON.stringify(accountIdsForRange) !== JSON.stringify(canonicalAccountDateIds)) throw new Error(kind + " returned a different account/date transaction set.");
             const accountAllStart = performance.now();
             const accountAllRows = await queryAccountAll(db, kind, account);
             accountAllQueryRuns.push(performance.now() - accountAllStart);
             const accountAllIds = accountAllRows.map(item => item.id).sort();
             accountAllResultCount = accountAllIds.length;
-            if (kind === "legacy" && repeat === 0) canonicalAccountIds = accountAllIds;
-            else if (JSON.stringify(accountAllIds) !== JSON.stringify(canonicalAccountIds)) throw new Error(kind + " returned a different all-time account transaction set.");
+            if (kind === "legacy" && repeat === 0) canonicalAccountAllIds = accountAllIds;
+            else if (JSON.stringify(accountAllIds) !== JSON.stringify(canonicalAccountAllIds)) throw new Error(kind + " returned a different all-time account transaction set.");
             const aggregateStart = performance.now();
             const totals = aggregateEnvelope(await queryAll(db, "transactions"));
             if (totals.size !== accountNames.length) throw new Error(kind + " aggregation omitted an account.");
