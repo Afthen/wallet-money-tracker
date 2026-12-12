@@ -170,3 +170,14 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 - Surface genuine blockers, failures, required owner decisions, and material risks promptly, with the exact impact and next required action. Do not disguise a blocker as progress or claim completion without evidence.
 - Record detailed implementation activity, decisions, and verification evidence in the relevant repository artifacts. Chat updates should summarize outcomes and exceptions, not duplicate the execution log.
 
+
+
+## 10.8 Serialized target-branch merge queue
+- Candidate state is recorded on the owning task issue in its `agent-task:v1` `integration` object. Do not create a second list of candidate records. `agent-merge-queue.json` is policy/configuration only.
+- Required candidate fields: `pullRequest`, `targetBranch`, exact 40-character `baseSha` and `headSha`, `status`, `eligible`, `blockers`, `nextTransition`, `mergeGate`, exact-head `checks`, and `reviewState`.
+- Statuses are `blocked`, `queued`, `eligible`, `held`, and `merged`. Gate states are `free`, `held`, and `released`. The validator enforces at most one held gate for `main`.
+- A candidate is eligible only when its PR is open, targets `main`, is not draft, is mergeable, its recorded base SHA equals the current `main` SHA, its head SHA equals the current PR head, all required checks are successful on that exact head, dependencies are closed, blockers are empty, review threads are resolved, and no review requests changes.
+- Acquire the gate only after re-fetching `main`, the PR, the complete diff, dependencies, exact-head checks, reviews, and unresolved discussions. Then write `status: held` and `mergeGate: held` with the exact SHAs and check evidence on the candidate issue.
+- While held, perform at most one `main` mutation. No other merge or main-target write may begin until release.
+- Release only after re-fetching `main`, verifying the merge commit and merged PR, and recording `status: merged` plus `mergeGate: released`. Re-fetch every remaining candidate and refresh its base/head SHAs, check evidence, eligibility, blockers, and next transition; stale candidates return to `queued` or `blocked`.
+- The task-graph workflow retrieves `agent-merge-queue.json` and current PR/target refs read-only at the triggering commit, then validates queue state. Do not add workflow write permissions, change repository settings, or alter branch protection for this mechanism; those remain I-10 gated.
