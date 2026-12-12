@@ -35,6 +35,12 @@
       "tsconfig": "tsconfig.view.json"
     },
     {
+      "source": "src/movement-form.ts",
+      "output": "js/movement-form.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.movement-form.json"
+    },
+    {
       "source": "src/service-worker.ts",
       "output": "service-worker.js",
       "buildScript": "build:types",
