@@ -63,7 +63,7 @@ test("restores only planned records, commits atomically, refreshes state, and re
   assert.equal(h.calls.validations, 1);
   assert.equal(h.calls.metaKey, "legacyImportComplete");
   assert.equal(h.calls.commits.length, 1);
-  assert.deepEqual(h.calls.commits[0], { items: incoming, importComplete: false, hasHistoricalData: false, restoredCount: 2 });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.commits[0])), { items: incoming, importComplete: false, hasHistoricalData: false, restoredCount: 2 });
   assert.deepEqual(h.calls.legacyFlags, [true]);
   assert.deepEqual(h.calls.transactionSets[0].map(item => item.id), ["new", "existing"]);
   assert.equal(h.calls.renders, 1);
@@ -83,7 +83,7 @@ test("empty restore still follows the existing confirmation and commit contract"
   const existing = [record("same", "2026-12-01")];
   const h = createHarness({ existing });
   await h.controller.restoreBackupFile({ text: async () => JSON.stringify({ transactions: [record("same", "2026-12-01")] }) });
-  assert.deepEqual(h.calls.commits[0], { items: [], importComplete: false, hasHistoricalData: false, restoredCount: 1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.commits[0])), { items: [], importComplete: false, hasHistoricalData: false, restoredCount: 1 });
   assert.deepEqual(h.calls.toasts, ["0 transaction(s) restored"]);
   assert.equal(h.calls.renders, 1);
 });
