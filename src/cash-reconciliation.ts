@@ -267,12 +267,12 @@ namespace WalletDomain {
     return JSON.stringify(value);
   }
 
-  export function planBackupRestore<T extends RestoreRecordLike>(
-    existing: readonly T[],
-    incoming: readonly T[]
-  ): RestorePlan<T> {
-    const byId = new Map<string, T>(existing.map(item => [item.id, item]));
-    const toAdd: T[] = [];
+  export function planBackupRestore<TExisting extends RestoreRecordLike, TIncoming extends RestoreRecordLike>(
+    existing: readonly TExisting[],
+    incoming: readonly TIncoming[]
+  ): RestorePlan<TIncoming> {
+    const byId = new Map<string, TExisting>(existing.map(item => [item.id, item]));
+    const toAdd: TIncoming[] = [];
     let skipped = 0;
     for (const record of incoming) {
       const current = byId.get(record.id);
