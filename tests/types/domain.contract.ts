@@ -57,6 +57,8 @@ const migratedReconciliation: CashReconciliation = WalletDomain.calculateCashRec
 
 // Keep the representative shapes visible to the compiler without emitting runtime code.
 const migratedLegacyImport = WalletDomain.parseLegacyTSV("Synthetic\\nHeader\\n", [...DENOMINATIONS]);
+const migratedLocalDate: string = WalletDomain.localDateString(new Date());
+const migratedSuggestions: string[] = WalletDomain.getRecentDescriptions([transaction]);
 const migratedDateKey: string = WalletDomain.transactionDateKey(transaction.date);
 const migratedDateFilter: boolean = WalletDomain.matchesDateRange(transaction.date, "2026-01-01", "2026-12-31");
 const migratedOrderedTransactions: TransactionRecord[] = WalletDomain.sortTransactions([transaction]);
@@ -75,6 +77,8 @@ const migratedTransactionNet: number = WalletDomain.transactionNet(transaction, 
 
 void migratedReconciliation;
 void migratedLegacyImport;
+void migratedLocalDate;
+void migratedSuggestions;
 void migratedDateKey;
 void migratedDateFilter;
 void migratedOrderedTransactions;

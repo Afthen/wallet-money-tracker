@@ -179,6 +179,7 @@ test("reconciles grouped movements from a synthetic spreadsheet fixture", () => 
 test("formats date inputs using the device's local calendar date", () => {
   const localMidnight = new Date(2026, 11, 11, 0, 5, 0);
   assert.equal(localDateString(localMidnight), "2026-12-11");
+  assert.equal(localDateString(new Date(2026, 0, 2, 23, 59)), "2026-01-02");
 });
 
 test("legacy TSV parser strips a BOM and retains source row metadata", () => {
@@ -401,6 +402,7 @@ test("recent description suggestions are newest-first, case-insensitively unique
   ]);
   assert.deepEqual(getRecentDescriptions(records, 2), ["Parking", "Internet"]);
   assert.deepEqual(getRecentDescriptions(records, 0), []);
+  assert.deepEqual(getRecentDescriptions(records, 1.5), getRecentDescriptions(records));
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
 });
 
