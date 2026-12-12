@@ -14,14 +14,14 @@ function metadataFromIssue(issue) {
   try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
 }
 function safeWritePath(value) {
-  if (typeof value !== "string" || !value || value.includes("\\\\") || value.startsWith("/")) return false;
+  if (typeof value !== "string" || !value || value.includes(String.fromCharCode(92)) || value.startsWith("/")) return false;
   const path = value.endsWith("/") ? value.slice(0, -1) : value;
   return !!path && path.split("/").every(part => part && part !== "." && part !== "..");
 }
 function pathsOverlap(left, right) {
-  const a = left.replace(/\\/+$/, "").toLocaleLowerCase("en-US"), b = right.replace(/\\/+$/, "").toLocaleLowerCase("en-US");
+  const trim = value => { let result = value; while (result.endsWith("/")) result = result.slice(0, -1); return result.toLocaleLowerCase("en-US"); };
+  const a = trim(left), b = trim(right);
   return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
-}
 function validateTaskGraph(issues) {
   const errors = []; if (!Array.isArray(issues)) return ["issue snapshot must be an array"];
   const nodes = new Map();
@@ -56,9 +56,9 @@ function validateTaskGraph(issues) {
   }
   return errors;
 }
-function main() {
-  const file=process.argv[2]; if(!file){process.stderr.write("Usage: node scripts/validate-agent-task-graph.js <issue-snapshot.json>\\n");process.exitCode=2;return;}
-  let issues; try{issues=JSON.parse(fs.readFileSync(file,"utf8"));}catch(error){process.stderr.write(JSON.stringify({ok:false,errors:["cannot read issue snapshot: "+error.message]})+"\\n");process.exitCode=2;return;}
+  const file=process.argv[2]; if(!file){process.stderr.write("Usage: node scripts/validate-agent-task-graph.js <issue-snapshot.json>" + String.fromCharCode(10));process.exitCode=2;return;}
+  let issues; try{issues=JSON.parse(fs.readFileSync(file,"utf8"));}catch(error){process.stderr.write(JSON.stringify({ok:false,errors:["cannot read issue snapshot: "+error.message]})+String.fromCharCode(10));process.exitCode=2;return;}
+  const errors=validateTaskGraph(issues); process.stdout.write(JSON.stringify({ok:errors.length===0,trackedIssues:Array.isArray(issues)?issues.filter(issue=>{try{return metadataFromIssue(issue)!==null;}catch{return true;}}).length:0,errors})+String.fromCharCode(10)); if(errors.length)process.exitCode=1;
   const errors=validateTaskGraph(issues); process.stdout.write(JSON.stringify({ok:errors.length===0,trackedIssues:Array.isArray(issues)?issues.filter(issue=>{try{return metadataFromIssue(issue)!==null;}catch{return true;}}).length:0,errors})+"\\n"); if(errors.length)process.exitCode=1;
 }
 if(require.main===module)main();
