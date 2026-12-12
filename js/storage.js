@@ -306,6 +306,36 @@ var WalletStorage;
         });
     }
     WalletStorage.getRecentTransactions = getRecentTransactions;
+    function searchTransactions(query, limit = 50) {
+        const needle = query.trim().toLowerCase();
+        const safeLimit = Math.max(0, Math.floor(limit));
+        if (!needle || !safeLimit)
+            return Promise.resolve({ records: [], total: 0 });
+        return new Promise((resolve, reject) => {
+            const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+            const request = store.index("byRecent").openCursor(null, "prev");
+            const records = [];
+            let total = 0;
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) {
+                    resolve({ records, total });
+                    return;
+                }
+                const record = cursor.value;
+                const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
+                const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
+                if (descriptionMatch || accountMatch) {
+                    total++;
+                    if (records.length < safeLimit)
+                        records.push(record);
+                }
+                cursor.continue();
+            };
+            request.onerror = () => reject(request.error);
+        });
+    }
+    WalletStorage.searchTransactions = searchTransactions;
     function getRecentTransactionsByAccount(account, limit = 50) {
         const safeLimit = Math.max(0, Math.floor(limit));
         if (!safeLimit)
