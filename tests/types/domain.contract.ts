@@ -1,3 +1,6 @@
+import {
+  DENOMINATIONS
+} from "../../types/domain";
 import type {
   CashReconciliation,
   DigitalTransferMovements,
@@ -46,7 +49,14 @@ const reconciliation = {
   ]
 } satisfies CashReconciliation;
 
+const migratedReconciliation: CashReconciliation = WalletDomain.calculateCashReconciliation(
+  Array(9).fill(0),
+  Array(9).fill(0),
+  [...DENOMINATIONS]
+);
+
 // Keep the representative shapes visible to the compiler without emitting runtime code.
+void migratedReconciliation;
 void backup;
 void transfer;
 void reconciliation;

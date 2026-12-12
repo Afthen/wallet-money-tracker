@@ -221,6 +221,8 @@ test("cash reconciliation rejects incomplete and invalid physical counts", () =>
   assert.throws(() => calculateCashReconciliation([0], [0]), /all nine/);
   assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [1,0,0,0,0,0,0,0,-0.5]), /non-negative whole/);
   assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [-1,0,0,0,0,0,0,0,0]), /non-negative whole/);
+  assert.throws(() => calculateCashReconciliation(Array(9).fill(0), [0,0,0,0,0,0,0,0,Number.MAX_SAFE_INTEGER + 1]), /non-negative whole/);
+  assert.equal(calculateCashReconciliation(Array(9).fill(0), ["1",0,0,0,0,0,0,0,0]).countedTotal, 1000);
 });
 
 test("infers digital, cash, and mixed entry modes from existing movement data", () => {
@@ -256,6 +258,11 @@ function readProjectFile(relativePath) {
 test("static HTML ids are unique and JavaScript id references resolve", () => {
   const html = readProjectFile("index.html");
   const app = readProjectFile("js/app.js");
+  const domain = readProjectFile("js/domain.js");
+  const serviceWorker = readProjectFile("service-worker.js");
+  assert.ok(html.indexOf('src="./js/domain.js"') < html.indexOf('src="./js/app.js"'), "generated domain script must load before the app");
+  assert.ok(serviceWorker.includes('"./js/domain.js"'), "service worker must precache the generated domain script");
+  assert.ok(domain.includes("calculateCashReconciliation"), "generated domain script must expose cash reconciliation");
   const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
   const idSet = new Set(ids);
   const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
