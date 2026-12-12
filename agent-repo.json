@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "repository": {
+    "defaultBranch": "main",
+    "delivery": "static-github-pages",
+    "runtime": "browser",
+    "persistence": "indexeddb",
+    "transactionDataTransport": "local-only"
+  },
+  "commands": {
+    "test": "test",
+    "e2e": "test:e2e",
+    "typecheck": "typecheck",
+    "buildTypes": "build:types",
+    "buildPages": "build:pages",
+    "validateAgent": "validate:agent"
+  },
+  "generatedArtifacts": [
+    {
+      "source": "src/cash-reconciliation.ts",
+      "output": "js/domain.js",
+      "buildScript": "build:types"
+    },
+    {
+      "source": "src/storage.ts",
+      "output": "js/storage.js",
+      "buildScript": "build:types"
+    },
+    {
+      "source": "src/view.ts",
+      "output": "js/view.js",
+      "buildScript": "build:types"
+    },
+    {
+      "source": "src/service-worker.ts",
+      "output": "service-worker.js",
+      "buildScript": "build:types"
+    }
+  ],
+  "verification": [
+    {
+      "id": "node-regression",
+      "command": "test",
+      "scope": "Node regression and repository checks"
+    },
+    {
+      "id": "browser-e2e",
+      "command": "e2e",
+      "scope": "Chromium end-to-end browser flow"
+    },
+    {
+      "id": "strict-types",
+      "command": "typecheck",
+      "scope": "Strict TypeScript diagnostics"
+    },
+    {
+      "id": "generated-output",
+      "command": "buildTypes",
+      "scope": "Reproduce committed TypeScript runtime outputs"
+    },
+    {
+      "id": "static-site",
+      "command": "buildPages",
+      "scope": "Build the allowlisted static Pages artifact"
+    },
+    {
+      "id": "agent-contract",
+      "command": "validateAgent",
+      "scope": "Validate machine-readable repository metadata"
+    }
+  ]
+}
