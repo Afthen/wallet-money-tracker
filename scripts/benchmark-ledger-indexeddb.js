@@ -243,6 +243,87 @@ async function run() {
         for (const [name, value] of left) if (!right.has(name) || Math.abs(value - right.get(name)) > 1e-7) return false;
         return true;
       };
+      const queryRecent = async (db, kind, limit) => {
+        if (kind === "legacy") {
+          const rows = await queryAll(db, "transactions");
+          return rows.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, limit);
+        }
+        const tx = db.transaction("transactions", "readonly");
+        const done = transactionDone(tx);
+        const rows = [];
+        await new Promise((resolve, reject) => {
+          const request = tx.objectStore("transactions").index("byDate").openCursor(null, "prev");
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor || rows.length >= limit) { resolve(); return; }
+            rows.push(cursor.value);
+            cursor.continue();
+          };
+          request.onerror = () => reject(request.error);
+        });
+        await done;
+        return rows;
+      };
+      const updateDerivedIndexes = (record, kind) => {
+        if (kind === "legacy") {
+          delete record.dateKey;
+          delete record.accountDateKeys;
+          delete record.accountNames;
+          return record;
+        }
+        record.dateKey = record.date;
+        const names = [...new Set(record.entries.map(entry => entry.account))];
+        if (kind === "indexed") record.accountDateKeys = names.map(name => keyFor(name, record.dateKey));
+        else if (kind === "indexedCompact") record.accountDateKeys = names.map(name => [name, record.dateKey]);
+        else if (kind === "indexedSeparate") record.accountNames = names;
+        return record;
+      };
+      const measureEdit100 = async (db, kind, ids, repeat) => {
+        const start = performance.now();
+        const tx = db.transaction("transactions", "readwrite");
+        const done = transactionDone(tx);
+        const store = tx.objectStore("transactions");
+        for (const id of ids) {
+          const request = store.get(id);
+          request.onsuccess = () => {
+            const record = request.result;
+            if (!record) return;
+            record.entries[0].account = "Edited account " + repeat;
+            store.put(updateDerivedIndexes(record, kind));
+          };
+        }
+        await done;
+        return performance.now() - start;
+      };
+      const measureRestoreConflictLookup = async (db, kind, ids) => {
+        const start = performance.now();
+        let existing;
+        if (kind === "legacy") {
+          const rows = await queryAll(db, "transactions");
+          const known = new Set(rows.map(item => item.id));
+          existing = ids.filter(id => known.has(id)).length;
+        } else {
+          const tx = db.transaction("transactions", "readonly");
+          const done = transactionDone(tx);
+          const store = tx.objectStore("transactions");
+          const results = await Promise.all(ids.map(id => requestValue(store.get(id))));
+          await done;
+          existing = results.filter(Boolean).length;
+        }
+        return { elapsedMs: performance.now() - start, existing };
+      };
+      const measureBulkRestore500 = async (db, kind, count, repeat) => {
+        const start = performance.now();
+        const tx = db.transaction("transactions", "readwrite");
+        const done = transactionDone(tx);
+        const store = tx.objectStore("transactions");
+        for (let i = 0; i < 500; i++) {
+          const record = makeRecord(count + 1000 + repeat * 500 + i);
+          store.add(updateDerivedIndexes(record, kind));
+        }
+        await done;
+        return performance.now() - start;
+      };
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
       const scales = [1440, 50000];
       const output = [];
@@ -281,10 +362,22 @@ async function run() {
           const dateQueryRuns = [];
           const accountDateQueryRuns = [];
           const accountAllQueryRuns = [];
+          const recentQueryRuns = [];
+          const editRuns = [];
+          const restoreLookupRuns = [];
+          const bulkRestoreRuns = [];
           const aggregateRuns = [];
           let dateResultCount = 0;
           let accountDateResultCount = 0;
           let accountAllResultCount = 0;
+          let recentResultCount = 0;
+          let canonicalRecentIds = null;
+          const restoreIds = [
+            ...Array.from({ length: 500 }, (_, i) => "synthetic-" + i),
+            ...Array.from({ length: 500 }, (_, i) => "restore-missing-" + i)
+          ];
+          let restoreConflictCount = 0;
+          const editIds = [];
           for (let repeat = 0; repeat < 3; repeat++) {
             const dateStartTime = performance.now();
             const dateRows = await queryCandidate(db, kind, dateStart, dateEnd, null);
@@ -307,6 +400,14 @@ async function run() {
             accountAllResultCount = accountAllIds.length;
             if (kind === "legacy" && repeat === 0) canonicalAccountAllIds = accountAllIds;
             else if (JSON.stringify(accountAllIds) !== JSON.stringify(canonicalAccountAllIds)) throw new Error(kind + " returned a different all-time account transaction set.");
+            const recentStart = performance.now();
+            const recentRows = await queryRecent(db, kind, 50);
+            recentQueryRuns.push(performance.now() - recentStart);
+            const recentIds = recentRows.map(item => item.id);
+            recentResultCount = recentIds.length;
+            if (kind === "legacy" && repeat === 0) canonicalRecentIds = recentIds;
+            else if (JSON.stringify(recentIds) !== JSON.stringify(canonicalRecentIds)) throw new Error(kind + " returned a different recent-history set.");
+            if (repeat === 0) editIds.push(...accountAllRows.slice(0, 100).map(item => item.id));
             const aggregateStart = performance.now();
             const totals = aggregateEnvelope(await queryAll(db, "transactions"));
             if (totals.size !== accountNames.length) throw new Error(kind + " aggregation omitted an account.");
@@ -314,16 +415,30 @@ async function run() {
             else if (!sameTotals(totals, canonicalTotals)) throw new Error(kind + " aggregation changed account balances.");
             aggregateRuns.push(performance.now() - aggregateStart);
           }
+          for (let repeat = 0; repeat < 3; repeat++) {
+            editRuns.push(await measureEdit100(db, kind, editIds, repeat));
+            const restore = await measureRestoreConflictLookup(db, kind, restoreIds);
+            restoreLookupRuns.push(restore.elapsedMs);
+            restoreConflictCount = restore.existing;
+            if (restoreConflictCount !== 500) throw new Error(kind + " restore conflict lookup did not find exactly 500 existing IDs.");
+            bulkRestoreRuns.push(await measureBulkRestore500(db, kind, count, repeat));
+          }
           candidates[kind] = {
             writeMs,
             storageUsageDeltaBytes: Math.max(0, after - before),
             dateQueryMedianMs: median(dateQueryRuns),
             accountDateQueryMedianMs: median(accountDateQueryRuns),
             accountAllQueryMedianMs: median(accountAllQueryRuns),
+            recent50QueryMedianMs: median(recentQueryRuns),
+            edit100MedianMs: median(editRuns),
+            restoreConflictLookup1000MedianMs: median(restoreLookupRuns),
+            bulkRestore500MedianMs: median(bulkRestoreRuns),
             fullAggregationMedianMs: median(aggregateRuns),
             dateResultCount,
             accountDateResultCount,
             accountAllResultCount,
+            recentResultCount,
+            restoreConflictCount,
             measuredRepetitions: 3
           };
           console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, candidate: kind, writeMs }));
@@ -333,7 +448,8 @@ async function run() {
         const expectedDate = candidates.legacy.dateResultCount;
         const expectedAccount = candidates.legacy.accountDateResultCount;
         const expectedAllAccount = candidates.legacy.accountAllResultCount;
-        if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount)) {
+        const expectedRecent = candidates.legacy.recentResultCount;
+        if (["indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"].some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount || candidates[kind].recentResultCount !== expectedRecent || candidates[kind].restoreConflictCount !== 500)) {
           throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
@@ -341,7 +457,7 @@ async function run() {
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions; three date-range, account/date, all-time-account, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; 1,000-record write transactions; three date-range, account/date, all-time-account, recent-50, edit-100, restore-conflict-lookup-1000, bulk-restore-500, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output
       };
     });
