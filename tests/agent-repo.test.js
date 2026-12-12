@@ -69,3 +69,13 @@ test("rejects unsafe, missing, and repository-only Pages assets", () => {
   missing.pages.assets.push("missing/file.js");
   assert.ok(validateAgentRepository(root, missing).some(error => error.includes("file does not exist")));
 });
+
+test("rejects overlapping CI retrieval lists and duplicate deployment paths", () => {
+  const overlap = structuredClone(manifest);
+  overlap.ci.optionalFiles.push(overlap.ci.requiredFiles[0]);
+  assert.ok(validateAgentRepository(root, overlap).some(error => error.includes("both required and optional")));
+
+  const duplicate = structuredClone(manifest);
+  duplicate.pages.assets.push(duplicate.pages.assets[0]);
+  assert.ok(validateAgentRepository(root, duplicate).some(error => error.includes("contains duplicate path")));
+});
