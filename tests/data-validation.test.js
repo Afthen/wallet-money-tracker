@@ -394,7 +394,104 @@ test("recent description suggestions are newest-first, case-insensitively unique
   assert.deepEqual(getRecentDescriptions([{ description: "" }, { description: "  " }]), []);
 });
 
+test("TypeScript date normalization handles leap days, weekdays, and impossible dates", () => {
+  assert.equal(transactionDateKey("2024-02-29"), "2024-02-29");
+  assert.equal(transactionDateKey("Thu, Feb 29, 2024"), "2024-02-29");
+  assert.equal(transactionDateKey("2023-02-29"), "");
+  assert.equal(transactionDateKey("2026-04-31"), "");
+  assert.equal(transactionDateKey("Wed, Feb 29, 2023"), "");
+  assert.equal(transactionDateKey("2026-1-04"), "");
+});
+
+test("ledger ordering preserves imported source order and never mutates the input", () => {
+  const records = [
+    { id: "local-late", imported: false, createdAt: "2026-12-02T00:00:00Z" },
+    { id: "import-2", imported: true, sourceRow: 2 },
+    { id: "local-early", imported: false, createdAt: "2026-12-01T00:00:00Z" },
+    { id: "import-1", imported: true, sourceRow: 1 }
+  ];
+  const original = structuredClone(records);
+  assert.deepEqual(sortTransactions(records).map(record => record.id), ["import-1", "import-2", "local-early", "local-late"]);
+  assert.deepEqual(records, original);
+});
+
+test("ledger ordering keeps stable ties and tolerates absent or invalid timestamps", () => {
+  const records = [
+    { id: "first", imported: false, createdAt: "invalid" },
+    { id: "second", imported: false, createdAt: "invalid" },
+    { id: "third", imported: false }
+  ];
+  assert.deepEqual(sortTransactions(records).map(record => record.id), ["first", "second", "third"]);
+});
+
 test("normalizes yearless imported dates to 2026 without changing their stored labels", () => {
+  assert.equal(transactionDateKey("Sun, Jan 4"), "2026-01-04");
+  assert.equal(transactionDateKey("Jan 4"), "2026-01-04");
+  assert.equal(transactionDateKey("Fri, Jan 1, 2027"), "2027-01-01");
+  assert.equal(transactionDateKey("2026-12-11"), "2026-12-11");
+  assert.equal(transactionDateKey("Date not recorded"), "");
+  assert.equal(transactionDateKey("Feb 29"), "");
+});
+test("date ranges include both endpoints and reject unknown dates only when filtering", () => {
+  assert.equal(matchesDateRange("Sun, Jan 4", "2026-01-04", "2026-01-04"), true);
+  assert.equal(matchesDateRange("2026-01-03", "2026-01-03", "2026-01-04"), true);
+  assert.equal(matchesDateRange("2026-01-05", "2026-01-03", "2026-01-04"), false);
+  assert.equal(matchesDateRange("Date not recorded", "2026-01-01", ""), false);
+  assert.equal(matchesDateRange("Date not recorded"), true);
+});
+
+test("merged-cell TSV rows preserve horizontal account fallback and vertical description carry-forward", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Sat, Mar 14", "Unassigned asset", "", [0,0,0,1,0,0,0,0,0]),
+    row("Mon, Mar 16", "Unassigned asset", "", [0,0,0,-1,0,0,0,0,0])
+  ].join("\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 2);
+  assert.equal(records[0].entries[0].account, "Unassigned asset");
+  assert.equal(entryAmount(records[0].entries[0]), 100);
+  assert.equal(entryAmount(records[1].entries[0]), -100);
+  const composition = getAccountComposition(records);
+  assert.equal(composition["Unassigned asset"].total, 0);
+  assert.equal(composition["Unassigned asset"].cash, 0);
+});
+
+test("merged description cells carry forward across multiple partition movements", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Sat, Mar 14", "Merged description", "Wallet", [0,0,0,-1,0,0,0,0,0]),
+    row("", "", "Vault", [0,0,0,1,0,0,0,0,0])
+  ].join("\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].description, "Merged description");
+  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Vault"]);
+  assert.deepEqual(records[0].entries.map(entryAmount), [-100, 100]);
+});
+
+test("retains movement values when vertically merged description and partition cells are both blank", () => {
+  const row = (date, description, partition, counts) =>
+    [date, description, partition, ...counts, 0, "", ""].join("\t");
+  const source = [
+    "Synthetic Wallet Money Tracker export",
+    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
+    row("Sun, Jan 4", "Merged asset movement", "Wallet", [0,0,0,1,0,0,0,0,0]),
+    row("", "", "", [0,0,0,0,1,0,0,0,0]),
+    row("", "", "", Array(9).fill(0))
+  ].join("\n");
+  const records = parseLegacyTSV(source);
+  assert.equal(records.length, 1);
+  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Merged asset movement"]);
+  assert.deepEqual(records[0].entries.map(entryAmount), [100, 50]);
+  assert.equal(transactionNet(records[0]), 150);
+});
+
   assert.equal(transactionDateKey("Sun, Jan 4"), "2026-01-04");
   assert.equal(transactionDateKey("Jan 4"), "2026-01-04");
   assert.equal(transactionDateKey("Fri, Jan 1, 2027"), "2027-01-01");
