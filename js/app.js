@@ -150,10 +150,7 @@ async function importLegacyFile(file) {
   toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
 }
 function localDateString(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
+  return domainFunctions.localDateString(date);
 }
 function transactionDateKey(value) {
   return domainFunctions.transactionDateKey(value);
@@ -177,25 +174,7 @@ function getTotalComposition(records = transactions) {
   return domainFunctions.getTotalComposition(records, DENOMINATIONS);
 }
 function getRecentDescriptions(records = transactions, limit = 8) {
-  const maximum = Number.isSafeInteger(limit) ? Math.max(0, limit) : 8;
-  if (maximum === 0) return [];
-  const seen = new Set();
-  const descriptions = [];
-  for (const record of [...records].reverse()) {
-    const description = typeof record.description === "string" ? record.description.trim() : "";
-    if (!description) continue;
-    const key = description.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    descriptions.push(description);
-    if (descriptions.length >= maximum) break;
-  }
-  return descriptions;
-}
-function renderDescriptionSuggestions() {
-  $("descriptionSuggestions").innerHTML = getRecentDescriptions().map(description =>
-    '<option value="' + escapeHTML(description) + '"></option>'
-  ).join("");
+  return domainFunctions.getRecentDescriptions(records, limit);
 }
 function getBalances() {
   return Object.fromEntries(Object.entries(getAccountComposition()).map(([name, account]) => [name, account.total]));
