@@ -56,6 +56,8 @@ const migratedReconciliation: CashReconciliation = WalletDomain.calculateCashRec
 );
 
 // Keep the representative shapes visible to the compiler without emitting runtime code.
+const migratedDigitalTransfer: DigitalTransferMovements = WalletDomain.buildDigitalTransfer("Source", "Destination", 10, [...DENOMINATIONS]);
+const migratedMovementMode: "digital" | "cash" | "mixed" = WalletDomain.inferMovementMode(movement);
 const migratedAccountComposition = WalletDomain.getAccountComposition([transaction], [...DENOMINATIONS]);
 const migratedTotalComposition = WalletDomain.getTotalComposition([transaction], [...DENOMINATIONS]);
 const migratedNumeric: number = WalletDomain.numeric("12.5");
@@ -64,6 +66,8 @@ const migratedEntryAmount: number = WalletDomain.entryAmount(movement, [...DENOM
 const migratedTransactionNet: number = WalletDomain.transactionNet(transaction, [...DENOMINATIONS]);
 
 void migratedReconciliation;
+void migratedDigitalTransfer;
+void migratedMovementMode;
 void migratedAccountComposition;
 void migratedTotalComposition;
 void migratedNumeric;
