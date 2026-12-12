@@ -138,6 +138,18 @@ test("imports negative physical denomination counts as cash outflows", () => {
   assert.equal(entryAmount(parsed[0].entries[0]), -1000);
 });
 
+test("historical TSV import rejects fractional denomination counts", () => {
+  const row = ["Mon, Jan 1", "Invalid cash count", "Wallet", 0.5,0,0,0,0,0,0,0,0,0,500,500].join("\\t");
+  const source = ["Synthetic export", "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet", row].join("\\n");
+  assert.throws(() => parseLegacyTSV(source), /whole numbers/);
+});
+
+test("historical TSV import rejects weighted cash totals outside safe integer precision", () => {
+  const row = ["Mon, Jan 1", "Unsafe cash total", "Wallet", Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0,0,0,0].join("\\t");
+  const source = ["Synthetic export", "Date\\tDescription\\tPartition\\t1000\\t500\\t200\\t100\\t50\\t20\\t10\\t5\\t1\\tDigital\\tAmount\\tNet", row].join("\\n");
+  assert.throws(() => parseLegacyTSV(source), /safe integer range/);
+});
+
 test("partition composition separates physical denominations from digital balances", () => {
   const records = [
     { entries: [
