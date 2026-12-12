@@ -121,3 +121,11 @@ test("manifest includes the strict reconciliation controller runtime and Pages a
   ));
   assert.ok(manifest.pages.assets.includes("js/reconciliation-controller.js"));
 });
+
+
+test("agent task graph audit is registered as a first-class verification command", () => {
+  assert.equal(manifest.commands.validateAgentTasks, "validate:agent-tasks");
+  assert.ok(manifest.verification.some(check => check.id === "agent-task-graph" && check.command === "validateAgentTasks"));
+  assert.ok(manifest.ci.requiredFiles.includes(".github/workflows/agent-task-graph.yml"));
+  assert.ok(manifest.ci.requiredFiles.includes("scripts/validate-agent-task-graph.js"));
+});
