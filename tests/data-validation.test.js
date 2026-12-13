@@ -665,3 +665,12 @@ test("new transaction construction uses the existing runtime validator", () => {
     "2026-12-12T07:00:00.000Z"
   ), /must contain exactly nine denomination counts/);
 });
+
+
+test("persistent storage requests report granted, denied, unsupported, and failed outcomes", async () => {
+  const request = globalThis.WalletStorage.requestPersistentStorage;
+  assert.equal(await request({ persist: async () => true }), "granted");
+  assert.equal(await request({ persist: async () => false }), "denied");
+  assert.equal(await request(undefined), "unsupported");
+  assert.equal(await request({ persist: async () => { throw new Error("permission unavailable"); } }), "error");
+});
