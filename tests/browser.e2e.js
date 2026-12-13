@@ -134,6 +134,13 @@ async function main() {
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
     if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
+    const firstEntryCta = page.locator("#accountGrid .empty-state-action");
+    if (await firstEntryCta.innerText() !== "Add first transaction") throw new Error("The empty wallet must expose a direct first-transaction action.");
+    await assertTouchTarget(firstEntryCta, "Add first transaction");
+    await firstEntryCta.click();
+    if (!(await page.locator("#addScreen").evaluate(element => element.classList.contains("active")))) throw new Error("The empty-state action did not open transaction entry.");
+    if (!(await page.locator("#transactionForm").isVisible())) throw new Error("The first-transaction form is not visible after using the empty-state action.");
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");

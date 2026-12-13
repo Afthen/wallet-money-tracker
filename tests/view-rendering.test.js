@@ -343,6 +343,8 @@ test("dashboard view model preserves a valid selected partition and singular cou
   assert.equal(model.accountCount, "1 partition");
   assert.equal(model.accountGridHTML, "Wallet");
   assert.equal(model.allAccountsHTML, "Wallet");
+  assert.doesNotMatch(model.accountGridHTML, /empty-state-action/);
+  assert.doesNotMatch(model.allAccountsHTML, /empty-state-action/);
 });
 
 test("dashboard view model renders the six newest transactions only", () => {
@@ -388,9 +390,9 @@ test("dashboard view model preserves exact empty states", () => {
     renderTransaction: () => { throw new Error("No transaction should be rendered."); }
   });
   assert.equal(model.accountCount, "0 partitions");
-  assert.equal(model.accountGridHTML, '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>');
+  assert.equal(model.accountGridHTML, "<div class=\"empty-state\"><p>No partitions yet. Add your first transaction to start tracking.</p><button type=\"button\" class=\"primary-button empty-state-action\" data-screen=\"addScreen\">Add first transaction</button></div>");
   assert.equal(model.accountNameListHTML, "");
-  assert.equal(model.allAccountsHTML, '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>');
+  assert.equal(model.allAccountsHTML, "<div class=\"empty-state\"><p>No partitions yet. Add your first transaction to start tracking.</p><button type=\"button\" class=\"primary-button empty-state-action\" data-screen=\"addScreen\">Add first transaction</button></div>");
   assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your transactions will appear here after your first entry.</div>');
 });
 
