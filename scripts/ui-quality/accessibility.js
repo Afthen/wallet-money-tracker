@@ -36,6 +36,7 @@ async function main() {
       }))
     };
     report.scans.push(record);
+    fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\\n");
     for (const violation of record.violations) {
       const target = ["critical", "serious"].includes(violation.impact)
         ? report.blockingViolations : report.advisoryViolations;
@@ -58,7 +59,7 @@ async function main() {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("Accessibility test transaction");
-    await page.locator("#dateInput").fill("2026-01-02");
+    const currentDate = new Date();\n    await page.locator("#dateInput").fill([currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, "0"), String(currentDate.getDate()).padStart(2, "0")].join("-"));
     const movement = page.locator("#movementRows .movement-card").first();
     await movement.locator(".account-input").fill("Accessibility wallet");
     await movement.locator(".digital-input").fill("100");
@@ -77,6 +78,9 @@ async function main() {
     await page.locator("#closeReconcile").click();
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
+    await page.locator("#ledgerTransactions .transaction-breakdown summary").first().waitFor({ state: "visible" });
+    await scan("activity-populated");
     await page.locator("#ledgerTransactions .transaction-breakdown summary").first().click();
     await page.locator("#ledgerTransactions [data-edit]").first().click();
     await page.locator("#editDialog[open]").waitFor();
