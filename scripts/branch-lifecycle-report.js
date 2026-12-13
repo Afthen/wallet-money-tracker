@@ -42,6 +42,12 @@ function buildBranchLifecycleReport(snapshot) {
       continue;
     }
     if (typeof branchName !== "string" || !branchName) continue;
+    if (branchName === defaultBranch) {
+      if (issue.state !== "closed" && metadata.readiness !== "queued" && metadata.readiness !== "blocked") {
+        errors.push("issue #" + issue.number + ": active task cannot own the default branch");
+      }
+      continue;
+    }
     if (issue.state === "closed") {
       if (!historicalIssuesByBranch.has(branchName)) historicalIssuesByBranch.set(branchName, []);
       historicalIssuesByBranch.get(branchName).push(issue.number);
