@@ -629,13 +629,36 @@ async function init() {
     });
     $("editForm").addEventListener("submit", saveTransactionEdit);
     $("cancelEdit").addEventListener("click", () => $("editDialog").close());
-    const isLocalDevelopment = location.hostname === "localhost";
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !isLocalDevelopment) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
     $("accountGrid").innerHTML = '<div class="empty-state">Unable to load your tracker: ' + escapeHTML(error.message) + '</div>';
     $("totalBalance").textContent = "Unavailable";
     console.error(error);
   }
 }
+function configureServiceWorkerUpdates() {
+  const isLocalDevelopment = location.hostname === "localhost";
+  if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http") || isLocalDevelopment) return;
+
+  const wasControlledAtStartup = Boolean(navigator.serviceWorker.controller);
+  const notice = document.getElementById("appUpdateNotice");
+  const reloadButton = document.getElementById("reloadAppButton");
+  if (reloadButton) reloadButton.addEventListener("click", () => window.location.reload());
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (wasControlledAtStartup && notice) notice.hidden = false;
+  });
+
+  navigator.serviceWorker.register("./service-worker.js").then(registration => {
+    const checkForUpdates = () => {
+      if (document.visibilityState !== "visible") return;
+      registration.update().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", checkForUpdates);
+    checkForUpdates();
+  }).catch(() => {});
+}
 if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, createBackupV2, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
-if (typeof document !== "undefined") init();
+if (typeof document !== "undefined") {
+  configureServiceWorkerUpdates();
+  init();
+}
