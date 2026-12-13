@@ -54,8 +54,15 @@ jobs:
               .filter(pr => (pr.body || '').includes('<!-- agent-task:v1 -->'))
               .map(({ number, title, state, body }) => ({ number, title, state, body, isPullRequest: true }));
             const openPullDetails = await Promise.all(pulls.filter(pr => pr.state === 'open').map(async pr => {
-              const response = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number });
-              return response.data;
+              const [response, changedFiles] = await Promise.all([
+                github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number }),
+                github.paginate(github.rest.pulls.listFiles, { owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number, per_page: 100 })
+              ]);
+              return {
+                ...response.data,
+                changedPaths: changedFiles.map(file => file.filename),
+                changedPathsComplete: changedFiles.length === response.data.changed_files
+              };
             }));
             const detailByNumber = new Map(openPullDetails.map(pr => [pr.number, pr]));
             const pullRequestNodes = pulls.map(pr => {
@@ -69,7 +76,9 @@ jobs:
                 headSha: detail.head.sha,
                 baseRef: detail.base.ref,
                 baseSha: detail.base.sha,
-                mergedAt: detail.merged_at
+                mergedAt: detail.merged_at,
+                changedPaths: detail.changedPaths || [],
+                changedPathsComplete: detail.changedPathsComplete === true
               };
             });
             const snapshot = {
