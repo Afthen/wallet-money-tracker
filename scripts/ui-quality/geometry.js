@@ -30,6 +30,7 @@ async function main() {
     await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
     await movement.locator(".digital-input").fill("123456789.99");
     await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     const states = [
