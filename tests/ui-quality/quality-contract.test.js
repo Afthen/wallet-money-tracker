@@ -32,13 +32,22 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
   ]) assert.ok(required.has(file), file);
 });
 
-test("Lighthouse budgets remain report-only until measured baselines exist", () => {
+test("Lighthouse uses simulated mobile throttling and defers budgets until canonical-main baseline", () => {
   const budgets = JSON.parse(fs.readFileSync(path.join(__dirname, "lighthouse-budgets.json"), "utf8"));
-  assert.equal(budgets.status, "enforced");
+  const lighthouse = fs.readFileSync(path.join(root, "scripts", "ui-quality", "lighthouse.js"), "utf8");
+  assert.equal(budgets.status, "baseline-pending");
   assert.equal(budgets.runs, 3);
-  assert.ok(budgets.thresholds.performance.min >= 0.95);
-  assert.ok(budgets.thresholds.lcpMs.max <= 2000);
-  assert.ok(budgets.thresholds.cls.max <= 0.05);
+  assert.equal(budgets.thresholds, null);
+  assert.match(lighthouse, /throttlingMethod: "simulate"/);
+  assert.doesNotMatch(lighthouse, /throttlingMethod: "provided"/);
+});
+
+test("visual baselines are only updated by an explicit manual workflow dispatch", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /update_visual_baselines:/);
+  assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines/);
+  assert.doesNotMatch(workflow, /UPDATE_UI_BASELINES:\s*'1'/);
 });
 
 test("visual regression baseline is pinned and complete", () => {
