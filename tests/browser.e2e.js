@@ -348,6 +348,12 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const hiddenTotal = await page.locator("#totalBalance").textContent();
     if (!hiddenTotal.includes("125.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
     await page.locator("#closePartitionManager").click();
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    const hiddenAccountKey = await page.evaluate(() => WalletDomain.canonicalPartitionKey("Digital Wallet"));
+    if (!(await page.locator('#accountFilters [data-account="' + hiddenAccountKey + '"]').count())) {
+      throw new Error("A hidden partition disappeared from the history filters.");
+    }
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#movementRows .account-input").first().fill("Digital Wallet");
