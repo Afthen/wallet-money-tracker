@@ -86,6 +86,7 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /const DB_VERSION = 4;/);
   assert.match(storageSource, /createObjectStore\(PARTITIONS, \{ keyPath: "account" \}\)/);
   assert.match(storageSource, /function migratePartitionRegistry\(upgrade: IDBTransaction\)/);
+  assert.match(storageSource, /else if \(oldVersion < 4\)/, "future schema upgrades must not overwrite user-edited partition metadata");
   assert.match(storageSource, /upgrade\.objectStore\(STORE\)\.openCursor\(\)/);
   assert.match(storageSource, /hasCash && media\.hasDigital[\s\S]*?"mixed"/);
   assert.match(storageSource, /media\?\.hasDigital \? "digital" : "physical"/);
