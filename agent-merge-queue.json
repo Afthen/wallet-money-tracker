@@ -18,7 +18,8 @@
   "requiredChecks": [
     "Regression tests",
     "Agent task graph audit",
-    "Branch lifecycle audit"
+    "Branch lifecycle audit",
+    "Deterministic UI quality"
   ],
   "eligibilityRequirements": [
     "candidate issue is open and all declared issue dependencies are closed",
