@@ -6,6 +6,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      update_visual_baselines:
+        description: "Generate a candidate screenshot baseline artifact for explicit review"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -101,7 +107,7 @@ jobs:
         run: npm run ui-quality:geometry
       - name: Run visual regression
         env:
-          UPDATE_UI_BASELINES: '1'
+          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' }}
         run: npm run ui-quality:visual
       - name: Measure Lighthouse baseline
         run: npm run ui-quality:lighthouse
