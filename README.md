@@ -108,6 +108,15 @@ npm run ui-quality
 
 Machine-readable reports and the captured screenshot PNGs are written under `artifacts/ui-quality/` and uploaded by GitHub Actions, including accessibility findings, 44px target measurements, responsive geometry, visual differences, Lighthouse run details, and markup diagnostics. All browser data is synthetic. These checks do not replace real-user ease/SUS feedback, field Core Web Vitals, or physical Android acceptance.
 
+## Design prototypes
+
+The independently published prototype gallery is available at [Design explorations](./design/index.html). It preserves the original Round 1 concepts and provides a separate set of Round 2 concepts. All preview pages use synthetic sample data and do not read or modify the live wallet.
+
+- Round 1 archive: `design/round-1/choice-1.html` through `choice-4.html`
+- Round 2 explorations: `design/round-2/choice-1.html` through `choice-4.html`
+
+Round 2 is checked with prototype-specific Playwright navigation, denomination/Digital total interaction, responsive measurements, and same-viewport screenshot capture. The screenshots are reviewed separately; automated tests do not substitute for design judgment.
+
 ## Run locally
 
 Use the built-in Node development server (Node is already required for the project checks):

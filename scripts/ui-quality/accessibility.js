@@ -89,7 +89,7 @@ async function main() {
     await scan("transaction-edit-dialog");
 
     for (let choice = 1; choice <= 4; choice++) {
-      await page.goto(new URL("design/round-1/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
+      await page.goto(new URL("design/round-2/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
       await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
       await scan("choice-" + choice + "-home");
       await page.locator("[data-screen=activity]").click();
@@ -125,9 +125,11 @@ async function main() {
       await page.locator("#digital").fill("125.50");
       if (Math.abs(await readTotal() - 125.5) > 0.001) throw new Error("Choice " + choice + " digital amount did not update the preview total.");
       await scan("choice-" + choice + "-add");
-      await page.locator(".theme button[data-theme=dark]").click();
+      await page.locator(".theme-menu > summary").first().click();
+      await page.locator(".theme-options button[data-theme=dark]").click();
       if (await page.locator("body").getAttribute("data-theme") !== "dark") throw new Error("Choice " + choice + " failed to apply Dark theme.");
-      await page.locator(".theme button[data-theme=system]").click();
+      await page.locator(".theme-menu > summary").first().click();
+      await page.locator(".theme-options button[data-theme=system]").click();
     }
 
     report.passed = report.blockingViolations.length === 0;

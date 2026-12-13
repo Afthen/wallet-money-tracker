@@ -73,7 +73,7 @@ async function main() {
       }
     }
     for (let choice = 1; choice <= 4; choice++) {
-      await page.goto(new URL("design/round-1/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
+      await page.goto(new URL("design/round-2/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
       for (const viewport of viewports.slice(0, 2)) {
         await page.setViewportSize(viewport);
         for (const name of ["home", "activity", "partitions", "add"]) {
