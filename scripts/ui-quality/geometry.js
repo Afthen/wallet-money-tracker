@@ -88,6 +88,10 @@ async function main() {
             viewportWidth: window.innerWidth,
             documentWidth: document.documentElement.scrollWidth,
             bodyWidth: document.body.scrollWidth,
+            overflowElements: [...document.querySelectorAll("body *")].map(element => {
+              const rect = element.getBoundingClientRect();
+              return { tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", text: (element.innerText || "").slice(0, 45), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+            }).filter(element => element.right > window.innerWidth + 1 || element.left < -1).slice(0, 20),
             undersizedTargets: [...document.querySelectorAll("button,input,select,textarea")].filter(element => {
               const rect = element.getBoundingClientRect();
               const style = getComputedStyle(element);
