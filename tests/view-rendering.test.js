@@ -76,6 +76,8 @@ test("movement-card template preserves denomination inputs and escapes the parti
   assert.equal((html.match(/value="0"/g) || []).length, 10);
   assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;"/);
   assert.match(html, /aria-label="Partition name"/);
+  assert.match(html, /class="partition-type-input"/);
+  assert.match(html, /option value="physical" selected>Physical/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
