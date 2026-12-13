@@ -211,7 +211,7 @@ async function main() {
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     await endUxTask();
     await page.waitForFunction(() => {
-      const status = document.querySelector("#storageStatus")?.textContent || "";
+      const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
       return status === "On-device storage protected" || status === "On-device storage may be cleared";
     });
     const storageStatus = await page.evaluate(() => ({
