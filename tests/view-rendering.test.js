@@ -554,3 +554,15 @@ test("dashboard offers partition management when every partition is hidden", () 
   assert.match(model.accountGridHTML, /data-manage-partitions/);
   assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
 });
+
+
+test("digital reconciliation renders exact-cent expected, counted, and variance values", () => {
+  const balanced = view.renderDigitalReconciliationResult(12345, 12345, { formatMoney });
+  assert.match(balanced, /Ledger digital<b>₱123\.45/);
+  assert.match(balanced, /Counted digital<b>₱123\.45/);
+  assert.match(balanced, /Balanced · ₱0\.00/);
+  const short = view.renderDigitalReconciliationResult(12345, 12000, { formatMoney });
+  assert.match(short, /Short by ₱3\.45/);
+  const over = view.renderDigitalReconciliationResult(12345, 13000, { formatMoney });
+  assert.match(over, /Over by ₱6\.55/);
+});
