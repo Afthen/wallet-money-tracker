@@ -138,6 +138,7 @@
   "ci": {
     "requiredFiles": [
       ".github/workflows/test.yml",
+      "agent-merge-queue.json",
       "index.html",
       "css/app.css",
       "package.json",
