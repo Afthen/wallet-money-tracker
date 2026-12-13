@@ -349,5 +349,5 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 
 test("branch lifecycle checkout uses the merge ref only for open PRs and event SHA otherwise", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.match(workflow, /pull_request\\.state == 'open' && format\\('refs\\/pull\\/\\{0\\}\\/merge', github\\.event\\.pull_request\\.number\\) \\|\\| github\\.sha/);
+  assert.ok(workflow.includes("ref: ${{ github.event.pull_request && github.event.pull_request.state == 'open' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}"));
 });
