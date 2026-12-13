@@ -661,7 +661,7 @@ function initializeTemporaryHistoryMigration() {
       if (overlap.length) throw new Error(overlap.length + " existing wallet transactions overlap the imported history period. Reconcile them first; nothing was imported.");
       const ids = new Set(existing.map(item => item.id));
       if (normalized.some(item => ids.has(item.id))) throw new Error("An imported transaction ID already exists. Nothing was imported.");
-      pendingFormulaHistoryImport = { normalized, beforeCount, beforeSummary, existingCount:existing.length };
+      pendingFormulaHistoryImport = { normalized, beforeCount, beforeSummary, existingCount:existing.length, existingIds:new Set(existing.map(item => item.id)) };
       preview.textContent = "Verified source: 1,444 transactions; 1,991 movements across 33 partitions; 4 Jan–15 Oct 2026. Five zero-net cash-composition movements and 19 blank-partition fallbacks are preserved. 1,971 source amount checks and 1,423 transaction-net checks passed; all 10 nonzero ending balances match. This wallet currently contains " + existing.length + " transactions, all outside the imported date range.";
       importButton.disabled = false;
     } catch (failure) { setError(failure && failure.message ? failure.message : String(failure)); }
@@ -673,7 +673,7 @@ function initializeTemporaryHistoryMigration() {
       const [currentRecords, currentCount, marker] = await Promise.all([
         storageFunctions.getAllTransactions(), storageFunctions.getTransactionCount(), storageFunctions.getMeta("legacyImportComplete")
       ]);
-      if (marker || currentCount !== pending.beforeCount || currentRecords.length !== pending.existingCount) throw new Error("The wallet changed after preflight. Re-select the file and validate it again.");
+      if (marker || currentCount !== pending.beforeCount || currentRecords.length !== pending.existingCount || currentRecords.some(item => !pending.existingIds.has(item.id))) throw new Error("The wallet changed after preflight. Re-select the file and validate it again.");
       if (!window.confirm("Import the verified 2026 history into this device's wallet?\n\n1,444 transactions and 1,991 movements will be added. Existing records will not be overwritten. This operation cannot be repeated.")) {
         importButton.disabled = false; return;
       }
@@ -688,8 +688,22 @@ function initializeTemporaryHistoryMigration() {
         storageFunctions.getMeta("legacyImportComplete")
       ]);
       const afterIds = new Set(afterRecords.map(item => item.id));
+      const afterById = new Map(afterRecords.map(item => [item.id, item]));
       if (afterCount !== pending.beforeCount + pending.normalized.length || afterRecords.length !== afterCount ||
-          pending.normalized.some(item => !afterIds.has(item.id))) throw new Error("The import committed, but record-count verification failed.");
+          afterIds.size !== afterRecords.length ||
+          [...pending.existingIds].some(id => !afterIds.has(id))) throw new Error("The import committed, but record-count or existing-record preservation verification failed.");
+      for (const expected of pending.normalized) {
+        const actual = afterById.get(expected.id);
+        if (!actual || actual.date !== expected.date || actual.description !== expected.description ||
+            actual.imported !== true || actual.sourceRow !== expected.sourceRow ||
+            actual.entries.length !== expected.entries.length ||
+            expected.entries.some((entry, index) => {
+              const stored = actual.entries[index];
+              return !stored || stored.account !== entry.account || stored.digital !== entry.digital ||
+                stored.amount !== entry.amount || stored.counts.length !== entry.counts.length ||
+                stored.counts.some((count, countIndex) => count !== entry.counts[countIndex]);
+            })) throw new Error("The import committed, but an imported transaction failed content verification.");
+      }
       const expectedSummaries = new Map(pending.beforeSummary.map(item => [item.account, {
         account:item.account, counts:[...item.counts], digitalCents:item.digitalCents, transactionCount:item.transactionCount
       }]));
