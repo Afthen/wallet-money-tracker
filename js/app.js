@@ -204,6 +204,8 @@ function renderPartitionDetail() {
     renderPartitionActivity
   });
   $('partitionDetailName').textContent = model.name;
+  $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition";
+  $('partitionVisibilityLabel').textContent = account?.isHidden ? "Hidden from overview" : "";
   $('partitionDetailBalance').textContent = model.balance;
   $('partitionCashBalance').textContent = model.cashBalance;
   $('partitionDigitalBalance').textContent = model.digitalBalance;
