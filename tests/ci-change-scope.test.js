@@ -155,7 +155,7 @@ test("lockfile-keyed npm caching is configured only after source retrieval", () 
   const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   assert.ok(workflow.indexOf("- name: Retrieve source at the triggering commit") <
     workflow.indexOf("- name: Set up Node.js"));
-  assert.match(workflow, /cache-dependency-path: package-lock\\.json/);
+  assert.match(workflow, /cache-dependency-path: package-lock\.json/);
 });
 
 test("docs-only workflow plan keeps required fast checks and skips browser, benchmarks, and Pages", () => {
