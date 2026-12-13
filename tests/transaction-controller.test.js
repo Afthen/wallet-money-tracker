@@ -139,3 +139,49 @@ test("guided transfer rejects invalid values without mutating application state"
   assert.equal(h.calls.saves.length, 0);
   assert.equal(h.calls.refreshes, 0);
 });
+
+test("missing delete target is a no-op without confirmation or refresh", async () => {
+  const h = createHarness();
+  assert.equal(await h.controller.deleteTransaction("missing"), null);
+  assert.equal(h.calls.confirmations.length, 0);
+  assert.equal(h.calls.deletes.length, 0);
+  assert.equal(h.calls.refreshes, 0);
+});
+
+test("failed persistence never triggers a state refresh", async () => {
+  const h = createHarness();
+  const originalSave = h.controller;
+  const failed = createHarness();
+  const dependencies = {
+    createTransactionRecord: (...args) => ({ id: args[0], date: args[1], description: args[2], entries: args[3] }),
+    mergeEditedTransaction: (current, description, date, entries) => ({ ...current, description, date, entries }),
+    validateTransactionRecord: item => item,
+    buildDigitalTransfer: () => [],
+    hasMonetaryValues: () => false,
+    getTransaction: async () => record("existing"),
+    saveTransaction: async () => { throw new Error("storage unavailable"); },
+    deleteTransaction: async () => { throw new Error("storage unavailable"); },
+    restoreDeletedTransaction: async () => { throw new Error("storage unavailable"); },
+    refreshState: async () => { failed.calls.refreshes += 1; },
+    confirm: () => true,
+    now: () => "2026-12-13T00:00:00.000Z",
+    createId: () => "new"
+  };
+  const context = {};
+  vm.runInNewContext(runtime, context, { filename: "transaction-controller.js" });
+  const controller = context.WalletTransactionController.create(dependencies);
+  await assert.rejects(controller.createTransaction({ date: "2026-12-13", description: "Lunch", movements: [movement("Wallet", 1)] }), /storage unavailable/);
+  await assert.rejects(controller.editTransaction("existing", "Updated", "2026-12-13", [movement("Wallet", 2)]), /storage unavailable/);
+  await assert.rejects(controller.deleteTransaction("existing"), /storage unavailable/);
+  await assert.rejects(controller.restoreDeletedTransaction(record("undo")), /storage unavailable/);
+  assert.equal(failed.calls.refreshes, 0);
+  assert.equal(h.calls.refreshes, 0);
+  void originalSave;
+});
+
+test("undo rejects malformed records before invoking storage", async () => {
+  const h = createHarness();
+  await assert.rejects(h.controller.restoreDeletedTransaction({ id: 12, entries: [] }), /invalid transaction/);
+  assert.equal(h.calls.restores.length, 0);
+  assert.equal(h.calls.refreshes, 0);
+});
