@@ -38,14 +38,24 @@ for (const match of html.matchAll(/\b(?:src|href)=["']\.\/([^"'?#]+)["']/g)) {
 }
 const previewAssets = repository.pages.assets.filter(asset => asset.startsWith("design/round-1/"));
 if (previewAssets.length !== 4) report.errors.push("Round-one design preview allowlist must contain exactly four pages.");
+const architectureSignatures = new Set();
+const expectedArchitectures = ["command-deck", "ledger-stream", "partition-board", "native-ios"];
 for (const relative of previewAssets) {
   const preview = fs.readFileSync(path.join(root, relative), "utf8");
-  const denominationRows = (preview.match(/class="count-input denomination"/g) || []).length;
-  if (denominationRows !== 9) report.errors.push("Design preview must expose all nine denomination rows: " + relative);
-  if (!preview.includes("data-theme-choice=" + String.fromCharCode(34) + "system" + String.fromCharCode(34))) report.errors.push("Design preview must default to the System theme: " + relative);
-  if (!preview.includes("Digital") || !preview.includes("Sample data")) report.errors.push("Design preview is missing the unified Digital row or synthetic-data label: " + relative);
+  const denominationRows = (preview.match(/data-denom="[0-9]+"/g) || []).length / 2;
+  const incrementButtons = (preview.match(/data-step="1"/g) || []).length;
+  const decrementButtons = (preview.match(/data-step="-1"/g) || []).length;
+  if (denominationRows !== 9 || incrementButtons !== 9 || decrementButtons !== 9) {
+    report.errors.push("Design preview must expose nine physical denominations, each with decrement/count/increment controls: " + relative);
+  }
+  if (!preview.includes('data-theme="system"') || !preview.includes('aria-pressed="true">System')) report.errors.push("Design preview must default to the System theme: " + relative);
+  if (!preview.includes("Digital amount") || !preview.includes("Sample data")) report.errors.push("Design preview is missing exact digital amount entry or its synthetic-data label: " + relative);
   if (/\bindexedDB\b|serviceWorker\.register|fetch\s*\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
+  const architecture = (preview.match(/data-architecture="([^"]+)"/) || [])[1];
+  if (!architecture || !expectedArchitectures.includes(architecture)) report.errors.push("Design preview has no recognized information architecture: " + relative);
+  else architectureSignatures.add(architecture);
 }
+if (architectureSignatures.size !== 4) report.errors.push("All four design previews must use four distinct information architectures.");
 
 const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 const precacheMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\];/);
