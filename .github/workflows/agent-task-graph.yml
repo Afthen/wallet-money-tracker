@@ -42,50 +42,12 @@ jobs:
           script: |
             const fs = require('fs');
             const { execFileSync } = require('child_process');
-            const defaultBranch = context.payload.repository?.default_branch || 'main';
-            const [issues, pulls] = await Promise.all([
-              github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
-              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
-            ]);
-            const targetBranchSha = execFileSync('git', ['rev-parse', `refs/remotes/origin/${defaultBranch}`], { encoding: 'utf8' }).trim();
-            const issueNodes = issues.filter(issue => !issue.pull_request).map(({ number, title, state, body }) => ({ number, title, state, body }));
-            const taskPullRequestNodes = pulls
-              .filter(pr => (pr.body || '').includes('<!-- agent-task:v1 -->'))
-              .map(({ number, title, state, body }) => ({ number, title, state, body, isPullRequest: true }));
-            const openPullDetails = await Promise.all(pulls.filter(pr => pr.state === 'open').map(async pr => {
-              const [response, changedFiles] = await Promise.all([
-                github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number }),
-                github.paginate(github.rest.pulls.listFiles, { owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number, per_page: 100 })
-              ]);
-              return {
-                ...response.data,
-                changedPaths: changedFiles.map(file => file.filename),
-                changedPathsComplete: changedFiles.length === response.data.changed_files
-              };
-            }));
-            const detailByNumber = new Map(openPullDetails.map(pr => [pr.number, pr]));
-            const pullRequestNodes = pulls.map(pr => {
-              const detail = detailByNumber.get(pr.number) || pr;
-              return {
-                number: pr.number,
-                state: pr.state,
-                draft: detail.draft,
-                mergeable: detail.mergeable,
-                headRef: detail.head.ref,
-                headSha: detail.head.sha,
-                baseRef: detail.base.ref,
-                baseSha: detail.base.sha,
-                mergedAt: detail.merged_at,
-                changedPaths: detail.changedPaths || [],
-                changedPathsComplete: detail.changedPathsComplete === true
-              };
-            });
-            const snapshot = {
-              issues: [...issueNodes, ...taskPullRequestNodes].sort((a, b) => a.number - b.number),
-              pullRequests: pullRequestNodes,
-              targetBranchSha
-            };
+            const { captureRepositorySnapshot, buildTaskGraphSnapshot } = require('./scripts/github-task-snapshot.js');
+            const captured = await captureRepositorySnapshot({ graphql: github.graphql, owner: context.repo.owner, repo: context.repo.repo });
+            const defaultBranch = captured.defaultBranch || context.payload.repository?.default_branch || 'main';
+            const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
+            const snapshot = buildTaskGraphSnapshot(captured, targetBranchSha);
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info(`Captured exact-checkout validator/policy at ${context.sha}; ${issueNodes.length} issues, ${taskPullRequestNodes.length} task-bearing PRs, and ${pullRequestNodes.length} PR refs. Target ${defaultBranch} is ${targetBranchSha}. No repository state is modified.`);
+            core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
       - name: Validate hierarchy, readiness, write-set ownership, and serialized merge queue
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json
