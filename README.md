@@ -92,7 +92,7 @@ These caches accelerate repeated equivalent work; they do not replace the requir
 The dedicated **Deterministic UI quality** GitHub Actions workflow runs the non-AI UI checks against the exact PR head and every main push:
 
 - **Accessibility:** axe-core WCAG 2.0/2.1/2.2 A/AA scans across the primary screens and representative dialog states. Critical and serious findings block; moderate/minor findings remain visible in the report until explicitly ratcheted down.
-- **Responsive geometry:** horizontal overflow checks across 360px, 390px, 768px, 1024px, and 1440px layouts using synthetic long-content data.
+- **Responsive geometry:** horizontal-overflow checks and 44px minimum touch-target assertions across 360px, 390px, 768px, 1024px, and 1440px layouts using synthetic long-content data.
 - **Visual regression:** deterministic screenshot fingerprints across phone and desktop viewports. The browser, runner, locale, timezone, color scheme, and reduced-motion setting are pinned; visual changes require an intentional baseline update.
 - **Lighthouse:** three mobile lab runs against the built local Pages artifact. The report publishes medians for Performance, Accessibility, Best Practices, LCP, CLS, TBT, FCP, and transfer size. Three pinned-runner mobile-form-factor runs establish the initial baseline; per-run and median budgets now block regressions. Thresholds include score floors, LCP, CLS, TBT, FCP, and transfer size. Lab TBT is not field INP.
 - **Markup and assets:** HTML validation, CSS rules, manifest/icon existence, local HTML references, unique IDs, and service-worker precache integrity.
