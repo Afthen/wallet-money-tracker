@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "status": "baseline-pending",
+  "runs": 3,
+  "thresholds": null,
+  "note": "Do not invent blocking thresholds. Collect three-run medians on the pinned ubuntu-24.04/Playwright Chromium environment, then record justified thresholds and switch status to enforced. TBT is a lab metric, not field INP."
+}
