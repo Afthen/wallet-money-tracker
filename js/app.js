@@ -10,6 +10,8 @@ const uiControllerFunctions = typeof window !== "undefined"
   : { showScreen: () => {}, toast: () => {} };
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
 if (typeof module !== "undefined" && module.exports) require("./backup-controller.js");
+if (typeof module !== "undefined" && module.exports) require("./transaction-controller.js");
+const transactionControllerFunctions = globalThis.WalletTransactionController;
 const backupControllerFunctions = globalThis.WalletBackupController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
@@ -103,6 +105,21 @@ const backupController = backupControllerFunctions.create({
   appendAnchor: anchor => document.body.appendChild(anchor),
   schedule: (callback, delay) => setTimeout(callback, delay),
   revokeObjectURL: url => URL.revokeObjectURL(url)
+});
+const transactionController = transactionControllerFunctions.create({
+  createTransactionRecord: (id, date, description, entries, createdAt) => createTransactionRecord(id, date, description, entries, createdAt),
+  mergeEditedTransaction: (current, description, date, entries) => mergeEditedTransaction(current, description, date, entries),
+  validateTransactionRecord,
+  buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
+  hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
+  getTransaction: id => storageFunctions.getTransaction(id),
+  saveTransaction,
+  deleteTransaction: id => storageFunctions.deleteTransaction(id),
+  restoreDeletedTransaction: item => storageFunctions.restoreDeletedTransaction(item),
+  refreshState,
+  confirm: message => window.confirm(message),
+  now: () => new Date().toISOString(),
+  createId: () => "local-" + crypto.randomUUID()
 });
 async function importLegacyIfNeeded() {
   needsLegacyImport = !(await getMeta("legacyImportComplete"));
@@ -439,7 +456,7 @@ async function restoreBackupFile(file) {
 }
 
 async function openTransactionEditor(id) {
-  const item = await storageFunctions.getTransaction(id);
+  const item = await transactionController.getTransaction(id);
   if (!item) return;
   editingTransactionId = id;
   $("editDescription").value = item.description;
@@ -459,33 +476,33 @@ async function openTransactionEditor(id) {
 }
 async function saveTransactionEdit(event) {
   event.preventDefault();
-  const current = await storageFunctions.getTransaction(editingTransactionId);
-  if (!current) return;
   try {
     const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
-    const updated = mergeEditedTransaction(current, $("editDescription").value, $("editDate").value, entries);
-    await saveTransaction(updated);
+    const updated = await transactionController.editTransaction(
+      editingTransactionId,
+      $("editDescription").value,
+      $("editDate").value,
+      entries
+    );
+    if (!updated) return;
     $("editDialog").close();
     editingTransactionId = null;
-    await refreshState();
     toast("Transaction updated");
   } catch (error) {
     $("editError").textContent = error.message;
   }
 }
-async function restoreDeletedTransaction(item) {
-  await storageFunctions.restoreDeletedTransaction(item);
-  await refreshState();
-  toast("Transaction restored");
-}
 async function deleteTransaction(id) {
-  const item = await storageFunctions.getTransaction(id);
-  if (!item || !confirm("Delete “" + item.description + "”? You can undo this for a few seconds.")) return;
-  await storageFunctions.deleteTransaction(id);
-  await refreshState();
-  toast("Transaction deleted", { label: "Undo", run: () => restoreDeletedTransaction(item) });
+  const item = await transactionController.deleteTransaction(id);
+  if (!item) return;
+  toast("Transaction deleted", {
+    label: "Undo",
+    run: async () => {
+      await transactionController.restoreDeletedTransaction(item);
+      toast("Transaction restored");
+    }
+  });
 }
-
 function buildDigitalTransfer(source, destination, amount) {
   return domainFunctions.buildDigitalTransfer(source, destination, amount, DENOMINATIONS);
 }
@@ -493,10 +510,14 @@ function applyGuidedTransfer() {
   const error = $("transferError");
   error.textContent = "";
   try {
-    const entries = buildDigitalTransfer($("transferSource").value, $("transferDestination").value, $("transferAmount").value);
     const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
-    const hasExistingValues = movementFormFunctions.hasMonetaryValues(current);
-    if (hasExistingValues && !confirm("Replace the current partition movements with this transfer?")) return;
+    const entries = transactionController.prepareGuidedTransfer(
+      $("transferSource").value,
+      $("transferDestination").value,
+      $("transferAmount").value,
+      current
+    );
+    if (!entries) return;
     $("movementRows").innerHTML = "";
     entries.forEach(entry => {
       const card = addMovementRow(entry.account);
@@ -513,15 +534,12 @@ function applyGuidedTransfer() {
 }
 async function submitTransaction(event) {
   event.preventDefault();
-  const description = $("descriptionInput").value.trim();
-  const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
-  if (!description) return;
-  if (movements.some(entry => !entry.account)) { $("formError").textContent = "Every movement needs a partition name."; return; }
-  if (movements.every(entry => entry.amount === 0)) { $("formError").textContent = "Enter a cash denomination or digital amount."; return; }
   try {
-    const item = createTransactionRecord("local-" + crypto.randomUUID(), $("dateInput").value, description, movements, new Date().toISOString());
-    await saveTransaction(item);
-    await refreshState();
+    await transactionController.createTransaction({
+      date: $("dateInput").value,
+      description: $("descriptionInput").value,
+      movements: [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement)
+    });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
@@ -533,6 +551,7 @@ async function submitTransaction(event) {
     $("formError").textContent = "Could not save this transaction: " + error.message;
   }
 }
+
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
