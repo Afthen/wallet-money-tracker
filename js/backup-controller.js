@@ -28,7 +28,6 @@ var WalletBackupController;
             if (!dependencies.confirm("Backup contains " + records.length + " transactions. " + added + " will be added; " + (records.length - added) + " matching records will be skipped. Continue?"))
                 return;
             await dependencies.commitBackupRestore(plan.toAdd, importComplete, hasHistoricalData, transactionCount + added);
-            dependencies.setNeedsLegacyImport(!(importComplete || hasHistoricalData));
             await dependencies.refreshState();
             dependencies.toast(added + " transaction(s) restored");
         }
