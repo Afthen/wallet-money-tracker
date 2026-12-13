@@ -139,7 +139,6 @@ var WalletStorage;
             request.onerror = () => tx.abort();
         }
     }
-
     function writeBulkRestoreSummaryDeltas(tx, deltas) {
         if (!deltas.size)
             return;
@@ -184,7 +183,6 @@ var WalletStorage;
         };
         countRequest.onerror = () => tx.abort();
     }
-
     function adjustTransactionCount(tx, difference) {
         if (!difference)
             return;
