@@ -585,6 +585,18 @@ async function main() {
     }
     const firstInstallNotice = offlinePage.locator("#appUpdateNotice");
     if (await firstInstallNotice.isVisible()) throw new Error("First service-worker installation must not show an update notice.");
+    const foregroundUpdateChecks = await offlinePage.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) throw new Error("The app did not retain its service-worker registration.");
+      window.__foregroundUpdateChecks = 0;
+      Object.defineProperty(registration, "update", {
+        configurable: true,
+        value: async () => { window.__foregroundUpdateChecks += 1; }
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      return window.__foregroundUpdateChecks;
+    });
+    if (foregroundUpdateChecks !== 1) throw new Error("Returning to the foreground must check for service-worker updates.");
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
