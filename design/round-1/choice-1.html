@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f3f0e8"><meta name="robots" content="noindex,nofollow"><title>Choice 1 — Wallet design preview</title>
+<style>
+:root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--font);transition:background .22s,color .22s}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.shell{max-width:520px;min-height:100dvh;margin:auto;padding:0 18px 108px}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 2px 16px;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:760;letter-spacing:-.03em}
+.brand-mark{width:38px;height:38px;display:grid;place-items:center;background:var(--accent);color:white;border-radius:14px;corner-shape:squircle;font-size:18px}
+.preview-tag{font-size:10px;font-weight:750;letter-spacing:.12em;color:var(--muted);text-transform:uppercase}
+.theme-switch{display:flex;gap:3px;padding:4px;background:var(--soft);border:1px solid var(--line);border-radius:18px;corner-shape:squircle}
+.theme-switch button{border:0;background:transparent;color:var(--muted);padding:7px 9px;border-radius:13px;corner-shape:squircle;font-size:10px;font-weight:700}
+.theme-switch button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 5px #00000012}
+h1{font-size:clamp(27px,7vw,35px);letter-spacing:-.055em;line-height:1.05;margin:0;font-weight:780}
+h2{font-size:17px;letter-spacing:-.035em;margin:0;font-weight:760}
+p{margin:0}
+.eyebrow{font-size:10px;font-weight:760;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.page-head{display:flex;justify-content:space-between;align-items:end;margin:14px 0 20px}
+.balance-card{padding:25px;border-radius:var(--radius);corner-shape:squircle;background:var(--hero);color:var(--hero-ink);position:relative;overflow:hidden;box-shadow:var(--hero-shadow)}
+.balance-label{font-size:12px;opacity:.78;display:flex;justify-content:space-between;align-items:center}
+.balance-amount{font-size:clamp(35px,9vw,47px);font-weight:790;letter-spacing:-.065em;margin:13px 0 20px;line-height:1}
+.balance-foot{display:flex;gap:24px;border-top:1px solid color-mix(in srgb,var(--hero-ink) 18%,transparent);padding-top:14px}
+.balance-foot span{display:block;font-size:10px;opacity:.7;margin-bottom:4px}
+.balance-foot strong{font-size:13px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:25px 2px 12px}
+.section-head small{font-size:10px;color:var(--muted)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
+.action{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--radius-sm);corner-shape:squircle;padding:14px;text-align:left;font-weight:720;font-size:12px;min-height:62px}
+.action.primary{background:var(--accent);border-color:var(--accent);color:white}
+.action span{display:block;font-size:18px;margin-bottom:4px}
+.account-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.account{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);corner-shape:squircle;padding:15px;min-width:0}
+.account small{display:block;color:var(--muted);font-size:10px;margin-bottom:8px}
+.account strong{font-size:17px;letter-spacing:-.04em;white-space:nowrap}
+.account em{display:block;font-size:10px;font-style:normal;color:var(--muted);margin-top:5px}
+.activity{display:flex;flex-direction:column;gap:8px}
+.activity-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);corner-shape:squircle;padding:12px}
+.activity-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:14px;corner-shape:squircle;background:var(--soft);color:var(--accent);font-weight:800}
+.activity-copy{flex:1;min-width:0}
+.activity-copy strong{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.activity-copy small{display:block;font-size:10px;color:var(--muted);margin-top:4px}
+.activity-amount{font-size:12px;font-weight:760;white-space:nowrap}
+.positive{color:var(--positive)}.negative{color:var(--negative)}
+.screen{display:none}.screen.active{display:block}
+.form-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);corner-shape:squircle;padding:17px}
+.field{display:block;color:var(--muted);font-size:10px;font-weight:700;margin:0 0 13px}
+.field input,.field select{display:block;width:100%;margin-top:6px;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:var(--radius-sm);corner-shape:squircle;padding:12px;min-height:46px;outline:none}
+.field input:focus-visible,.count-input:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 30%,transparent);outline-offset:2px}
+.money-list{margin-top:14px;border-top:1px solid var(--line)}
+.money-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,104px);align-items:center;gap:12px;min-height:51px;border-bottom:1px solid var(--line);font-size:12px}
+.money-row label{font-weight:690}
+.money-row small{display:block;font-size:9px;color:var(--muted);font-weight:500;margin-top:2px}
+.count-input{width:100%;min-height:38px;text-align:right;padding:7px 10px;border:1px solid var(--line);border-radius:13px;corner-shape:squircle;background:var(--soft);color:var(--ink);font-weight:700}
+.digital-row label{color:var(--accent)}
+.total-line{display:flex;justify-content:space-between;align-items:center;padding:16px 0;font-size:12px}
+.total-line strong{font-size:18px;letter-spacing:-.04em}
+.save-button{width:100%;border:0;border-radius:var(--radius-sm);corner-shape:squircle;background:var(--accent);color:white;padding:15px;font-weight:780;font-size:13px}
+.notice{font-size:10px;color:var(--muted);line-height:1.5;margin:11px 2px 0}
+.bottom-nav{position:fixed;z-index:5;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(484px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:7px;background:var(--nav-surface);border:1px solid var(--line);border-radius:26px;corner-shape:squircle;box-shadow:var(--nav-shadow);backdrop-filter:blur(22px)}
+.bottom-nav button{border:0;background:transparent;color:var(--muted);border-radius:19px;corner-shape:squircle;min-height:54px;font-size:9px;font-weight:700}
+.bottom-nav button span{display:block;font-size:17px;margin-bottom:3px}
+.bottom-nav button[aria-current=page]{background:var(--nav-active);color:var(--accent)}
+.toast{position:fixed;z-index:9;bottom:94px;left:50%;transform:translate(-50%,10px);opacity:0;pointer-events:none;background:var(--ink);color:var(--surface);border-radius:18px;corner-shape:squircle;padding:12px 16px;font-size:11px;font-weight:700;transition:.2s;white-space:nowrap;max-width:calc(100vw - 28px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@supports(corner-shape:squircle){.brand-mark,.theme-switch,.theme-switch button,.balance-card,.action,.account,.activity-row,.activity-icon,.form-card,.field input,.field select,.count-input,.save-button,.bottom-nav,.bottom-nav button,.toast{corner-shape:squircle}}
+@media(min-width:600px){.shell{padding-left:24px;padding-right:24px}.balance-card{padding:30px}.account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.shell{padding-left:13px;padding-right:13px}.balance-card{padding:20px}.money-row{grid-template-columns:minmax(0,1fr) 88px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;scroll-behavior:auto!important}}
+:root{--bg:#f3f0e8;--surface:#fffefa;--soft:#eae7de;--ink:#202b25;--muted:#7d837b;--line:#e4e0d6;--accent:#315b48;--hero:#1e3c31;--hero-ink:#fffdf4;--positive:#3b8061;--negative:#b55c51;--radius:31px;--radius-sm:23px;--hero-shadow:0 18px 45px #22382d22;--nav-surface:#fffefaed;--nav-active:#e8eee7;--nav-shadow:0 10px 34px #26352b18;--font:"Avenir Next",Avenir,-apple-system,BlinkMacSystemFont,sans-serif}body[data-theme=dark]{--bg:#151b17;--surface:#202923;--soft:#29342d;--ink:#f1f1e8;--muted:#a5ada4;--line:#344139;--accent:#9ac4a6;--hero:#203d31;--hero-ink:#f5fff6;--positive:#8fc8a2;--negative:#ef9b8f;--nav-surface:#202923ed;--nav-active:#31483a;--nav-shadow:0 10px 34px #0008} @media(prefers-color-scheme:dark){body[data-theme=system]{--bg:#151b17;--surface:#202923;--soft:#29342d;--ink:#f1f1e8;--muted:#a5ada4;--line:#344139;--accent:#9ac4a6;--hero:#203d31;--hero-ink:#f5fff6;--positive:#8fc8a2;--negative:#ef9b8f;--nav-surface:#202923ed;--nav-active:#31483a;--nav-shadow:0 10px 34px #0008}}.balance-card:after{content:"";position:absolute;width:180px;height:180px;border:1px solid #ffffff20;border-radius:50%;right:-80px;top:-90px}.page-head h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.06em}.section-head h2{font-family:Georgia,serif;font-weight:500}.action.primary{background:#315b48}.account strong{font-family:Georgia,serif;font-weight:600}</style></head>
+<body data-theme="system" class="choice-1">
+<div class="shell">
+<header><div><div class="brand"><span class="brand-mark">W</span><span>Wallet</span></div><div class="preview-tag">Choice 1 · Quiet luxury</div></div>
+<div class="theme-switch" role="group" aria-label="Color theme"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></header>
+<main>
+<section class="screen active" id="home">
+<div class="page-head"><div><p class="eyebrow">Your wallet</p><h1>Good morning.</h1></div><span class="preview-tag">Sample data</span></div>
+<article class="balance-card"><div class="balance-label"><span>Total balance</span><span>PHP · ₱</span></div><div class="balance-amount">₱12,840.50</div><div class="balance-foot"><div><span>Physical cash</span><strong>₱4,200.00</strong></div><div><span>Digital</span><strong>₱8,640.50</strong></div></div></article>
+<div class="actions"><button class="action primary" data-go="add"><span>＋</span>Add transaction</button><button class="action" data-go="activity"><span>↗</span>View activity</button></div>
+<div class="section-head"><h2>Your partitions</h2><small>4 places</small></div>
+<div class="account-grid"><article class="account"><small>Everyday cash</small><strong>₱2,450.00</strong><em>Cash · Physical</em></article><article class="account"><small>GCash</small><strong>₱3,240.50</strong><em>Digital</em></article><article class="account"><small>Savings</small><strong>₱5,000.00</strong><em>Digital</em></article><article class="account"><small>GoTyme</small><strong>₱2,150.00</strong><em>Mixed</em></article></div>
+<div class="section-head"><h2>Recent activity</h2><small>See all →</small></div>
+<div class="activity"><div class="activity-row"><span class="activity-icon">↘</span><div class="activity-copy"><strong>Lunch</strong><small>Today · Everyday cash</small></div><span class="activity-amount negative">−₱180.00</span></div><div class="activity-row"><span class="activity-icon">↗</span><div class="activity-copy"><strong>Allowance</strong><small>Today · GCash</small></div><span class="activity-amount positive">+₱2,000.00</span></div><div class="activity-row"><span class="activity-icon">⇄</span><div class="activity-copy"><strong>Move to savings</strong><small>Yesterday · GCash → Savings</small></div><span class="activity-amount">₱500.00</span></div></div>
+</section>
+<section class="screen" id="activity"><div class="page-head"><div><p class="eyebrow">Your wallet</p><h1>Activity</h1></div></div><div class="activity"><div class="activity-row"><span class="activity-icon">↘</span><div class="activity-copy"><strong>Lunch</strong><small>Today · Everyday cash</small></div><span class="activity-amount negative">−₱180.00</span></div><div class="activity-row"><span class="activity-icon">↗</span><div class="activity-copy"><strong>Allowance</strong><small>Today · GCash</small></div><span class="activity-amount positive">+₱2,000.00</span></div><div class="activity-row"><span class="activity-icon">⇄</span><div class="activity-copy"><strong>Move to savings</strong><small>Yesterday · GCash → Savings</small></div><span class="activity-amount">₱500.00</span></div><div class="activity-row"><span class="activity-icon">↘</span><div class="activity-copy"><strong>Jeep fare</strong><small>Yesterday · Everyday cash</small></div><span class="activity-amount negative">−₱26.00</span></div><div class="activity-row"><span class="activity-icon">↗</span><div class="activity-copy"><strong>Online sale</strong><small>Dec 10 · GCash</small></div><span class="activity-amount positive">+₱850.00</span></div></div></section>
+<section class="screen" id="partitions"><div class="page-head"><div><p class="eyebrow">Your wallet</p><h1>Partitions</h1></div></div><div class="account-grid"><article class="account"><small>Everyday cash</small><strong>₱2,450.00</strong><em>Physical cash</em></article><article class="account"><small>GCash</small><strong>₱3,240.50</strong><em>Digital money</em></article><article class="account"><small>Savings</small><strong>₱5,000.00</strong><em>Digital money</em></article><article class="account"><small>GoTyme</small><strong>₱2,150.00</strong><em>Cash + digital</em></article></div></section>
+<section class="screen" id="add"><div class="page-head"><div><p class="eyebrow">New entry</p><h1>Add transaction</h1></div></div><form class="form-card" id="entry-form"><label class="field">Description<input placeholder="e.g. Lunch, allowance" value="Lunch"></label><label class="field">Partition<select><option>Everyday cash</option><option>GCash</option><option>Savings</option><option>GoTyme</option></select></label><div class="section-head"><h2>Amount</h2><small>Enter what changed</small></div><div class="money-list">
+<div class="money-row"><label>₱1,000<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="1000" aria-label="Number of 1000 peso notes or coins"></div><div class="money-row"><label>₱500<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="500" aria-label="Number of 500 peso notes or coins"></div><div class="money-row"><label>₱200<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="200" aria-label="Number of 200 peso notes or coins"></div><div class="money-row"><label>₱100<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="100" aria-label="Number of 100 peso notes or coins"></div><div class="money-row"><label>₱50<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="50" aria-label="Number of 50 peso notes or coins"></div><div class="money-row"><label>₱20<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="20" aria-label="Number of 20 peso notes or coins"></div><div class="money-row"><label>₱10<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="10" aria-label="Number of 10 peso notes or coins"></div><div class="money-row"><label>₱5<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="5" aria-label="Number of 5 peso notes or coins"></div><div class="money-row"><label>₱1<small>Physical cash</small></label><input class="count-input denomination" type="number" inputmode="numeric" min="0" step="1" value="0" data-value="1" aria-label="Number of 1 peso notes or coins"></div>
+<div class="money-row digital-row"><label>Digital<small>Exact amount · PHP</small></label><input class="count-input" id="digital" type="number" inputmode="decimal" min="0" step="0.01" value="0.00" aria-label="Digital amount in pesos"></div>
+</div><div class="total-line"><span>Movement total</span><strong id="entry-total">₱0.00</strong></div><button class="save-button" type="submit">Save preview entry</button><p class="notice">This is a visual prototype with synthetic sample data. Nothing is saved to your actual wallet.</p></form></section>
+</main>
+</div>
+<nav class="bottom-nav" aria-label="Main navigation"><button data-screen="home" aria-current="page"><span>⌂</span>Home</button><button data-screen="activity"><span>↗</span>Activity</button><button data-screen="add"><span>＋</span>Add</button><button data-screen="partitions"><span>◫</span>Partitions</button></nav>
+<div class="toast" id="toast" role="status" aria-live="polite">Preview only — no wallet data changed.</div>
+<script>
+(function(){
+const screens=[...document.querySelectorAll(".screen")],nav=[...document.querySelectorAll("[data-screen]")],toast=document.getElementById("toast");
+function show(name){screens.forEach(s=>s.classList.toggle("active",s.id===name));nav.forEach(b=>{if(b.dataset.screen===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});window.scrollTo({top:0,behavior:"smooth"})}
+nav.forEach(b=>b.addEventListener("click",()=>show(b.dataset.screen)));
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
+document.querySelectorAll("[data-theme-choice]").forEach(b=>b.addEventListener("click",()=>{document.body.dataset.theme=b.dataset.themeChoice;document.querySelectorAll("[data-theme-choice]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))}));
+function update(){let total=Number(document.getElementById("digital").value||0);document.querySelectorAll(".denomination").forEach(input=>{total+=Number(input.value||0)*Number(input.dataset.value)});document.getElementById("entry-total").textContent=new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(total)}
+document.querySelectorAll(".denomination,#digital").forEach(input=>input.addEventListener("input",update));
+document.getElementById("entry-form").addEventListener("submit",e=>{e.preventDefault();toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),2400)});
+})();
+</script></body></html>
