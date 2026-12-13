@@ -1,0 +1,62 @@
+name: Deterministic UI quality
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/cache@v4
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: ui-quality-playwright-${{ runner.os }}-1.58.0
+      - name: Install application dependencies
+        run: npm ci
+      - name: Install pinned UI quality tools
+        run: npm run ui-quality:install
+      - name: Install Chromium
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium system dependencies
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Validate HTML, CSS, manifest, and local assets
+        run: npm run ui-quality:markup
+      - name: Scan WCAG accessibility states
+        run: npm run ui-quality:accessibility
+      - name: Check responsive geometry
+        run: npm run ui-quality:geometry
+      - name: Run visual regression
+        env:
+          UPDATE_UI_BASELINES: '1'
+        run: npm run ui-quality:visual
+      - name: Measure Lighthouse baseline
+        run: npm run ui-quality:lighthouse
+      - name: Upload UI quality reports and baseline candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-quality-reports-${{ github.run_id }}
+          path: artifacts/ui-quality/
+          if-no-files-found: warn
+          retention-days: 30
