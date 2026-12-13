@@ -1,6 +1,6 @@
 /**
  * Compile-time descriptions of the existing persisted wallet data.
- * These types do not replace runtime validation of IndexedDB, imports, or backups.
+ * These types describe the persisted ledger and its accounting operations.
  */
 
 export const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1] as const;
@@ -38,18 +38,6 @@ export interface TransactionRecord {
   createdAt?: string;
   sourceRow?: number;
   sourceNetAmount?: number;
-}
-
-export type BackupMovementTuple = [number, DenominationCounts, number, number | null];
-export type BackupTransactionTuple = [
-  string, string, string, 0 | 1 | 2, string | null, number | null, number | null, BackupMovementTuple[]
-];
-export interface WalletBackupV2 {
-  app: "Wallet Money Tracker";
-  version: 2;
-  exportedAt: string;
-  accounts: string[];
-  transactions: BackupTransactionTuple[];
 }
 
 export interface LegacyImportMetadata {
