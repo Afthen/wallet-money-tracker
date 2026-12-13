@@ -37,7 +37,7 @@ function validateIntegrationQueue(nodes, context) {
   const seenPullRequests = new Set();
   const requiredStatuses = new Set(policy.statuses || []);
   const requiredGateStates = new Set(policy.mergeGateStates || []);
-  const shaPattern = /^[0-9a-f]{40}$/;
+  const shaPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   for (const [number, node] of nodes) {
     const integration = node.metadata.integration;
     if (integration === undefined) continue;
