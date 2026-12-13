@@ -3,10 +3,11 @@
 var WalletStorage;
 (function (WalletStorage) {
     const DB_NAME = "wallet-money-tracker";
-    const DB_VERSION = 3;
+    const DB_VERSION = 4;
     const STORE = "transactions";
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
+    const PARTITIONS = "partitions";
     let database;
     async function requestPersistentStorage(storageManager = typeof navigator === "undefined" ? undefined : navigator.storage) {
         if (!storageManager || typeof storageManager.persist !== "function" ||
@@ -270,6 +271,60 @@ var WalletStorage;
             request.onerror = () => reject(request.error);
         });
     }
+
+    function migratePartitionRegistry(upgrade) {
+        const partitionStore = upgrade.objectStore(PARTITIONS);
+        const observed = new Map();
+        const cursorRequest = upgrade.objectStore(STORE).openCursor();
+        cursorRequest.onerror = () => upgrade.abort();
+        cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (cursor) {
+                try {
+                    const record = cursor.value;
+                    for (const entry of record.entries) {
+                        const account = String(entry.account ?? "");
+                        const displayName = String(entry.displayName ?? account).trim();
+                        if (!account || !displayName)
+                            throw new Error("A partition migration record has no valid identity.");
+                        const current = observed.get(account) || { displayName, hasCash: false, hasDigital: false };
+                        if (Array.isArray(entry.counts) && entry.counts.some(count => Number(count) !== 0))
+                            current.hasCash = true;
+                        if (Number(entry.digital) !== 0)
+                            current.hasDigital = true;
+                        observed.set(account, current);
+                    }
+                    cursor.continue();
+                }
+                catch {
+                    upgrade.abort();
+                }
+                return;
+            }
+            const summaryRequest = upgrade.objectStore(ACCOUNT_SUMMARIES).getAll();
+            summaryRequest.onerror = () => upgrade.abort();
+            summaryRequest.onsuccess = () => {
+                try {
+                    for (const summary of summaryRequest.result) {
+                        const media = observed.get(summary.account);
+                        const type = media?.hasCash && media.hasDigital
+                            ? "mixed"
+                            : media?.hasDigital ? "digital" : "physical";
+                        partitionStore.put({
+                            account: summary.account,
+                            displayName: summary.displayName || media?.displayName || summary.account,
+                            type,
+                            isHidden: false
+                        });
+                    }
+                }
+                catch {
+                    upgrade.abort();
+                }
+            };
+        };
+    }
+
     function openDatabase(dateKeyResolver = value => String(value ?? "")) {
         resolveDateKey = dateKeyResolver;
         database?.close();
@@ -289,6 +344,8 @@ var WalletStorage;
                     upgraded.createObjectStore(META, { keyPath: "key" });
                 if (!upgraded.objectStoreNames.contains(ACCOUNT_SUMMARIES))
                     upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
+                if (!upgraded.objectStoreNames.contains(PARTITIONS))
+                    upgraded.createObjectStore(PARTITIONS, { keyPath: "account" });
                 const oldVersion = event.oldVersion;
                 if (oldVersion < 3) {
                     // All three indexes are derived from transaction fields. Drop them
@@ -314,6 +371,7 @@ var WalletStorage;
                         metadataStore.put({ key: "transactionCount", value: transactionCount });
                         metadataStore.put({ key: "accountSummaryVersion", value: 2 });
                         metadataStore.put({ key: "hasHistoricalData", value: hasHistoricalData });
+                        migratePartitionRegistry(upgrade);
                     };
                     const migrateBatch = () => {
                         const batchRequest = transactions.getAll(lastKey === undefined ? undefined : IDBKeyRange.lowerBound(lastKey, true), migrationBatchSize);
@@ -356,6 +414,9 @@ var WalletStorage;
                         };
                     };
                     migrateBatch();
+                }
+                else {
+                    migratePartitionRegistry(upgrade);
                 }
             };
             request.onsuccess = () => {
@@ -409,6 +470,72 @@ var WalletStorage;
         });
     }
     WalletStorage.getAccountSummaries = getAccountSummaries;
+
+    function getPartitions() {
+        return new Promise((resolve, reject) => {
+            const request = requireDatabase().transaction(PARTITIONS, "readonly").objectStore(PARTITIONS).getAll();
+            request.onsuccess = () => resolve((request.result || []).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.account.localeCompare(b.account)));
+            request.onerror = () => reject(request.error);
+        });
+    }
+    WalletStorage.getPartitions = getPartitions;
+    function createPartition(name, type = "physical") {
+        if (type !== "physical" && type !== "digital" && type !== "mixed")
+            return Promise.reject(new Error("Choose a valid partition type."));
+        const validated = WalletDomain.validatePartitionName(name);
+        const partition = { ...validated, type, isHidden: false };
+        const tx = requireDatabase().transaction(PARTITIONS, "readwrite");
+        const completion = transactionCompletion(tx, "Could not create partition.", "Partition creation was interrupted.");
+        tx.objectStore(PARTITIONS).add(partition);
+        return completion.then(() => partition);
+    }
+    WalletStorage.createPartition = createPartition;
+    function updatePartition(account, changes) {
+        const tx = requireDatabase().transaction([PARTITIONS, ACCOUNT_SUMMARIES], "readwrite");
+        const partitions = tx.objectStore(PARTITIONS);
+        const request = partitions.get(account);
+        request.onsuccess = () => {
+            const current = request.result;
+            if (!current) {
+                tx.abort();
+                return;
+            }
+            const nextType = changes.type ?? current.type;
+            if (nextType !== "physical" && nextType !== "digital" && nextType !== "mixed") {
+                tx.abort();
+                return;
+            }
+            const summaryRequest = tx.objectStore(ACCOUNT_SUMMARIES).get(account);
+            summaryRequest.onsuccess = () => {
+                const summary = summaryRequest.result;
+                const hasCash = Boolean(summary?.counts.some(count => Number(count) !== 0));
+                const hasDigital = Number(summary?.digitalCents ?? 0) !== 0;
+                if ((nextType === "physical" && hasDigital) || (nextType === "digital" && hasCash)) {
+                    tx.abort();
+                    return;
+                }
+                current.type = nextType;
+                if (typeof changes.isHidden === "boolean")
+                    current.isHidden = changes.isHidden;
+                partitions.put(current);
+            };
+            summaryRequest.onerror = () => tx.abort();
+        };
+        request.onerror = () => tx.abort();
+        const completion = transactionCompletion(tx, "Could not update partition.", "Partition update was interrupted.");
+        return completion.then(async () => {
+            const result = await new Promise((resolve, reject) => {
+                const read = requireDatabase().transaction(PARTITIONS, "readonly").objectStore(PARTITIONS).get(account);
+                read.onsuccess = () => resolve(read.result);
+                read.onerror = () => reject(read.error);
+            });
+            if (!result)
+                throw new Error("Partition no longer exists.");
+            return result;
+        });
+    }
+    WalletStorage.updatePartition = updatePartition;
+
     async function getTransactionCount() {
         return Number(await getMeta("transactionCount") || 0);
     }
