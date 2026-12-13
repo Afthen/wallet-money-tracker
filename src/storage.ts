@@ -174,7 +174,6 @@ namespace WalletStorage {
     }
   }
 
-
   function writeBulkRestoreSummaryDeltas(tx: IDBTransaction, deltas: Map<string, SummaryDelta>): void {
     if (!deltas.size) return;
     const store = tx.objectStore(ACCOUNT_SUMMARIES);
