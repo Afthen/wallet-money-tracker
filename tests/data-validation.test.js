@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, parseFormulaHistoryTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -91,75 +91,10 @@ test("preserves imported history metadata during validation", () => {
   assert.equal(checked.sourceNetAmount, 40);
 });
 
-test("reconciles grouped movements from a synthetic spreadsheet fixture", () => {
-  const zero = Array(9).fill(0);
-  const row = (date, description, partition, counts, digital, amount, net) =>
-    [date, description, partition, ...counts, digital, amount, net].join("\t");
-  const source = [
-    "Synthetic Wallet Money Tracker export",
-    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
-    row("Mon, Jan 1", "Opening transfer", "Wallet", [0,0,0,0,1,0,0,0,0], 0, 50, 0),
-    row("", "", "Bank", zero, -50, -50, 0),
-    row("Tue, Jan 2", "Coffee", "Wallet", zero, -10, -10, -10),
-    row("Wed, Jan 3", "Savings", "Bank", zero, 25, 25, 25)
-  ].join("\n");
-  const transactions = parseLegacyTSV(source);
-  const balances = {};
-  let movements = 0;
-  for (const item of transactions) {
-    for (const entry of item.entries) {
-      movements++;
-      balances[entry.account] = (balances[entry.account] || 0) + entryAmount(entry);
-    }
-  }
-  const ending = Object.fromEntries(Object.entries(balances).map(([name, amount]) => [name, Number(amount.toFixed(2))]));
-  assert.equal(transactions.length, 3);
-  assert.equal(movements, 4);
-  assert.equal(Object.keys(balances).length, 2);
-  assert.deepEqual(ending, { Wallet: 40, Bank: -25 });
-  assert.equal(Object.values(ending).reduce((sum, amount) => sum + amount, 0), 15);
-});
-
 test("formats date inputs using the device's local calendar date", () => {
   const localMidnight = new Date(2026, 11, 11, 0, 5, 0);
   assert.equal(localDateString(localMidnight), "2026-12-11");
   assert.equal(localDateString(new Date(2026, 0, 2, 23, 59)), "2026-01-02");
-});
-
-test("legacy TSV parser strips a BOM and retains source row metadata", () => {
-  const row = ["Sun, Jan 4", "Opening cash", "Wallet", 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 100, 100].join("\t");
-  const parsed = parseLegacyTSV("\uFEFFSynthetic export\nDate\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet\n" + row);
-  assert.equal(parsed.length, 1);
-  assert.equal(parsed[0].id, "legacy-1");
-  assert.equal(parsed[0].sourceRow, 3);
-  assert.equal(parsed[0].sourceNetAmount, 100);
-  assert.equal(parsed[0].entries[0].account, "Wallet");
-});
-
-test("rejects formula-version spreadsheet exports instead of silently importing formula rows", () => {
-  const formulaExport = "Transaction Details\t\t\tDenominations\nDate\tDescription\tPartition\tAmount\nMon, Jan 1\tOpening balance\tWallet\t\"=ArrayFormula(LET(\n  row_sums, MMULT(N(D3:M), ({1000; 500; 200; 100; 50; 20; 10; 5; 1; 1}))\n))\"";
-  assert.throws(() => parseLegacyTSV(formulaExport), /formula-version.*plaintext\/TSV export/i);
-});
-
-test("imports negative physical denomination counts as cash outflows", () => {
-  const counts = [-1,0,0,0,0,0,0,0,0];
-  const row = ["Mon, Jan 1", "Cash purchase", "Wallet", ...counts, 0, -1000, -1000].join("\t");
-  const parsed = parseLegacyTSV(["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n"));
-  assert.equal(parsed.length, 1);
-  assert.equal(parsed[0].entries[0].counts[0], -1);
-  assert.equal(entryAmount(parsed[0].entries[0]), -1000);
-});
-
-test("historical TSV import rejects fractional denomination counts", () => {
-  const row = ["Mon, Jan 1", "Invalid cash count", "Wallet", 0.5,0,0,0,0,0,0,0,0,0,500,500].join("\t");
-  const source = ["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n");
-  assert.throws(() => parseLegacyTSV(source), /whole numbers/);
-});
-
-test("historical TSV import rejects weighted cash totals outside safe integer precision", () => {
-  const row = ["Mon, Jan 1", "Unsafe cash total", "Wallet", Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0,0,0,0].join("\t");
-  const source = ["Synthetic export", "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet", row].join("\n");
-  assert.throws(() => parseLegacyTSV(source), /safe integer range/);
 });
 
 test("partition composition separates physical denominations from digital balances", () => {
@@ -413,58 +348,6 @@ test("date ranges include both endpoints and reject unknown dates only when filt
   assert.equal(matchesDateRange("Date not recorded"), true);
 });
 
-test("merged-cell TSV rows preserve horizontal account fallback and vertical description carry-forward", () => {
-  const row = (date, description, partition, counts) =>
-    [date, description, partition, ...counts, 0, "", ""].join("\t");
-  const source = [
-    "Synthetic Wallet Money Tracker export",
-    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
-    row("Sat, Mar 14", "Unassigned asset", "", [0,0,0,1,0,0,0,0,0]),
-    row("Mon, Mar 16", "Unassigned asset", "", [0,0,0,-1,0,0,0,0,0])
-  ].join("\n");
-  const records = parseLegacyTSV(source);
-  assert.equal(records.length, 2);
-  assert.equal(records[0].entries[0].account, "Unassigned asset");
-  assert.equal(entryAmount(records[0].entries[0]), 100);
-  assert.equal(entryAmount(records[1].entries[0]), -100);
-  const composition = getAccountComposition(records);
-  assert.equal(composition["Unassigned asset"].total, 0);
-  assert.equal(composition["Unassigned asset"].cash, 0);
-});
-
-test("merged description cells carry forward across multiple partition movements", () => {
-  const row = (date, description, partition, counts) =>
-    [date, description, partition, ...counts, 0, "", ""].join("\t");
-  const source = [
-    "Synthetic Wallet Money Tracker export",
-    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
-    row("Sat, Mar 14", "Merged description", "Wallet", [0,0,0,-1,0,0,0,0,0]),
-    row("", "", "Vault", [0,0,0,1,0,0,0,0,0])
-  ].join("\n");
-  const records = parseLegacyTSV(source);
-  assert.equal(records.length, 1);
-  assert.equal(records[0].description, "Merged description");
-  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Vault"]);
-  assert.deepEqual(records[0].entries.map(entryAmount), [-100, 100]);
-});
-
-test("retains movement values when vertically merged description and partition cells are both blank", () => {
-  const row = (date, description, partition, counts) =>
-    [date, description, partition, ...counts, 0, "", ""].join("\t");
-  const source = [
-    "Synthetic Wallet Money Tracker export",
-    "Date\tDescription\tPartition\t1000\t500\t200\t100\t50\t20\t10\t5\t1\tDigital\tAmount\tNet",
-    row("Sun, Jan 4", "Merged asset movement", "Wallet", [0,0,0,1,0,0,0,0,0]),
-    row("", "", "", [0,0,0,0,1,0,0,0,0]),
-    row("", "", "", Array(9).fill(0))
-  ].join("\n");
-  const records = parseLegacyTSV(source);
-  assert.equal(records.length, 1);
-  assert.deepEqual(records[0].entries.map(entry => entry.account), ["Wallet", "Merged asset movement"]);
-  assert.deepEqual(records[0].entries.map(entryAmount), [100, 50]);
-  assert.equal(transactionNet(records[0]), 150);
-});
-
 test("transaction edit merge preserves matched movement identity and metadata", () => {
   const current = validateTransactionRecord(validRecord({
     entries: [{
@@ -631,50 +514,12 @@ test("persistent storage capability handles grant, denial, prior grant, unsuppor
 });
 
 
-test("formula TSV migration parses quoted formula cells, merged rows, and zero-net denomination changes", () => {
-  const header = ["Date","Description","Partition","[1000]","[500]","[200]","[100]","[50]","[20)","(10)","(5)","(1)","{D}"," Amount "," Net Amount ","",""];
-  const formula = '=ArrayFormula(LET(\n  row_sums, 1\n))';
-  const makeRow = values => values.map(value => {
-    const cell = String(value ?? "");
-    return /[\t\r\n"]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
-  }).join("\t");
-  const zero = Array(9).fill(0);
-  const rows = [
-    makeRow(["Transaction Details","","","Denominations"]), makeRow(header),
-    makeRow(["Sun, Jan 4","Opening transfer","Wallet",0,0,0,1,0,0,0,0,0,0,100,formula]),
-    makeRow(["","","Bank",...zero,-100,-100,""]),
-    makeRow(["Mon, Jan 5","Cash exchange","",0,0,0,1,0,0,0,0,0,-100,0,0]),
-    makeRow([...Array(15).fill(""),"Wallet","100"]),
-    makeRow([...Array(15).fill(""),"Bank","-100"])
-  ].join("\n");
-  const parsed = parseFormulaHistoryTSV(rows);
-  assert.equal(parsed.transactions.length, 2);
-  assert.equal(parsed.stats.movementCount, 3);
-  assert.equal(parsed.stats.accountCount, 3);
-  assert.equal(parsed.stats.dateStarts, 2);
-  assert.equal(parsed.stats.zeroValueMovements, 1);
-  assert.equal(parsed.stats.blankPartitionMovements, 1);
-  assert.equal(parsed.stats.amountChecks, 2);
-  assert.equal(parsed.stats.summaryBalanceCount, 2);
-  assert.equal(parsed.stats.summaryBalancesMatch, true);
-  assert.equal(parsed.transactions[1].entries[0].account, "Cash exchange");
-  assert.equal(parsed.transactions[1].entries[0].counts[3], 1);
-  assert.equal(parsed.transactions[1].entries[0].digital, -100);
-});
 
-test("formula TSV migration rejects invalid weekday labels and unsupported arithmetic", () => {
-  const header = ["Date","Description","Partition","[1000]","[500]","[200]","[100]","[50]","[20)","(10)","(5)","(1)","{D}"," Amount "," Net Amount "];
-  const makeRow = values => values.map(value => {
-    const cell = String(value ?? "");
-    return /[\t\r\n"]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
-  }).join("\t");
-  const zero = Array(9).fill(0);
-  const formula = '=ArrayFormula(LET(\n  x, 1\n))';
-  const source = (date, digital) => [
-    makeRow(["Title"]), makeRow(header),
-    makeRow([date,"Entry","Wallet",...zero,digital,0,formula]),
-    makeRow([...Array(15).fill(""),"Wallet","0"])
-  ].join("\n");
-  assert.throws(() => parseFormulaHistoryTSV(source("Mon, Jan 4", "0")), /Invalid 2026 calendar date or weekday/);
-  assert.throws(() => parseFormulaHistoryTSV(source("Sun, Jan 4", "=SUM(A1:A2)")), /Unsupported arithmetic formula/);
+
+test("completed one-time migration is absent from the application", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../js/app.js"), "utf8");
+  assert.doesNotMatch(html, /historyMigration|one-time-history-migration/i);
+  assert.doesNotMatch(app, /historyMigration|one-time-history-migration|parseFormulaHistoryTSV|parseLegacyTSV|commitLegacyImport/i);
+  assert.equal((html.match(/type="file"/g) || []).length, 0);
 });

@@ -40,12 +40,6 @@ export interface TransactionRecord {
   sourceNetAmount?: number;
 }
 
-export interface LegacyImportMetadata {
-  importedAt: string;
-  count: number;
-  source: string;
-}
-
 export interface DenominationReconciliation {
   denomination: Denomination;
   expected: number;

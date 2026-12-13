@@ -460,28 +460,6 @@ namespace WalletStorage {
     return transactionCompletion(tx, "Could not save transaction.", "Saving transaction was interrupted.");
   }
 
-  export function commitLegacyImport<T extends StoredTransaction>(
-    items: readonly T[],
-    metadata: { importedAt: string; count: number; source: string }
-  ): Promise<void> {
-    const tx = requireDatabase().transaction([STORE, META, ACCOUNT_SUMMARIES], "readwrite");
-    const transactions = tx.objectStore(STORE);
-    const deltas = new Map<string, SummaryDelta>();
-    try {
-      for (const item of items) {
-        transactions.add(withIndexes(item));
-        addRecordDelta(deltas, item, 1);
-      }
-    } catch {
-      tx.abort();
-      return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
-    }
-    writeSummaryDeltas(tx, deltas);
-    adjustTransactionCount(tx, items.length);
-    tx.objectStore(META).put({ key: "legacyImportComplete", value: metadata });
-    updateHasHistoricalData(tx, items);
-    return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
-  }
 
   export function restoreDeletedTransaction<T extends StoredTransaction>(item: T): Promise<void> {
     const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
