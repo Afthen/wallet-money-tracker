@@ -17,7 +17,9 @@
     "validateAgentTasks": "validate:agent-tasks",
     "auditBranches": "audit:branches",
     "benchmarkLedger": "benchmark:ledger",
-    "benchmarkLedgerIndexedDb": "benchmark:ledger:indexeddb"
+    "benchmarkLedgerIndexedDb": "benchmark:ledger:indexeddb",
+    "dev": "dev",
+    "verifyLocal": "verify:local"
   },
   "generatedArtifacts": [
     {
@@ -168,7 +170,9 @@
       "js/transaction-controller.js",
       "tests/transaction-controller.test.js",
       "tsconfig.transaction-controller.json",
-      "types/transaction-controller.d.ts"
+      "types/transaction-controller.d.ts",
+      "scripts/dev-server.js",
+      "tests/dev-server.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",
