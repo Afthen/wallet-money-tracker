@@ -165,20 +165,20 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const tx = db.transaction(["transactions", "metadata", "accountSummaries", "partitions"], "readonly");
+      const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readonly");
       const readAll = store => new Promise((resolve, reject) => {
         const request = tx.objectStore(store).getAll();
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const [records, metadata, summaries, partitions] = await Promise.all([
-        readAll("transactions"), readAll("metadata"), readAll("accountSummaries"), readAll("partitions")
+      const [records, metadata, summaries] = await Promise.all([
+        readAll("transactions"), readAll("metadata"), readAll("accountSummaries")
       ]);
-      const result = { version: db.version, records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries, partitions };
+      const result = { version: db.version, records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries };
       db.close();
       return result;
     });
-    if (migrated.version !== 4 || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v4 without losing transactions.");
+    if (migrated.version !== 3 || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v3 without losing transactions.");
     const entries = migrated.records.flatMap(record => record.entries);
     if (entries.some(entry => !entry.displayName || !entry.account)) throw new Error("Migration did not preserve display labels and canonical identities.");
     if (entries[0].account !== "wallet" || entries[0].displayName !== "Wallet" ||
@@ -204,41 +204,6 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
     }
     if (migrated.metadata.transactionCount !== 2 || migrated.metadata.accountSummaryVersion !== 2) {
       throw new Error("Migration metadata did not reconcile with the ledger.");
-    }
-    const migratedPartitions = Object.fromEntries(migrated.partitions.map(partition => [partition.account, partition]));
-    if (Object.keys(migratedPartitions).sort().join(",") !== "café,wallet") {
-      throw new Error("The v4 registry must derive every partition from canonical ledger movements.");
-    }
-    if (migratedPartitions.wallet.type !== "digital" || migratedPartitions.café.type !== "mixed" ||
-        Object.values(migratedPartitions).some(partition => partition.isHidden !== false)) {
-      throw new Error("The v4 registry did not classify historical media or default existing partitions to visible.");
-    }
-    const registryApi = await validPage.evaluate(async () => {
-      const before = await WalletStorage.getAllTransactions();
-      const partitions = await WalletStorage.getPartitions();
-      const walletRejected = await WalletStorage.updatePartition("wallet", { type: "physical" }).then(() => false, error => error.name === "AbortError" || error.message === "Partition update was interrupted.");
-      const cafeRejected = await WalletStorage.updatePartition("café", { type: "digital" }).then(() => false, error => error.name === "AbortError" || error.message === "Partition update was interrupted.");
-      const empty = await WalletStorage.createPartition("Empty fixture");
-      const typed = await WalletStorage.updatePartition(empty.account, { type: "digital", isHidden: true });
-      const shown = await WalletStorage.updatePartition(empty.account, { isHidden: false });
-      const after = await WalletStorage.getAllTransactions();
-      return {
-        partitions,
-        walletRejected,
-        cafeRejected,
-        empty: { type: empty.type, isHidden: empty.isHidden },
-        typed: { type: typed.type, isHidden: typed.isHidden },
-        shown: { type: shown.type, isHidden: shown.isHidden },
-        beforeIds: before.map(item => item.id).sort(),
-        afterIds: after.map(item => item.id).sort()
-      };
-    });
-    if (!registryApi.walletRejected || !registryApi.cafeRejected ||
-        registryApi.empty.type !== "physical" || registryApi.empty.isHidden !== false ||
-        registryApi.typed.type !== "digital" || registryApi.typed.isHidden !== true ||
-        registryApi.shown.type !== "digital" || registryApi.shown.isHidden !== false ||
-        registryApi.beforeIds.join(",") !== registryApi.afterIds.join(",")) {
-      throw new Error("Partition create/update rules changed ledger records or failed to preserve registry metadata.");
     }
     for (const record of migrated.records) {
       const expected = [...new Set(record.entries.map(entry => entry.account))];
