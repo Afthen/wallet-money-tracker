@@ -191,7 +191,8 @@
       "scripts/ui-quality/visual.js",
       "scripts/ui-quality/lighthouse.js",
       "tests/ui-quality/quality-contract.test.js",
-      "tests/ui-quality/lighthouse-budgets.json"
+      "tests/ui-quality/lighthouse-budgets.json",
+      "tests/ui-quality/visual-baseline.json"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -229,8 +230,7 @@
       "tests/reconciliation-controller.test.js",
       "tests/fixtures/agent-task-graph/valid-disjoint.json",
       "tests/fixtures/agent-task-graph/overlap.json",
-      "tests/fixtures/branch-lifecycle/representative.json",
-      "tests/ui-quality/visual-baseline.json"
+      "tests/fixtures/branch-lifecycle/representative.json"
     ]
   },
   "pages": {
