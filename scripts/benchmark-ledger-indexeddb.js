@@ -473,12 +473,41 @@ async function run() {
       }
       await remove("wallet-money-tracker").catch(() => {});
       await WalletStorage.openDatabase(value => String(value ?? ""));
+      const expectedSummaryRows = records => {
+        const summaries = new Map();
+        for (const record of records) {
+          const touched = new Set();
+          for (const entry of record.entries) {
+            let summary = summaries.get(entry.account);
+            if (!summary) {
+              summary = { account: entry.account, counts: Array(9).fill(0), digitalCents: 0, transactionCount: 0 };
+              summaries.set(entry.account, summary);
+            }
+            entry.counts.forEach((count, index) => { summary.counts[index] += count; });
+            summary.digitalCents += Math.round(entry.digital * 100);
+            touched.add(entry.account);
+          }
+          for (const account of touched) summaries.get(account).transactionCount++;
+        }
+        return [...summaries.values()].sort((a, b) => a.account.localeCompare(b.account));
+      };
+      const assertSummaryRows = async records => {
+        const actual = await WalletStorage.getAccountSummaries();
+        const expected = expectedSummaryRows(records);
+        const normalized = rows => rows.map(row => ({
+          account: row.account, counts: row.counts, digitalCents: row.digitalCents, transactionCount: row.transactionCount
+        })).sort((a, b) => a.account.localeCompare(b.account));
+        if (JSON.stringify(normalized(actual)) !== JSON.stringify(normalized(expected))) {
+          throw new Error("Derived account summaries differ from the independent synthetic ledger oracle.");
+        }
+      };
       const emptySummaryProbe = makeRecord(500000);
       await WalletStorage.commitBackupRestore([emptySummaryProbe], null, false, 1);
       const emptySummaryProbeState = {
         transactionCount: await WalletStorage.getTransactionCount(),
         summaries: await WalletStorage.getAccountSummaries()
       };
+      await assertSummaryRows([emptySummaryProbe]);
       if (emptySummaryProbeState.transactionCount !== 1 || emptySummaryProbeState.summaries.length !== 1) {
         throw new Error("Empty-summary restore did not create the exact derived summary: " +
           JSON.stringify({ transactionCount: emptySummaryProbeState.transactionCount, summaries: emptySummaryProbeState.summaries.length }));
@@ -498,12 +527,15 @@ async function run() {
           (await WalletStorage.getAccountSummaries()).length !== 0 || await WalletStorage.getTransaction("synthetic-500002")) {
         throw new Error("Malformed restore did not roll back records, summaries, and count atomically.");
       }
+      const storageApiRecords = [];
       const saveRuns = [];
       for (let repeat = 0; repeat < 3; repeat++) {
         const items = Array.from({ length: 100 }, (_, index) => makeRecord(200000 + repeat * 100 + index));
         const start = performance.now();
         for (const item of items) await WalletStorage.saveTransaction(item);
         saveRuns.push(performance.now() - start);
+        storageApiRecords.push(...items);
+        await assertSummaryRows(storageApiRecords);
       }
       const restoreRuns = [];
       for (let repeat = 0; repeat < 3; repeat++) {
@@ -511,6 +543,8 @@ async function run() {
         const start = performance.now();
         await WalletStorage.commitBackupRestore(items, null, false, items.length);
         restoreRuns.push(performance.now() - start);
+        storageApiRecords.push(...items);
+        await assertSummaryRows(storageApiRecords);
       }
       const singleAccountRestoreRuns = [];
       for (let repeat = 0; repeat < 3; repeat++) {
@@ -521,6 +555,8 @@ async function run() {
         const start = performance.now();
         await WalletStorage.commitBackupRestore(items, null, false, items.length);
         singleAccountRestoreRuns.push(performance.now() - start);
+        storageApiRecords.push(...items);
+        await assertSummaryRows(storageApiRecords);
       }
       const storageApiCount = await WalletStorage.getTransactionCount();
       const storageApiSummaries = await WalletStorage.getAccountSummaries();
