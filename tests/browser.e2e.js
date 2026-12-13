@@ -126,29 +126,37 @@ async function main() {
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     const primaryMovement = page.locator("#movementRows .movement-card").first();
-    if (await primaryMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("New movements should default to digital entry.");
-    if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
+    if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
+    if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
+        !(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash and digital coordinates must be visible together.");
+    const denominationOrder = await primaryMovement.locator("[data-denom]").evaluateAll(inputs => inputs.map(input => Number(input.dataset.denom)));
+    if (denominationOrder.join(",") !== "1,5,10,20,50,100,200,500,1000") throw new Error("Physical denominations must be displayed vertically in ascending order.");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
-    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
-    await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove movement");
-    await assertTouchTarget(primaryMovement.locator(".denom-details summary"), "Cash denomination disclosure");
-    if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
-    if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
-    if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Mixed mode did not combine digital and cash amounts.");
-    await tapAndSelect(primaryMovement.locator(".movement-mode"), "digital");
-    if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Digital mode included a hidden cash denomination.");
-    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
+    await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove partition");
+    await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
+    if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Unified composition did not combine digital and cash amounts.");
+    await primaryMovement.locator('[data-denom-step="-1"]').last().click();
+    if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Cash decrement did not update the movement total.");
+    await primaryMovement.locator('[data-denom-step="1"]').last().click();
     await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
-    await tapAndFill(cashMovement.locator(".digital-input"), "250");
-    await tapAndSelect(cashMovement.locator(".movement-mode"), "cash");
-    if (await cashMovement.locator(".digital-field").isVisible()) throw new Error("Cash mode should hide the digital amount field.");
-    if (!(await cashMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash mode should open the denomination inputs immediately.");
+    const movementTabs = page.locator("#movementTabs .movement-tab");
+    if (await movementTabs.count() !== 2) throw new Error("Each selected partition must have a visible tab.");
+    await movementTabs.first().click();
+    if (!(await primaryMovement.isVisible())) throw new Error("Selecting a partition tab did not reveal its editor.");
+    await movementTabs.nth(1).click();
+    if (!(await cashMovement.isVisible())) throw new Error("Selecting the second partition tab did not reveal its editor.");
+    await tapAndFill(cashMovement.locator(".account-input"), "Savings");
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
-    const cashOnlyAmount = await cashMovement.locator(".movement-value").innerText();
-    if (!cashOnlyAmount.includes("1,000.00") || cashOnlyAmount.includes("1,250.00")) throw new Error("Cash mode included a hidden stale digital amount.");
+    if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
+    if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
+    await movementTabs.first().click();
+    if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Switching partition tabs lost the first partition's digital value.");
+    await movementTabs.nth(1).click();
+    if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("Switching partition tabs lost the second partition's cash composition.");
     await cashMovement.locator(".remove-movement").click();
+    if (await page.locator("#movementTabs .movement-tab").count() !== 1) throw new Error("Removing a partition did not update the selected-partition strip.");
     await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
     await page.setViewportSize({ width: 360, height: 800 });
     const entryOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -253,8 +261,10 @@ async function main() {
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
-    if (await editedMovement.locator(".movement-mode").inputValue() !== "mixed") throw new Error("Editor did not infer the existing mixed movement mode.");
-    if (!(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed records should reopen with denomination controls visible.");
+    if (await editedMovement.locator(".movement-mode").count()) throw new Error("Edit flow must use the same unified composition editor.");
+    if (!(await editedMovement.locator(".digital-input").isVisible()) ||
+        !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
+    if (await page.locator("#editMovementTabs .movement-tab").count() !== 1) throw new Error("Edit flow did not render the selected-partition strip.");
     await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
@@ -583,7 +593,7 @@ async function main() {
     if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
       throw new Error("New transactions did not default to the most recently used partition.");
     }
-    await tapAndSelect(cashOnlyMovement.locator(".movement-mode"), "cash");
+    if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
