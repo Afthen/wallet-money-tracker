@@ -412,7 +412,6 @@ var WalletStorage;
         return transactionCompletion(tx, "Could not save transaction.", "Saving transaction was interrupted.");
     }
     WalletStorage.saveTransaction = saveTransaction;
-
     function restoreDeletedTransaction(item) {
         const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
         const transactions = tx.objectStore(STORE);
