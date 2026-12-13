@@ -39,6 +39,8 @@ for (const match of html.matchAll(/\b(?:src|href)=["']\.\/([^"'?#]+)["']/g)) {
 const previewAssets = repository.pages.assets.filter(asset => asset.startsWith("design/round-1/"));
 if (previewAssets.length !== 4) report.errors.push("Round-one design preview allowlist must contain exactly four pages.");
 const architectureSignatures = new Set();
+const addLayouts = new Set();
+const expectedAddLayouts = ["launchpad-grid", "capture-stream", "partition-context", "native-sheet"];
 const expectedArchitectures = ["command-deck", "ledger-stream", "partition-board", "native-ios"];
 for (const relative of previewAssets) {
   const preview = fs.readFileSync(path.join(root, relative), "utf8");
@@ -54,8 +56,12 @@ for (const relative of previewAssets) {
   const architecture = (preview.match(/data-architecture="([^"]+)"/) || [])[1];
   if (!architecture || !expectedArchitectures.includes(architecture)) report.errors.push("Design preview has no recognized information architecture: " + relative);
   else architectureSignatures.add(architecture);
+  const addLayout = (preview.match(/data-add-layout="([^"]+)"/) || [])[1];
+  if (!addLayout || !expectedAddLayouts.includes(addLayout)) report.errors.push("Design preview must have a distinct Add-screen layout: " + relative);
+  else addLayouts.add(addLayout);
 }
 if (architectureSignatures.size !== 4) report.errors.push("All four design previews must use four distinct information architectures.");
+if (addLayouts.size !== 4) report.errors.push("All four design previews must use four distinct Add-screen layouts.");
 
 const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 const precacheMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\];/);
