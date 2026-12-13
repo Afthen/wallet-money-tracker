@@ -48,7 +48,6 @@ The maintained TypeScript sources compile to browser JavaScript:
 - Unified movement composition: `src/movement-form.ts` → `js/movement-form.js`
 - Navigation and toast behavior: `src/ui-controller.ts` → `js/ui-controller.js`
 - Cash reconciliation: `src/reconciliation-controller.ts` → `js/reconciliation-controller.js`
-- Backup and restore: `src/backup-controller.ts` → `js/backup-controller.js`
 - Transaction lifecycle: `src/transaction-controller.ts` → `js/transaction-controller.js`
 - Offline app shell: `src/service-worker.ts` → `service-worker.js`
 
@@ -60,8 +59,6 @@ npm run typecheck
 npm test
 npm run test:e2e
 ```
-
-Run `node scripts/benchmark-backup-format.js` to reproduce the synthetic 1,000-transaction size comparison. These fixtures are synthetic and contain no owner data.
 
 The CI workflow selects verification from the complete changed-file set. The Regression tests workflow always installs dependencies, runs `npm run validate:agent`, and runs `npm test`; the selected scope controls the more expensive checks.
 
