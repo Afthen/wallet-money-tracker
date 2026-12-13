@@ -99,6 +99,9 @@ function resolveChangedFiles(options = {}) {
     return { files, reason: "complete pull-request changed-file list" };
   }
   if (eventName === "push") {
+    if (options.isDefaultBranch === true) {
+      return { files: null, reason: "default-branch pushes always require the full suite" };
+    }
     const before = options.beforeSha;
     const files = options.pushFiles;
     if (typeof before !== "string" || !/^[0-9a-f]{40}$/i.test(before) || /^0+$/.test(before)) {
