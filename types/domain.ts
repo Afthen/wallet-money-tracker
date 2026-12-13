@@ -21,7 +21,10 @@ export type DenominationCounts = [
 ];
 
 export interface Movement {
+  /** Canonical internal partition identity. */
   account: PartitionName;
+  /** Original user-facing label, preserving spelling and punctuation. */
+  displayName: string;
   counts: DenominationCounts;
   digital: number;
   amount: number;

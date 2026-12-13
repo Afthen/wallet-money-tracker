@@ -31,9 +31,9 @@ function createHarness(accounts = {}) {
       }
     },
     WalletView: {
-      renderReconciliationControls(names, values) {
-        calls.controls.push({ names, denominations: values });
-        return { accountsHTML: names.map(name => "<option>" + name + "</option>").join(""), denominationsHTML: "<input>" };
+      renderReconciliationControls(accounts, values) {
+        calls.controls.push({ accounts, denominations: values });
+        return { accountsHTML: accounts.map(item => "<option value=\"" + item.account + "\">" + item.displayName + "</option>").join(""), denominationsHTML: "<input>" };
       },
       renderReconciliationResult(comparison) {
         return "rendered:" + comparison.variance;
@@ -57,10 +57,10 @@ function createHarness(accounts = {}) {
 }
 
 test("open renders sorted accounts, preselects the requested partition, opens the dialog and focuses the first count", () => {
-  const harness = createHarness({ Savings: { counts: Array(9).fill(0) }, Wallet: { counts: Array(9).fill(0) } });
-  harness.controller.open("Wallet", harness.dependencies);
-  assert.deepEqual(Array.from(harness.calls.controls[0].names), ["Savings", "Wallet"]);
-  assert.equal(harness.elements.reconcileAccount.value, "Wallet");
+  const harness = createHarness({ savings: { displayName: "Savings", counts: Array(9).fill(0) }, wallet: { displayName: "Wallet", counts: Array(9).fill(0) } });
+  harness.controller.open("wallet", harness.dependencies);
+  assert.deepEqual(JSON.parse(JSON.stringify(harness.calls.controls[0].accounts)), [{ account: "savings", displayName: "Savings" }, { account: "wallet", displayName: "Wallet" }]);
+  assert.equal(harness.elements.reconcileAccount.value, "wallet");
   assert.equal(harness.elements.reconcileDialog.opened, true);
   assert.equal(harness.inputs[0].focused, true);
   assert.equal(harness.elements.reconcileResult.textContent, "Enter all nine denomination counts to compare.");
@@ -69,15 +69,15 @@ test("open renders sorted accounts, preselects the requested partition, opens th
 test("open reports the empty-account state without opening a dialog", () => {
   const harness = createHarness();
   harness.controller.open("", harness.dependencies);
-  assert.deepEqual(harness.calls.toasts, ["Import or add a partition before reconciling cash"]);
+  assert.deepEqual(harness.calls.toasts, ["Add a partition before reconciling cash"]);
   assert.equal(harness.elements.reconcileDialog.opened, false);
 });
 
 test("refresh shows guidance for an unselected partition and incomplete counts", () => {
-  const harness = createHarness({ Wallet: { counts: Array(9).fill(0) } });
+  const harness = createHarness({ wallet: { displayName: "Wallet", counts: Array(9).fill(0) } });
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.elements.reconcileResult.textContent, "Choose a partition.");
-  harness.elements.reconcileAccount.value = "Wallet";
+  harness.elements.reconcileAccount.value = "wallet";
   harness.inputs[0].value = "";
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.elements.reconcileResult.textContent, "Enter all nine denomination counts to compare.");
@@ -85,8 +85,8 @@ test("refresh shows guidance for an unselected partition and incomplete counts",
 });
 
 test("refresh delegates the nine-count comparison and renders its result", () => {
-  const harness = createHarness({ Wallet: { counts: [1, 0, 0, 0, 0, 0, 0, 0, 0] } });
-  harness.elements.reconcileAccount.value = "Wallet";
+  const harness = createHarness({ wallet: { displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0] } });
+  harness.elements.reconcileAccount.value = "wallet";
   harness.inputs[0].value = "1";
   harness.controller.refresh(harness.dependencies);
   assert.deepEqual(Array.from(harness.calls.calculations[0].expected), [1, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -95,8 +95,8 @@ test("refresh delegates the nine-count comparison and renders its result", () =>
 });
 
 test("refresh exposes domain validation errors without injecting HTML", () => {
-  const harness = createHarness({ Wallet: { counts: Array(9).fill(0) } });
-  harness.elements.reconcileAccount.value = "Wallet";
+  const harness = createHarness({ wallet: { displayName: "Wallet", counts: Array(9).fill(0) } });
+  harness.elements.reconcileAccount.value = "wallet";
   harness.inputs[0].value = "-1";
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.elements.reconcileResult.textContent, "Counted cash must use non-negative whole numbers.");

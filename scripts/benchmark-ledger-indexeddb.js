@@ -14,11 +14,25 @@ async function run() {
   try {
     const page = await browser.newPage();
     page.on("console", message => {
-      if (message.text().startsWith("LEDGER_INDEXEDDB_PROGRESS ")) process.stdout.write(message.text() + "\n");
+      if (message.text().startsWith("LEDGER_INDEXEDDB_PROGRESS ") ||
+          message.text().startsWith("LEDGER_INDEXEDDB_ABORT ")) process.stdout.write(message.text() + "\n");
     });
     await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.addScriptTag({ path: path.join(__dirname, "../js/domain.js") });
     await page.addScriptTag({ path: path.join(__dirname, "../js/storage.js") });
     return await page.evaluate(async () => {
+      const nativeAbort = IDBTransaction.prototype.abort;
+      IDBTransaction.prototype.abort = function () {
+        const details = {
+          database: this.db?.name || null,
+          mode: this.mode,
+          stores: Array.from(this.objectStoreNames),
+          error: this.error?.message || null,
+          stack: new Error("IndexedDB transaction aborted").stack
+        };
+        console.log("LEDGER_INDEXEDDB_ABORT " + JSON.stringify(details));
+        return nativeAbort.call(this);
+      };
       const accountNames = Array.from({ length: 33 }, (_, index) => index === 0 ? "Wallet" : "Synthetic partition " + String(index + 1).padStart(2, "0"));
       const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
       const accountIds = new Map(accountNames.map((name, index) => [name, index]));

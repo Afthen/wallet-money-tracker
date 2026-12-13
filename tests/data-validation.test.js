@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -16,6 +16,33 @@ const validRecord = (overrides = {}) => ({
   imported: false,
   createdAt: "2026-12-11T00:00:00.000Z",
   ...overrides
+});
+
+test("partition identity is Unicode-normalized, whitespace-collapsed, and display-preserving", () => {
+  assert.equal(canonicalPartitionKey("  Cafe\u0301   /   Wallet  "), "café / wallet");
+  assert.equal(canonicalPartitionKey("Café / Wallet"), "café / wallet");
+  assert.equal(canonicalPartitionKey("  Main   Wallet "), "main wallet");
+  assert.equal(canonicalPartitionKey("A.B-1 / Cash"), "a.b-1 / cash");
+  assert.deepEqual(validatePartitionName("  My / Wallet  "), { account: "my / wallet", displayName: "My / Wallet" });
+  assert.throws(() => validatePartitionName("  "), /partition name/);
+  assert.throws(() => validatePartitionName("Wallet\u0000"), /control/);
+  assert.throws(() => validatePartitionName("Wallet\u202E"), /control/);
+  assert.throws(() => validatePartitionName("x".repeat(81)), /80 characters/);
+});
+
+test("equivalent partition spellings aggregate under one key while preserving movement labels", () => {
+  const records = [{ entries: [
+    { account: "Wallet", counts: Array(9).fill(0), digital: 10 },
+    { account: " wallet  ", counts: Array(9).fill(0), digital: 5 },
+    { account: "Cafe\u0301", counts: Array(9).fill(0), digital: 2 },
+    { account: "Café", counts: Array(9).fill(0), digital: 3 }
+  ] }];
+  const composition = getAccountComposition(records);
+  assert.deepEqual(Object.keys(composition).sort(), ["café", "wallet"]);
+  assert.equal(composition.wallet.displayName, "Wallet");
+  assert.equal(composition.wallet.digital, 15);
+  assert.equal(composition.café.displayName, "Cafe\u0301");
+  assert.equal(composition.café.digital, 5);
 });
 
 test("preserves numeric and currency parser semantics", () => {
@@ -53,7 +80,8 @@ test("normalizes validated records without mutating caller-owned input", () => {
   const output = validateTransactionRecord(input);
   assert.deepEqual(input, before);
   assert.equal(output.description, "Transfer");
-  assert.equal(output.entries[0].account, "Wallet");
+  assert.equal(output.entries[0].account, "wallet");
+  assert.equal(output.entries[0].displayName, "Wallet");
   assert.equal(output.entries[0].amount, 0.29);
 });
 
@@ -106,14 +134,14 @@ test("partition composition separates physical denominations from digital balanc
     ] }
   ];
   const composition = getAccountComposition(records);
-  assert.equal(composition["Cash envelope"].cash, 120);
-  assert.equal(composition["Cash envelope"].digital, 10);
-  assert.equal(composition["Cash envelope"].total, 130);
-  assert.equal(composition["Cash envelope"].counts[4], 2);
-  assert.equal(composition["Cash envelope"].counts[5], 1);
-  assert.equal(composition["Bank / savings"].cash, 0);
-  assert.equal(composition["Bank / savings"].digital, 250.25);
-  assert.equal(composition["Bank / savings"].total, 250.25);
+  assert.equal(composition["cash envelope"].cash, 120);
+  assert.equal(composition["cash envelope"].digital, 10);
+  assert.equal(composition["cash envelope"].total, 130);
+  assert.equal(composition["cash envelope"].counts[4], 2);
+  assert.equal(composition["cash envelope"].counts[5], 1);
+  assert.equal(composition["bank / savings"].cash, 0);
+  assert.equal(composition["bank / savings"].digital, 250.25);
+  assert.equal(composition["bank / savings"].total, 250.25);
 });
 
 test("partition aggregation supports names that collide with Object prototype properties", () => {
@@ -124,12 +152,12 @@ test("partition aggregation supports names that collide with Object prototype pr
     { account: "toString", counts: [0,0,0,1,0,0,0,0,0], digital: 0 }
   ] }];
   const composition = getAccountComposition(records);
-  assert.deepEqual(Object.keys(composition).sort(), ["__proto__", "constructor", "toString"]);
+  assert.deepEqual(Object.keys(composition).sort(), ["__proto__", "constructor", "tostring"]);
   assert.equal(composition["__proto__"].cash, 50);
   assert.equal(composition["__proto__"].digital, 10);
   assert.equal(composition["__proto__"].total, 60);
   assert.equal(composition.constructor.total, 20);
-  assert.equal(composition.toString.total, 100);
+  assert.equal(composition.tostring.total, 100);
   assert.equal(getTotalComposition(records).total, 180);
   assert.equal(Object.getPrototypeOf(composition), null);
   assert.equal(composition["__proto__"].counts[4], 1);
@@ -139,10 +167,12 @@ test("partition aggregation supports names that collide with Object prototype pr
 test("guided digital transfers create equal and opposite movements", () => {
   const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
   assert.equal(entries.length, 2);
-  assert.equal(entries[0].account, "Everyday wallet");
+  assert.equal(entries[0].account, "everyday wallet");
+  assert.equal(entries[0].displayName, "Everyday wallet");
   assert.equal(entries[1].counts.every(count => count === 0), true);
   assert.equal(entries[0].digital, -125.75);
-  assert.equal(entries[1].account, "Savings");
+  assert.equal(entries[1].account, "savings");
+  assert.equal(entries[1].displayName, "Savings");
   assert.equal(entries[1].digital, 125.75);
   assert.equal(entries[0].counts.length, 9);
   assert.equal(entries[1].counts.length, 9);
@@ -150,10 +180,11 @@ test("guided digital transfers create equal and opposite movements", () => {
   assert.equal(transactionNet({ entries }), 0);
 });
 test("guided digital transfers reject missing, identical, or invalid inputs", () => {
-  assert.throws(() => buildDigitalTransfer("", "Savings", 10), /both/);
+  assert.throws(() => buildDigitalTransfer("", "Savings", 10), /partition name/);
   assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
   assert.throws(() => buildDigitalTransfer("  Wallet ", "wallet  ", 10), /different/);
-  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].account, "Wallet");
+  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].account, "wallet");
+  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].displayName, "Wallet");
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
   assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
 });
@@ -408,7 +439,8 @@ test("transaction edit merge does not carry metadata to a renamed partition", ()
     digital: 10,
     amount: 10
   }]);
-  assert.equal(updated.entries[0].account, "Vault");
+  assert.equal(updated.entries[0].account, "vault");
+  assert.equal(updated.entries[0].displayName, "Vault");
   assert.equal(updated.entries[0].id, undefined);
   assert.equal(updated.entries[0].sourceRow, undefined);
 });
@@ -449,7 +481,8 @@ test("new transaction construction preserves local metadata and normalizes the d
   assert.equal(created.description, "New transaction");
   assert.equal(created.imported, false);
   assert.equal(created.createdAt, "2026-12-12T07:00:00.000Z");
-  assert.equal(created.entries[0].account, "Wallet");
+  assert.equal(created.entries[0].account, "wallet");
+  assert.equal(created.entries[0].displayName, "Wallet");
   assert.equal(created.entries[0].digital, 12.5);
   assert.equal(created.entries[0].movementNote, "preserved");
 });

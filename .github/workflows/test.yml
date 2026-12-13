@@ -211,21 +211,29 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .benchmark-cache
-          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json') }}
+          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
       - name: Benchmark browser IndexedDB candidates
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
         run: |
+          set -o pipefail
           mkdir -p .benchmark-cache
           npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
       - name: Reuse prior ledger benchmark evidence
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
         run: cat .benchmark-cache/result.txt
+      - name: Validate browser IndexedDB benchmark evidence
+        if: steps.classify.outputs.benchmarks == 'true'
+        run: |
+          if ! grep -q '^LEDGER_INDEXEDDB_BENCHMARK ' .benchmark-cache/result.txt; then
+            echo "IndexedDB benchmark evidence is incomplete or missing its final result marker."
+            exit 1
+          fi
       - name: Save canonical ledger benchmark cache
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@v4
         with:
           path: .benchmark-cache
-          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json') }}
+          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
       - name: Run browser end-to-end test
         if: steps.classify.outputs.browser == 'true'
         run: npm run test:e2e

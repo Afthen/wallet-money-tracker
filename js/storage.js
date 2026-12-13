@@ -1,8 +1,9 @@
 "use strict";
+/// <reference path="../types/reconciliation-controller.d.ts" />
 var WalletStorage;
 (function (WalletStorage) {
     const DB_NAME = "wallet-money-tracker";
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     const STORE = "transactions";
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
@@ -50,14 +51,33 @@ var WalletStorage;
             return "0|" + String(record.sourceRow || 0).padStart(16, "0");
         return "1|" + String(record.createdAt || "");
     }
-    function withIndexes(record) {
-        const dateKey = resolveDateKey(record.date);
-        const accounts = [...new Set(record.entries.map(entry => entry.account))];
+    function normalizeStoredMovement(entry) {
+        const displayName = String(entry.displayName ?? entry.account ?? "").trim();
+        const account = WalletDomain.canonicalPartitionKey(displayName);
+        if (!account)
+            throw new Error("A stored movement is missing its partition name.");
+        if (entry.displayName && WalletDomain.canonicalPartitionKey(String(entry.account ?? "")) !== account) {
+            throw new Error("A stored movement has an inconsistent partition identity.");
+        }
+        return { ...entry, account, displayName };
+    }
+    function withIndexes(record, entriesAreNormalized = false, preserveDateAndSortKeys = false) {
+        const dateKey = preserveDateAndSortKeys && typeof record.dateKey === "string"
+            ? record.dateKey
+            : resolveDateKey(record.date);
+        const entries = entriesAreNormalized ? record.entries : record.entries.map(normalizeStoredMovement);
+        const indexedRecord = { ...record, entries };
+        const accountDateKeys = [];
+        for (const entry of entries) {
+            const key = accountKeyPart(entry.account) + "|" + dateKey;
+            if (!accountDateKeys.includes(key))
+                accountDateKeys.push(key);
+        }
         return {
-            ...record,
+            ...indexedRecord,
             dateKey,
-            accountDateKeys: accounts.map(account => accountKeyPart(account) + "|" + dateKey),
-            sortKey: recentKey(record)
+            accountDateKeys,
+            sortKey: preserveDateAndSortKeys && typeof record.sortKey === "string" ? record.sortKey : recentKey(record)
         };
     }
     function addRecordDelta(deltas, record, direction) {
@@ -65,16 +85,15 @@ var WalletStorage;
             throw new Error("A stored transaction must contain at least one movement.");
         }
         const seen = new Set();
-        for (const entry of record.entries) {
-            const account = String(entry.account ?? "");
-            if (!account.trim())
-                throw new Error("A stored movement is missing its partition name.");
+        for (const rawEntry of record.entries) {
+            const entry = normalizeStoredMovement(rawEntry);
+            const account = entry.account;
             if (!Array.isArray(entry.counts) || entry.counts.length !== 9) {
                 throw new Error("A stored movement must contain exactly nine denomination counts.");
             }
             let delta = deltas.get(account);
             if (!delta) {
-                delta = { counts: Array(9).fill(0), digitalCents: 0, transactionCount: 0 };
+                delta = { displayName: entry.displayName || account, counts: Array(9).fill(0), digitalCents: 0, transactionCount: 0 };
                 deltas.set(account, delta);
             }
             for (let index = 0; index < 9; index++) {
@@ -94,34 +113,88 @@ var WalletStorage;
             delta.digitalCents += direction * digitalCents;
             if (!Number.isSafeInteger(delta.digitalCents))
                 throw new Error("A partition digital total exceeded the safe integer range.");
-            seen.add(account);
+            seen?.add(account);
         }
         for (const account of seen) {
             const delta = deltas.get(account);
             delta.transactionCount += direction;
         }
     }
+    function displayOrderKey(record) {
+        return record.imported
+            ? "0|" + String(record.sourceRow || 0).padStart(16, "0") + "|" + record.id
+            : "1|" + String(record.createdAt || "") + "|" + record.id;
+    }
     function addRecordToSummaryMap(summaries, record) {
-        const deltas = new Map();
-        addRecordDelta(deltas, record, 1);
-        for (const [account, delta] of deltas) {
-            const summary = summaries.get(account) || {
-                account,
-                counts: Array(9).fill(0),
-                digitalCents: 0,
-                transactionCount: 0
-            };
+        if (!Array.isArray(record.entries) || record.entries.length === 0) {
+            throw new Error("A stored transaction must contain at least one movement.");
+        }
+        const orderKey = displayOrderKey(record);
+        const seen = record.entries.length > 1 ? new Set() : undefined;
+        for (const entry of record.entries) {
+            const account = entry.account;
+            let summary = summaries.get(account);
+            if (!summary) {
+                summary = {
+                    account,
+                    displayName: entry.displayName || account,
+                    counts: Array(9).fill(0),
+                    digitalCents: 0,
+                    transactionCount: 0,
+                    displayOrderKey: orderKey
+                };
+                summaries.set(account, summary);
+            }
+            else if (orderKey < summary.displayOrderKey) {
+                summary.displayName = entry.displayName || account;
+                summary.displayOrderKey = orderKey;
+            }
+            if (!Array.isArray(entry.counts) || entry.counts.length !== 9) {
+                throw new Error("A stored movement must contain exactly nine denomination counts.");
+            }
             for (let index = 0; index < 9; index++) {
-                summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
+                const count = Number(entry.counts[index] ?? 0);
+                if (!Number.isSafeInteger(count))
+                    throw new Error("A stored denomination count is not a safe integer.");
+                summary.counts[index] = (summary.counts[index] ?? 0) + count;
                 if (!Number.isSafeInteger(summary.counts[index]))
                     throw new Error("A partition denomination total exceeded the safe integer range.");
             }
-            summary.digitalCents += delta.digitalCents;
-            summary.transactionCount += delta.transactionCount;
-            if (!Number.isSafeInteger(summary.digitalCents) || !Number.isSafeInteger(summary.transactionCount)) {
-                throw new Error("A partition summary exceeded the safe integer range.");
+            const digitalAmount = Number(entry.digital ?? 0);
+            const scaledDigital = digitalAmount * 100;
+            const digitalCents = Math.round(scaledDigital);
+            if (!Number.isFinite(digitalAmount) || !Number.isSafeInteger(digitalCents) || Math.abs(scaledDigital - digitalCents) > 1e-7) {
+                throw new Error("A stored digital amount is not a safe whole-cent value.");
             }
-            summaries.set(account, summary);
+            summary.digitalCents += digitalCents;
+            if (!Number.isSafeInteger(summary.digitalCents))
+                throw new Error("A partition summary exceeded the safe integer range.");
+            seen?.add(account);
+        }
+        if (record.entries.length === 1) {
+            const summary = summaries.get(record.entries[0].account);
+            summary.transactionCount++;
+            if (!Number.isSafeInteger(summary.transactionCount))
+                throw new Error("A partition summary exceeded the safe integer range.");
+        }
+        else {
+            for (const account of seen || []) {
+                const summary = summaries.get(account);
+                summary.transactionCount++;
+                if (!Number.isSafeInteger(summary.transactionCount))
+                    throw new Error("A partition summary exceeded the safe integer range.");
+            }
+        }
+    }
+    function persistSummaryMap(store, summaries) {
+        for (const summary of summaries.values()) {
+            store.put({
+                account: summary.account,
+                displayName: summary.displayName,
+                counts: summary.counts,
+                digitalCents: summary.digitalCents,
+                transactionCount: summary.transactionCount
+            });
         }
     }
     function writeSummaryDeltas(tx, deltas) {
@@ -132,10 +205,13 @@ var WalletStorage;
                 const current = request.result;
                 const summary = current || {
                     account,
+                    displayName: delta.displayName,
                     counts: Array(9).fill(0),
                     digitalCents: 0,
                     transactionCount: 0
                 };
+                if (!summary.displayName)
+                    summary.displayName = delta.displayName;
                 for (let index = 0; index < 9; index++) {
                     summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
                     if (!Number.isSafeInteger(summary.counts[index])) {
@@ -213,43 +289,73 @@ var WalletStorage;
                     upgraded.createObjectStore(META, { keyPath: "key" });
                 if (!upgraded.objectStoreNames.contains(ACCOUNT_SUMMARIES))
                     upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
-                if (event.oldVersion < 2) {
-                    if (!transactions.indexNames.contains("byDate"))
-                        transactions.createIndex("byDate", "dateKey");
-                    if (!transactions.indexNames.contains("byAccountDate"))
-                        transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
-                    if (!transactions.indexNames.contains("byRecent"))
-                        transactions.createIndex("byRecent", "sortKey");
+                const oldVersion = event.oldVersion;
+                if (oldVersion < 3) {
+                    // All three indexes are derived from transaction fields. Drop them
+                    // before rewriting rows so cursor.update does not maintain each index
+                    // 50,000+ times; rebuild each index once after the migration pass.
+                    for (const indexName of ["byDate", "byAccountDate", "byRecent"]) {
+                        if (transactions.indexNames.contains(indexName))
+                            transactions.deleteIndex(indexName);
+                    }
                     const summaryStore = upgrade.objectStore(ACCOUNT_SUMMARIES);
                     summaryStore.clear();
                     const metadataStore = upgrade.objectStore(META);
                     const summaries = new Map();
                     let transactionCount = 0;
                     let hasHistoricalData = false;
-                    const cursorRequest = transactions.openCursor();
-                    cursorRequest.onerror = () => upgrade.abort();
-                    cursorRequest.onsuccess = () => {
-                        const cursor = cursorRequest.result;
-                        if (!cursor) {
-                            for (const summary of summaries.values())
-                                summaryStore.put(summary);
-                            metadataStore.put({ key: "transactionCount", value: transactionCount });
-                            metadataStore.put({ key: "accountSummaryVersion", value: 1 });
-                            metadataStore.put({ key: "hasHistoricalData", value: hasHistoricalData });
-                            return;
-                        }
-                        try {
-                            const record = cursor.value;
-                            cursor.update(withIndexes(record));
-                            addRecordToSummaryMap(summaries, record);
-                            transactionCount++;
-                            hasHistoricalData ||= record.imported === true;
-                            cursor.continue();
-                        }
-                        catch {
-                            upgrade.abort();
-                        }
+                    const migrationBatchSize = 5000;
+                    let lastKey;
+                    const finishMigration = () => {
+                        transactions.createIndex("byDate", "dateKey");
+                        transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
+                        transactions.createIndex("byRecent", "sortKey");
+                        persistSummaryMap(summaryStore, summaries);
+                        metadataStore.put({ key: "transactionCount", value: transactionCount });
+                        metadataStore.put({ key: "accountSummaryVersion", value: 2 });
+                        metadataStore.put({ key: "hasHistoricalData", value: hasHistoricalData });
                     };
+                    const migrateBatch = () => {
+                        const batchRequest = transactions.getAll(lastKey === undefined ? undefined : IDBKeyRange.lowerBound(lastKey, true), migrationBatchSize);
+                        batchRequest.onerror = () => upgrade.abort();
+                        batchRequest.onsuccess = () => {
+                            const records = batchRequest.result;
+                            if (records.length === 0) {
+                                finishMigration();
+                                return;
+                            }
+                            try {
+                                for (const record of records) {
+                                    const dateKey = typeof record.dateKey === "string" ? record.dateKey : resolveDateKey(record.date);
+                                    const accountDateKeys = new Set();
+                                    for (const entry of record.entries) {
+                                        const displayName = String(entry.displayName ?? entry.account ?? "").trim();
+                                        const account = WalletDomain.canonicalPartitionKey(displayName);
+                                        if (!account)
+                                            throw new Error("A historical movement has no valid partition name.");
+                                        entry.account = account;
+                                        entry.displayName = displayName;
+                                        accountDateKeys.add(accountKeyPart(account) + "|" + dateKey);
+                                    }
+                                    record.dateKey = dateKey;
+                                    record.accountDateKeys = [...accountDateKeys];
+                                    record.sortKey = typeof record.sortKey === "string" ? record.sortKey : recentKey(record);
+                                    transactions.put(record);
+                                    addRecordToSummaryMap(summaries, record);
+                                    transactionCount++;
+                                    hasHistoricalData ||= record.imported === true;
+                                }
+                                lastKey = records[records.length - 1].id;
+                                // The next bounded read is queued after this batch's puts. This
+                                // keeps memory bounded and avoids 50,000 cursor event callbacks.
+                                migrateBatch();
+                            }
+                            catch {
+                                upgrade.abort();
+                            }
+                        };
+                    };
+                    migrateBatch();
                 }
             };
             request.onsuccess = () => {
@@ -298,7 +404,7 @@ var WalletStorage;
     function getAccountSummaries() {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(ACCOUNT_SUMMARIES, "readonly").objectStore(ACCOUNT_SUMMARIES).getAll();
-            request.onsuccess = () => resolve((request.result || []).sort((a, b) => a.account.localeCompare(b.account)));
+            request.onsuccess = () => resolve((request.result || []).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.account.localeCompare(b.account)));
             request.onerror = () => reject(request.error);
         });
     }
@@ -343,7 +449,7 @@ var WalletStorage;
                 }
                 const record = cursor.value;
                 const descriptionMatch = String(record.description || "").toLowerCase().includes(needle);
-                const accountMatch = (record.entries || []).some(entry => String(entry.account || "").toLowerCase().includes(needle));
+                const accountMatch = (record.entries || []).some(entry => String(entry.displayName || entry.account || "").toLowerCase().includes(needle));
                 if (descriptionMatch || accountMatch) {
                     total++;
                     if (records.length < safeLimit)
@@ -476,17 +582,18 @@ var WalletStorage;
         request.onsuccess = () => {
             const cursor = request.result;
             if (!cursor) {
-                for (const summary of summaries.values())
-                    summaryStore.put(summary);
+                persistSummaryMap(summaryStore, summaries);
                 metadataStore.put({ key: "transactionCount", value: transactionCount });
-                metadataStore.put({ key: "accountSummaryVersion", value: 1 });
+                metadataStore.put({ key: "accountSummaryVersion", value: 2 });
                 metadataStore.put({ key: "hasHistoricalData", value: hasHistoricalData });
                 return;
             }
             try {
                 const record = cursor.value;
-                cursor.update(withIndexes(record));
-                addRecordToSummaryMap(summaries, record);
+                const entries = record.entries.map(entry => normalizeStoredMovement(entry));
+                const normalized = { ...record, entries };
+                cursor.update(withIndexes(normalized));
+                addRecordToSummaryMap(summaries, normalized);
                 transactionCount++;
                 hasHistoricalData ||= record.imported === true;
                 cursor.continue();
