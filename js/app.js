@@ -559,6 +559,17 @@ async function submitTransaction(event) {
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
+    void storageFunctions.requestPersistentStorage().then(status => {
+      const label = $("storageStatus");
+      const pill = $("storageStatusPill");
+      if (!label || !pill) return;
+      label.textContent = status.persisted
+        ? "On-device storage protected"
+        : "On-device storage may be cleared";
+      pill.title = status.persisted
+        ? "The browser granted persistent storage. Clearing site data, removing the browser profile, resetting the browser, or losing the device can still erase this wallet."
+        : "The browser did not grant persistent storage, or this feature is unavailable. The wallet remains stored locally, but browser storage may be cleared automatically. Clearing site data, removing the browser profile, resetting the browser, or losing the device can also erase it.";
+    });
     applyHistoryPeriod("month", false);
     await refreshState();
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
