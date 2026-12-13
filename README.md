@@ -104,7 +104,7 @@ npm run ui-quality:install
 npm run ui-quality
 ```
 
-Machine-readable reports are written under `artifacts/ui-quality/` and uploaded by GitHub Actions, including accessibility findings, geometry results, visual differences, Lighthouse run details, and markup diagnostics. All browser data is synthetic. These checks do not replace real-user ease/SUS feedback, field Core Web Vitals, or physical Android acceptance.
+Machine-readable reports and the captured screenshot PNGs are written under `artifacts/ui-quality/` and uploaded by GitHub Actions, including accessibility findings, 44px target measurements, responsive geometry, visual differences, Lighthouse run details, and markup diagnostics. All browser data is synthetic. These checks do not replace real-user ease/SUS feedback, field Core Web Vitals, or physical Android acceptance.
 
 ## Run locally
 
