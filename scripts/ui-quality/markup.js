@@ -18,7 +18,7 @@ function run(name, command, args) {
   if (result.status !== 0) report.errors.push(name + " exited with status " + result.status);
 }
 
-run("html-validate", "npx", ["--no-install", "html-validate", "index.html", "design/round-1/choice-1.html", "design/round-1/choice-2.html", "design/round-1/choice-3.html", "design/round-1/choice-4.html", "design/round-2/choice-1.html", "design/round-2/choice-2.html", "design/round-2/choice-3.html", "design/round-2/choice-4.html"]);
+run("html-validate", "npx", ["--no-install", "html-validate", "index.html", "design/index.html", "design/round-1/choice-1.html", "design/round-1/choice-2.html", "design/round-1/choice-3.html", "design/round-1/choice-4.html", "design/round-2/choice-1.html", "design/round-2/choice-2.html", "design/round-2/choice-3.html", "design/round-2/choice-4.html"]);
 run("stylelint", "npx", ["--no-install", "stylelint", "css/app.css", "--config", ".stylelintrc.json"]);
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
@@ -59,7 +59,7 @@ for (const relative of previewAssets) {
   const architecture = (preview.match(/data-architecture="([^"]+)"/) || [])[1];
   if (!architecture || !expectedArchitectures.includes(architecture)) report.errors.push("Design preview has no recognized information architecture: " + relative);
   else architectureSignatures.add(architecture);
-  const nav = (preview.match(/<nav class="screen-nav"[\\s\\S]*?<\\/nav>/) || [""])[0];
+  const nav = (preview.match(/<nav class="screen-nav"[\s\S]*?<\/nav>/) || [""])[0];
   const navButtons = (nav.match(/<button/g) || []).length;
   const hasFloatingAction = /class="float-add"/.test(preview);
   const hasBoardGrid = /class="board-grid"/.test(preview);
