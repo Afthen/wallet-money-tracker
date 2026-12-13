@@ -73,6 +73,7 @@ namespace WalletTransactionController {
     }
 
     return {
+      getTransaction: (id: string) => dependencies.getTransaction(id),
       createTransaction,
       editTransaction,
       deleteTransaction,
