@@ -132,11 +132,16 @@ test("CI manifest declares the service-worker TypeScript inputs and output", () 
 test("CI and Pages workflows retrieve file lists from the repository manifest", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
-  assert.match(regression, /manifest\.ci\.requiredFiles/);
-  assert.match(regression, /manifest\.ci\.optionalFiles/);
-  assert.match(deployment, /const pages = manifest\.pages/);
-  assert.match(deployment, /pages\.buildInputs/);
-  assert.match(deployment, /pages\.assets/);
+  assert.ok(regression.includes("actions/checkout@v4"));
+  assert.ok(regression.includes('git checkout --detach "$GITHUB_SHA"'));
+  assert.doesNotMatch(regression, /repos\.getContent/);
+  assert.ok(deployment.includes("actions/checkout@v4"));
+  assert.ok(deployment.includes('git checkout --detach "$GITHUB_SHA"'));
+  assert.doesNotMatch(deployment, /repos\.getContent/);
+  const build = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
+  assert.match(build, /manifest\.pages/);
+  assert.match(build, /pages\.buildInputs/);
+  assert.match(build, /pages\.assets/);
 });
 
 test("CI manifest declares the TypeScript view inputs and output", () => {
