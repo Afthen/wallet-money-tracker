@@ -125,10 +125,10 @@ async function main() {
       await page.locator("#digital").fill("125.50");
       if (Math.abs(await readTotal() - 125.5) > 0.001) throw new Error("Choice " + choice + " digital amount did not update the preview total.");
       await scan("choice-" + choice + "-add");
-      await page.locator(".theme-menu > summary").click();
+      await page.locator(".theme-menu > summary").first().click();
       await page.locator(".theme-options button[data-theme=dark]").click();
       if (await page.locator("body").getAttribute("data-theme") !== "dark") throw new Error("Choice " + choice + " failed to apply Dark theme.");
-      await page.locator(".theme-menu > summary").click();
+      await page.locator(".theme-menu > summary").first().click();
       await page.locator(".theme-options button[data-theme=system]").click();
     }
 
