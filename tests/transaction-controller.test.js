@@ -149,8 +149,6 @@ test("missing delete target is a no-op without confirmation or refresh", async (
 });
 
 test("failed persistence never triggers a state refresh", async () => {
-  const h = createHarness();
-  const originalSave = h.controller;
   const failed = createHarness();
   const dependencies = {
     createTransactionRecord: (...args) => ({ id: args[0], date: args[1], description: args[2], entries: args[3] }),
@@ -175,8 +173,6 @@ test("failed persistence never triggers a state refresh", async () => {
   await assert.rejects(controller.deleteTransaction("existing"), /storage unavailable/);
   await assert.rejects(controller.restoreDeletedTransaction(record("undo")), /storage unavailable/);
   assert.equal(failed.calls.refreshes, 0);
-  assert.equal(h.calls.refreshes, 0);
-  void originalSave;
 });
 
 test("undo rejects malformed records before invoking storage", async () => {
