@@ -202,3 +202,7 @@
 .reconcile-digital-summary>span{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:10px}
 .reconcile-digital-summary b{color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
 .reconcile-digital-summary .reconcile-variance{grid-column:1/-1}
+
+.partition-meta-row{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:22px}
+.partition-type-badge{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:#f3f6fa;color:var(--ink);font-size:9px;font-weight:700}
+#partitionVisibilityLabel{color:var(--muted);font-size:9px}
