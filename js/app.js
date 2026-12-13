@@ -372,19 +372,43 @@ function showScreen(screenId) {
 function toast(message, action = null) {
   uiControllerFunctions.toast(message, action);
 }
+let activeMovementIndexes = { movementRows: 0, editMovementRows: 0 };
+function renderMovementTabs(containerId) {
+  const rows = $(containerId);
+  const tabs = $(containerId === "editMovementRows" ? "editMovementTabs" : "movementTabs");
+  const cards = [...rows.querySelectorAll(".movement-card")];
+  if (!cards.length) {
+    tabs.innerHTML = "";
+    return;
+  }
+  const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
+  activeMovementIndexes[containerId] = selected;
+  cards.forEach((card, index) => {
+    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
+    card.hidden = index !== selected;
+    card.setAttribute("aria-label", name + " composition");
+  });
+  tabs.innerHTML = cards.map((card, index) => {
+    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
+    const amount = card.querySelector(".movement-value").textContent;
+    return '<button type="button" class="movement-tab" role="tab" aria-selected="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
+  }).join("");
+  tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
+    activeMovementIndexes[containerId] = Number(button.dataset.movementIndex);
+    renderMovementTabs(containerId);
+  }));
+}
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
 }
 function addMovementRow(account, containerId = "movementRows") {
+  activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
   return movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
     updateTotals: () => updateEntryTotal(containerId)
   });
-}
-function setMovementMode(card, mode) {
-  movementFormFunctions.setMovementMode(card, mode);
 }
 function inferMovementMode(entry) {
   return domainFunctions.inferMovementMode(entry);
@@ -400,6 +424,7 @@ function updateEntryTotal(containerId = "movementRows") {
     $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet"),
     { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
   );
+  renderMovementTabs(containerId);
 }
 async function exportBackup() {
   try { await backupController.exportBackup(); }
@@ -438,14 +463,16 @@ async function openTransactionEditor(id) {
   $("editDescription").value = item.description;
   $("editDate").value = item.date;
   $("editMovementRows").innerHTML = "";
+  $("editMovementTabs").innerHTML = "";
+  activeMovementIndexes.editMovementRows = 0;
   item.entries.forEach(entry => {
     const card = addMovementRow(entry.account, "editMovementRows");
     card.querySelector(".digital-input").value = entry.digital;
     DENOMINATIONS.forEach((value, index) => {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
     });
-    setMovementMode(card, inferMovementMode(entry));
   });
+  activeMovementIndexes.editMovementRows = 0;
   updateEntryTotal("editMovementRows");
   $("editError").textContent = "";
   $("editDialog").showModal();
