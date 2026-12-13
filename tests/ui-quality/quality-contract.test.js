@@ -9,6 +9,11 @@ const root = path.resolve(__dirname, "../..");
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
 
+test("deterministic UI quality is required by the serialized main merge gate", () => {
+  const queue = JSON.parse(fs.readFileSync(path.join(root, "agent-merge-queue.json"), "utf8"));
+  assert.ok(queue.requiredChecks.includes("Deterministic UI quality"));
+});
+
 test("UI quality commands are declared in the package manifest", () => {
   for (const key of ["ui-quality:install", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:visual", "ui-quality:lighthouse"]) {
     assert.equal(typeof packageJson.scripts[key], "string", key);
@@ -28,7 +33,9 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
     "scripts/ui-quality/visual.js",
     "scripts/ui-quality/lighthouse.js",
     "tests/ui-quality/quality-contract.test.js",
-    "tests/ui-quality/lighthouse-budgets.json"
+    "tests/ui-quality/lighthouse-budgets.json",
+    "tests/ui-quality/visual-baseline.json",
+    "agent-merge-queue.json"
   ]) assert.ok(required.has(file), file);
 });
 
