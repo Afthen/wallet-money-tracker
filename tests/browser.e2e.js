@@ -121,10 +121,7 @@ async function main() {
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
-    await beginUxTask("create-mixed-cash-digital-transaction");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
-    await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
     if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
@@ -157,11 +154,20 @@ async function main() {
     if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("Switching partition tabs lost the second partition's cash composition.");
     await cashMovement.locator(".remove-movement").click();
     if (await page.locator("#movementTabs .movement-tab").count() !== 1) throw new Error("Removing a partition did not update the selected-partition strip.");
-    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "0");
+    await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "0");
     await page.setViewportSize({ width: 360, height: 800 });
     const entryOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    if (entryOverflow) throw new Error("Amount-first movement form overflows a 360px phone viewport.");
+    if (entryOverflow) throw new Error("Composition-first movement form overflows a 360px phone viewport.");
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await beginUxTask("create-mixed-cash-digital-transaction");
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
+    await tapAndFill(page.locator("#dateInput"), "2026-01-02");
+    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "100");
+    await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     await endUxTask();
