@@ -215,7 +215,7 @@ async function main() {
       return status === "On-device storage protected" || status === "On-device storage may be cleared";
     });
     const storageStatus = await page.evaluate(() => ({
-      label: document.querySelector("#storageStatus")?.textContent,
+      label: document.querySelector("#storageStatusPill")?.getAttribute("aria-label"),
       explanation: document.querySelector("#storageStatusPill")?.title || ""
     }));
     if (!storageStatus.explanation.includes("site data") ||
