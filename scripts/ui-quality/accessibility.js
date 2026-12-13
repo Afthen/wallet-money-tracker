@@ -20,7 +20,7 @@ async function main() {
     reducedMotion: "reduce"
   });
   const page = await context.newPage();
-  const report = { commit: process.env.GITHUB_SHA || null, scans: [], blockingViolations: [], advisoryViolations: [] };
+  const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, scans: [], blockingViolations: [], advisoryViolations: [] };
   const scan = async name => {
     const result = await page.evaluate(async () => window.axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }
