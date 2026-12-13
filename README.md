@@ -73,7 +73,7 @@ Use the built-in Node development server (Node is already required for the proje
 npm run dev
 ```
 
-Open http://localhost:5173. The server binds to localhost, serves the repository without caching responses, and rejects paths outside the project. The production service worker is intentionally not registered on the `localhost` development origin, so edited files are loaded directly rather than from an app-shell cache. Production and the dedicated offline E2E continue to exercise the service worker.
+Open http://localhost:5173. The server binds to localhost, serves only the app assets in agent-repo.json's Pages allowlist, sends no-store responses, and rejects traversal and unlisted paths. It does not serve README files, agent rules, source, tests, or historical reference exports. The production service worker is intentionally not registered on the `localhost` development origin, so edited files are loaded directly rather than from an app-shell cache. Production and the dedicated offline E2E continue to exercise the service worker.
 
 Before pushing, run the local deterministic verification path:
 
