@@ -629,7 +629,8 @@ async function init() {
     });
     $("editForm").addEventListener("submit", saveTransactionEdit);
     $("cancelEdit").addEventListener("click", () => $("editDialog").close());
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    const isLocalDevelopment = location.hostname === "localhost";
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !isLocalDevelopment) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
     $("accountGrid").innerHTML = '<div class="empty-state">Unable to load your tracker: ' + escapeHTML(error.message) + '</div>';
     $("totalBalance").textContent = "Unavailable";
