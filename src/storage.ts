@@ -468,7 +468,7 @@ namespace WalletStorage {
             };
           };
           migrateBatch();
-        } else {
+        } else if (oldVersion < 4) {
           migratePartitionRegistry(upgrade);
         }
       };
