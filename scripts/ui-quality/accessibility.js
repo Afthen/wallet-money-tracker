@@ -47,6 +47,7 @@ async function main() {
   try {
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+    await page.locator("#accountGrid .empty-state-action").waitFor({ state: "visible" });
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     await scan("dashboard-empty");
 
