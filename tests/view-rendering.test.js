@@ -71,12 +71,14 @@ test("movement-card template preserves denomination inputs and escapes the parti
   const account = 'Wallet <img src=x onerror=alert(1)>';
   const html = view.renderMovementTemplate(account, helpers);
   assert.equal((html.match(/data-denom="/g) || []).length, 9);
-  assert.deepEqual([...html.matchAll(/data-denom="(\d+)"/g)].map(match => Number(match[1])), denominations);
+  assert.deepEqual([...html.matchAll(/data-denom="(\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
   assert.equal((html.match(/value="0"/g) || []).length, 10);
   assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;"/);
   assert.match(html, /aria-label="Partition name"/);
-  assert.match(html, /value="digital"/);
-  assert.match(html, /class="denom-details" hidden/);
+  assert.match(html, /Digital amount/);
+  assert.match(html, /data-denom-step="-1"/);
+  assert.match(html, /data-denom-step="1"/);
+  assert.doesNotMatch(html, /movement-mode|denom-details/);
   assert.doesNotMatch(html, /<img/);
 });
 
