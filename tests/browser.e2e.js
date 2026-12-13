@@ -609,6 +609,47 @@ async function main() {
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
+    const compositionContext = await browser.newContext({ serviceWorkers: "block" });
+    const compositionPage = await compositionContext.newPage();
+    await compositionPage.setViewportSize({ width: 390, height: 844 });
+    await compositionPage.goto("http://127.0.0.1:4173");
+    await compositionPage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await compositionPage.evaluate(installUxInstrumentation);
+    compositionPage.on("pageerror", error => failures.push(error.message));
+    await compositionPage.evaluate(() => window.__uxBeginTask("create-multi-partition-transaction"));
+    await compositionPage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await tapAndFill(compositionPage.locator("#descriptionInput"), "E2E multi-partition baseline");
+    await tapAndFill(compositionPage.locator("#dateInput"), "2026-01-03");
+    const firstPartition = compositionPage.locator("#movementRows .movement-card").nth(0);
+    await tapAndFill(firstPartition.locator(".account-input"), "Wallet");
+    await tapAndSelect(firstPartition.locator(".movement-mode"), "mixed");
+    await tapAndFill(firstPartition.locator(".digital-input"), "12.50");
+    await tapAndFill(firstPartition.locator('[data-denom="100"]'), "1");
+    await assertTouchTarget(compositionPage.locator("#addMovementButton"), "Add partition");
+    await compositionPage.locator("#addMovementButton").click();
+    const secondPartition = compositionPage.locator("#movementRows .movement-card").nth(1);
+    await tapAndFill(secondPartition.locator(".account-input"), "Savings");
+    await tapAndFill(secondPartition.locator(".digital-input"), "-112.50");
+    await compositionPage.locator("#addMovementButton").click();
+    const thirdPartition = compositionPage.locator("#movementRows .movement-card").nth(2);
+    await tapAndFill(thirdPartition.locator(".account-input"), "Travel");
+    await tapAndSelect(thirdPartition.locator(".movement-mode"), "cash");
+    await tapAndFill(thirdPartition.locator('[data-denom="50"]'), "1");
+    await tapAndFill(thirdPartition.locator('[data-denom="20"]'), "-2");
+    await tapAndFill(thirdPartition.locator('[data-denom="10"]'), "-1");
+    if (!(await compositionPage.locator("#entryNet").innerText()).includes("0.00")) {
+      throw new Error("The three-partition baseline did not preserve a zero-net transaction.");
+    }
+    await compositionPage.locator('#transactionForm button[type="submit"]').click();
+    const baselineItem = compositionPage.locator("#recentTransactions .transaction-item").filter({ hasText: "E2E multi-partition baseline" }).first();
+    await baselineItem.waitFor({ state: "visible" });
+    await baselineItem.locator(".transaction-breakdown summary").click();
+    if (await baselineItem.locator(".transaction-breakdown-row").count() !== 3) {
+      throw new Error("The multi-partition baseline did not persist all three linked movements.");
+    }
+    auxiliaryUxMetrics.push(await compositionPage.evaluate(() => window.__uxEndTask()));
+    await compositionContext.close();
+
     const migrationContext = await browser.newContext({ serviceWorkers: "block" });
     const seedPage = await migrationContext.newPage();
     await seedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
@@ -797,7 +838,7 @@ async function main() {
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
-    if (uxMetrics.length !== 9) throw new Error("Expected nine instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.length !== 10) throw new Error("Expected ten instrumented UX tasks; received " + uxMetrics.length);
     if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
