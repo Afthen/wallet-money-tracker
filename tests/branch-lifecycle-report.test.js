@@ -78,10 +78,10 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  const regression=fs.readFileSync(path.join(root,".github","workflows","test.yml"),"utf8");
  const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
  const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
- for(const workflow of [ui,regression,graph,branches]) assert.match(workflow,/actions\\/checkout@v4/);
- for(const workflow of [ui,regression,graph,branches]) assert.doesNotMatch(workflow,/repos\\.getContent/);
- assert.doesNotMatch(regression,/compareCommits/);
- assert.doesNotMatch(branches,/compareCommitsWithBasehead/);
- assert.match(regression,/git diff --name-only/);
- assert.match(branches,/compareLocalRefs/);
+ for(const workflow of [ui,regression,graph,branches]) assert.ok(workflow.includes("actions/checkout@v4"));
+ for(const workflow of [ui,regression,graph,branches]) assert.equal(workflow.includes("repos.getContent"),false);
+ assert.equal(regression.includes("compareCommits"),false);
+ assert.equal(branches.includes("compareCommitsWithBasehead"),false);
+ assert.ok(regression.includes("git diff --name-only"));
+ assert.ok(branches.includes("compareLocalRefs"));
 });

@@ -45,21 +45,25 @@ jobs:
               github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
             ]);
             const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
+            const fence = String.fromCharCode(96).repeat(3);
             const pullRequests = pulls.map(pr => {
-              const supersededLines = (pr.body || '').split(/\\r?\\n/).filter(line => /superseded by/i.test(line)).join(' ');
-              const supersededByPrNumbers = [...supersededLines.matchAll(/#(\\d+)/g)].map(match => Number(match[1]));
-              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#(\\d+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
+              const supersededLines = (pr.body || '').split(String.fromCharCode(10)).filter(line => /superseded by/i.test(line)).join(' ');
+              const supersededByPrNumbers = [...supersededLines.matchAll(/#([0-9]+)/g)].map(match => Number(match[1]));
+              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#([0-9]+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
               return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
             });
             const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
               const body = issue.body || '';
-              const start = body.indexOf('<!-- agent-task:v1 -->'), end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
-              const endMarkerMissing = end < 0;
+              const start = body.indexOf('<!-- agent-task:v1 -->');
+              const end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
               if (start < 0 && end < 0) return [];
-              if (start < 0 || endMarkerMissing) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
-              const block = body.slice(start, end), match = block.match(/\`\`\`json\\s*([\\s\\S]*?)\`\`\`/i);
-              if (!match) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
-              try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(match[1]) }]; }
+              if (start < 0 || end < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              const block = body.slice(start, end);
+              const markerStart = block.indexOf(fence + 'json');
+              const payloadStart = markerStart >= 0 ? block.indexOf(String.fromCharCode(10), markerStart) : -1;
+              const payloadEnd = payloadStart >= 0 ? block.indexOf(fence, payloadStart + 1) : -1;
+              if (payloadStart < 0 || payloadEnd < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
+              try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(block.slice(payloadStart + 1, payloadEnd).trim()) }]; }
               catch { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }]; }
             });
             const defaultBranch = context.payload.repository?.default_branch || 'main';

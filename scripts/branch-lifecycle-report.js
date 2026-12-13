@@ -14,7 +14,7 @@ function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
     const aheadBy = Number(run(["rev-list", "--count", `${baseRef}..${headRef}`]));
     const behindBy = Number(run(["rev-list", "--count", `${headRef}..${baseRef}`]));
     const changedFiles = run(["diff", "--name-only", `${baseRef}...${headRef}`])
-      .split(/\\r?\\n/)
+      .split(String.fromCharCode(10)).map(line => line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line)
       .filter(Boolean);
     const status = aheadBy === 0 && behindBy === 0
       ? "identical"

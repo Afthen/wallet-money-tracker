@@ -44,7 +44,7 @@ jobs:
           const { classifyChangedFiles, resolveChangedFiles, verificationPlan } = require("./scripts/ci-change-scope.js");
           const eventName = process.env.EVENT_NAME;
           const gitFiles = args => execFileSync("git", args, { encoding: "utf8" })
-            .split(/\\r?\\n/).filter(Boolean).map(filename => ({ filename }));
+            .split(String.fromCharCode(10)).map(filename => filename.endsWith(String.fromCharCode(13)) ? filename.slice(0, -1) : filename).filter(Boolean).map(filename => ({ filename }));
           try {
             let resolved;
             if (eventName === "pull_request") {
@@ -81,17 +81,14 @@ jobs:
               ? classifyChangedFiles(resolved.files)
               : { scope: "full", reason: resolved.reason };
             const plan = verificationPlan(classified.scope);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `scope=${plan.scope}\\n`);
-            for (const key of ["generated", "typecheck", "browser", "pages", "benchmarks"]) {
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${String(plan[key])}\\n`);
-            }
+            const outputLines = ["scope=" + plan.scope];
+            for (const key of ["generated", "typecheck", "browser", "pages", "benchmarks"]) outputLines.push(key + "=" + String(plan[key]));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, outputLines.join(String.fromCharCode(10)) + String.fromCharCode(10));
             console.log(`Change scope: ${plan.scope} (${classified.reason}; ${resolved.reason})`);
           } catch (error) {
             console.warn(`Change classification failed; running full verification suite: ${error.message}`);
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "scope=full\\n");
-            for (const key of ["generated", "typecheck", "browser", "pages", "benchmarks"]) {
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=true\\n`);
-            }
+            const outputLines = ["scope=full", "generated=true", "typecheck=true", "browser=true", "pages=true", "benchmarks=true"];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, outputLines.join(String.fromCharCode(10)) + String.fromCharCode(10));
           }
           NODE
       - name: Install dependencies
