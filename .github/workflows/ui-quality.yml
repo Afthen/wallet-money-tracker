@@ -17,6 +17,8 @@ concurrency:
 jobs:
   ui-quality:
     runs-on: ubuntu-24.04
+    env:
+      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     timeout-minutes: 20
     steps:
       - name: Retrieve source at the triggering commit
@@ -25,11 +27,12 @@ jobs:
           script: |
             const fs = require('fs');
             const path = require('path');
+            const sourceRef = context.eventName === 'pull_request' ? context.payload.pull_request.head.sha : context.sha;
             const manifestResponse = await github.rest.repos.getContent({
               owner: context.repo.owner,
               repo: context.repo.repo,
               path: 'agent-repo.json',
-              ref: context.sha
+              ref: sourceRef
             });
             if (Array.isArray(manifestResponse.data) || manifestResponse.data.type !== 'file') {
               throw new Error('Expected agent-repo.json at the triggering commit.');
@@ -54,7 +57,7 @@ jobs:
                   owner: context.repo.owner,
                   repo: context.repo.repo,
                   path: filePath,
-                  ref: context.sha
+                  ref: sourceRef
                 });
               } catch (error) {
                 if (optionalPaths.includes(filePath) && error.status === 404) {
