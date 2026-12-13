@@ -387,7 +387,7 @@ function renderMovementTabs(containerId) {
   tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
     const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
-    return '<button type="button" class="movement-tab" role="tab" aria-selected="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
+    return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
   }).join("");
   tabs.querySelector(".movement-tab-add").addEventListener("click", () => addMovementRow("", containerId));
   tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
