@@ -9,6 +9,12 @@ var WalletView;
         return '<div class="reconcile-totals"><span>Ledger cash<b>' + helpers.formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + helpers.formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (comparison.variance === 0 ? "balanced" : "unbalanced") + '">' + (comparison.variance > 0 ? "Over by " : comparison.variance < 0 ? "Short by " : "Balanced · ") + helpers.formatMoney(Math.abs(comparison.variance)) + '</strong>' + mismatchHTML;
     }
     WalletView.renderReconciliationResult = renderReconciliationResult;
+    function renderDigitalReconciliationResult(expectedCents, countedCents, helpers) {
+        const varianceCents = countedCents - expectedCents;
+        const label = varianceCents > 0 ? "Over by " : varianceCents < 0 ? "Short by " : "Balanced · ";
+        return '<div class="reconcile-digital-summary"><span>Ledger digital<b>' + helpers.formatMoney(expectedCents / 100) + '</b></span><span>Counted digital<b>' + helpers.formatMoney(countedCents / 100) + '</b></span><strong class="reconcile-variance ' + (varianceCents === 0 ? "balanced" : "unbalanced") + '">' + label + helpers.formatMoney(Math.abs(varianceCents) / 100) + '</strong></div>';
+    }
+    WalletView.renderDigitalReconciliationResult = renderDigitalReconciliationResult;
     function renderAccountDetail(name, account, helpers) {
         return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
     }
