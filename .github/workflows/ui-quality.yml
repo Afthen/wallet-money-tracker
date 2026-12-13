@@ -107,7 +107,7 @@ jobs:
         run: npm run ui-quality:geometry
       - name: Run visual regression
         env:
-          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' }}
+          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
         run: npm run ui-quality:visual
       - name: Measure Lighthouse baseline
         run: npm run ui-quality:lighthouse
