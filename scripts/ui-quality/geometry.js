@@ -26,7 +26,7 @@ async function main() {
     const movement = page.locator("#movementRows .movement-card").first();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
-    await page.locator("#dateInput").fill("2026-01-02");
+    await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
     await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
     await movement.locator(".digital-input").fill("123456789.99");
     await page.locator('#transactionForm button[type="submit"]').click();
