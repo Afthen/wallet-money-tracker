@@ -87,6 +87,7 @@ jobs:
                 }
                 resolved = resolveChangedFiles({
                   eventName: context.eventName,
+                  isDefaultBranch: context.ref === "refs/heads/main",
                   beforeSha: before,
                   pushFiles: files,
                   pushComparisonComplete: complete
