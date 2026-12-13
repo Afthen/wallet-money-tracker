@@ -88,6 +88,22 @@ async function main() {
     await page.locator("#editDialog[open]").waitFor();
     await scan("transaction-edit-dialog");
 
+    for (let choice = 1; choice <= 4; choice++) {
+      await page.goto(new URL("design/round-1/choice-" + choice + ".html", server.url), { waitUntil: "networkidle" });
+      await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+      await scan("choice-" + choice + "-home");
+      await page.locator("[data-screen=activity]").click();
+      await scan("choice-" + choice + "-activity");
+      await page.locator("[data-screen=partitions]").click();
+      await scan("choice-" + choice + "-partitions");
+      await page.locator("[data-screen=add]").click();
+      await page.locator("#digital").fill("125.50");
+      await scan("choice-" + choice + "-add");
+      await page.locator("[data-theme-choice=dark]").click();
+      if (await page.locator("body").getAttribute("data-theme") !== "dark") throw new Error("Choice " + choice + " failed to apply Dark theme.");
+      await page.locator("[data-theme-choice=system]").click();
+    }
+
     report.passed = report.blockingViolations.length === 0;
     fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
     if (!report.passed) {
