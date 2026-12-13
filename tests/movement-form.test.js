@@ -27,6 +27,21 @@ function fakeCard({ mode = "digital", account = " Wallet ", digital = "0", count
   return { card, controls };
 }
 
+test("account-only empty movements are replaceable but any monetary value is preserved", () => {
+  const empty = { account: "Wallet", counts: Array(9).fill(0), digital: 0, amount: 0 };
+  const digital = { account: "Wallet", counts: Array(9).fill(0), digital: 0.01, amount: 0.01 };
+  const zeroNetCashExchange = {
+    account: "Wallet",
+    counts: [1, -2, 0, 0, 0, 0, 0, 0, 0],
+    digital: 0,
+    amount: 0
+  };
+
+  assert.equal(form.hasMonetaryValues([empty]), false);
+  assert.equal(form.hasMonetaryValues([digital]), true);
+  assert.equal(form.hasMonetaryValues([zeroNetCashExchange]), true);
+});
+
 test("movement mode toggles digital and denomination controls exactly", () => {
   const { card, controls } = fakeCard();
   form.setMovementMode(card, "mixed");

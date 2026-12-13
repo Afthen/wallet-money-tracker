@@ -155,7 +155,9 @@
       "tests/backup-format.test.js",
       "scripts/benchmark-ledger-architecture.js",
       "tests/ledger-architecture-benchmark.test.js",
-      "scripts/benchmark-ledger-indexeddb.js"
+      "scripts/benchmark-ledger-indexeddb.js",
+      "tests/ux-benchmark.test.js",
+      "tests/fixtures/ux/baseline.json"
     ],
     "optionalFiles": [
       "package-lock.json",

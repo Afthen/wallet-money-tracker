@@ -6,6 +6,81 @@ const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
+const tapAndFill = async (locator, value) => {
+  await locator.click();
+  await locator.fill(value);
+};
+const tapAndSelect = async (locator, value) => {
+  await locator.click();
+  await locator.selectOption(value);
+};
+
+function installUxInstrumentation() {
+  window.__fullLedgerReads = 0;
+  try {
+    window.__uxResults = JSON.parse(sessionStorage.getItem("wallet-ux-results") || "[]");
+    if (!Array.isArray(window.__uxResults)) window.__uxResults = [];
+  } catch {
+    window.__uxResults = [];
+  }
+  window.__uxActiveTask = null;
+  const recordScreen = () => {
+    const active = window.__uxActiveTask;
+    const screen = document.querySelector(".screen.active")?.id;
+    if (!active || !screen || screen === active.lastScreen) return;
+    if (active.lastScreen) active.screenTransitions += 1;
+    active.lastScreen = screen;
+    active.screens.add(screen);
+  };
+  document.addEventListener("click", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.taps += 1;
+  }, true);
+  window.addEventListener("error", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.errors += 1;
+  });
+  window.addEventListener("unhandledrejection", () => {
+    if (window.__uxActiveTask) window.__uxActiveTask.errors += 1;
+  });
+  const nativeConfirm = window.confirm.bind(window);
+  window.confirm = message => {
+    if (window.__uxActiveTask) {
+      window.__uxActiveTask.confirmations += 1;
+      window.__uxActiveTask.taps += 1;
+    }
+    return nativeConfirm(message);
+  };
+  new MutationObserver(recordScreen).observe(document.documentElement, {
+    subtree: true, attributes: true, attributeFilter: ["class"]
+  });
+  window.__uxBeginTask = name => {
+    window.__uxActiveTask = {
+      name, startedAt: performance.now(), taps: 0, screenTransitions: 0,
+      screens: new Set(), lastScreen: null, confirmations: 0, errors: 0
+    };
+    recordScreen();
+  };
+  window.__uxEndTask = () => {
+    recordScreen();
+    const active = window.__uxActiveTask;
+    if (!active) throw new Error("No active UX task to finish.");
+    const result = {
+      name: active.name, completed: true, taps: active.taps,
+      screenTransitions: active.screenTransitions, screens: [...active.screens],
+      confirmations: active.confirmations, errors: active.errors,
+      elapsedMs: Math.round(performance.now() - active.startedAt)
+    };
+    window.__uxResults.push(result);
+    try { sessionStorage.setItem("wallet-ux-results", JSON.stringify(window.__uxResults)); } catch {}
+    window.__uxActiveTask = null;
+    return result;
+  };
+  const originalGetAll = IDBObjectStore.prototype.getAll;
+  IDBObjectStore.prototype.getAll = function (...args) {
+    if (this.name === "transactions") window.__fullLedgerReads++;
+    return originalGetAll.apply(this, args);
+  };
+}
+
 async function main() {
   const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -22,65 +97,64 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
-  await page.addInitScript(() => {
-    window.__fullLedgerReads = 0;
-    const originalGetAll = IDBObjectStore.prototype.getAll;
-    IDBObjectStore.prototype.getAll = function (...args) {
-      if (this.name === "transactions") window.__fullLedgerReads++;
-      return originalGetAll.apply(this, args);
-    };
-  });
   await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
+  const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
     const bounds = await locator.boundingBox();
     if (!bounds || bounds.width < 44 || bounds.height < 44) {
       throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
     }
   };
+  const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
+  const endUxTask = () => page.evaluate(() => window.__uxEndTask());
   page.on("pageerror", error => failures.push(error.message));
   try {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
+    await beginUxTask("create-mixed-cash-digital-transaction");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#descriptionInput").fill("E2E opening balance");
-    await page.locator("#dateInput").fill("2026-01-02");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
+    await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".movement-mode").inputValue() !== "digital") throw new Error("New movements should default to digital entry.");
     if (await primaryMovement.locator(".denom-details").isVisible()) throw new Error("Physical denomination controls should stay hidden for digital entry.");
-    await primaryMovement.locator(".digital-input").fill("100");
-    await primaryMovement.locator(".movement-mode").selectOption("mixed");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "100");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
     await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove movement");
     await assertTouchTarget(primaryMovement.locator(".denom-details summary"), "Cash denomination disclosure");
     if (!(await primaryMovement.locator(".denom-details").isVisible())) throw new Error("Mixed mode did not reveal physical cash controls.");
     if (!(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed mode should open the denomination inputs immediately.");
-    await primaryMovement.locator('[data-denom="1000"]').fill("1");
+    await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Mixed mode did not combine digital and cash amounts.");
-    await primaryMovement.locator(".movement-mode").selectOption("digital");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "digital");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Digital mode included a hidden cash denomination.");
-    await primaryMovement.locator(".movement-mode").selectOption("mixed");
+    await tapAndSelect(primaryMovement.locator(".movement-mode"), "mixed");
     await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
-    await cashMovement.locator(".digital-input").fill("250");
-    await cashMovement.locator(".movement-mode").selectOption("cash");
+    await tapAndFill(cashMovement.locator(".digital-input"), "250");
+    await tapAndSelect(cashMovement.locator(".movement-mode"), "cash");
     if (await cashMovement.locator(".digital-field").isVisible()) throw new Error("Cash mode should hide the digital amount field.");
     if (!(await cashMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash mode should open the denomination inputs immediately.");
-    await cashMovement.locator('[data-denom="1000"]').fill("1");
+    await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     const cashOnlyAmount = await cashMovement.locator(".movement-value").innerText();
     if (!cashOnlyAmount.includes("1,000.00") || cashOnlyAmount.includes("1,250.00")) throw new Error("Cash mode included a hidden stale digital amount.");
     await cashMovement.locator(".remove-movement").click();
-    await primaryMovement.locator(".account-input").fill("Everyday wallet");
+    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
     await page.setViewportSize({ width: 360, height: 800 });
     const entryOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (entryOverflow) throw new Error("Amount-first movement form overflows a 360px phone viewport.");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    await endUxTask();
     const initialStorageState = await page.evaluate(async () => ({
       fullLedgerReads: window.__fullLedgerReads,
       count: await WalletStorage.getTransactionCount(),
@@ -110,7 +184,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const initialSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (initialSuggestions[0] !== "E2E opening balance" || new Set(initialSuggestions.map(value => value.toLowerCase())).size !== initialSuggestions.length || initialSuggestions.length > 8) throw new Error("Recent description suggestions were not newest-first, unique, and capped.");
-    await page.locator("#descriptionInput").fill("E2E freeform description");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E freeform description");
     if (await page.locator("#descriptionInput").inputValue() !== "E2E freeform description") throw new Error("Description suggestions prevented free-form entry.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator('[data-history-period="week"]').click();
@@ -131,7 +205,7 @@ async function main() {
     await page.locator('[data-history-period="month"]').click();
     const currentMonth = await page.locator("#historyMonth").inputValue();
     if (!currentMonth) throw new Error("This month navigation did not expose the selected month.");
-    await page.locator("#historyMonth").fill("2026-01");
+    await tapAndFill(page.locator("#historyMonth"), "2026-01");
     await page.locator("#historyMonth").dispatchEvent("change");
     if (await page.locator("#dateFromFilter").inputValue() !== "2026-01-01" ||
         await page.locator("#dateToFilter").inputValue() !== "2026-01-31") throw new Error("Direct month selection did not cover the complete selected month.");
@@ -150,27 +224,28 @@ async function main() {
     if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
     await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
     await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
-    await searchInput.fill("E2E opening balance");
-    await page.locator("#dateFromFilter").fill("2026-01-02");
-    await page.locator("#dateToFilter").fill("2026-01-02");
+    await tapAndFill(searchInput, "E2E opening balance");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-02");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");
-    await page.locator("#dateFromFilter").fill("2026-01-03");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-03");
     await page.locator("#dateFromFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "Invalid date range");
     await page.locator("#ledgerTransactions").getByText("Start date must be on or before end date.").waitFor();
-    await page.locator("#dateToFilter").fill("2026-01-03");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-03");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "0 of 0 transactions shown");
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("A valid empty date range returned a transaction.");
     await page.locator("#clearDateFilters").click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Clearing date filters did not restore matching activity.");
-    await page.locator("#dateFromFilter").fill("2026-01-02");
-    await page.locator("#dateToFilter").fill("2026-01-02");
+    await tapAndFill(page.locator("#dateFromFilter"), "2026-01-02");
+    await tapAndFill(page.locator("#dateToFilter"), "2026-01-02");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await beginUxTask("edit-existing-transaction");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
@@ -178,30 +253,37 @@ async function main() {
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
     if (await editedMovement.locator(".movement-mode").inputValue() !== "mixed") throw new Error("Editor did not infer the existing mixed movement mode.");
     if (!(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Mixed records should reopen with denomination controls visible.");
-    await page.locator("#editDescription").fill("E2E edited opening balance");
-    await page.locator("#editMovementRows .digital-input").first().fill("125");
+    await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
+    await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const updatedSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (updatedSuggestions[0] !== "E2E edited opening balance") throw new Error("Recent description suggestions did not refresh after editing a transaction.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#searchInput").fill("E2E edited opening balance");
+    await tapAndFill(page.locator("#searchInput"), "E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
+    await endUxTask();
 
+    await beginUxTask("create-digital-transfer");
     await page.locator('[data-screen="addScreen"]').click();
-    await page.locator("#descriptionInput").fill("E2E savings transfer");
+    await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
-    await page.locator("#transferSource").fill("Everyday wallet");
-    await page.locator("#transferDestination").fill("Savings");
-    await page.locator("#transferAmount").fill("25");
-    page.once("dialog", dialog => dialog.accept());
+    if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
+      throw new Error("Guided transfer did not prefill the most recently used source partition.");
+    }
+    await tapAndFill(page.locator("#transferDestination"), "Savings");
+    await tapAndFill(page.locator("#transferAmount"), "25");
     await page.locator("#applyTransferButton").click();
+    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
+      throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
+    }
     await page.getByText("Balanced transfer movements added").waitFor();
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
@@ -224,7 +306,10 @@ async function main() {
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
 
     await page.reload();
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.evaluate(installUxInstrumentation);
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await beginUxTask("inspect-account-balance-and-composition");
     await page.locator('[data-screen="accountsScreen"]').click();
     await page.locator("#allAccounts").getByText("Everyday wallet", { exact: true }).waitFor();
     await page.locator("#allAccounts").getByText("Savings", { exact: true }).waitFor();
@@ -238,6 +323,7 @@ async function main() {
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
     if (await page.locator('#partitionActivity [data-movement-mode="mixed"]').count() !== 1 ||
         await page.locator('#partitionActivity [data-movement-mode="digital"]').count() !== 1) throw new Error("Partition activity did not distinguish mixed opening funds from the digital transfer.");
+    await endUxTask();
     await page.setViewportSize({ width: 360, height: 800 });
     const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (detailOverflow) throw new Error("Partition detail overflows a 360px phone viewport.");
@@ -257,15 +343,18 @@ async function main() {
     }
     await page.locator("#closeReconcile").click();
     await page.locator("#backToPartitions").click();
+    await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
-    for (const input of reconciliationCounts) await input.fill("0");
-    await reconciliationCounts[0].fill("1");
+    for (const input of reconciliationCounts) await tapAndFill(input, "0");
+    await tapAndFill(reconciliationCounts[0], "1");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
+    await endUxTask();
 
+    await beginUxTask("find-delete-and-undo-transaction");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#searchInput").fill("E2E savings transfer");
+    await tapAndFill(page.locator("#searchInput"), "E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
     await transaction.locator(".transaction-breakdown summary").click();
@@ -275,6 +364,7 @@ async function main() {
     await page.getByText("Transaction deleted").waitFor();
     await page.locator("#toast .toast-action").click();
     await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
+    await endUxTask();
 
     const downloadPromise = page.waitForEvent("download");
     if (!(await page.evaluate(() => typeof window.WalletBackupController?.create === "function"))) throw new Error("The typed backup controller did not load.");
@@ -332,8 +422,8 @@ async function main() {
     await historicalPage.locator("#restoreFile").setInputFiles(historicalPath);
     await historicalPage.locator("#transactionCount").getByText("2 transactions").waitFor();
     await historicalPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await historicalPage.locator("#dateFromFilter").fill("2026-01-04");
-    await historicalPage.locator("#dateToFilter").fill("2026-01-04");
+    await tapAndFill(historicalPage.locator("#dateFromFilter"), "2026-01-04");
+    await tapAndFill(historicalPage.locator("#dateToFilter"), "2026-01-04");
     await historicalPage.locator("#dateToFilter").dispatchEvent("change");
     await historicalPage.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
@@ -424,6 +514,7 @@ async function main() {
     offlinePage.on("console", message => offlineConsole.push(message.text()));
     await offlinePage.goto("http://127.0.0.1:4173");
     await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     try {
       await offlinePage.waitForFunction(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
@@ -452,31 +543,70 @@ async function main() {
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v44");
+      const current = await caches.open("wallet-money-tracker-v45");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v44")) throw new Error("The expected app-shell cache was not created.");
+    if (!cachedShell.names.includes("wallet-money-tracker-v45")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
+    await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await offlinePage.locator("#descriptionInput").fill("Offline persistence check");
-    await offlinePage.locator("#dateInput").fill("2026-01-02");
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Offline persistence check");
+    await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
-    await offlineMovement.locator(".account-input").fill("Offline test wallet");
-    await offlineMovement.locator(".digital-input").fill("42.50");
+    await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
+    await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.setOffline(true);
     await offlinePage.reload({ waitUntil: "domcontentloaded" });
     await offlinePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await offlinePage.evaluate(installUxInstrumentation);
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
     await offlinePage.locator("#recentTransactions").getByText("Offline persistence check").waitFor();
     if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
     await offlineContext.setOffline(false);
+    await offlinePage.evaluate(() => window.__uxBeginTask("create-cash-only-transaction"));
+    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
+    const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("New transactions did not default to the most recently used partition.");
+    }
+    await tapAndSelect(cashOnlyMovement.locator(".movement-mode"), "cash");
+    await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
+    await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
+
+    await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
+    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
+    const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
+    }
+    await tapAndFill(valuedMovement.locator(".digital-input"), "1");
+    await offlinePage.locator("#guidedTransferButton").click();
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
+      throw new Error("Guided transfer did not prefill the source for a valued movement.");
+    }
+    await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
+    await tapAndFill(offlinePage.locator("#transferAmount"), "1");
+    offlinePage.once("dialog", dialog => dialog.accept());
+    await offlinePage.locator("#applyTransferButton").click();
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("A genuinely valued movement must retain the replacement confirmation.");
+    }
+    auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
     const migrationContext = await browser.newContext({ serviceWorkers: "block" });
@@ -617,10 +747,15 @@ async function main() {
     });
     await largeHistoryPage.goto("http://127.0.0.1:4173");
     await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
+    // Balance rendering precedes the end of app initialization; wait for the form row
+    // so the screen-navigation event handlers are guaranteed to be installed.
+    await largeHistoryPage.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
     const largeStartupReads = await largeHistoryPage.evaluate(() => window.__fullLedgerReads);
     if (largeStartupReads !== 0) throw new Error("50k-history startup materialized the entire transaction store.");
     await largeHistoryPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await largeHistoryPage.locator("#historyMonth").fill("2026-03");
+    await largeHistoryPage.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    await largeHistoryPage.locator("#historyMonth").waitFor({ state: "visible" });
+    await tapAndFill(largeHistoryPage.locator("#historyMonth"), "2026-03");
     await largeHistoryPage.locator("#historyMonth").dispatchEvent("change");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     if (await largeHistoryPage.locator("#ledgerTransactions .transaction-item").count() !== 50) {
@@ -629,7 +764,7 @@ async function main() {
     if (await largeHistoryPage.locator("#loadMoreTransactions").isHidden()) throw new Error("Date-period pagination hid the remaining historical records.");
     await largeHistoryPage.locator("#loadMoreTransactions").click();
     await largeHistoryPage.waitForFunction(() => /^100 of [1-9][0-9,]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
-    await largeHistoryPage.locator("#searchInput").fill("Synthetic 2026-03-15");
+    await tapAndFill(largeHistoryPage.locator("#searchInput"), "Synthetic 2026-03-15");
     await largeHistoryPage.waitForFunction(() => /^50 of [1-9][0-9]{2,} transactions shown$/.test(document.querySelector("#ledgerSummary")?.textContent || ""));
     const largeSearchState = await largeHistoryPage.evaluate(() => ({
       fullLedgerReads: window.__fullLedgerReads,
@@ -642,6 +777,40 @@ async function main() {
     await largeHistoryContext.close();
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
+    const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
+    if (uxMetrics.length !== 9) throw new Error("Expected nine instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
+        !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
+      throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
+    }
+    const uxBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/baseline.json"), "utf8"));
+    const transferBefore = uxBaseline.tasks.find(task => task.name === uxBaseline.target.task);
+    const transferAfter = uxMetrics.find(task => task.name === uxBaseline.target.task);
+    const tapsSaved = transferBefore.taps - transferAfter.taps;
+    if (tapsSaved < uxBaseline.target.minimumTapReduction ||
+        transferAfter.confirmations > uxBaseline.target.maximumConfirmations) {
+      throw new Error("Guided-transfer UX target was not met: " + JSON.stringify({ transferBefore, transferAfter, tapsSaved }));
+    }
+    const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-replacement-of-valued-movements");
+    if (!valuedMovementTask || valuedMovementTask.confirmations !== 1) {
+      throw new Error("Replacing a genuinely valued movement must still require exactly one confirmation.");
+    }
+    process.stdout.write("UX_BENCHMARK " + JSON.stringify({
+      schemaVersion: 1,
+      commit: process.env.GITHUB_SHA || "local",
+      timing: "Playwright elapsed-time proxy, not human task time",
+      interactionDefinition: "explicit control clicks before each fill/select action, other clicks, and confirmation dialogs",
+      tasks: uxMetrics
+    }) + "\n");
+    process.stdout.write("UX_BENCHMARK_COMPARISON " + JSON.stringify({
+      task: uxBaseline.target.task,
+      beforeTaps: transferBefore.taps,
+      afterTaps: transferAfter.taps,
+      tapsSaved,
+      beforeConfirmations: transferBefore.confirmations,
+      afterConfirmations: transferAfter.confirmations,
+      valuedMovementConfirmations: valuedMovementTask.confirmations
+    }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
     await context.close();
