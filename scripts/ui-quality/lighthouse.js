@@ -110,7 +110,7 @@ async function main() {
         }
       }
     }
-    const result = { schemaVersion: 1, commit: process.env.GITHUB_SHA || null, runCount: runs.length, runs, median: summary, budgets, violations };
+    const result = { schemaVersion: 1, commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, runCount: runs.length, runs, median: summary, budgets, violations };
     fs.writeFileSync(path.join(outputDirectory, "summary.json"), JSON.stringify(result, null, 2) + "\n");
     if (violations.length) {
       for (const violation of violations) process.stderr.write("Lighthouse budget exceeded: " + JSON.stringify(violation) + "\n");
