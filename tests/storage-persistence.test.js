@@ -7,6 +7,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../js/storage.js"), "utf8");
+const storageSource = fs.readFileSync(path.join(__dirname, "../src/storage.ts"), "utf8");
 const appSource = fs.readFileSync(path.join(__dirname, "../js/app.js"), "utf8");
 
 function loadStorage() {
@@ -78,4 +79,30 @@ test("does not make wallet startup wait for the best-effort persistence request"
   assert.notEqual(refresh, -1);
   assert.ok(request < refresh);
   assert.doesNotMatch(appSource.slice(request, refresh), /await storageFunctions\.requestPersistentStorage/);
+});
+
+
+test("v4 partition registry migration is atomic and derives metadata without rewriting ledger meaning", () => {
+  assert.match(storageSource, /const DB_VERSION = 4;/);
+  assert.match(storageSource, /createObjectStore\(PARTITIONS, \{ keyPath: "account" \}\)/);
+  assert.match(storageSource, /function migratePartitionRegistry\(upgrade: IDBTransaction\)/);
+  assert.match(storageSource, /upgrade\.objectStore\(STORE\)\.openCursor\(\)/);
+  assert.match(storageSource, /hasCash && media\.hasDigital[\s\S]*?"mixed"/);
+  assert.match(storageSource, /media\?\.hasDigital \? "digital" : "physical"/);
+  assert.match(storageSource, /isHidden: false/);
+  assert.match(storageSource, /upgrade\.abort\(\)/);
+  assert.match(source, /const DB_VERSION = 4;/);
+  assert.match(source, /function migratePartitionRegistry\(upgrade\)/);
+});
+
+test("partition registry exposes explicit create, read, and guarded metadata update APIs", () => {
+  for (const name of ["getPartitions", "createPartition", "updatePartition"]) {
+    assert.match(storageSource, new RegExp("export function " + name + "\\b"));
+    assert.match(source, new RegExp("WalletStorage\\." + name + " = " + name));
+  }
+  assert.match(storageSource, /type: PartitionType = "physical"/);
+  assert.match(storageSource, /isHidden: false/);
+  assert.match(storageSource, /nextType === "physical" && hasDigital/);
+  assert.match(storageSource, /nextType === "digital" && hasCash/);
+  assert.match(storageSource, /PARTITIONS, ACCOUNT_SUMMARIES/);
 });
