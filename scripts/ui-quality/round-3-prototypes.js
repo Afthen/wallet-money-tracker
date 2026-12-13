@@ -21,7 +21,7 @@ async function main(){
  const reports=[];
  try{
   for(const choice of choices){
-   const url=new URL("design/round-3/choice-"+choice.number+".html",server.url).toString();
+   const url=new URL("tests/fixtures/round-3/choice-"+choice.number+".html",server.url).toString();
    await page.goto(url,{waitUntil:"networkidle"});
    await page.locator("#home.active").waitFor();
    assert.equal(await page.locator(choice.signature).count(),1,"Choice "+choice.number+" must expose its unique component signature");
