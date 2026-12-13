@@ -43,41 +43,60 @@ async function serveStatic(directory) {
 }
 
 async function main() {
+  const lighthouseModule = await import("lighthouse");
+  const lighthouse = lighthouseModule.default;
+  const chromeLauncher = require("chrome-launcher");
   fs.mkdirSync(outputDirectory, { recursive: true });
   const build = spawnSync(process.execPath, [path.join(root, "scripts", "build-pages-site.js"), siteDirectory], { cwd: root, encoding: "utf8" });
   if (build.status !== 0) throw new Error(build.stderr || "Pages artifact build failed.");
   const server = await serveStatic(siteDirectory);
   try {
     const chromePath = require("playwright").chromium.executablePath();
-    const lighthousePackage = path.dirname(require.resolve("lighthouse"));
-    const cli = path.resolve(lighthousePackage, "../cli/index.js");
-    if (!fs.existsSync(cli)) throw new Error("Pinned Lighthouse CLI entry was not found: " + cli);
     const runs = [];
     for (let index = 1; index <= 3; index++) {
-      const reportPath = path.join(outputDirectory, "run-" + index + ".json");
-      const result = spawnSync(process.execPath, [
-        cli, server.url,
-        "--quiet",
-        "--output=json",
-        "--output-path=" + reportPath,
-        "--chrome-path=" + chromePath,
-        "--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage",
-        "--only-categories=performance,accessibility,best-practices"
-      ], { cwd: root, encoding: "utf8", stdio: "inherit", timeout: 120000 });
-      if (result.error) throw result.error;
-      if (result.status !== 0) throw new Error("Lighthouse run " + index + " failed with status " + result.status);
-      const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-      const audits = report.audits;
-      runs.push({
-        performance: report.categories.performance.score,
-        accessibility: report.categories.accessibility.score,
-        bestPractices: report.categories["best-practices"].score,
-        lcpMs: audits["largest-contentful-paint"].numericValue,
-        cls: audits["cumulative-layout-shift"].numericValue,
-        tbtMs: audits["total-blocking-time"].numericValue,
-        fcpMs: audits["first-contentful-paint"].numericValue,
-        transferBytes: audits["total-byte-weight"].numericValue
+      const chrome = await chromeLauncher.launch({
+        chromePath,
+        chromeFlags: [
+          "--headless",
+          "--no-sandbox",
+          "--disable-dev-shm-usage",
+          "--disable-background-networking",
+          "--disable-extensions",
+          "--disable-sync",
+          "--no-first-run",
+          "--no-default-browser-check"
+        ],
+        logLevel: "error"
       });
+      try {
+        const result = await lighthouse(server.url, {
+          port: chrome.port,
+          output: "json",
+          logLevel: "error",
+          onlyCategories: ["performance", "accessibility", "best-practices"],
+          formFactor: "mobile",
+          throttlingMethod: "provided",
+          screenEmulation: { mobile: true, width: 390, height: 844, deviceScaleFactor: 1, disabled: false },
+          maxWaitForFcp: 15000,
+          maxWaitForLoad: 30000
+        });
+        if (!result || !result.lhr) throw new Error("Lighthouse returned no result for run " + index);
+        const report = result.lhr;
+        fs.writeFileSync(path.join(outputDirectory, "run-" + index + ".json"), JSON.stringify(report, null, 2) + "\n");
+        const audits = report.audits;
+        runs.push({
+          performance: report.categories.performance.score,
+          accessibility: report.categories.accessibility.score,
+          bestPractices: report.categories["best-practices"].score,
+          lcpMs: audits["largest-contentful-paint"].numericValue,
+          cls: audits["cumulative-layout-shift"].numericValue,
+          tbtMs: audits["total-blocking-time"].numericValue,
+          fcpMs: audits["first-contentful-paint"].numericValue,
+          transferBytes: audits["total-byte-weight"].numericValue
+        });
+      } finally {
+        await chrome.kill();
+      }
     }
     const keys = Object.keys(runs[0]);
     const summary = {};
