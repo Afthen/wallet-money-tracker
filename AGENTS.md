@@ -52,17 +52,18 @@ D-01 — Accounting semantics and ledger integrity
 - Preserve historical date labels when the source does not provide a year; never infer a year silently.
 - Any change to import, grouping, balance, transfer, denomination, or restore logic requires deterministic regression coverage against synthetic edge cases and reconciliation evidence.
 
-D-02 — Local-first privacy and import safety
-- Historical source files are selected and parsed locally in the browser. Never fetch a private export from the repository or send its contents to a server.
-- The formula-reference export is not a valid transaction-import source; detect and reject it clearly rather than parsing it as ordinary TSV.
-- Do not commit plaintext historical transaction exports or personal financial records. Keep test data synthetic and clearly labeled.
-- Explain that IndexedDB data is device/browser-local and can be lost when site data is cleared; maintain and test user-controlled JSON backup/recovery paths.
+D-02 — Single-phone local persistence and privacy
+- The supported product is one wallet on one physical phone. IndexedDB is the sole authoritative live wallet database; do not add cloud sync, cross-device transfer, portable JSON export/import/restore, or a duplicate local data store.
+- Request persistent origin storage with navigator.storage.persist() where available. Handle granted, denied, unsupported, and failed outcomes truthfully; denial or lack of support must not block ordinary wallet use.
+- A persistence grant only reduces automatic eviction risk. It is not a backup and cannot protect against clearing site/browser data, deleting the browser profile, uninstall/reset, device loss, or storage corruption.
+- Never send wallet records to a server, telemetry service, or external processor. Do not commit plaintext historical transaction exports or personal financial records. Keep test data synthetic and clearly labeled.
+- Spreadsheet/TSV import is not a supported product workflow. The historical formula reference is an accounting reference only, not an app import source.
 
 D-03 — Persistence and destructive-operation safety
 - IndexedDB is the persistence authority for app records. Keep related multi-record writes and completion metadata atomic where correctness depends on them.
-- Restore must validate schema and IDs before mutation, avoid duplicate imports, and reject conflicting IDs without partial writes.
+- IndexedDB schema upgrades must preserve valid existing records and commit atomically; never clear or recreate the live wallet database as part of removing portable backup functionality.
 - Editing/deleting grouped transactions must preserve movement relationships and denomination/digital semantics. Provide recoverability/undo for destructive actions where implemented.
-- Never silently overwrite an existing record during import or restore.
+- Never silently overwrite an existing record during any future authorized data-ingestion operation.
 
 D-04 — Android-first responsive PWA behavior
 - The installed app remains Android-first and portrait-oriented unless the owner explicitly changes that requirement.
