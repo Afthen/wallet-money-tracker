@@ -1,6 +1,39 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
+  const run = args => execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 16 * 1024 * 1024
+  });
+  try {
+    run(["merge-base", baseRef, headRef]).trim();
+    const aheadBy = Number(run(["rev-list", "--count", `${baseRef}..${headRef}`]).trim());
+    const behindBy = Number(run(["rev-list", "--count", `${headRef}..${baseRef}`]).trim());
+    const changedFiles = run(["diff", "--name-only", "-z", `${baseRef}...${headRef}`])
+      .split(String.fromCharCode(0))
+      .filter(Boolean);
+    const status = aheadBy === 0 && behindBy === 0
+      ? "identical"
+      : aheadBy > 0 && behindBy === 0
+        ? "ahead"
+        : aheadBy === 0 && behindBy > 0
+          ? "behind"
+          : "diverged";
+    return {
+      status,
+      aheadBy,
+      behindBy,
+      changedPathCount: changedFiles.length,
+      sensitivePathWarning: changedFiles.some(file => /plaintext|historical.*export|export.*historical/i.test(file))
+    };
+  } catch {
+    return { status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false };
+  }
+}
 function supersededByMergedPr(pr, prsByNumber) {
   const ids = Array.isArray(pr.supersededByPrNumbers) ? pr.supersededByPrNumbers : [];
   return ids.filter(number => { const candidate = prsByNumber.get(number); return !!candidate && !!candidate.mergedAt; });
@@ -116,4 +149,4 @@ function main() {
   if (!report.ok) process.exitCode=1;
 }
 if (require.main === module) main();
-module.exports = { buildBranchLifecycleReport, supersededByMergedPr };
+module.exports = { buildBranchLifecycleReport, supersededByMergedPr, compareLocalRefs };
