@@ -156,11 +156,12 @@
   </dialog>
   <dialog id="reconcileDialog" class="edit-dialog reconcile-dialog">
     <form id="reconcileForm" method="dialog">
-      <h2>Cash count</h2>
-      <p class="form-note">Compare a physical count with the denomination balance calculated from your ledger. This check is temporary and does not change any transaction or balance.</p>
+      <h2>Balance reconciliation</h2>
+      <p class="form-note">Compare physical denominations and digital cents with the ledger-derived balance. This check is read-only and never changes transactions or wallet balances.</p>
       <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
-      <div class="reconcile-denominations" id="reconcileDenominations"></div>
-      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter all nine denomination counts to compare.</div>
+      <section id="reconcileCashSection"><h3>Physical cash count</h3><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
+      <section id="reconcileDigitalSection" class="reconcile-digital-section"><h3>Digital balance count</h3><label class="field-label">Digital amount counted (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>
+      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
     </form>
   </dialog>
