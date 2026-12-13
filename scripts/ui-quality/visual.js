@@ -1,0 +1,143 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { PNG } = require("pngjs");
+const { startDevServer } = require("../dev-server");
+
+const root = path.resolve(__dirname, "../..");
+const baselinePath = path.join(root, "tests", "ui-quality", "visual-baseline.json");
+const reportPath = path.join(root, "artifacts", "ui-quality", "visual.json");
+const viewports = [
+  { name: "phone-360", width: 360, height: 800 },
+  { name: "phone-390", width: 390, height: 844 },
+  { name: "desktop-1440", width: 1440, height: 900 }
+];
+
+async function main() {
+  fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+  const server = await startDevServer({ root, host: "localhost", port: 0 });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({
+    locale: "en-PH",
+    timezoneId: "Asia/Manila",
+    colorScheme: "light",
+    reducedMotion: "reduce"
+  });
+  const page = await context.newPage();
+  const actual = {};
+  const report = { commit: process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
+  const capture = async (name, viewport) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
+    const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
+    const pixels = PNG.sync.read(bytes);
+    const hash = crypto.createHash("sha256").update(pixels.data).digest("hex");
+    const key = name + "@" + viewport.name;
+    actual[key] = { width: pixels.width, height: pixels.height, pixelSha256: hash };
+    report.screenshots.push({ key, width: pixels.width, height: pixels.height, pixelSha256: hash });
+  };
+  try {
+    await page.addInitScript(() => {
+      const fixedNow = Date.parse("2026-01-02T09:00:00.000Z");
+      const NativeDate = Date;
+      class FixedDate extends NativeDate {
+        constructor(...args) { super(...(args.length ? args : [fixedNow])); }
+        static now() { return fixedNow; }
+      }
+      window.Date = FixedDate;
+    });
+    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+
+    for (const viewport of viewports) {
+      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await capture("home-empty", viewport);
+      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await capture("add-empty", viewport);
+      await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+      await capture("activity-empty", viewport);
+      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await capture("partitions-empty", viewport);
+    }
+
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("Visual regression synthetic transaction");
+    await page.locator("#dateInput").fill("2026-01-02");
+    const movement = page.locator("#movementRows .movement-card").first();
+    await movement.locator(".account-input").fill("Visual wallet");
+    await movement.locator(".digital-input").fill("1250");
+    await movement.locator('[data-denom="1000"]').fill("1");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+
+    for (const viewport of viewports) {
+      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await capture("home-populated", viewport);
+      await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+      await capture("activity-populated", viewport);
+      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await capture("add-populated", viewport);
+      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await capture("partitions-populated", viewport);
+      await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
+      await page.locator("#partitionDetailScreen.active").waitFor();
+      await capture("partition-detail", viewport);
+      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    }
+
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions [data-edit]").first().click();
+    await page.locator("#editDialog[open]").waitFor();
+    await capture("transaction-edit-dialog", viewports[1]);
+    await page.locator("#cancelEdit").click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
+    await page.locator("#partitionReconcileButton").click();
+    await page.locator("#reconcileDialog[open]").waitFor();
+    await capture("cash-reconciliation-dialog", viewports[1]);
+
+    if (process.env.UPDATE_UI_BASELINES === "1") {
+      fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+      fs.writeFileSync(baselinePath, JSON.stringify({
+        schemaVersion: 1,
+        environment: { browser: "Playwright Chromium 1.58.0", runner: "ubuntu-24.04", locale: "en-PH", timezone: "Asia/Manila", colorScheme: "light", reducedMotion: "reduce" },
+        screenshots: actual
+      }, null, 2) + "\n");
+      report.baselineUpdated = true;
+    } else {
+      if (!fs.existsSync(baselinePath)) throw new Error("Visual baseline is missing; establish it from a reviewed current-main run.");
+      const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+      for (const [key, value] of Object.entries(actual)) {
+        const expected = baseline.screenshots[key];
+        if (!expected) report.mismatches.push({ key, reason: "missing baseline" });
+        else if (expected.width !== value.width || expected.height !== value.height || expected.pixelSha256 !== value.pixelSha256) {
+          report.mismatches.push({ key, expected, actual: value });
+        }
+      }
+      for (const key of Object.keys(baseline.screenshots)) {
+        if (!actual[key]) report.mismatches.push({ key, reason: "baseline screenshot no longer produced" });
+      }
+    }
+    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n");
+    if (report.mismatches.length) {
+      process.stderr.write("Visual regression detected " + report.mismatches.length + " screenshot differences. Review artifacts/ui-quality/visual.json.\n");
+      process.exitCode = 1;
+    } else {
+      process.stdout.write(report.baselineUpdated
+        ? "Generated " + report.screenshots.length + " deterministic visual baseline fingerprints.\n"
+        : "Visual regression passed for " + report.screenshots.length + " screenshots.\n");
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+    await server.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write((error.stack || error.message) + "\n");
+  process.exitCode = 1;
+});
