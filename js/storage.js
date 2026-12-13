@@ -271,7 +271,6 @@ var WalletStorage;
             request.onerror = () => reject(request.error);
         });
     }
-
     function migratePartitionRegistry(upgrade) {
         const partitionStore = upgrade.objectStore(PARTITIONS);
         const observed = new Map();
@@ -324,7 +323,6 @@ var WalletStorage;
             };
         };
     }
-
     function openDatabase(dateKeyResolver = value => String(value ?? "")) {
         resolveDateKey = dateKeyResolver;
         database?.close();
@@ -470,7 +468,6 @@ var WalletStorage;
         });
     }
     WalletStorage.getAccountSummaries = getAccountSummaries;
-
     function getPartitions() {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(PARTITIONS, "readonly").objectStore(PARTITIONS).getAll();
@@ -535,7 +532,6 @@ var WalletStorage;
         });
     }
     WalletStorage.updatePartition = updatePartition;
-
     async function getTransactionCount() {
         return Number(await getMeta("transactionCount") || 0);
     }
