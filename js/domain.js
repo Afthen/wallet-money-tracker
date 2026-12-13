@@ -121,6 +121,20 @@ var WalletDomain;
         return hasCash && hasDigital ? "mixed" : hasCash ? "cash" : "digital";
     }
     WalletDomain.inferMovementMode = inferMovementMode;
+    function validateMovementType(type, entry) {
+        if (type !== "physical" && type !== "digital" && type !== "mixed")
+            throw new Error("Choose a valid partition type.");
+        if (!entry || typeof entry !== "object" || Array.isArray(entry))
+            throw new Error("A valid movement is required.");
+        const movement = entry;
+        const hasCash = Array.isArray(movement.counts) && movement.counts.some(value => numeric(value) !== 0);
+        const hasDigital = numeric(movement.digital) !== 0;
+        if (type === "physical" && hasDigital)
+            throw new Error("Physical partitions cannot contain digital movements.");
+        if (type === "digital" && hasCash)
+            throw new Error("Digital partitions cannot contain physical cash movements.");
+    }
+    WalletDomain.validateMovementType = validateMovementType;
     function buildDigitalTransfer(source, destination, amount, denominations) {
         const from = validatePartitionName(source);
         const to = validatePartitionName(destination);
