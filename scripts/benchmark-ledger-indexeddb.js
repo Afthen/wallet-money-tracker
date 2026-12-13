@@ -507,10 +507,15 @@ async function run() {
         transactionCount: await WalletStorage.getTransactionCount(),
         summaries: await WalletStorage.getAccountSummaries()
       };
+      const expectedEmptySummaryCount = new Set(emptySummaryProbe.entries.map(entry => entry.account)).size;
       await assertSummaryRows([emptySummaryProbe]);
-      if (emptySummaryProbeState.transactionCount !== 1 || emptySummaryProbeState.summaries.length !== 1) {
-        throw new Error("Empty-summary restore did not create the exact derived summary: " +
-          JSON.stringify({ transactionCount: emptySummaryProbeState.transactionCount, summaries: emptySummaryProbeState.summaries.length }));
+      if (emptySummaryProbeState.transactionCount !== 1 || emptySummaryProbeState.summaries.length !== expectedEmptySummaryCount) {
+        throw new Error("Empty-summary restore did not create the exact derived summaries: " +
+          JSON.stringify({
+            transactionCount: emptySummaryProbeState.transactionCount,
+            summaryCount: emptySummaryProbeState.summaries.length,
+            expectedSummaryCount: expectedEmptySummaryCount
+          }));
       }
       await WalletStorage.deleteTransaction(emptySummaryProbe.id);
       if (await WalletStorage.getTransactionCount() !== 0 || (await WalletStorage.getAccountSummaries()).length !== 0) {
