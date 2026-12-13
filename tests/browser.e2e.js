@@ -266,6 +266,7 @@ async function main() {
     await opening.locator(".transaction-breakdown summary").click();
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
+    await page.locator("#editDialog[open]").waitFor();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
     if (await editedMovement.locator(".movement-mode").count()) throw new Error("Edit flow must use the same unified composition editor.");
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
