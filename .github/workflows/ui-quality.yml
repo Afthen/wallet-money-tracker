@@ -27,6 +27,8 @@ jobs:
       UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     timeout-minutes: 20
     steps:
+      - name: Configure Git for SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
       - name: Check out exact triggering source
         uses: actions/checkout@v4
         with:
