@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [app-foundation, main]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,6 +22,95 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Classify changed files
+        id: classify
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            try {
+              const manifestResponse = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: 'agent-repo.json',
+                ref: context.sha
+              });
+              if (Array.isArray(manifestResponse.data) || manifestResponse.data.type !== 'file') {
+                throw new Error('Expected agent-repo.json at the triggering commit.');
+              }
+              const manifestBytes = Buffer.from(manifestResponse.data.content, 'base64');
+              fs.writeFileSync('agent-repo.json', manifestBytes);
+              const classifierResponse = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: 'scripts/ci-change-scope.js',
+                ref: context.sha
+              });
+              if (Array.isArray(classifierResponse.data) || classifierResponse.data.type !== 'file') {
+                throw new Error('Expected scripts/ci-change-scope.js at the triggering commit.');
+              }
+              fs.mkdirSync('scripts', { recursive: true });
+              fs.writeFileSync('scripts/ci-change-scope.js',
+                Buffer.from(classifierResponse.data.content, 'base64'));
+              const { classifyChangedFiles, resolveChangedFiles, verificationPlan } =
+                require(path.resolve('scripts/ci-change-scope.js'));
+              let resolved;
+              if (context.eventName === 'pull_request') {
+                const pull = context.payload.pull_request;
+                const files = await github.paginate(github.rest.pulls.listFiles, {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: pull.number,
+                  per_page: 100
+                });
+                resolved = resolveChangedFiles({
+                  eventName: context.eventName,
+                  pullRequestFiles: files,
+                  pullRequestChangedCount: pull.changed_files
+                });
+              } else if (context.eventName === 'push') {
+                const before = context.payload.before;
+                let files = null;
+                let complete = false;
+                if (typeof before === 'string' && /^[0-9a-f]{40}$/i.test(before) && !/^0+$/.test(before)) {
+                  const comparison = await github.rest.repos.compareCommits({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    base: before,
+                    head: context.sha,
+                    per_page: 100
+                  });
+                  files = comparison.data.files;
+                  complete = Array.isArray(files) && files.length < 300;
+                }
+                resolved = resolveChangedFiles({
+                  eventName: context.eventName,
+                  beforeSha: before,
+                  pushFiles: files,
+                  pushComparisonComplete: complete
+                });
+              } else {
+                resolved = resolveChangedFiles({ eventName: context.eventName });
+              }
+              const classified = resolved.files
+                ? classifyChangedFiles(resolved.files)
+                : { scope: 'full', reason: resolved.reason };
+              const plan = verificationPlan(classified.scope);
+              core.setOutput('scope', plan.scope);
+              for (const key of ['generated', 'typecheck', 'browser', 'pages', 'benchmarks']) {
+                core.setOutput(key, String(plan[key]));
+              }
+              core.info('Change scope: ' + plan.scope + ' (' + classified.reason + '; ' + resolved.reason + ')');
+            } catch (error) {
+              core.warning('Change classification failed; running the full verification suite: ' + error.message);
+              core.setOutput('scope', 'full');
+              for (const key of ['generated', 'typecheck', 'browser', 'pages', 'benchmarks']) {
+                core.setOutput(key, 'true');
+              }
+            }
       - name: Retrieve source at the triggering commit
         uses: actions/github-script@v7
         with:
@@ -76,6 +165,7 @@ jobs:
       - name: Install dependencies
         run: bash scripts/ci-install-dependencies.sh
       - name: Verify generated TypeScript runtime
+        if: steps.classify.outputs.generated == 'true'
         run: |
           if [ -f tsconfig.build.json ]; then
             cp js/domain.js /tmp/domain.js.committed
@@ -158,9 +248,27 @@ jobs:
           else
             echo "No TypeScript runtime build at this commit; skipping."
           fi
+      - name: Restore Playwright browser cache
+        id: playwright_cache
+        if: steps.classify.outputs.browser == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium system dependencies
+        if: steps.classify.outputs.browser == 'true'
+        run: npx playwright install-deps chromium
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      - name: Save Playwright browser cache
+        if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true' && success()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Run strict TypeScript check
+        if: steps.classify.outputs.typecheck == 'true'
         run: |
           if [ -f tsconfig.json ]; then
             npm run typecheck
@@ -172,32 +280,40 @@ jobs:
       - name: Run regression suite
         run: npm test
       - name: Benchmark compact backup formats
+        if: steps.classify.outputs.benchmarks == 'true'
         run: node scripts/benchmark-backup-format.js
       - name: Benchmark canonical ledger representations
+        if: steps.classify.outputs.benchmarks == 'true'
         run: npm run benchmark:ledger
       - name: Restore canonical ledger benchmark cache
+        if: steps.classify.outputs.benchmarks == 'true'
         id: ledger_benchmark_cache
         uses: actions/cache/restore@v4
         with:
           path: .benchmark-cache
-          key: ledger-indexeddb-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package.json', 'package-lock.json', '.github/workflows/test.yml') }}
+          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json') }}
       - name: Benchmark browser IndexedDB candidates
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
         if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p .benchmark-cache
           npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
       - name: Reuse prior ledger benchmark evidence
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
         if: steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
         run: cat .benchmark-cache/result.txt
       - name: Save canonical ledger benchmark cache
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
         if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@v4
         with:
           path: .benchmark-cache
-          key: ledger-indexeddb-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package.json', 'package-lock.json', '.github/workflows/test.yml') }}
+          key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json') }}
       - name: Run browser end-to-end test
+        if: steps.classify.outputs.browser == 'true'
         run: npm run test:e2e
       - name: Build and validate the Pages artifact
+        if: steps.classify.outputs.pages == 'true'
         run: |
           npm run build:pages
           test -f _site/index.html
