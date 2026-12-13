@@ -139,7 +139,8 @@ test("deterministic UI quality gates are registered as a first-class verificatio
     "scripts/ui-quality/accessibility.js",
     "scripts/ui-quality/geometry.js",
     "scripts/ui-quality/visual.js",
-    "scripts/ui-quality/lighthouse.js"
+    "scripts/ui-quality/lighthouse.js",
+    "tests/ui-quality/visual-baseline.json"
   ]) assert.ok(manifest.ci.requiredFiles.includes(file), file);
 });
 
