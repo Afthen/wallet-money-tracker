@@ -119,6 +119,14 @@
         <div class="transaction-list" id="partitionActivity"></div>
       </section>
 
+      <section class="screen" id="historyMigrationScreen">
+        <div class="screen-heading"><div><p class="eyebrow">ONE-TIME SETUP</p><h1>History migration</h1></div></div>
+        <div class="info-panel"><strong>Temporary local migration</strong><p>Select the Google Sheets formula-version TSV. It is parsed on this device only and is never uploaded. The importer validates the full history and ending balances before allowing any IndexedDB write.</p></div>
+        <label class="field-label">Historical TSV file<input id="historyMigrationFile" type="file" accept=".txt,.tsv,text/plain"></label>
+        <div class="info-panel" id="historyMigrationPreview" role="status" aria-live="polite">Choose the historical TSV to validate it.</div>
+        <button class="primary-button" id="historyMigrationImport" type="button" disabled>Import verified history</button>
+        <p class="form-error" id="historyMigrationError" role="alert"></p>
+      </section>
     </main>
 
     <nav class="bottom-nav" aria-label="Main navigation">
