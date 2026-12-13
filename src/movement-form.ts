@@ -26,16 +26,6 @@ namespace WalletMovementForm {
     updateTotals(): void;
   }
 
-  export function setMovementMode(card: HTMLElement, mode: string): void {
-    card.querySelector<HTMLSelectElement>(".movement-mode")!.value = mode;
-    card.querySelector<HTMLElement>(".digital-field")!.hidden = mode === "cash";
-    const denominations = card.querySelector<HTMLDetailsElement>(".denom-details")!;
-    denominations.hidden = mode === "digital";
-    denominations.open = mode !== "digital";
-  }
-
-
-
   export function addMovementRow(rows: HTMLElement, account: string, helpers: MovementRowHelpers): HTMLElement {
     const templateContainer = helpers.createTemplateContainer();
     templateContainer.innerHTML = helpers.renderTemplate(account);
@@ -49,11 +39,14 @@ namespace WalletMovementForm {
     card.querySelectorAll<HTMLInputElement>("input").forEach(input =>
       input.addEventListener("input", () => helpers.updateTotals())
     );
-    card.querySelector<HTMLSelectElement>(".movement-mode")!.addEventListener("change", event => {
-      setMovementMode(card, (event.target as HTMLSelectElement).value);
-      helpers.updateTotals();
-    });
-    setMovementMode(card, "digital");
+    card.querySelectorAll<HTMLButtonElement>("[data-denom-step]").forEach(button =>
+      button.addEventListener("click", () => {
+        const input = button.closest<HTMLElement>(".denom-field")!.querySelector<HTMLInputElement>("[data-denom]")!;
+        const step = Number(button.dataset.denomStep);
+        input.value = String(helpers.numeric(input.value) + step);
+        helpers.updateTotals();
+      })
+    );
     rows.appendChild(card);
     helpers.updateTotals();
     return card;
@@ -75,11 +68,10 @@ namespace WalletMovementForm {
   }
 
   export function readMovement(card: HTMLElement, helpers: MovementFormHelpers): MovementFormValue {
-    const mode = card.querySelector<HTMLSelectElement>(".movement-mode")!.value;
-    const counts = mode === "digital"
-      ? Array(helpers.denominations.length).fill(0) as number[]
-      : helpers.denominations.map(value => helpers.numeric(card.querySelector<HTMLInputElement>('[data-denom="' + value + '"]')!.value));
-    const digital = mode === "cash" ? 0 : helpers.numeric(card.querySelector<HTMLInputElement>(".digital-input")!.value);
+    const counts = helpers.denominations.map(value =>
+      helpers.numeric(card.querySelector<HTMLInputElement>('[data-denom="' + value + '"]')!.value)
+    );
+    const digital = helpers.numeric(card.querySelector<HTMLInputElement>(".digital-input")!.value);
     const account = card.querySelector<HTMLInputElement>(".account-input")!.value.trim();
     return { account, counts, digital, amount: helpers.entryAmount({ counts, digital }) };
   }
