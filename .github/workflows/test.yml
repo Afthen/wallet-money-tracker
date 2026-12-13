@@ -184,6 +184,7 @@ jobs:
       - name: Benchmark browser IndexedDB candidates
         if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
         run: |
+          set -o pipefail
           mkdir -p .benchmark-cache
           npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
       - name: Reuse prior ledger benchmark evidence
