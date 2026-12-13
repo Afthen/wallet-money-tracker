@@ -338,6 +338,13 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (!(await page.locator("#accountNameList option[value='Digital Wallet']").count())) {
       throw new Error("A hidden partition disappeared from movement/history discovery.");
     }
+    if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
+      throw new Error("A hidden partition remained in the active overview.");
+    }
+    await digitalRow.locator("[data-toggle-partition-hidden]").click();
+    await page.waitForFunction(() => Boolean(document.querySelector('#accountGrid [data-open-partition="Digital Wallet"]')), null, { timeout: 10000 });
+    await digitalRow.locator("[data-toggle-partition-hidden]").click();
+    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
     const hiddenTotal = await page.locator("#totalBalance").textContent();
     if (!hiddenTotal.includes("125.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
     await page.locator("#closePartitionManager").click();
@@ -367,6 +374,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#createPartitionButton").click();
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")].some(row => row.textContent.includes("Mixed Wallet")), null, { timeout: 10000 });
     await page.locator("#closePartitionManager").click();
+    if (!(await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').count())) {
+      throw new Error("An explicitly created empty partition was not visible before its first movement.");
+    }
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#movementRows .account-input").first().fill("Mixed Wallet");
     await page.locator("#movementRows [data-denom=" + '"1"' + "]").first().fill("1");
