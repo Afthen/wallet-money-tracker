@@ -246,6 +246,7 @@
       "css/app.css",
       "js/ui-controller.js",
       "js/reconciliation-controller.js",
+      "js/backup-controller.js",
       "js/transaction-controller.js",
       "js/app.js",
       "js/domain.js",
