@@ -89,6 +89,7 @@ async function main() {
     }
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions .transaction-breakdown summary").first().click();
     await page.locator("#ledgerTransactions [data-edit]").first().click();
     await page.locator("#editDialog[open]").waitFor();
     await capture("transaction-edit-dialog", viewports[1]);
