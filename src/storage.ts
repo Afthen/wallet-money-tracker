@@ -362,14 +362,14 @@ namespace WalletStorage {
       summaryRequest.onerror = () => upgrade.abort();
       summaryRequest.onsuccess = () => {
         try {
-          for (const summary of summaryRequest.result) {
-            const media = observed.get(summary.account);
-            const type: PartitionType = media?.hasCash && media.hasDigital
+          const displayNames = new Map(summaryRequest.result.map(summary => [summary.account, summary.displayName]));
+          for (const [account, media] of observed) {
+            const type: PartitionType = media.hasCash && media.hasDigital
               ? "mixed"
-              : media?.hasDigital ? "digital" : "physical";
+              : media.hasDigital ? "digital" : "physical";
             partitionStore.put({
-              account: summary.account,
-              displayName: summary.displayName || media?.displayName || summary.account,
+              account,
+              displayName: displayNames.get(account) || media.displayName || account,
               type,
               isHidden: false
             } satisfies PartitionRecord);
