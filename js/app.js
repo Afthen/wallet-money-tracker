@@ -9,10 +9,8 @@ const uiControllerFunctions = typeof window !== "undefined"
   ? globalThis.WalletUIController
   : { showScreen: () => {}, toast: () => {} };
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
-if (typeof module !== "undefined" && module.exports) require("./backup-controller.js");
 if (typeof module !== "undefined" && module.exports) require("./transaction-controller.js");
 const transactionControllerFunctions = globalThis.WalletTransactionController;
-const backupControllerFunctions = globalThis.WalletBackupController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -56,54 +54,6 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
-const backupController = backupControllerFunctions.create({
-  getTransactions: () => transactions,
-  getAllTransactions,
-  getTransactionsByIds: ids => storageFunctions.getTransactionsByIds(ids),
-  getTransactionCount: () => storageFunctions.getTransactionCount(),
-  getMeta,
-  validateBackup,
-  encodeBackup: async (records, exportedAt) => {
-    const payload = JSON.stringify(domainFunctions.createBackupV2(records, exportedAt, DENOMINATIONS));
-    if (typeof CompressionStream !== "undefined") {
-      try {
-        const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream("gzip"));
-        const compressed = await new Response(stream).blob();
-        return { blob: new Blob([compressed], { type: "application/gzip" }), filename: "wallet-money-tracker-backup.wmt.gz" };
-      } catch {
-        // A browser may expose the API without supporting gzip; compact JSON remains portable.
-      }
-    }
-    return { blob: new Blob([payload], { type: "application/json" }), filename: "wallet-money-tracker-backup.wmt.json" };
-  },
-  decodeBackupFile: async file => {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let text;
-    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-      if (typeof DecompressionStream === "undefined") throw new Error("This device cannot decompress this backup. Open it in a browser with gzip support.");
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-      text = await new Response(stream).text();
-    } else {
-      text = new TextDecoder().decode(bytes);
-    }
-    return JSON.parse(text);
-  },
-  planBackupRestore,
-  commitBackupRestore: (items, importComplete, hasHistoricalData, restoredCount) => storageFunctions.commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount),
-  setTransactions: items => { transactions = items; },
-  sortTransactions,
-  refreshState,
-  render,
-  toast,
-  confirm: message => window.confirm(message),
-  now: () => new Date().toISOString(),
-  createBlob: (parts, options) => new Blob(parts, options),
-  createObjectURL: blob => URL.createObjectURL(blob),
-  createAnchor: () => document.createElement("a"),
-  appendAnchor: anchor => document.body.appendChild(anchor),
-  schedule: (callback, delay) => setTimeout(callback, delay),
-  revokeObjectURL: url => URL.revokeObjectURL(url)
-});
 const transactionController = transactionControllerFunctions.create({
   createTransactionRecord: (id, date, description, entries, createdAt) => createTransactionRecord(id, date, description, entries, createdAt),
   mergeEditedTransaction: (current, description, date, entries) => mergeEditedTransaction(current, description, date, entries),
@@ -423,11 +373,6 @@ function updateEntryTotal(containerId = "movementRows") {
   );
   renderMovementTabs(containerId);
 }
-async function exportBackup() {
-  try { await backupController.exportBackup(); }
-  catch (error) { alert("Backup export failed: " + error.message); }
-}
-
 function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
 }
@@ -449,10 +394,6 @@ function stableSerialize(value) {
 function planBackupRestore(existing, incoming) {
   return domainFunctions.planBackupRestore(existing, incoming);
 }
-async function restoreBackupFile(file) {
-  return backupController.restoreBackupFile(file);
-}
-
 async function openTransactionEditor(id) {
   const item = await transactionController.getTransaction(id);
   if (!item) return;
@@ -621,15 +562,6 @@ async function init() {
     });
     $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
     $("transactionForm").addEventListener("submit", submitTransaction);
-    $("backupButton").addEventListener("click", exportBackup);
-    $("restoreButton").addEventListener("click", () => $("restoreFile").click());
-    $("restoreFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try { await restoreBackupFile(file); }
-      catch (error) { alert("Restore failed: " + error.message); }
-      finally { event.target.value = ""; }
-    });
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");
       const remove = event.target.closest("[data-delete]");
