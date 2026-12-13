@@ -36,6 +36,17 @@ for (const match of html.matchAll(/\b(?:src|href)=["']\.\/([^"'?#]+)["']/g)) {
   const asset = path.resolve(root, relative);
   if (!asset.startsWith(root + path.sep) || !fs.existsSync(asset)) report.errors.push("Broken local HTML reference: ./" + relative);
 }
+const previewAssets = repository.pages.assets.filter(asset => asset.startsWith("design/round-1/"));
+if (previewAssets.length !== 4) report.errors.push("Round-one design preview allowlist must contain exactly four pages.");
+for (const relative of previewAssets) {
+  const preview = fs.readFileSync(path.join(root, relative), "utf8");
+  const denominationRows = (preview.match(/class="count-input denomination"/g) || []).length;
+  if (denominationRows !== 9) report.errors.push("Design preview must expose all nine denomination rows: " + relative);
+  if (!preview.includes("data-theme-choice=" + String.fromCharCode(34) + "system" + String.fromCharCode(34))) report.errors.push("Design preview must default to the System theme: " + relative);
+  if (!preview.includes("Digital") || !preview.includes("Sample data")) report.errors.push("Design preview is missing the unified Digital row or synthetic-data label: " + relative);
+  if (/\\bindexedDB\\b|serviceWorker\\.register|fetch\\s*\\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
+}
+
 const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 const precacheMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\];/);
 if (!precacheMatch) {
