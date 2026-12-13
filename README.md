@@ -48,7 +48,6 @@ The maintained TypeScript sources compile to browser JavaScript:
 - Unified movement composition: `src/movement-form.ts` → `js/movement-form.js`
 - Navigation and toast behavior: `src/ui-controller.ts` → `js/ui-controller.js`
 - Cash reconciliation: `src/reconciliation-controller.ts` → `js/reconciliation-controller.js`
-- Backup and restore: `src/backup-controller.ts` → `js/backup-controller.js`
 - Transaction lifecycle: `src/transaction-controller.ts` → `js/transaction-controller.js`
 - Offline app shell: `src/service-worker.ts` → `service-worker.js`
 
@@ -61,7 +60,6 @@ npm test
 npm run test:e2e
 ```
 
-Run `node scripts/benchmark-backup-format.js` to reproduce the synthetic 1,000-transaction size comparison. These fixtures are synthetic and contain no owner data.
 
 The CI workflow selects verification from the complete changed-file set. The Regression tests workflow always installs dependencies, runs `npm run validate:agent`, and runs `npm test`; the selected scope controls the more expensive checks.
 
@@ -94,7 +92,7 @@ The dedicated **Deterministic UI quality** GitHub Actions workflow runs the non-
 - **Accessibility:** axe-core WCAG 2.0/2.1/2.2 A/AA scans across the primary screens and representative dialog states. Critical and serious findings block; moderate/minor findings remain visible in the report until explicitly ratcheted down.
 - **Responsive geometry:** horizontal-overflow checks and 44px minimum touch-target assertions across 360px, 390px, 768px, 1024px, and 1440px layouts using synthetic long-content data.
 - **Visual regression:** deterministic screenshot fingerprints across phone and desktop viewports. The browser, runner, locale, timezone, color scheme, and reduced-motion setting are pinned; visual changes require an intentional baseline update. PR CI compares against the committed 29-state fingerprint baseline and never accepts changes automatically. For an intentional visual change, use the manual workflow-dispatch baseline option, review the uploaded `visual-baseline.json` and screenshot PNGs, then replace the committed baseline explicitly.
-- **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. The report retains each run and publishes medians for Performance, Accessibility, Best Practices, LCP, CLS, TBT, FCP, and transfer size. Budgets remain report-only until the first three-run baseline is collected on canonical `main`; earlier unthrottled measurements are not used to set mobile thresholds. Lab TBT is not field INP.
+- **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. Each run and the median must meet the enforced canonical-main budgets from commit `208ddb5` (run [#49080471492](https://github.com/Afthen/wallet-money-tracker/actions/runs/49080471492)): Performance ≥0.95, Accessibility/Best Practices ≥0.98, LCP ≤2,300ms, CLS ≤0.02, TBT ≤150ms, FCP ≤1,100ms, and transfer size ≤175,000 bytes. These thresholds retain headroom above measured variance; TBT is a lab metric, not field INP. Earlier unthrottled `provided`-mode measurements were discarded.
 - **Markup and assets:** HTML validation, CSS rules, manifest/icon existence, local HTML references, unique IDs, and service-worker precache integrity.
 
 The serialized merge gate requires **Regression tests**, **Agent task graph audit**, **Branch lifecycle audit**, and **Deterministic UI quality** to pass on the exact PR head before integration.
