@@ -131,6 +131,18 @@ test("agent task graph audit is registered as a first-class verification command
 });
 
 
+test("deterministic UI quality gates are registered as a first-class verification command", () => {
+  assert.equal(manifest.commands.uiQuality, "ui-quality");
+  assert.ok(manifest.verification.some(check => check.id === "deterministic-ui-quality" && check.command === "uiQuality"));
+  for (const file of [
+    ".github/workflows/ui-quality.yml",
+    "scripts/ui-quality/accessibility.js",
+    "scripts/ui-quality/geometry.js",
+    "scripts/ui-quality/visual.js",
+    "scripts/ui-quality/lighthouse.js"
+  ]) assert.ok(manifest.ci.requiredFiles.includes(file), file);
+});
+
 test("branch lifecycle audit is registered as a first-class verification command", () => {
   assert.equal(manifest.commands.auditBranches, "audit:branches");
   assert.ok(manifest.verification.some(check => check.id === "branch-lifecycle" && check.command === "auditBranches"));
