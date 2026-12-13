@@ -641,7 +641,7 @@ test("formula TSV migration parses quoted formula cells, merged rows, and zero-n
   const zero = Array(9).fill(0);
   const rows = [
     makeRow(["Transaction Details","","","Denominations"]), makeRow(header),
-    makeRow(["Sun, Jan 4","Opening transfer","Wallet",...zero,0,100,formula]),
+    makeRow(["Sun, Jan 4","Opening transfer","Wallet",0,0,0,1,0,0,0,0,0,0,100,formula]),
     makeRow(["","","Bank",...zero,-100,-100,""]),
     makeRow(["Mon, Jan 5","Cash exchange","",0,0,0,1,0,0,0,0,0,-100,0,0]),
     makeRow([...Array(15).fill(""),"Wallet","100"]),
