@@ -77,8 +77,13 @@ async function main() {
       for (const viewport of viewports.slice(0, 2)) {
         await page.setViewportSize(viewport);
         for (const name of ["home", "activity", "partitions", "add"]) {
-          const navigationControl = page.locator("[data-screen=" + name + "], [data-go=" + name + "]").first();
-          await navigationControl.click();
+          if (name === "add") {
+            await page.locator('[data-screen="home"]:visible').first().click();
+            await page.locator('[data-screen="add"]:visible, [data-go="add"]:visible').first().click();
+          } else {
+            const navigationControl = page.locator("[data-screen=" + name + "]:visible, [data-go=" + name + "]:visible").first();
+            await navigationControl.click();
+          }
           const metrics = await page.evaluate(() => ({
             viewportWidth: window.innerWidth,
             documentWidth: document.documentElement.scrollWidth,
