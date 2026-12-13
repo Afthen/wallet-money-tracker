@@ -34,7 +34,9 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
 
 test("Lighthouse budgets remain report-only until measured baselines exist", () => {
   const budgets = JSON.parse(fs.readFileSync(path.join(__dirname, "lighthouse-budgets.json"), "utf8"));
-  assert.equal(budgets.status, "baseline-pending");
-  assert.equal(budgets.thresholds, null);
+  assert.equal(budgets.status, "enforced");
   assert.equal(budgets.runs, 3);
+  assert.ok(budgets.thresholds.performance.min >= 0.95);
+  assert.ok(budgets.thresholds.lcpMs.max <= 2000);
+  assert.ok(budgets.thresholds.cls.max <= 0.05);
 });
