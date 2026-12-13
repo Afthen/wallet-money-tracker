@@ -181,7 +181,8 @@
       "tests/ui-quality/quality-contract.test.js",
       "tests/ui-quality/lighthouse-budgets.json",
       "tests/ui-quality/visual-baseline.json",
-      "tests/storage-persistence.test.js"
+      "tests/storage-persistence.test.js",
+      "scripts/ui-quality/prototypes.js"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -250,7 +251,9 @@
       "design/round-2/choice-1.html",
       "design/round-2/choice-2.html",
       "design/round-2/choice-3.html",
-      "design/round-2/choice-4.html"
+      "design/round-2/choice-4.html",
+      "design/index.html",
+      "scripts/ui-quality/prototypes.js"
     ]
   }
 }
