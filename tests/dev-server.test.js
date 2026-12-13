@@ -76,6 +76,9 @@ test("rejects private repository paths even if the manifest lists them", async t
   await fs.writeFile(path.join(root, "README.md"), "private documentation");
   await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets: ["index.html", "README.md"] } }));
   await assert.rejects(startDevServer({ root, host: "127.0.0.1", port: 0 }), /private path cannot be served/);
+  await fs.writeFile(path.join(root, "package.json"), "{}");
+  await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets: ["index.html", "package.json"] } }));
+  await assert.rejects(startDevServer({ root, host: "127.0.0.1", port: 0 }), /Non-app repository path cannot be served/);
 });
 
 test("rejects unsafe or duplicate allowlist entries before listening", async t => {
