@@ -154,6 +154,8 @@ async function main() {
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
+    if (await page.locator("#restoreButton").getAttribute("aria-label") !== "Restore backup" ||
+        await page.locator("#backupButton").getAttribute("aria-label") !== "Export backup") throw new Error("Backup recovery actions must remain clearly labeled as restore/export, not generic import.");
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
