@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "issue": 180,
+    "pullRequest": 182,
+    "pullRequestHead": "cfad1ccbfba4d297e2fa88f7b3b67afde79c851165b782f0aa41fee63a40f98b",
+    "workflowRun": 49039941304,
+    "workflowJob": 150843689690,
+    "eventMergeCommit": "52c1349b35c6834f5629c2975b0a55f2d07d32ba1c8c9e77ebbf845dd534b189",
+    "measuredOn": "2026-12-13"
+  },
+  "methodology": {
+    "interactions": "explicit Playwright control clicks, other clicks, and confirmation dialogs",
+    "timing": "Playwright elapsed-time proxy; not human task time",
+    "errors": "window error and unhandled-rejection events during each task",
+    "note": "Synthetic E2E fixtures only; eight representative workflows measured before the guided-transfer UX change."
+  },
+  "target": {
+    "task": "create-digital-transfer",
+    "baselineTaps": 9,
+    "baselineConfirmations": 1,
+    "minimumTapReduction": 2,
+    "maximumConfirmations": 0,
+    "rationale": "An account-only empty movement is not financial data and can be replaced without a confirmation; the last-used account should prefill the transfer source."
+  },
+  "tasks": [
+    {
+      "name": "create-mixed-cash-digital-transaction",
+      "completed": true,
+      "taps": 15,
+      "confirmations": 0,
+      "screenTransitions": 2,
+      "elapsedMs": 654,
+      "errors": 0
+    },
+    {
+      "name": "edit-existing-transaction",
+      "completed": true,
+      "taps": 8,
+      "confirmations": 0,
+      "screenTransitions": 2,
+      "elapsedMs": 475,
+      "errors": 0
+    },
+    {
+      "name": "create-digital-transfer",
+      "completed": true,
+      "taps": 9,
+      "confirmations": 1,
+      "screenTransitions": 2,
+      "elapsedMs": 293,
+      "errors": 0
+    },
+    {
+      "name": "inspect-account-balance-and-composition",
+      "completed": true,
+      "taps": 2,
+      "confirmations": 0,
+      "screenTransitions": 2,
+      "elapsedMs": 99,
+      "errors": 0
+    },
+    {
+      "name": "reconcile-physical-cash",
+      "completed": true,
+      "taps": 12,
+      "confirmations": 0,
+      "screenTransitions": 0,
+      "elapsedMs": 400,
+      "errors": 0
+    },
+    {
+      "name": "find-delete-and-undo-transaction",
+      "completed": true,
+      "taps": 6,
+      "confirmations": 1,
+      "screenTransitions": 1,
+      "elapsedMs": 509,
+      "errors": 0
+    },
+    {
+      "name": "create-simple-digital-transaction",
+      "completed": true,
+      "taps": 6,
+      "confirmations": 0,
+      "screenTransitions": 2,
+      "elapsedMs": 299,
+      "errors": 0
+    },
+    {
+      "name": "create-cash-only-transaction",
+      "completed": true,
+      "taps": 5,
+      "confirmations": 0,
+      "screenTransitions": 2,
+      "elapsedMs": 1118,
+      "errors": 0
+    }
+  ]
+}

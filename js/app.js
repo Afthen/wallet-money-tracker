@@ -495,7 +495,7 @@ function applyGuidedTransfer() {
   try {
     const entries = buildDigitalTransfer($("transferSource").value, $("transferDestination").value, $("transferAmount").value);
     const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
-    const hasExistingValues = current.some(entry => entry.account || entry.amount !== 0);
+    const hasExistingValues = movementFormFunctions.hasMonetaryValues(current);
     if (hasExistingValues && !confirm("Replace the current partition movements with this transfer?")) return;
     $("movementRows").innerHTML = "";
     entries.forEach(entry => {
@@ -588,7 +588,10 @@ async function init() {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
-      if (!panel.hidden) $("transferSource").focus();
+      if (!panel.hidden) {
+        $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.account || "";
+        $("transferSource").focus();
+      }
     });
     $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
     $("addMovementButton").addEventListener("click", () => addMovementRow(""));

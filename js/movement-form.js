@@ -1,6 +1,10 @@
 "use strict";
 var WalletMovementForm;
 (function (WalletMovementForm) {
+    function hasMonetaryValues(movements) {
+        return movements.some(movement => movement.digital !== 0 || movement.counts.some(count => count !== 0));
+    }
+    WalletMovementForm.hasMonetaryValues = hasMonetaryValues;
     function setMovementMode(card, mode) {
         card.querySelector(".movement-mode").value = mode;
         card.querySelector(".digital-field").hidden = mode === "cash";
