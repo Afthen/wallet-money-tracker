@@ -177,7 +177,7 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
     title: issue.title,
     state: normalizeState(issue.state),
     body: issue.body || ""
-  }));
+  })).sort((a, b) => a.number - b.number);
 
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
@@ -199,7 +199,7 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
       changedPathsComplete: Boolean(details),
       unresolvedThreads: details ? details.unresolvedThreads : null
     };
-  });
+  }).sort((a, b) => a.number - b.number);
 
   return {
     repositoryFullName: owner + "/" + repo,
@@ -242,7 +242,7 @@ function buildTaskGraphSnapshot(snapshot, targetBranchSha) {
     changedPathsComplete: pr.changedPathsComplete,
     reviewDecision: pr.reviewDecision,
     unresolvedThreads: pr.unresolvedThreads
-  }));
+  })).sort((a, b) => a.number - b.number);
   return {
     issues: [...issueNodes, ...taskPullRequestNodes].sort((a, b) => a.number - b.number),
     pullRequests: pullRequestNodes,
@@ -251,7 +251,7 @@ function buildTaskGraphSnapshot(snapshot, targetBranchSha) {
 }
 
 function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
-  const validIssueNumbers = new Set(snapshot.issues.map(issue => issue.number));
+  const validIssueNumbers = new Set(snapshot.issues.map(issue => issue.number).sort((a, b) => a - b));
   const taskIssues = snapshot.issues.flatMap(issue => {
     const parsed = parseTaskMetadata(issue.body);
     if (!parsed.found) return [];
@@ -273,17 +273,17 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
       headSha: pr.headSha,
       headRepo: pr.headRepo,
       linkedIssueNumbers: [...new Set(linkedIssueNumbers)],
-      supersededByPrNumbers: [...new Set(supersededByPrNumbers)]
+      supersededByPrNumbers: [...new Set(supersededByPrNumbers)].sort((a, b) => a - b)
     };
-  });
+  }).sort((a, b) => a.number - b.number);
   return {
     repositoryFullName: snapshot.repositoryFullName,
     defaultBranch: snapshot.defaultBranch,
-    branches,
+    branches: [...branches].sort((a, b) => a.name.localeCompare(b.name)),
     pullRequests,
     validIssueNumbers: [...validIssueNumbers],
-    issues: taskIssues,
-    comparisons
+    issues: taskIssues.sort((a, b) => a.number - b.number),
+    comparisons: [...comparisons].sort((a, b) => a.branch.localeCompare(b.branch))
   };
 }
 

@@ -78,6 +78,30 @@ function fakeGraphql(responses) {
   return { graphql, calls };
 }
 
+
+test("paginates the pull-request connection independently", async () => {
+  const fake = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [pull(205)], false, "issues-end", true, "pulls-page-1"),
+    repositoryPage([], [pull(201, "", "CLOSED")], false, "issues-end", false, "pulls-page-2"),
+    detailPage()
+  ]);
+  const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
+  assert.deepEqual(snapshot.pullRequests.map(item => item.number), [201, 205]);
+  assert.equal(fake.calls.length, 3);
+});
+
+test("tracks task-bearing PR nodes even without an issue-level integration pointer", async () => {
+  const fake = fakeGraphql([
+    repositoryPage([issue(1)], [pull(205, taskBody(205))], false, "issues-end", false, "pulls-end"),
+    detailPage()
+  ]);
+  const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
+  const mapped = buildTaskGraphSnapshot(snapshot);
+  assert.deepEqual(snapshot.trackedPullRequestNumbers, [205]);
+  assert.ok(mapped.issues.some(item => item.number === 205 && item.isPullRequest === true));
+  assert.equal(snapshot.pullRequests[0].changedPathsComplete, true);
+});
+
 test("captures paginated issues and PRs with bounded detail for tracked open candidates", async () => {
   const first = repositoryPage(
     [issue(1, taskBody(205))],
