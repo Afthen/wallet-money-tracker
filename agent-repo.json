@@ -19,7 +19,8 @@
     "benchmarkLedger": "benchmark:ledger",
     "benchmarkLedgerIndexedDb": "benchmark:ledger:indexeddb",
     "dev": "dev",
-    "verifyLocal": "verify:local"
+    "verifyLocal": "verify:local",
+    "uiQuality": "ui-quality"
   },
   "generatedArtifacts": [
     {
@@ -127,11 +128,17 @@
       "id": "ledger-indexeddb-benchmark",
       "command": "benchmarkLedgerIndexedDb",
       "scope": "Real Chromium IndexedDB comparison at current, 50k, and 100k synthetic transaction scales"
+    },
+    {
+      "id": "deterministic-ui-quality",
+      "command": "uiQuality",
+      "scope": "axe accessibility, responsive geometry, screenshot regression, Lighthouse budgets, HTML/CSS and asset validation"
     }
   ],
   "ci": {
     "requiredFiles": [
       ".github/workflows/test.yml",
+      "agent-merge-queue.json",
       "index.html",
       "css/app.css",
       "package.json",
@@ -174,7 +181,19 @@
       "scripts/dev-server.js",
       "tests/dev-server.test.js",
       "scripts/ci-change-scope.js",
-      "tests/ci-change-scope.test.js"
+      "tests/ci-change-scope.test.js",
+      ".github/workflows/ui-quality.yml",
+      ".htmlvalidate.json",
+      ".stylelintrc.json",
+      "scripts/ui-quality/install-tools.js",
+      "scripts/ui-quality/markup.js",
+      "scripts/ui-quality/accessibility.js",
+      "scripts/ui-quality/geometry.js",
+      "scripts/ui-quality/visual.js",
+      "scripts/ui-quality/lighthouse.js",
+      "tests/ui-quality/quality-contract.test.js",
+      "tests/ui-quality/lighthouse-budgets.json",
+      "tests/ui-quality/visual-baseline.json"
     ],
     "optionalFiles": [
       "package-lock.json",

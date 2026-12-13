@@ -1,0 +1,93 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { startDevServer } = require("../dev-server");
+
+const root = path.resolve(__dirname, "../..");
+const viewports = [
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 }
+];
+
+async function main() {
+  const server = await startDevServer({ root, host: "localhost", port: 0 });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ locale: "en-PH", timezoneId: "Asia/Manila", reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, viewports: [], errors: [] };
+  try {
+    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+    const movement = page.locator("#movementRows .movement-card").first();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
+    await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
+    await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
+    await movement.locator(".digital-input").fill("123456789.99");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+
+    const states = [
+      ["dashboard", '.bottom-nav [data-screen="dashboardScreen"]'],
+      ["activity", '.bottom-nav [data-screen="ledgerScreen"]'],
+      ["add", '.bottom-nav [data-screen="addScreen"]'],
+      ["partitions", '.bottom-nav [data-screen="accountsScreen"]']
+    ];
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const [name, selector] of states) {
+        await page.locator(selector).click();
+        await page.locator(".screen.active").waitFor();
+        const metrics = await page.evaluate(() => {
+          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]),select,textarea,[role="button"]')]
+            .filter(element => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 &&
+                !element.closest('[hidden],[aria-hidden="true"]');
+            })
+            .map(element => {
+              const rect = element.getBoundingClientRect();
+              return { label: (element.getAttribute("aria-label") || element.innerText || element.id || element.tagName).trim().slice(0, 60), width: Math.round(rect.width), height: Math.round(rect.height) };
+            });
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            activeScreen: document.querySelector(".screen.active")?.id,
+            touchTargets: targets
+          };
+        });
+        const overflow = Math.max(metrics.documentWidth, metrics.bodyWidth) > metrics.viewportWidth;
+        const undersizedTargets = metrics.touchTargets.filter(target => target.width < 44 || target.height < 44);
+        const record = { viewport, state: name, ...metrics, overflow, undersizedTargets };
+        report.viewports.push(record);
+        if (overflow) report.errors.push("Horizontal overflow in " + name + " at " + viewport.width + "px: " + JSON.stringify(metrics));
+        if (undersizedTargets.length) report.errors.push("Touch targets below 44px in " + name + " at " + viewport.width + "px: " + JSON.stringify(undersizedTargets));
+      }
+    }
+    fs.mkdirSync(path.join(root, "artifacts", "ui-quality"), { recursive: true });
+    fs.writeFileSync(path.join(root, "artifacts", "ui-quality", "geometry.json"), JSON.stringify(report, null, 2) + "\n");
+    if (report.errors.length) {
+      for (const error of report.errors) process.stderr.write(error + "\n");
+      process.exitCode = 1;
+    } else {
+      process.stdout.write("Responsive geometry passed across " + viewports.length + " viewports and " + states.length + " primary screens.\n");
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+    await server.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write((error.stack || error.message) + "\n");
+  process.exitCode = 1;
+});

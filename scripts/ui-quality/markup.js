@@ -1,0 +1,62 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const root = path.resolve(__dirname, "../..");
+const reportDirectory = path.join(root, "artifacts", "ui-quality");
+fs.mkdirSync(reportDirectory, { recursive: true });
+const report = { checks: [], errors: [] };
+
+function run(name, command, args) {
+  const result = spawnSync(command, args, { cwd: root, encoding: "utf8" });
+  report.checks.push({ name, status: result.status === 0 ? "passed" : "failed" });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) report.errors.push(name + ": " + result.error.message);
+  if (result.status !== 0) report.errors.push(name + " exited with status " + result.status);
+}
+
+run("html-validate", "npx", ["--no-install", "html-validate", "index.html"]);
+run("stylelint", "npx", ["--no-install", "stylelint", "css/app.css", "--config", ".stylelintrc.json"]);
+
+const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
+const repository = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
+for (const icon of manifest.icons || []) {
+  const asset = path.resolve(root, icon.src.replace(/^\.\//, ""));
+  if (!asset.startsWith(root + path.sep) || !fs.existsSync(asset)) report.errors.push("Manifest icon is missing or unsafe: " + icon.src);
+}
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]);
+const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+if (duplicates.length) report.errors.push("Duplicate HTML IDs: " + [...new Set(duplicates)].join(", "));
+for (const match of html.matchAll(/\b(?:src|href)=["']\.\/([^"'?#]+)["']/g)) {
+  const relative = match[1];
+  const asset = path.resolve(root, relative);
+  if (!asset.startsWith(root + path.sep) || !fs.existsSync(asset)) report.errors.push("Broken local HTML reference: ./" + relative);
+}
+const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
+const precacheMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\];/);
+if (!precacheMatch) {
+  report.errors.push("Could not locate the service-worker APP_FILES list.");
+} else {
+  const precache = [...precacheMatch[1].matchAll(/["']([^"']+)["']/g)].map(match => match[1]);
+  for (const asset of precache) {
+    const relative = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
+    const resolved = path.resolve(root, relative);
+    if (!resolved.startsWith(root + path.sep) || !fs.existsSync(resolved)) report.errors.push("Broken service-worker precache reference: " + asset);
+  }
+  const pageAssets = repository.pages.assets.map(asset => "./" + asset).filter(asset => asset !== "./service-worker.js");
+  for (const asset of pageAssets) {
+    if (!precache.includes(asset)) report.errors.push("Pages asset is missing from the service-worker precache: " + asset);
+  }
+}
+report.checks.push({ name: "manifest-and-local-assets", status: report.errors.length ? "failed" : "passed" });
+fs.writeFileSync(path.join(reportDirectory, "markup.json"), JSON.stringify(report, null, 2) + "\n");
+if (report.errors.length) {
+  for (const error of report.errors) process.stderr.write("UI quality: " + error + "\n");
+  process.exitCode = 1;
+} else {
+  process.stdout.write("UI quality markup, styles, manifest, and local assets passed.\n");
+}

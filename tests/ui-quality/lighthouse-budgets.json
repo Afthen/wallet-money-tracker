@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "status": "baseline-pending",
+  "runs": 3,
+  "thresholds": null,
+  "note": "Blocking thresholds remain disabled until three repeated runs on canonical main establish a valid mobile baseline using Lighthouse simulated mobile throttling. Earlier provided-throttling measurements were effectively unthrottled and are invalid for mobile budgets; do not use them. Preserve per-run and median results, then set evidence-based thresholds with variance headroom. TBT is a lab metric, not field INP."
+}

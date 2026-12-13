@@ -87,6 +87,27 @@ The workflow fails closed to the full suite when the changed-file list is empty,
 These caches accelerate repeated equivalent work; they do not replace the required checks or allow stale evidence to stand in for changed inputs.
 
 
+## Deterministic UI quality gates
+
+The dedicated **Deterministic UI quality** GitHub Actions workflow runs the non-AI UI checks against the exact PR head and every main push:
+
+- **Accessibility:** axe-core WCAG 2.0/2.1/2.2 A/AA scans across the primary screens and representative dialog states. Critical and serious findings block; moderate/minor findings remain visible in the report until explicitly ratcheted down.
+- **Responsive geometry:** horizontal-overflow checks and 44px minimum touch-target assertions across 360px, 390px, 768px, 1024px, and 1440px layouts using synthetic long-content data.
+- **Visual regression:** deterministic screenshot fingerprints across phone and desktop viewports. The browser, runner, locale, timezone, color scheme, and reduced-motion setting are pinned; visual changes require an intentional baseline update. PR CI compares against the committed 29-state fingerprint baseline and never accepts changes automatically. For an intentional visual change, use the manual workflow-dispatch baseline option, review the uploaded `visual-baseline.json` and screenshot PNGs, then replace the committed baseline explicitly.
+- **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. The report retains each run and publishes medians for Performance, Accessibility, Best Practices, LCP, CLS, TBT, FCP, and transfer size. Budgets remain report-only until the first three-run baseline is collected on canonical `main`; earlier unthrottled measurements are not used to set mobile thresholds. Lab TBT is not field INP.
+- **Markup and assets:** HTML validation, CSS rules, manifest/icon existence, local HTML references, unique IDs, and service-worker precache integrity.
+
+The serialized merge gate requires **Regression tests**, **Agent task graph audit**, **Branch lifecycle audit**, and **Deterministic UI quality** to pass on the exact PR head before integration.
+
+Install the pinned top-level tools and run the checks locally:
+
+```bash
+npm run ui-quality:install
+npm run ui-quality
+```
+
+Machine-readable reports and the captured screenshot PNGs are written under `artifacts/ui-quality/` and uploaded by GitHub Actions, including accessibility findings, 44px target measurements, responsive geometry, visual differences, Lighthouse run details, and markup diagnostics. All browser data is synthetic. These checks do not replace real-user ease/SUS feedback, field Core Web Vitals, or physical Android acceptance.
+
 ## Run locally
 
 Use the built-in Node development server (Node is already required for the project checks):
