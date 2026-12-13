@@ -14,7 +14,6 @@ declare namespace WalletBackupController {
     planBackupRestore(existing: readonly Transaction[], incoming: readonly Transaction[]): RestorePlan;
     commitBackupRestore(items: readonly Transaction[], importComplete: unknown, hasHistoricalData: boolean, restoredCount: number): Promise<void>;
     refreshState(): Promise<void>;
-    setNeedsLegacyImport(value: boolean): void;
     setTransactions(items: Transaction[]): void;
     sortTransactions(items: readonly Transaction[]): Transaction[];
     render(): void;
