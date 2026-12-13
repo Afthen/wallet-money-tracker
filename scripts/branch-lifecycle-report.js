@@ -43,8 +43,8 @@ function buildBranchLifecycleReport(snapshot) {
     }
     if (typeof branchName !== "string" || !branchName) continue;
     if (branchName === defaultBranch) {
-      if (issue.state !== "closed" && metadata.readiness === "active") {
-        errors.push("issue #" + issue.number + ": active task cannot own the default branch");
+      if (issue.state !== "closed" && ["active", "ready"].includes(metadata.readiness)) {
+        errors.push("issue #" + issue.number + ": active or ready task cannot own the default branch");
       }
       continue;
     }
