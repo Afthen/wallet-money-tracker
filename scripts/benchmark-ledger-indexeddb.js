@@ -473,30 +473,6 @@ async function run() {
       }
       await remove("wallet-money-tracker").catch(() => {});
       await WalletStorage.openDatabase(value => String(value ?? ""));
-      const saveRuns = [];
-      for (let repeat = 0; repeat < 3; repeat++) {
-        const items = Array.from({ length: 100 }, (_, index) => makeRecord(200000 + repeat * 100 + index));
-        const start = performance.now();
-        for (const item of items) await WalletStorage.saveTransaction(item);
-        saveRuns.push(performance.now() - start);
-      }
-      const restoreRuns = [];
-      for (let repeat = 0; repeat < 3; repeat++) {
-        const items = Array.from({ length: 500 }, (_, index) => makeRecord(300000 + repeat * 500 + index));
-        const start = performance.now();
-        await WalletStorage.commitBackupRestore(items, null, false, items.length);
-        restoreRuns.push(performance.now() - start);
-      }
-      const singleAccountRestoreRuns = [];
-      for (let repeat = 0; repeat < 3; repeat++) {
-        const items = Array.from({ length: 500 }, (_, index) => {
-          const record = makeRecord(400000 + repeat * 500 + index);
-          return { ...record, entries: record.entries.map(entry => ({ ...entry, account: "Single benchmark wallet" })) };
-        });
-        const start = performance.now();
-        await WalletStorage.commitBackupRestore(items, null, false, items.length);
-        singleAccountRestoreRuns.push(performance.now() - start);
-      }
       const emptySummaryProbe = makeRecord(500000);
       await WalletStorage.commitBackupRestore([emptySummaryProbe], null, false, 1);
       const emptySummaryProbeState = {
@@ -521,6 +497,30 @@ async function run() {
       if (!malformedRestoreRejected || await WalletStorage.getTransactionCount() !== 0 ||
           (await WalletStorage.getAccountSummaries()).length !== 0 || await WalletStorage.getTransaction("synthetic-500002")) {
         throw new Error("Malformed restore did not roll back records, summaries, and count atomically.");
+      }
+      const saveRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 100 }, (_, index) => makeRecord(200000 + repeat * 100 + index));
+        const start = performance.now();
+        for (const item of items) await WalletStorage.saveTransaction(item);
+        saveRuns.push(performance.now() - start);
+      }
+      const restoreRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 500 }, (_, index) => makeRecord(300000 + repeat * 500 + index));
+        const start = performance.now();
+        await WalletStorage.commitBackupRestore(items, null, false, items.length);
+        restoreRuns.push(performance.now() - start);
+      }
+      const singleAccountRestoreRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 500 }, (_, index) => {
+          const record = makeRecord(400000 + repeat * 500 + index);
+          return { ...record, entries: record.entries.map(entry => ({ ...entry, account: "Single benchmark wallet" })) };
+        });
+        const start = performance.now();
+        await WalletStorage.commitBackupRestore(items, null, false, items.length);
+        singleAccountRestoreRuns.push(performance.now() - start);
       }
       const storageApiCount = await WalletStorage.getTransactionCount();
       const storageApiSummaries = await WalletStorage.getAccountSummaries();
