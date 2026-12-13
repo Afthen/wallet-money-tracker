@@ -82,6 +82,9 @@ async function startDevServer(options = {}) {
   const root = fs.realpathSync(options.root || path.resolve(__dirname, ".."));
   const allowedAssets = readAllowedAssets(root);
   const host = options.host || "localhost";
+  if (!["localhost", "127.0.0.1", "::1"].includes(host)) {
+    throw new Error("The development server must bind to a loopback host.");
+  }
   const port = options.port ?? Number(process.env.PORT || 5173);
 
   const server = http.createServer((request, response) => {
