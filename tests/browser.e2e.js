@@ -136,7 +136,7 @@ async function main() {
     await primaryMovement.locator('[data-denom-step="-1"]').last().click();
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Cash decrement did not update the movement total.");
     await primaryMovement.locator('[data-denom-step="1"]').last().click();
-    await page.locator("#addMovementButton").click();
+    await page.locator("#movementTabs .movement-tab-add").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
     const movementTabs = page.locator("#movementTabs .movement-tab");
     if (await movementTabs.count() !== 2) throw new Error("Each selected partition must have a visible tab.");
