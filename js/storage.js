@@ -287,9 +287,9 @@ var WalletStorage;
                         if (!account || !displayName)
                             throw new Error("A partition migration record has no valid identity.");
                         const current = observed.get(account) || { displayName, hasCash: false, hasDigital: false };
-                        if (Array.isArray(entry.counts) && entry.counts.some(count => Number(count) !== 0))
+                        if (Array.isArray(entry.counts) && entry.counts.some(count => Number(count ?? 0) !== 0))
                             current.hasCash = true;
-                        if (Number(entry.digital) !== 0)
+                        if (Number(entry.digital ?? 0) !== 0)
                             current.hasDigital = true;
                         observed.set(account, current);
                     }
