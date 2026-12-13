@@ -7,8 +7,7 @@ var WalletStorage;
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
     let database;
-    async function requestPersistentStorage() {
-        const storageManager = typeof navigator === "undefined" ? undefined : navigator.storage;
+    async function requestPersistentStorage(storageManager = typeof navigator === "undefined" ? undefined : navigator.storage) {
         if (!storageManager || typeof storageManager.persist !== "function" ||
             typeof storageManager.persisted !== "function") {
             return { supported: false, persisted: false };
