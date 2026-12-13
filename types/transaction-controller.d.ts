@@ -19,6 +19,7 @@ declare namespace WalletTransactionController {
   }
 
   export interface Controller {
+    getTransaction(id: string): Promise<Transaction | null>;
     createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[] }): Promise<Transaction>;
     editTransaction(id: string, description: unknown, date: unknown, movements: readonly Movement[]): Promise<Transaction | null>;
     deleteTransaction(id: string): Promise<Transaction | null>;
