@@ -56,6 +56,7 @@ test("serves only allowlisted app assets with correct MIME types and no-store he
 
 test("rejects traversal, missing files, and unsupported methods", async t => {
   const { server } = await fixture(t);
+  await assert.rejects(startDevServer({ root: path.resolve(__dirname, ".."), host: "0.0.0.0", port: 0 }), /loopback host/);
   const traversal = await fetch(new URL("%2e%2e%2fREADME.md", server.url));
   assert.notEqual(traversal.status, 200);
   assert.notEqual(await traversal.text(), "private documentation");
