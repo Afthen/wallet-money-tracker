@@ -8,6 +8,9 @@ namespace WalletTransactionController {
       if (!Array.isArray(input.movements) || input.movements.length === 0) {
         throw new Error("Every transaction needs at least one partition movement.");
       }
+      if (!dependencies.hasMonetaryValues(input.movements)) {
+        throw new Error("Enter a cash denomination or digital amount.");
+      }
       const record = dependencies.createTransactionRecord(
         dependencies.createId(),
         date,
