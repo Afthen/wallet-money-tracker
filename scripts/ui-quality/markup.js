@@ -44,7 +44,7 @@ for (const relative of previewAssets) {
   if (denominationRows !== 9) report.errors.push("Design preview must expose all nine denomination rows: " + relative);
   if (!preview.includes("data-theme-choice=" + String.fromCharCode(34) + "system" + String.fromCharCode(34))) report.errors.push("Design preview must default to the System theme: " + relative);
   if (!preview.includes("Digital") || !preview.includes("Sample data")) report.errors.push("Design preview is missing the unified Digital row or synthetic-data label: " + relative);
-  if (/\\bindexedDB\\b|serviceWorker\\.register|fetch\\s*\\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
+  if (/\bindexedDB\b|serviceWorker\.register|fetch\s*\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
 }
 
 const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
