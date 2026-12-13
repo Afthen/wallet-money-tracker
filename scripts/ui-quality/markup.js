@@ -53,7 +53,8 @@ for (const relative of previewAssets) {
   if (denominationRows !== 9 || incrementButtons !== 9 || decrementButtons !== 9) {
     report.errors.push("Design preview must expose nine physical denominations, each with decrement/count/increment controls: " + relative);
   }
-  if (!preview.includes('data-theme="system"') || !preview.includes('aria-pressed="true">System')) report.errors.push("Design preview must default to the System theme: " + relative);
+  if (!preview.includes('<body data-architecture=') || !preview.includes('data-theme="dark"') || !preview.includes('data-theme="dark" aria-pressed="true">Dark') || !preview.includes('data-theme="system"')) report.errors.push("Design preview must default to Dark while retaining System and Light theme options: " + relative);
+  if (!preview.includes('<details class="theme-menu">')) report.errors.push("Design preview theme control must be collapsed by default: " + relative);
   if (!preview.includes("Digital amount") || !preview.includes("Sample data")) report.errors.push("Design preview is missing exact digital amount entry or its synthetic-data label: " + relative);
   if (/\bindexedDB\b|serviceWorker\.register|fetch\s*\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
   const architecture = (preview.match(/data-architecture="([^"]+)"/) || [])[1];
