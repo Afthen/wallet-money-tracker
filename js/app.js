@@ -269,7 +269,7 @@ async function updateManagedPartitionType(select) {
     toast("Partition type updated");
   } catch (failure) {
     select.value = previous;
-    $("partitionManagerError").textContent = failure.name === "AbortError"
+    $("partitionManagerError").textContent = failure.name === "AbortError" || failure.message === "Partition update was interrupted."
       ? "This type would exclude a non-zero cash or digital balance. Adjust the balance before changing the type."
       : failure.message;
   }
