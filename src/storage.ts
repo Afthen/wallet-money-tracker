@@ -339,25 +339,6 @@ namespace WalletStorage {
     });
   }
 
-  export function getTransactionsByIds<T extends { id: string }>(ids: readonly string[]): Promise<T[]> {
-    if (!ids.length) return Promise.resolve([]);
-    return new Promise((resolve, reject) => {
-      const tx = requireDatabase().transaction(STORE, "readonly");
-      const store = tx.objectStore(STORE);
-      const results: T[] = [];
-      let remaining = ids.length;
-      for (const id of ids) {
-        const request = store.get(id) as IDBRequest<T | undefined>;
-        request.onsuccess = () => {
-          if (request.result) results.push(request.result);
-          remaining--;
-          if (remaining === 0) resolve(results);
-        };
-        request.onerror = () => reject(request.error);
-      }
-    });
-  }
-
   export function getAccountSummaries(): Promise<AccountSummary[]> {
     return new Promise((resolve, reject) => {
       const request = requireDatabase().transaction(ACCOUNT_SUMMARIES, "readonly").objectStore(ACCOUNT_SUMMARIES).getAll() as IDBRequest<AccountSummary[]>;
@@ -500,38 +481,6 @@ namespace WalletStorage {
     tx.objectStore(META).put({ key: "legacyImportComplete", value: metadata });
     updateHasHistoricalData(tx, items);
     return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
-  }
-
-  export function commitBackupRestore<T extends StoredTransaction>(
-    items: readonly T[],
-    importComplete: unknown,
-    hasHistoricalData: boolean,
-    restoredCount: number
-  ): Promise<void> {
-    const tx = requireDatabase().transaction([STORE, META, ACCOUNT_SUMMARIES], "readwrite");
-    const transactions = tx.objectStore(STORE);
-    const deltas = new Map<string, SummaryDelta>();
-    try {
-      for (const item of items) {
-        transactions.add(withIndexes(item));
-        addRecordDelta(deltas, item, 1);
-      }
-    } catch {
-      tx.abort();
-      return transactionCompletion(tx, "Restore transaction failed.", "Restore was interrupted.");
-    }
-    writeSummaryDeltas(tx, deltas);
-    adjustTransactionCount(tx, items.length);
-    if (importComplete || hasHistoricalData) {
-      tx.objectStore(META).put({
-        key: "legacyImportComplete",
-        value: importComplete || { restoredAt: new Date().toISOString(), count: restoredCount, source: "JSON backup restore" }
-      });
-    }
-    if (hasHistoricalData || items.some(item => item.imported)) {
-      tx.objectStore(META).put({ key: "hasHistoricalData", value: true });
-    }
-    return transactionCompletion(tx, "Restore transaction failed.", "Restore was interrupted.");
   }
 
   export function restoreDeletedTransaction<T extends StoredTransaction>(item: T): Promise<void> {
