@@ -377,10 +377,6 @@ function renderMovementTabs(containerId) {
   const rows = $(containerId);
   const tabs = $(containerId === "editMovementRows" ? "editMovementTabs" : "movementTabs");
   const cards = [...rows.querySelectorAll(".movement-card")];
-  if (!cards.length) {
-    tabs.innerHTML = "";
-    return;
-  }
   const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
   activeMovementIndexes[containerId] = selected;
   cards.forEach((card, index) => {
@@ -388,11 +384,12 @@ function renderMovementTabs(containerId) {
     card.hidden = index !== selected;
     card.setAttribute("aria-label", name + " composition");
   });
-  tabs.innerHTML = cards.map((card, index) => {
+  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
     const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
     return '<button type="button" class="movement-tab" role="tab" aria-selected="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
   }).join("");
+  tabs.querySelector(".movement-tab-add").addEventListener("click", () => addMovementRow("", containerId));
   tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
     activeMovementIndexes[containerId] = Number(button.dataset.movementIndex);
     renderMovementTabs(containerId);
@@ -611,7 +608,6 @@ async function init() {
       }
     });
     $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
-    $("addMovementButton").addEventListener("click", () => addMovementRow(""));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("backupButton").addEventListener("click", exportBackup);
     $("restoreButton").addEventListener("click", () => $("restoreFile").click());
@@ -632,7 +628,6 @@ async function init() {
       }
     });
     $("editForm").addEventListener("submit", saveTransactionEdit);
-    $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
     $("cancelEdit").addEventListener("click", () => $("editDialog").close());
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   } catch (error) {
