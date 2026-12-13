@@ -93,6 +93,13 @@ test("push classification requires a complete, non-initial commit comparison", (
     pushFiles: files,
     pushComparisonComplete: true
   }), { files, reason: "complete push comparison" });
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "push",
+    isDefaultBranch: true,
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }), { files: null, reason: "default-branch pushes always require the full suite" });
   assert.equal(resolveChangedFiles({
     eventName: "push",
     beforeSha: "0".repeat(40),
