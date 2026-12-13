@@ -2,7 +2,11 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { classifyChangedFiles } = require("../scripts/ci-change-scope");
+const {
+  classifyChangedFiles,
+  resolveChangedFiles,
+  verificationPlan
+} = require("../scripts/ci-change-scope");
 
 test("documentation-only changes use the fast Node verification path", () => {
   assert.equal(classifyChangedFiles(["README.md", "docs/development.md"]).scope, "docs");
@@ -37,12 +41,9 @@ test("unknown paths fail closed to the full suite", () => {
 });
 
 test("empty and malformed change lists fail closed", () => {
-  assert.equal(classifyChangedFiles([]).scope, "full");
-  assert.equal(classifyChangedFiles(null).scope, "full");
-  assert.equal(classifyChangedFiles([{}]).scope, "full");
-  assert.equal(classifyChangedFiles(["../private.txt"]).scope, "full");
-  assert.equal(classifyChangedFiles(["/absolute/path.md"]).scope, "full");
-  assert.equal(classifyChangedFiles(["docs\\private.md"]).scope, "full");
+  for (const value of [[], null, [{}], [{ previous_filename: "README.md" }], ["../private.txt"], ["/absolute/path.md"], ["docs\\\\private.md"]]) {
+    assert.equal(classifyChangedFiles(value).scope, "full");
+  }
 });
 
 test("renamed files classify both the old and new paths", () => {
@@ -61,4 +62,89 @@ test("mixed changes select the most comprehensive required verification", () => 
   assert.equal(classifyChangedFiles(["README.md", "js/app.js"]).scope, "ui");
   assert.equal(classifyChangedFiles(["js/app.js", "src/storage.ts"]).scope, "storage");
   assert.equal(classifyChangedFiles(["src/storage.ts", ".github/workflows/test.yml"]).scope, "full");
+});
+
+test("pull-request classification requires a complete paginated file list", () => {
+  const files = [{ filename: "README.md" }, { filename: "docs/guide.md" }];
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: files,
+    pullRequestChangedCount: 2
+  }), { files, reason: "complete pull-request changed-file list" });
+  assert.equal(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: files,
+    pullRequestChangedCount: 3
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: [],
+    pullRequestChangedCount: 0
+  }).files, null);
+});
+
+test("push classification requires a complete, non-initial commit comparison", () => {
+  const files = [{ filename: "README.md" }];
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }), { files, reason: "complete push comparison" });
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "0".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: Array.from({ length: 300 }, (_, index) => ({ filename: "docs/" + index + ".md" })),
+    pushComparisonComplete: true
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: false
+  }).files, null);
+});
+
+test("manual dispatch and unknown events fail closed", () => {
+  for (const eventName of ["workflow_dispatch", "schedule", "issues", "unknown"]) {
+    assert.equal(resolveChangedFiles({ eventName, pullRequestFiles: [{ filename: "README.md" }] }).files, null);
+  }
+});
+
+test("docs-only plan skips Chromium, browser E2E, benchmarks, and Pages while keeping fast checks", () => {
+  assert.deepEqual(verificationPlan("docs"), {
+    scope: "docs",
+    generated: false,
+    typecheck: false,
+    browser: false,
+    pages: false,
+    benchmarks: false
+  });
+});
+
+test("UI and storage plans preserve their required verification", () => {
+  assert.deepEqual(verificationPlan("ui"), {
+    scope: "ui",
+    generated: true,
+    typecheck: true,
+    browser: true,
+    pages: true,
+    benchmarks: false
+  });
+  assert.deepEqual(verificationPlan("storage"), {
+    scope: "storage",
+    generated: true,
+    typecheck: true,
+    browser: true,
+    pages: true,
+    benchmarks: true
+  });
+  assert.equal(verificationPlan("full").benchmarks, true);
+  assert.equal(verificationPlan("unexpected").scope, "full");
 });
