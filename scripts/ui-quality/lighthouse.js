@@ -105,9 +105,17 @@ async function main() {
     const violations = [];
     if (budgets.thresholds) {
       for (const [metric, rule] of Object.entries(budgets.thresholds)) {
-        if (summary[metric] < rule.min || summary[metric] > rule.max) {
-          violations.push({ metric, actual: summary[metric], ...rule });
+        const outsideBudget = value =>
+          (rule.min !== undefined && value < rule.min) ||
+          (rule.max !== undefined && value > rule.max);
+        if (outsideBudget(summary[metric])) {
+          violations.push({ metric, scope: "median", actual: summary[metric], ...rule });
         }
+        runs.forEach((run, index) => {
+          if (outsideBudget(run[metric])) {
+            violations.push({ metric, scope: "run-" + (index + 1), actual: run[metric], ...rule });
+          }
+        });
       }
     }
     const result = { schemaVersion: 1, commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, runCount: runs.length, runs, median: summary, budgets, violations };
