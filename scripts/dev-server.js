@@ -30,8 +30,57 @@ function sendText(response, status, message, extraHeaders = {}) {
   response.end(message);
 }
 
+function readAllowedAssets(root) {
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
+  } catch (error) {
+    throw new Error("Cannot read agent-repo.json Pages allowlist: " + error.message);
+  }
+
+  const assets = manifest.pages && manifest.pages.assets;
+  if (!Array.isArray(assets) || assets.length === 0) {
+    throw new Error("agent-repo.json pages.assets must be a non-empty array.");
+  }
+
+  const allowed = new Map();
+  for (const relativePath of assets) {
+    const segments = typeof relativePath === "string" ? relativePath.split("/") : [];
+    if (!relativePath || path.isAbsolute(relativePath) || relativePath.includes("\\") ||
+        segments.some(segment => !segment || segment === "." || segment === "..")) {
+      throw new Error("Unsafe Pages asset path: " + relativePath);
+    }
+
+    const target = path.resolve(root, relativePath);
+    if (!isWithinRoot(root, target)) {
+      throw new Error("Pages asset escapes the repository root: " + relativePath);
+    }
+
+    let actualPath;
+    try {
+      actualPath = fs.realpathSync(target);
+    } catch (error) {
+      throw new Error("Cannot resolve Pages asset " + relativePath + ": " + error.message);
+    }
+    if (!isWithinRoot(root, actualPath)) {
+      throw new Error("Pages asset resolves outside the repository root: " + relativePath);
+    }
+    if (!fs.statSync(actualPath).isFile()) {
+      throw new Error("Pages asset is not a file: " + relativePath);
+    }
+
+    const normalized = path.relative(root, target).split(path.sep).join("/");
+    if (allowed.has(normalized)) {
+      throw new Error("Duplicate Pages asset path: " + normalized);
+    }
+    allowed.set(normalized, actualPath);
+  }
+  return allowed;
+}
+
 async function startDevServer(options = {}) {
   const root = fs.realpathSync(options.root || path.resolve(__dirname, ".."));
+  const allowedAssets = readAllowedAssets(root);
   const host = options.host || "localhost";
   const port = options.port ?? Number(process.env.PORT || 5173);
 
@@ -56,7 +105,14 @@ async function startDevServer(options = {}) {
       return;
     }
 
-    fs.realpath(target, (realpathError, actualPath) => {
+    const relativePath = path.relative(root, target).split(path.sep).join("/");
+    const allowlistedPath = allowedAssets.get(relativePath);
+    if (!allowlistedPath) {
+      sendText(response, 404, "Not found");
+      return;
+    }
+
+    fs.realpath(allowlistedPath, (realpathError, actualPath) => {
       if (realpathError) {
         sendText(response, 404, "Not found");
         return;
