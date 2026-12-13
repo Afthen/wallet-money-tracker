@@ -299,17 +299,14 @@ jobs:
           key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json') }}
       - name: Benchmark browser IndexedDB candidates
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
-        if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p .benchmark-cache
           npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
       - name: Reuse prior ledger benchmark evidence
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
-        if: steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
         run: cat .benchmark-cache/result.txt
       - name: Save canonical ledger benchmark cache
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
-        if: steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@v4
         with:
           path: .benchmark-cache
