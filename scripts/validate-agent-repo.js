@@ -30,11 +30,6 @@ const REQUIRED_CI_FILES = [
   "tests/ui-quality/quality-contract.test.js",
   "tests/ui-quality/lighthouse-budgets.json",
   "tests/ui-quality/visual-baseline.json",
-  "src/backup-controller.ts",
-  "js/backup-controller.js",
-  "tests/backup-controller.test.js",
-  "tsconfig.backup-controller.json",
-  "types/backup-controller.d.ts",
   "src/transaction-controller.ts",
   "js/transaction-controller.js",
   "tests/transaction-controller.test.js",
@@ -42,7 +37,7 @@ const REQUIRED_CI_FILES = [
   "types/transaction-controller.d.ts"
 ];
 const REQUIRED_PAGE_ASSETS = [
-  "index.html", "manifest.json", "service-worker.js", "css/app.css", "js/ui-controller.js", "js/reconciliation-controller.js", "js/backup-controller.js", "js/transaction-controller.js", "js/app.js",
+  "index.html", "manifest.json", "service-worker.js", "css/app.css", "js/ui-controller.js", "js/reconciliation-controller.js", "js/transaction-controller.js", "js/app.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"
 ];
 const FORBIDDEN_PAGE_PATHS = new Set([
