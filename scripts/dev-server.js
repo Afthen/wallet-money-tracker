@@ -62,11 +62,11 @@ function readAllowedAssets(root) {
     } catch (error) {
       throw new Error("Cannot resolve Pages asset " + relativePath + ": " + error.message);
     }
-    if (!isWithinRoot(root, actualPath)) {
-      throw new Error("Pages asset resolves outside the repository root: " + relativePath);
+    if (!isWithinRoot(root, actualPath) || actualPath !== target) {
+      throw new Error("Pages asset must resolve to a regular file inside the repository root: " + relativePath);
     }
-    if (!fs.statSync(actualPath).isFile()) {
-      throw new Error("Pages asset is not a file: " + relativePath);
+    if (!fs.lstatSync(target).isFile()) {
+      throw new Error("Pages asset is not a regular file: " + relativePath);
     }
 
     const normalized = path.relative(root, target).split(path.sep).join("/");
@@ -117,7 +117,7 @@ async function startDevServer(options = {}) {
         sendText(response, 404, "Not found");
         return;
       }
-      if (!isWithinRoot(root, actualPath)) {
+      if (!isWithinRoot(root, actualPath) || actualPath !== allowlistedPath) {
         sendText(response, 403, "Forbidden");
         return;
       }
