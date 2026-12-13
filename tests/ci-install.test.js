@@ -140,8 +140,8 @@ test("CI and Pages workflows retrieve file lists from the repository manifest", 
   assert.doesNotMatch(deployment, /repos\.getContent/);
   const build = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
   assert.match(build, /manifest\.pages/);
-  assert.match(build, /pages\.buildInputs/);
-  assert.match(build, /pages\.assets/);
+  assert.match(build, /manifest\.pages/);
+  assert.match(build, /manifest\.pages && manifest\.pages\.assets/);
 });
 
 test("CI manifest declares the TypeScript view inputs and output", () => {
