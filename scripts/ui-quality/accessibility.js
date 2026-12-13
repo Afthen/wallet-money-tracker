@@ -133,7 +133,11 @@ async function main() {
     report.passed = report.blockingViolations.length === 0;
     fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
     if (!report.passed) {
-      process.stderr.write("Accessibility gate found " + report.blockingViolations.length + " critical/serious WCAG violations. See artifacts/ui-quality/accessibility.json.\n");
+      process.stderr.write("Accessibility gate found " + report.blockingViolations.length + " critical/serious WCAG violations.\n");
+      for (const violation of report.blockingViolations) {
+        process.stderr.write(JSON.stringify({ state: violation.state, id: violation.id, impact: violation.impact, help: violation.help, nodes: violation.nodes.map(node => ({ target: node.target, summary: node.summary })) }) + "\n");
+      }
+      process.stderr.write("Full report: artifacts/ui-quality/accessibility.json\n");
       process.exitCode = 1;
     } else {
       process.stdout.write("Accessibility gate passed with " + report.advisoryViolations.length + " moderate/minor advisory findings.\n");
