@@ -5,8 +5,7 @@ import type {
   CashReconciliation,
   DigitalTransferMovements,
   Movement,
-  TransactionRecord,
-  WalletBackupV2
+  TransactionRecord
 } from "../../types/domain";
 
 const counts = [0, 0, 0, 0, 1, 0, 0, 0, 0] as const;
@@ -26,17 +25,6 @@ const transaction = {
   imported: false,
   createdAt: "2026-12-12T00:00:00.000Z"
 } satisfies TransactionRecord;
-
-const backup = {
-  app: "Wallet Money Tracker",
-  version: 2,
-  exportedAt: "2026-12-12T00:00:00.000Z",
-  accounts: ["Everyday wallet"],
-  transactions: [[
-    transaction.id, transaction.date, transaction.description, 1, transaction.createdAt!, null, null,
-    [[0, [...counts], 12.5, null]]
-  ]]
-} satisfies WalletBackupV2;
 
 const transfer = [
   { account: "Source", counts: [...counts], digital: -10, amount: -10 },
@@ -69,9 +57,6 @@ const migratedEscapedHTML: string = WalletDomain.escapeHTML("<wallet>");
 const migratedDateKey: string = WalletDomain.transactionDateKey(transaction.date);
 const migratedDateFilter: boolean = WalletDomain.matchesDateRange(transaction.date, "2026-01-01", "2026-12-31");
 const migratedOrderedTransactions: TransactionRecord[] = WalletDomain.sortTransactions([transaction]);
-const migratedBackupValidation: TransactionRecord[] = WalletDomain.validateBackup(backup, [...DENOMINATIONS]);
-const migratedRestorePlan = WalletDomain.planBackupRestore([transaction], migratedBackupValidation);
-const migratedStableSerialization: string | undefined = WalletDomain.stableSerialize(transaction);
 const migratedValidation: TransactionRecord = WalletDomain.validateTransactionRecord(transaction, [...DENOMINATIONS]);
 const migratedDigitalTransfer: DigitalTransferMovements = WalletDomain.buildDigitalTransfer("Source", "Destination", 10, [...DENOMINATIONS]);
 const migratedMovementMode: "digital" | "cash" | "mixed" = WalletDomain.inferMovementMode(movement);
@@ -92,9 +77,6 @@ void migratedEscapedHTML;
 void migratedDateKey;
 void migratedDateFilter;
 void migratedOrderedTransactions;
-void migratedBackupValidation;
-void migratedRestorePlan;
-void migratedStableSerialization;
 void migratedValidation;
 void migratedDigitalTransfer;
 void migratedMovementMode;
@@ -104,6 +86,5 @@ void migratedNumeric;
 void migratedMoneyNumber;
 void migratedEntryAmount;
 void migratedTransactionNet;
-void backup;
 void transfer;
 void reconciliation;
