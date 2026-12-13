@@ -38,6 +38,29 @@ namespace WalletStorage {
   const ACCOUNT_SUMMARIES = "accountSummaries";
 
   let database: IDBDatabase | undefined;
+
+  export interface PersistenceStatus {
+    supported: boolean;
+    persisted: boolean;
+  }
+
+  export async function requestPersistentStorage(): Promise<PersistenceStatus> {
+    const storageManager = typeof navigator === "undefined" ? undefined : navigator.storage;
+    if (!storageManager || typeof storageManager.persist !== "function" ||
+        typeof storageManager.persisted !== "function") {
+      return { supported: false, persisted: false };
+    }
+    try {
+      let persisted = await storageManager.persisted();
+      if (!persisted) {
+        await storageManager.persist();
+        persisted = await storageManager.persisted();
+      }
+      return { supported: true, persisted };
+    } catch {
+      return { supported: true, persisted: false };
+    }
+  }
   let resolveDateKey: DateKeyResolver = value => String(value ?? "");
 
   function requireDatabase(): IDBDatabase {
