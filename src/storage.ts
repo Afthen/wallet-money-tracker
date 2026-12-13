@@ -44,8 +44,10 @@ namespace WalletStorage {
     persisted: boolean;
   }
 
-  export async function requestPersistentStorage(): Promise<PersistenceStatus> {
-    const storageManager = typeof navigator === "undefined" ? undefined : navigator.storage;
+  export async function requestPersistentStorage(
+    storageManager: Pick<StorageManager, "persist" | "persisted"> | undefined =
+      typeof navigator === "undefined" ? undefined : navigator.storage
+  ): Promise<PersistenceStatus> {
     if (!storageManager || typeof storageManager.persist !== "function" ||
         typeof storageManager.persisted !== "function") {
       return { supported: false, persisted: false };
