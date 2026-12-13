@@ -412,27 +412,7 @@ var WalletStorage;
         return transactionCompletion(tx, "Could not save transaction.", "Saving transaction was interrupted.");
     }
     WalletStorage.saveTransaction = saveTransaction;
-    function commitLegacyImport(items, metadata) {
-        const tx = requireDatabase().transaction([STORE, META, ACCOUNT_SUMMARIES], "readwrite");
-        const transactions = tx.objectStore(STORE);
-        const deltas = new Map();
-        try {
-            for (const item of items) {
-                transactions.add(withIndexes(item));
-                addRecordDelta(deltas, item, 1);
-            }
-        }
-        catch {
-            tx.abort();
-            return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
-        }
-        writeSummaryDeltas(tx, deltas);
-        adjustTransactionCount(tx, items.length);
-        tx.objectStore(META).put({ key: "legacyImportComplete", value: metadata });
-        updateHasHistoricalData(tx, items);
-        return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
-    }
-    WalletStorage.commitLegacyImport = commitLegacyImport;
+
     function restoreDeletedTransaction(item) {
         const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
         const transactions = tx.objectStore(STORE);
