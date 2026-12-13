@@ -139,6 +139,52 @@ var WalletStorage;
             request.onerror = () => tx.abort();
         }
     }
+
+    function writeBulkRestoreSummaryDeltas(tx, deltas) {
+        if (!deltas.size)
+            return;
+        const store = tx.objectStore(ACCOUNT_SUMMARIES);
+        const countRequest = store.count();
+        countRequest.onsuccess = () => {
+            const existingCount = countRequest.result;
+            if (existingCount < 16 || deltas.size * 2 < existingCount) {
+                writeSummaryDeltas(tx, deltas);
+                return;
+            }
+            const allRequest = store.getAll();
+            allRequest.onsuccess = () => {
+                const current = new Map(allRequest.result.map(summary => [summary.account, summary]));
+                for (const [account, delta] of deltas) {
+                    const summary = current.get(account) || {
+                        account,
+                        counts: Array(9).fill(0),
+                        digitalCents: 0,
+                        transactionCount: 0
+                    };
+                    for (let index = 0; index < 9; index++) {
+                        summary.counts[index] = (summary.counts[index] ?? 0) + (delta.counts[index] ?? 0);
+                        if (!Number.isSafeInteger(summary.counts[index])) {
+                            tx.abort();
+                            return;
+                        }
+                    }
+                    summary.digitalCents += delta.digitalCents;
+                    summary.transactionCount += delta.transactionCount;
+                    if (!Number.isSafeInteger(summary.digitalCents) || !Number.isSafeInteger(summary.transactionCount) || summary.transactionCount < 0) {
+                        tx.abort();
+                        return;
+                    }
+                    if (summary.transactionCount === 0)
+                        store.delete(account);
+                    else
+                        store.put(summary);
+                }
+            };
+            allRequest.onerror = () => tx.abort();
+        };
+        countRequest.onerror = () => tx.abort();
+    }
+
     function adjustTransactionCount(tx, difference) {
         if (!difference)
             return;
@@ -451,7 +497,7 @@ var WalletStorage;
             tx.abort();
             return transactionCompletion(tx, "Restore transaction failed.", "Restore was interrupted.");
         }
-        writeSummaryDeltas(tx, deltas);
+        writeBulkRestoreSummaryDeltas(tx, deltas);
         adjustTransactionCount(tx, items.length);
         if (importComplete || hasHistoricalData) {
             tx.objectStore(META).put({
