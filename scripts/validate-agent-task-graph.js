@@ -76,12 +76,28 @@ function validateIntegrationQueue(nodes, context) {
     if (!pr) staleReasons.push("pull request record is missing");
     else {
       if (pr.baseRef !== policy.targetBranch) staleReasons.push("pull request targets " + String(pr.baseRef) + " instead of " + policy.targetBranch);
+      if (pr.baseSha !== integration.baseSha) staleReasons.push("pull request base SHA changed");
       if (pr.headSha !== integration.headSha) staleReasons.push("pull request head SHA changed");
+      if (pr.headRef !== node.metadata.checkpoint.branch) staleReasons.push("pull request branch does not match the task checkpoint");
       if (pr.state !== "open" && integration.status !== "merged") staleReasons.push("pull request is not open");
       if (integration.status !== "merged" && pr.draft === true) staleReasons.push("pull request is draft");
       if (integration.status !== "merged" && pr.mergeable !== true) staleReasons.push("pull request is not confirmed mergeable");
     }
     if (typeof targetSha === "string" && integration.baseSha !== targetSha) staleReasons.push("target branch SHA changed");
+    if (pr && pr.state === "open") {
+      if (pr.changedPathsComplete !== true || !Array.isArray(pr.changedPaths)) {
+        errors.push(prefix + "requires a complete pull-request changed-file list");
+      } else {
+        const reservations = Array.isArray(node.metadata.writeSet) ? node.metadata.writeSet : [];
+        for (const changedPath of pr.changedPaths) {
+          if (!safeWritePath(changedPath)) {
+            errors.push(prefix + "contains an unsafe pull-request changed path " + String(changedPath));
+          } else if (!reservations.some(reserved => safeWritePath(reserved) && pathsOverlap(changedPath, reserved))) {
+            errors.push(prefix + "changed path is outside its reserved write set: " + changedPath);
+          }
+        }
+      }
+    }
     const blockers = Array.isArray(integration.blockers) ? integration.blockers : [];
     if (integration.status === "blocked" && blockers.length === 0) errors.push(prefix + "blocked status requires at least one blocker");
     if (integration.status === "queued" && (integration.eligible !== false || integration.mergeGate === "held")) errors.push(prefix + "queued status must be ineligible with a free or released gate");
