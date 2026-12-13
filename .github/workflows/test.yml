@@ -59,7 +59,12 @@ jobs:
                 require(path.resolve('scripts/ci-change-scope.js'));
               let resolved;
               if (context.eventName === 'pull_request') {
-                const pull = context.payload.pull_request;
+                const pullResponse = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: context.payload.pull_request.number
+                });
+                const pull = pullResponse.data;
                 const files = await github.paginate(github.rest.pulls.listFiles, {
                   owner: context.repo.owner,
                   repo: context.repo.repo,
