@@ -43,12 +43,26 @@ function readAllowedAssets(root) {
     throw new Error("agent-repo.json pages.assets must be a non-empty array.");
   }
 
+  const forbiddenFiles = new Set([
+    "agent-repo.json",
+    "AGENTS.md",
+    "AGENTS.index.json",
+    "CORE_RULES.md",
+    "README.md",
+    "existing-google-sheets-wallet-money-tracker-formula.txt"
+  ]);
+  const forbiddenDirectories = [".github", "src", "tests", "scripts", "types", "node_modules", "_site"];
   const allowed = new Map();
   for (const relativePath of assets) {
     const segments = typeof relativePath === "string" ? relativePath.split("/") : [];
-    if (!relativePath || path.isAbsolute(relativePath) || relativePath.includes("\\") ||
+    if (typeof relativePath !== "string" || !relativePath || path.isAbsolute(relativePath) || relativePath.includes("\\") ||
         segments.some(segment => !segment || segment === "." || segment === "..")) {
       throw new Error("Unsafe Pages asset path: " + relativePath);
+    }
+    if (forbiddenFiles.has(relativePath) || forbiddenDirectories.some(directory =>
+      relativePath === directory || relativePath.startsWith(directory + "/")
+    )) {
+      throw new Error("Repository-only or private path cannot be served: " + relativePath);
     }
 
     const target = path.resolve(root, relativePath);
@@ -75,6 +89,7 @@ function readAllowedAssets(root) {
     }
     allowed.set(normalized, actualPath);
   }
+  if (!allowed.has("index.html")) throw new Error("Pages allowlist must include index.html.");
   return allowed;
 }
 
