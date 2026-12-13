@@ -69,6 +69,7 @@ test("rejects empty or malformed transaction boundary values before persistence"
   await assert.rejects(h.controller.createTransaction({ date: "2026-12-13", description: " ", movements: [movement("Wallet", 1)] }), /description/);
   await assert.rejects(h.controller.createTransaction({ date: "", description: "Lunch", movements: [movement("Wallet", 1)] }), /date/);
   await assert.rejects(h.controller.createTransaction({ date: "2026-12-13", description: "Lunch", movements: [] }), /at least one/);
+  await assert.rejects(h.controller.createTransaction({ date: "2026-12-13", description: "Lunch", movements: [movement("Wallet", 0)] }), /Enter a cash denomination or digital amount/);
   assert.equal(h.calls.saves.length, 0);
   assert.equal(h.calls.refreshes, 0);
 });
