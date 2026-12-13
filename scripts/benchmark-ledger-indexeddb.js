@@ -332,7 +332,9 @@ async function run() {
         let canonicalAccountAllIds = null;
         let canonicalRecentIds = null;
         let canonicalTotals = null;
-        const candidateKinds = ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"];
+        const candidateKinds = count === 100000
+          ? ["legacy", "indexed"]
+          : ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"];
         for (const kind of candidateKinds) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
