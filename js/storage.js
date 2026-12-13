@@ -7,6 +7,24 @@ var WalletStorage;
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
     let database;
+    async function requestPersistentStorage(storageManager = typeof navigator === "undefined" ? undefined : navigator.storage) {
+        if (!storageManager || typeof storageManager.persist !== "function" ||
+            typeof storageManager.persisted !== "function") {
+            return { supported: false, persisted: false };
+        }
+        try {
+            let persisted = await storageManager.persisted();
+            if (!persisted) {
+                await storageManager.persist();
+                persisted = await storageManager.persisted();
+            }
+            return { supported: true, persisted };
+        }
+        catch {
+            return { supported: true, persisted: false };
+        }
+    }
+    WalletStorage.requestPersistentStorage = requestPersistentStorage;
     let resolveDateKey = value => String(value ?? "");
     function requireDatabase() {
         if (!database)
@@ -277,28 +295,6 @@ var WalletStorage;
         });
     }
     WalletStorage.getTransaction = getTransaction;
-    function getTransactionsByIds(ids) {
-        if (!ids.length)
-            return Promise.resolve([]);
-        return new Promise((resolve, reject) => {
-            const tx = requireDatabase().transaction(STORE, "readonly");
-            const store = tx.objectStore(STORE);
-            const results = [];
-            let remaining = ids.length;
-            for (const id of ids) {
-                const request = store.get(id);
-                request.onsuccess = () => {
-                    if (request.result)
-                        results.push(request.result);
-                    remaining--;
-                    if (remaining === 0)
-                        resolve(results);
-                };
-                request.onerror = () => reject(request.error);
-            }
-        });
-    }
-    WalletStorage.getTransactionsByIds = getTransactionsByIds;
     function getAccountSummaries() {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(ACCOUNT_SUMMARIES, "readonly").objectStore(ACCOUNT_SUMMARIES).getAll();
@@ -437,34 +433,6 @@ var WalletStorage;
         return transactionCompletion(tx, "Historical import failed.", "Import was interrupted.");
     }
     WalletStorage.commitLegacyImport = commitLegacyImport;
-    function commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount) {
-        const tx = requireDatabase().transaction([STORE, META, ACCOUNT_SUMMARIES], "readwrite");
-        const transactions = tx.objectStore(STORE);
-        const deltas = new Map();
-        try {
-            for (const item of items) {
-                transactions.add(withIndexes(item));
-                addRecordDelta(deltas, item, 1);
-            }
-        }
-        catch {
-            tx.abort();
-            return transactionCompletion(tx, "Restore transaction failed.", "Restore was interrupted.");
-        }
-        writeSummaryDeltas(tx, deltas);
-        adjustTransactionCount(tx, items.length);
-        if (importComplete || hasHistoricalData) {
-            tx.objectStore(META).put({
-                key: "legacyImportComplete",
-                value: importComplete || { restoredAt: new Date().toISOString(), count: restoredCount, source: "JSON backup restore" }
-            });
-        }
-        if (hasHistoricalData || items.some(item => item.imported)) {
-            tx.objectStore(META).put({ key: "hasHistoricalData", value: true });
-        }
-        return transactionCompletion(tx, "Restore transaction failed.", "Restore was interrupted.");
-    }
-    WalletStorage.commitBackupRestore = commitBackupRestore;
     function restoreDeletedTransaction(item) {
         const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
         const transactions = tx.objectStore(STORE);

@@ -19,8 +19,8 @@ test("UI and PWA changes retain generated, type, browser, and Pages verification
   assert.equal(classifyChangedFiles(["service-worker.js", "manifest.json"]).scope, "ui");
 });
 
-test("financial storage and backup changes retain the full correctness and benchmark path", () => {
-  assert.equal(classifyChangedFiles(["src/storage.ts", "tests/backup-controller.test.js"]).scope, "storage");
+test("financial storage changes retain the full correctness and benchmark path", () => {
+  assert.equal(classifyChangedFiles(["src/storage.ts", "tests/data-validation.test.js"]).scope, "storage");
   assert.equal(classifyChangedFiles(["js/domain.js"]).scope, "storage");
 });
 
@@ -190,6 +190,6 @@ test("docs-only workflow plan keeps required fast checks and skips browser, benc
   assert.ok(regression, "required regression step must exist");
   assert.doesNotMatch(regression[1], /\bif:/, "required regression must run for every scope");
   assert.match(workflow, /- name: Run browser end-to-end test\n        if: steps\.classify\.outputs\.browser == 'true'/);
-  assert.match(workflow, /- name: Benchmark compact backup formats\n        if: steps\.classify\.outputs\.benchmarks == 'true'/);
+  assert.doesNotMatch(workflow, /Benchmark compact backup formats|benchmark-backup-format/);
   assert.match(workflow, /- name: Build and validate the Pages artifact\n        if: steps\.classify\.outputs\.pages == 'true'/);
 });

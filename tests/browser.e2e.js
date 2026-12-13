@@ -3,7 +3,6 @@ const { startDevServer } = require("../scripts/dev-server");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
@@ -136,14 +135,7 @@ async function main() {
     const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(dashboardOnboardingText)) throw new Error("The empty dashboard must not present spreadsheet-import instructions.");
     const fileInputs = page.locator('input[type="file"]');
-    if (await fileInputs.count() !== 1) throw new Error("A fresh wallet must expose only the dedicated backup-restore file input.");
-    const restoreInput = page.locator("#restoreFile");
-    if (await restoreInput.getAttribute("type") !== "file" || await restoreInput.getAttribute("multiple") !== null) throw new Error("Backup restore must be a single-file native backup picker.");
-    if (await restoreInput.isVisible()) throw new Error("The backup-restore file input must remain hidden behind the clearly labeled Restore backup action.");
-    const acceptedBackupTypes = (await restoreInput.getAttribute("accept") || "").split(",").map(value => value.trim().toLowerCase());
-    const allowedBackupTypes = [".wmt", ".gz", ".json", "application/gzip", "application/json"];
-    if (allowedBackupTypes.some(type => !acceptedBackupTypes.includes(type)) ||
-        acceptedBackupTypes.some(type => !allowedBackupTypes.includes(type))) throw new Error("Backup restore must accept only native .wmt/.gz/.json backup formats, never spreadsheet formats.");
+    if (await fileInputs.count() !== 0) throw new Error("The single-phone wallet must not expose portable import or backup file pickers.");
     if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
     const firstEntryCta = page.locator("#accountGrid .empty-state-action");
     if (await firstEntryCta.innerText() !== "Add first transaction") throw new Error("The empty wallet must expose a direct first-transaction action.");
@@ -154,11 +146,6 @@ async function main() {
     const addScreenOnboardingText = await page.locator("#addScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
-
-    if (await page.locator("#restoreButton").getAttribute("aria-label") !== "Restore backup" ||
-        await page.locator("#backupButton").getAttribute("aria-label") !== "Export backup") throw new Error("Backup recovery actions must remain clearly labeled as restore/export, not generic import.");
-    await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
-    await assertTouchTarget(page.locator("#backupButton"), "Export backup");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
@@ -210,6 +197,18 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     await endUxTask();
+    await page.waitForFunction(() => {
+      const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
+      return status === "On-device storage protected" || status === "On-device storage may be cleared";
+    });
+    const storageStatus = await page.evaluate(() => ({
+      label: document.querySelector("#storageStatusPill")?.getAttribute("aria-label"),
+      explanation: document.querySelector("#storageStatusPill")?.title || ""
+    }));
+    if (!storageStatus.explanation.includes("site data") ||
+        !["On-device storage protected", "On-device storage may be cleared"].includes(storageStatus.label)) {
+      throw new Error("The wallet must expose the actual browser persistence status and its data-loss limitations.");
+    }
     const initialStorageState = await page.evaluate(async () => ({
       fullLedgerReads: window.__fullLedgerReads,
       count: await WalletStorage.getTransactionCount(),
@@ -424,101 +423,11 @@ async function main() {
     await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
     await endUxTask();
 
-    const downloadPromise = page.waitForEvent("download");
-    if (!(await page.evaluate(() => typeof window.WalletBackupController?.create === "function"))) throw new Error("The typed backup controller did not load.");
-    await page.locator("#backupButton").click();
-    const download = await downloadPromise;
-    const backupPath = path.join(require("node:os").tmpdir(), download.suggestedFilename());
-    await download.saveAs(backupPath);
-    const backup = JSON.parse(zlib.gunzipSync(fs.readFileSync(backupPath)).toString("utf8"));
-    if (backup.app !== "Wallet Money Tracker" || backup.version !== 2 || backup.transactions.length !== 2) throw new Error("Exported backup does not contain both saved transactions.");
+    await page.reload();
+    await page.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
+    await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await page.evaluate(installUxInstrumentation);
 
-    const restoreContext = await browser.newContext({ serviceWorkers: "block" });
-    const restorePage = await restoreContext.newPage();
-    await restorePage.setViewportSize({ width: 360, height: 800 });
-    const restoreErrors = [];
-    restorePage.on("pageerror", error => restoreErrors.push(error.message));
-    await restorePage.goto("http://127.0.0.1:4173");
-    await restorePage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    restorePage.once("dialog", dialog => dialog.accept());
-    await restorePage.locator("#restoreFile").setInputFiles(backupPath);
-    await restorePage.locator("#transactionCount").getByText("2 transactions").waitFor();
-    await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
-    await restorePage.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
-    if (!(await restorePage.locator("#totalBalance").innerText()).includes("125.00")) throw new Error("Restored backup did not reconstruct the expected balance.");
-
-    restorePage.once("dialog", dialog => dialog.accept());
-    await restorePage.locator("#restoreFile").setInputFiles(backupPath);
-    await restorePage.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("0 transaction(s) restored"));
-    if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Restoring identical records created duplicates.");
-
-    const conflictingBackup = { ...backup, transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[2] += " conflict"; return tuple; }) };
-    const conflictPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-conflict.wmt.gz");
-    fs.writeFileSync(conflictPath, zlib.gzipSync(JSON.stringify(conflictingBackup)));
-    const conflictDialog = restorePage.waitForEvent("dialog").then(async dialog => { const message = dialog.message(); await dialog.accept(); return message; });
-    await restorePage.locator("#restoreFile").setInputFiles(conflictPath);
-    const conflictMessage = await conflictDialog;
-    fs.unlinkSync(conflictPath);
-    if (!/id conflict/i.test(conflictMessage)) throw new Error("Restore did not reject a conflicting transaction ID.");
-    if (!(await restorePage.locator("#transactionCount").innerText()).includes("2 transactions")) throw new Error("Conflicting restore partially changed the database.");
-    if (restoreErrors.length) throw new Error("Restore browser errors: " + restoreErrors.join("; "));
-    await restorePage.reload();
-    await restorePage.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
-    await restoreContext.close();
-
-    const historicalBackup = {
-      ...backup,
-      transactions: backup.transactions.map((record, index) => { const tuple = [...record]; if (index === 0) tuple[1] = "Sun, Jan 4"; return tuple; })
-    };
-    const historicalPath = path.join(require("node:os").tmpdir(), "wallet-money-tracker-historical-date.wmt.gz");
-    fs.writeFileSync(historicalPath, zlib.gzipSync(JSON.stringify(historicalBackup)));
-    const historicalContext = await browser.newContext({ serviceWorkers: "block" });
-    const historicalPage = await historicalContext.newPage();
-    await historicalPage.goto("http://127.0.0.1:4173");
-    await historicalPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    historicalPage.once("dialog", dialog => dialog.accept());
-    await historicalPage.locator("#restoreFile").setInputFiles(historicalPath);
-    await historicalPage.locator("#transactionCount").getByText("2 transactions").waitFor();
-    await historicalPage.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await tapAndFill(historicalPage.locator("#dateFromFilter"), "2026-01-04");
-    await tapAndFill(historicalPage.locator("#dateToFilter"), "2026-01-04");
-    await historicalPage.locator("#dateToFilter").dispatchEvent("change");
-    await historicalPage.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
-    const historicalMatches = historicalPage.locator("#ledgerTransactions .transaction-item");
-    if (await historicalMatches.count() !== 1) throw new Error("A restored yearless historical date was not included in its 2026 calendar-date range.");
-    await historicalMatches.getByText(historicalBackup.transactions[0][2]).waitFor();
-    if (!(await historicalMatches.innerText()).includes("Sun, Jan 4")) throw new Error("Date filtering rewrote the original historical date label.");
-    fs.unlinkSync(historicalPath);
-    await historicalContext.close();
-
-    const raceContext = await browser.newContext({ serviceWorkers: "block" });
-    const raceTargetPage = await raceContext.newPage();
-    const concurrentWriterPage = await raceContext.newPage();
-    await raceTargetPage.goto("http://127.0.0.1:4173");
-    await concurrentWriterPage.goto("http://127.0.0.1:4173");
-    await raceTargetPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    await concurrentWriterPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    const raceFailure = raceTargetPage.waitForEvent("dialog").then(async confirmation => {
-      const confirmationText = confirmation.message();
-      const concurrentRecord = await concurrentWriterPage.evaluate(({ tuple, accounts }) => { const item = WalletDomain.validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "synthetic", accounts, transactions: [tuple] }, [1000,500,200,100,50,20,10,5,1])[0]; item.description = "Concurrent conflicting record"; return item; }, { tuple: backup.transactions[1], accounts: backup.accounts });
-      await concurrentWriterPage.evaluate(record => WalletStorage.saveTransaction(record), concurrentRecord);
-      const failurePromise = raceTargetPage.waitForEvent("dialog");
-      await confirmation.accept();
-      const failure = await failurePromise;
-      const message = failure.message();
-      await failure.accept();
-      return { confirmationText, message };
-    });
-    await raceTargetPage.locator("#restoreFile").setInputFiles(backupPath);
-    const raceResult = await raceFailure;
-    if (!/Backup contains 2 transactions/.test(raceResult.confirmationText)) throw new Error("Restore did not reach the expected confirmation stage.");
-    if (!/restore failed/i.test(raceResult.message)) throw new Error("A concurrent ID collision did not fail restore: " + raceResult.message);
-    await raceTargetPage.reload();
-    await raceTargetPage.locator("#transactionCount").getByText("1 transactions").waitFor();
-    await raceTargetPage.locator("#recentTransactions").getByText("Concurrent conflicting record").waitFor();
-    if (await raceTargetPage.locator("#recentTransactions").getByText("E2E edited opening balance").count()) throw new Error("Restore partially committed records before a concurrent ID collision.");
-    await raceContext.close();
-    fs.unlinkSync(backupPath);
 
 
     await page.evaluate(() => {
@@ -629,12 +538,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v49");
+      const current = await caches.open("wallet-money-tracker-v50");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
-    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v49")) throw new Error("The expected app-shell cache was not created.");
+    const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+    if (!cachedShell.names.includes("wallet-money-tracker-v50")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
@@ -912,7 +821,7 @@ async function main() {
       afterConfirmations: transferAfter.confirmations,
       valuedMovementConfirmations: valuedMovementTask.confirmations
     }) + "\n");
-    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
+    process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
     if (devContext) await devContext.close();
     if (devServer) await devServer.close();

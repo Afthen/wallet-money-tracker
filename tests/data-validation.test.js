@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateBackup, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode, createBackupV2 } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -37,25 +37,6 @@ test("preserves numeric and currency parser semantics", () => {
   assert.equal(moneyNumber("Infinity"), 0);
 });
 
-test("accepts supported backup and preserves arbitrary partition names and grouped movements", () => {
-  const records = validateBackup(createBackupV2([validRecord()], "2026-12-12T00:00:00.000Z"));
-  assert.equal(records.length, 1);
-  assert.equal(records[0].entries[0].account, "Cash envelope / travel");
-  assert.equal(records[0].entries.length, 2);
-  assert.equal(records[0].entries[0].amount, 62.5);
-  assert.equal(transactionNet(records[0]), 0);
-});
-
-test("rejects unsupported backup schema", () => {
-  assert.throws(() => validateBackup({ app: "Other", version: 2, exportedAt: "now", accounts: [], transactions: [] }), /supported/);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), /supported/);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 2, exportedAt: "now", accounts: [], transactions: {} }), /supported/);
-});
-
-test("rejects duplicate transaction ids before restore can write anything", () => {
-  assert.throws(() => validateBackup(createBackupV2([validRecord(), validRecord()], "2026-12-12T00:00:00.000Z")), /duplicate/);
-});
-
 test("rejects non-object transactions and invalid movement records", () => {
   assert.throws(() => validateTransactionRecord(null), /transaction must be an object/);
   assert.throws(() => validateTransactionRecord([]), /transaction must be an object/);
@@ -87,7 +68,6 @@ test("rejects missing fields, malformed denominations, and non-finite amounts", 
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: null }] }), /finite/);
   const unsafeCashCounts = [Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0];
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] }), /safe integer range/);
-  assert.throws(() => validateBackup(createBackupV2([validRecord({ entries: [{ account: "x", counts: unsafeCashCounts, digital: 0 }] })], "2026-12-12T00:00:00.000Z")), /safe integer range/);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: Number.MAX_VALUE }] }), /safe precision range/);
   assert.throws(() => validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.001 }] }), /whole cents/);
   assert.equal(validateTransactionRecord({ ...validRecord(), entries: [{ account: "x", counts: Array(9).fill(0), digital: 0.29 }] }).entries[0].amount, 0.29);
@@ -109,57 +89,6 @@ test("preserves imported history metadata during validation", () => {
   assert.equal(checked.imported, true);
   assert.equal(checked.sourceRow, 27);
   assert.equal(checked.sourceNetAmount, 40);
-});
-
-test("backup validation accepts an empty version-two backup and rejects obsolete version one", () => {
-  assert.deepEqual(validateBackup(createBackupV2([], "2026-12-12T00:00:00.000Z")), []);
-  assert.throws(() => validateBackup({ app: "Wallet Money Tracker", version: 1, transactions: [] }), /version 2/);
-});
-
-test("restore equality is independent of nested object property order", () => {
-  const record = validRecord();
-  const reordered = Object.fromEntries(Object.entries(record).reverse());
-  reordered.entries = record.entries.map(entry => Object.fromEntries(Object.entries(entry).reverse()));
-  const plan = planBackupRestore([record], [reordered]);
-  assert.equal(plan.skipped, 1);
-  assert.deepEqual(plan.toAdd, []);
-});
-
-test("restore planning skips identical ids and adds only new records", () => {
-  const existing = [validRecord()];
-  const incoming = [validRecord(), validRecord({ id: "t-2", description: "New entry" })];
-  const plan = planBackupRestore(existing, incoming);
-  assert.equal(plan.skipped, 1);
-  assert.deepEqual(plan.toAdd.map(record => record.id), ["t-2"]);
-});
-
-test("restore planning ignores rebuildable IndexedDB index projections", () => {
-  const incoming = validRecord();
-  const stored = {
-    ...incoming,
-    dateKey: "2026-12-12",
-    accountDateKeys: ["00570061006c006c0065007400|2026-12-12"],
-    sortKey: "1|2026-12-12T07:00:00.000Z",
-    entries: incoming.entries.map(entry => ({ ...entry, amount: 999 }))
-  };
-  const plan = planBackupRestore([stored], [incoming]);
-  assert.equal(plan.skipped, 1);
-  assert.deepEqual(plan.toAdd, []);
-});
-
-test("legacy import merge planning protects existing local records from ID collisions", () => {
-  const existing = [validRecord({ id: "legacy-1", description: "Local record" })];
-  const incoming = [validRecord({ id: "legacy-1", description: "Different imported row" })];
-  assert.throws(() => planBackupRestore(existing, incoming), /id conflict/);
-  const same = planBackupRestore([validRecord({ id: "legacy-1" })], [validRecord({ id: "legacy-1" })]);
-  assert.equal(same.toAdd.length, 0);
-  assert.equal(same.skipped, 1);
-});
-
-test("restore planning rejects conflicting ids without producing a write plan", () => {
-  const existing = [validRecord()];
-  const conflict = validRecord({ description: "Different transaction" });
-  assert.throws(() => planBackupRestore(existing, [conflict]), /id conflict/);
 });
 
 test("reconciles grouped movements from a synthetic spreadsheet fixture", () => {
@@ -664,4 +593,39 @@ test("new transaction construction uses the existing runtime validator", () => {
     [{ account: "Wallet", counts: [0], digital: 1, amount: 1 }],
     "2026-12-12T07:00:00.000Z"
   ), /must contain exactly nine denomination counts/);
+});
+
+
+test("persistent storage capability handles grant, denial, prior grant, unsupported APIs, and rejection", async () => {
+  const request = globalThis.WalletStorage.requestPersistentStorage;
+  assert.deepEqual(await request(undefined), { supported: false, persisted: false });
+
+  let granted = false;
+  let requestCount = 0;
+  const grantedStatus = await request({
+    persisted: async () => granted,
+    persist: async () => { requestCount++; granted = true; return true; }
+  });
+  assert.deepEqual(grantedStatus, { supported: true, persisted: true });
+  assert.equal(requestCount, 1);
+
+  let deniedRequests = 0;
+  const deniedStatus = await request({
+    persisted: async () => false,
+    persist: async () => { deniedRequests++; return false; }
+  });
+  assert.deepEqual(deniedStatus, { supported: true, persisted: false });
+  assert.equal(deniedRequests, 1);
+
+  let redundantRequests = 0;
+  const existingGrant = await request({
+    persisted: async () => true,
+    persist: async () => { redundantRequests++; return true; }
+  });
+  assert.deepEqual(existingGrant, { supported: true, persisted: true });
+  assert.equal(redundantRequests, 0);
+
+  assert.deepEqual(await request({ persisted: async () => false }), { supported: false, persisted: false });
+  assert.deepEqual(await request({ persisted: async () => { throw new Error("storage unavailable"); }, persist: async () => true }), { supported: true, persisted: false });
+  assert.deepEqual(await request({ persisted: async () => false, persist: async () => { throw new Error("request rejected"); } }), { supported: true, persisted: false });
 });

@@ -22,15 +22,10 @@ const STORAGE_EXACT = new Set([
   "js/storage.js",
   "src/cash-reconciliation.ts",
   "js/domain.js",
-  "src/backup-controller.ts",
-  "js/backup-controller.js",
   "src/transaction-controller.ts",
   "js/transaction-controller.js",
-  "scripts/benchmark-backup-format.js",
   "scripts/benchmark-ledger-architecture.js",
   "scripts/benchmark-ledger-indexeddb.js",
-  "tests/backup-controller.test.js",
-  "tests/backup-format.test.js",
   "tests/data-validation.test.js",
   "tests/transaction-controller.test.js",
   "tests/ledger-architecture-benchmark.test.js"
@@ -53,7 +48,7 @@ const UI_EXACT = new Set([
 
 const DOC_PATTERN = /\.(?:md|mdx|rst|adoc|txt)$/i;
 const UI_PREFIXES = ["css/", "icons/", "src/view.ts", "src/movement-form.ts", "src/ui-controller.ts", "src/reconciliation-controller.ts"];
-const STORAGE_PREFIXES = ["src/storage/", "src/backup/", "src/transactions/"];
+const STORAGE_PREFIXES = ["src/storage/", "src/transactions/"];
 const MAX_COMPARE_FILES = 300;
 
 function safePath(value) {
@@ -128,7 +123,7 @@ function classifyChangedFiles(changedFiles) {
     STORAGE_EXACT.has(file) ||
     STORAGE_PREFIXES.some(prefix => file.startsWith(prefix))
   )) {
-    return { scope: "storage", reason: "ledger, backup, or financial-data behavior changed" };
+    return { scope: "storage", reason: "ledger or financial-data behavior changed" };
   }
 
   if (paths.some(file =>
