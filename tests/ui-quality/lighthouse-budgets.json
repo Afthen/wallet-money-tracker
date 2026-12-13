@@ -1,7 +1,35 @@
 {
   "schemaVersion": 1,
-  "status": "baseline-pending",
+  "status": "enforced",
   "runs": 3,
-  "thresholds": null,
-  "note": "Do not invent blocking thresholds. Collect three-run medians on the pinned ubuntu-24.04/Playwright Chromium environment, then record justified thresholds and switch status to enforced. TBT is a lab metric, not field INP."
+  "thresholds": {
+    "performance": {
+      "min": 0.95,
+      "max": 1
+    },
+    "accessibility": {
+      "min": 0.95,
+      "max": 1
+    },
+    "bestPractices": {
+      "min": 0.95,
+      "max": 1
+    },
+    "lcpMs": {
+      "max": 2000
+    },
+    "cls": {
+      "max": 0.05
+    },
+    "tbtMs": {
+      "max": 200
+    },
+    "fcpMs": {
+      "max": 1500
+    },
+    "transferBytes": {
+      "max": 200000
+    }
+  },
+  "note": "Measured baseline: three pinned ubuntu-24.04/Playwright Chromium 1.58.0 mobile-form-factor runs; median Performance/Accessibility/Best Practices 1.00, LCP 124.34ms, CLS 0.0092, TBT 0ms, FCP 94.08ms, transfer 151,083 bytes. Each run and the median must satisfy thresholds. TBT is a lab metric, not field INP."
 }
