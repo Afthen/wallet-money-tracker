@@ -73,6 +73,7 @@ test("rejects unsafe or duplicate allowlist entries before listening", async t =
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets: ["../secret.txt"] } }));
   await assert.rejects(startDevServer({ root, host: "127.0.0.1", port: 0 }), /Unsafe Pages asset path/);
+  await fs.writeFile(path.join(root, "index.html"), "test");
   await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets: ["index.html", "index.html"] } }));
   await assert.rejects(startDevServer({ root, host: "127.0.0.1", port: 0 }), /Duplicate Pages asset path/);
 });
