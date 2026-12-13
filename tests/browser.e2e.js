@@ -133,6 +133,16 @@ async function main() {
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
+    const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
+    if (/\\b(spreadsheet|csv|excel|xlsx|tsv)\\b/i.test(dashboardOnboardingText)) throw new Error("The empty dashboard must not present spreadsheet-import instructions.");
+    const fileInputs = page.locator('input[type="file"]');
+    if (await fileInputs.count() !== 1) throw new Error("A fresh wallet must expose only the dedicated backup-restore file input.");
+    const restoreInput = page.locator("#restoreFile");
+    if (await restoreInput.isVisible()) throw new Error("The backup-restore file input must remain hidden behind the clearly labeled Restore backup action.");
+    const acceptedBackupTypes = (await restoreInput.getAttribute("accept") || "").split(",").map(value => value.trim().toLowerCase());
+    const allowedBackupTypes = [".wmt", ".gz", ".json", "application/gzip", "application/json"];
+    if (allowedBackupTypes.some(type => !acceptedBackupTypes.includes(type)) ||
+        acceptedBackupTypes.some(type => !allowedBackupTypes.includes(type))) throw new Error("Backup restore must accept only native .wmt/.gz/.json backup formats, never spreadsheet formats.");
     if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
     const firstEntryCta = page.locator("#accountGrid .empty-state-action");
     if (await firstEntryCta.innerText() !== "Add first transaction") throw new Error("The empty wallet must expose a direct first-transaction action.");
@@ -140,6 +150,8 @@ async function main() {
     await firstEntryCta.click();
     if (!(await page.locator("#addScreen").evaluate(element => element.classList.contains("active")))) throw new Error("The empty-state action did not open transaction entry.");
     if (!(await page.locator("#transactionForm").isVisible())) throw new Error("The first-transaction form is not visible after using the empty-state action.");
+    const addScreenOnboardingText = await page.locator("#addScreen").innerText();
+    if (/\\b(spreadsheet|csv|excel|xlsx|tsv)\\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
