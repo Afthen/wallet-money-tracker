@@ -1,0 +1,102 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { startDevServer } = require("../dev-server");
+
+const root = path.resolve(__dirname, "../..");
+const output = path.join(root, "artifacts", "ui-quality", "accessibility.json");
+
+async function main() {
+  fs.mkdirSync(path.dirname(output), { recursive: true });
+  const server = await startDevServer({ root, host: "localhost", port: 0 });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    locale: "en-PH",
+    timezoneId: "Asia/Manila",
+    colorScheme: "light",
+    reducedMotion: "reduce"
+  });
+  const page = await context.newPage();
+  const report = { commit: process.env.GITHUB_SHA || null, scans: [], blockingViolations: [], advisoryViolations: [] };
+  const scan = async name => {
+    const result = await page.evaluate(async () => window.axe.run(document, {
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }
+    }));
+    const record = {
+      state: name,
+      violations: result.violations.map(item => ({
+        id: item.id,
+        impact: item.impact,
+        help: item.help,
+        helpUrl: item.helpUrl,
+        nodes: item.nodes.map(node => ({ target: node.target, summary: node.failureSummary }))
+      }))
+    };
+    report.scans.push(record);
+    for (const violation of record.violations) {
+      const target = ["critical", "serious"].includes(violation.impact)
+        ? report.blockingViolations : report.advisoryViolations;
+      target.push({ state: name, ...violation });
+    }
+  };
+
+  try {
+    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    await scan("dashboard-empty");
+
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await scan("add-empty");
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await scan("activity-empty");
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await scan("partitions-empty");
+
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("Accessibility test transaction");
+    await page.locator("#dateInput").fill("2026-01-02");
+    const movement = page.locator("#movementRows .movement-card").first();
+    await movement.locator(".account-input").fill("Accessibility wallet");
+    await movement.locator(".digital-input").fill("100");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#toast").waitFor({ state: "visible" }).catch(() => {});
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await scan("dashboard-populated");
+
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator('#allAccounts [data-open-partition="Accessibility wallet"]').click();
+    await page.locator("#partitionDetailScreen.active").waitFor();
+    await scan("partition-detail");
+    await page.locator("#partitionReconcileButton").click();
+    await page.locator("#reconcileDialog[open]").waitFor();
+    await scan("cash-reconciliation-dialog");
+    await page.locator("#closeReconcile").click();
+
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions [data-edit]").first().click();
+    await page.locator("#editDialog[open]").waitFor();
+    await scan("transaction-edit-dialog");
+
+    report.passed = report.blockingViolations.length === 0;
+    fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
+    if (!report.passed) {
+      process.stderr.write("Accessibility gate found " + report.blockingViolations.length + " critical/serious WCAG violations. See artifacts/ui-quality/accessibility.json.\n");
+      process.exitCode = 1;
+    } else {
+      process.stdout.write("Accessibility gate passed with " + report.advisoryViolations.length + " moderate/minor advisory findings.\n");
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+    await server.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write((error.stack || error.message) + "\n");
+  process.exitCode = 1;
+});
