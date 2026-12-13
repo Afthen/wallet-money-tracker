@@ -174,7 +174,7 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 
 ## 10.8 Serialized target-branch merge queue
 - Candidate state is recorded on the owning task issue in its `agent-task:v1` `integration` object. Do not create a second list of candidate records. `agent-merge-queue.json` is policy/configuration only.
-- Required candidate fields: `pullRequest`, `targetBranch`, exact 40-character `baseSha` and `headSha`, `status`, `eligible`, `blockers`, `nextTransition`, `mergeGate`, exact-head `checks`, and `reviewState`.
+- Required candidate fields: `pullRequest`, `targetBranch`, full 40- or 64-character `baseSha` and `headSha`, `status`, `eligible`, `blockers`, `nextTransition`, `mergeGate`, exact-head `checks`, and `reviewState`.
 - Before eligibility, fetch the complete PR changed-file inventory; every changed path must be covered by that issue's reserved write set, and the PR base/head/branch must exactly match the candidate record. An incomplete file inventory fails closed.
 - Statuses are `blocked`, `queued`, `eligible`, `held`, and `merged`. Gate states are `free`, `held`, and `released`. The validator enforces at most one held gate for `main`.
 - A candidate is eligible only when its PR is open, targets `main`, is not draft, is mergeable, its recorded base SHA equals the current `main` SHA, its head SHA equals the current PR head, all required checks are successful on that exact head, dependencies are closed, blockers are empty, review threads are resolved, and no review requests changes.
