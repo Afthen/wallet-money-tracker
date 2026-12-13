@@ -160,3 +160,17 @@
 .movement-card .digital-field input{display:block;width:100%;height:48px;margin-top:6px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:600 17px system-ui;font-variant-numeric:tabular-nums}
 .movement-tab:focus-visible,.denom-stepper button:focus-visible,.denom-stepper input:focus-visible{outline:3px solid rgba(49,94,232,.28);outline-offset:2px}
 @media(min-width:760px){.movement-tabs{max-width:100%}.movement-card .denom-grid{max-width:520px}}
+
+
+/* Ledger-derived zero-position history stays discoverable without occupying the active partition grid. */
+.inactive-partitions{grid-column:1/-1;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:14px;background:#f8faff;overflow:hidden}
+.inactive-partitions>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 14px;cursor:pointer;list-style:none;color:var(--muted);font-size:11px;font-weight:700}
+.inactive-partitions>summary::-webkit-details-marker{display:none}
+.inactive-partitions>summary::after{content:"⌄";margin-left:auto;color:var(--muted);font-size:16px;transition:transform .15s}
+.inactive-partitions[open]>summary::after{transform:rotate(180deg)}
+.inactive-partitions>summary:focus-visible{outline:3px solid rgba(49,94,232,.35);outline-offset:-3px}
+.inactive-count{min-width:22px;height:22px;display:inline-grid;place-items:center;border-radius:11px;background:#edf2fa;color:var(--ink);font-size:10px;font-variant-numeric:tabular-nums}
+.inactive-partition-list{display:grid;grid-template-columns:1fr;gap:8px;padding:0 10px 10px}
+.inactive-partition-list .account-detail{background:#fff}
+@media(min-width:760px){.inactive-partition-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.inactive-partition-list{grid-template-columns:repeat(3,minmax(0,1fr))}}

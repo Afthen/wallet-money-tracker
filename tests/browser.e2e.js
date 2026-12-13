@@ -653,6 +653,59 @@ async function main() {
       throw new Error("The replacement toast did not expire after its own duration.");
     }
 
+    await beginUxTask("zero-position-partition-history-and-reactivation");
+    const moneyValue = value => Number(value.replace(/[^\\d.-]/g, ""));
+    const balanceBeforeDormantTransfers = moneyValue(await page.locator("#totalBalance").innerText());
+    const cashBeforeDormantTransfers = moneyValue(await page.locator("#totalCashBalance").innerText());
+    const digitalBeforeDormantTransfers = moneyValue(await page.locator("#totalDigitalBalance").innerText());
+    const submitDormantTransfer = async (description, source, destination, amount) => {
+      await page.locator('[data-screen="addScreen"]').click();
+      await tapAndFill(page.locator("#descriptionInput"), description);
+      await page.locator("#guidedTransferButton").click();
+      await tapAndFill(page.locator("#transferSource"), source);
+      await tapAndFill(page.locator("#transferDestination"), destination);
+      await tapAndFill(page.locator("#transferAmount"), amount);
+      await page.locator("#applyTransferButton").click();
+      await page.locator('#transactionForm button[type="submit"]').click();
+      await page.locator("#recentTransactions").getByText(description).waitFor();
+    };
+    await submitDormantTransfer("E2E dormant transfer out", "Everyday wallet", "Dormant", "100");
+    await submitDormantTransfer("E2E dormant transfer back", "Dormant", "Everyday wallet", "100");
+    await page.locator('[data-screen="accountsScreen"]').click();
+    const inactiveSection = page.locator("#allAccounts details.inactive-partitions");
+    await inactiveSection.waitFor();
+    if (await inactiveSection.evaluate(element => element.open)) throw new Error("Inactive / history must be collapsed by default.");
+    if (!(await inactiveSection.locator("summary").innerText()).includes("Inactive / history")) throw new Error("Inactive partition history must have a clear section label.");
+    if (await page.locator('#accountGrid [data-open-partition="Dormant"]').count() !== 0) throw new Error("A zero-position historical partition must not appear in the active dashboard grid.");
+    if (await page.locator("#accountCount").innerText() !== "2 partitions") throw new Error("The dashboard partition count must exclude zero-position history.");
+    if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Hiding a zero-position partition changed the wallet total.");
+    if (Math.abs(moneyValue(await page.locator("#totalCashBalance").innerText()) - cashBeforeDormantTransfers) > 0.001 ||
+        Math.abs(moneyValue(await page.locator("#totalDigitalBalance").innerText()) - digitalBeforeDormantTransfers) > 0.001) {
+      throw new Error("Balanced transfers changed aggregate cash or digital totals.");
+    }
+    await inactiveSection.locator("summary").click();
+    await page.locator('#allAccounts [data-open-partition="Dormant"]').click();
+    await page.locator("#partitionDetailScreen.active").waitFor();
+    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("0.00")) throw new Error("The inactive partition's historical detail should remain accessible at zero balance.");
+    await page.locator("#partitionActivity").getByText("E2E dormant transfer out").waitFor();
+    await page.locator("#partitionActivity").getByText("E2E dormant transfer back").waitFor();
+    await page.locator("#partitionSeeAll").click();
+    await page.locator("#ledgerScreen.active").waitFor();
+    if (!(await page.locator("#accountFilters .selected").innerText()).includes("Dormant")) throw new Error("Inactive partition history must retain its account filter.");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2);
+    await submitDormantTransfer("E2E dormant reactivation", "Dormant", "Everyday wallet", "25");
+    await page.locator('[data-screen="accountsScreen"]').click();
+    if (await page.locator("#allAccounts details.inactive-partitions").count() !== 0) throw new Error("A reactivated partition remained in inactive history.");
+    await page.locator('[data-screen="dashboardScreen"]').click();
+    await page.locator('#accountGrid [data-open-partition="Dormant"]').waitFor();
+    if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
+    if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Balanced reactivation transfer changed the aggregate wallet total.");
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator('#accountFilters [data-account="dormant"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 3);
+    await page.locator('#accountFilters [data-account="all"]').click();
+    await endUxTask();
+
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
     const offlineErrors = [];
@@ -718,12 +771,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v53");
+      const current = await caches.open("wallet-money-tracker-v54");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v53")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
+    if (!cachedShell.names.includes("wallet-money-tracker-v54")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
@@ -937,11 +990,12 @@ async function main() {
     await largeHistoryPage.goto("http://127.0.0.1:4173");
     try {
       // This one-time atomic v2→v3 upgrade gets a measured 60s budget for 50k records.
-      await largeHistoryPage.waitForFunction(
-        () => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"),
-        undefined,
-        { timeout: 60_000 }
-      );
+      await largeHistoryPage.locator("#totalBalance").filter({ hasText: "50,000.00" }).waitFor({
+        state: "visible",
+        timeout: 60_000
+      });
+      const largeHistoryBalanceText = await largeHistoryPage.locator("#totalBalance").innerText();
+      if (!largeHistoryBalanceText.includes("50,000.00")) throw new Error("50k-history balance text did not match after the visible locator resolved.");
       const largeHistoryStartupMs = Date.now() - largeHistoryStartedAt;
       console.log("LARGE_HISTORY_STARTUP_MS=" + largeHistoryStartupMs);
       if (largeHistoryStartupMs > 60_000) throw new Error("50k-history startup exceeded its 60s migration budget.");
@@ -1048,7 +1102,7 @@ async function main() {
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
-    if (uxMetrics.length !== 9) throw new Error("Expected nine instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.length !== 10) throw new Error("Expected ten instrumented UX tasks, including inactive-partition history/reactivation; received " + uxMetrics.length);
     if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));

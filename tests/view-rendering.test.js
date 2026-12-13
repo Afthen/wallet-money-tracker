@@ -298,8 +298,8 @@ test("partition detail uses the no-cash message and hides see-all for empty acti
 
 test("dashboard view model sorts partitions, escapes options, formats totals, and resets stale filters", () => {
   const accounts = {
-    "wallet <main>": { displayName: "Wallet <Main>", total: 150, cash: 100, digital: 50, counts: denominations.map(() => 0) },
-    "food & bills": { displayName: "Food & Bills", total: 25.5, cash: 0, digital: 25.5, counts: denominations.map(() => 0) }
+    "wallet <main>": { displayName: "Wallet <Main>", total: 150, cash: 100, digital: 50, counts: denominations.map(() => 0), transactionCount: 2 },
+    "food & bills": { displayName: "Food & Bills", total: 25.5, cash: 0, digital: 25.5, counts: denominations.map(() => 0), transactionCount: 1 }
   };
   const renderedCards = [];
   const renderedDetails = [];
@@ -333,9 +333,69 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
   assert.match(model.allAccountsHTML, /data-account="food &amp; bills"/);
 });
 
+test("dashboard separates zero-position history without hiding zero-total or explicitly empty partitions", () => {
+  const zero = denominations.map(() => 0);
+  const accounts = {
+    dormant: { displayName: "Dormant", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 3 },
+    offset: { displayName: "Offset", total: 0, cash: 100, digital: -100, counts: [1, ...zero.slice(1)], transactionCount: 2 },
+    digital: { displayName: "Digital", total: 0, cash: 0, digital: 0.01, counts: zero, transactionCount: 1 },
+    "new-empty": { displayName: "New empty", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 0 }
+  };
+  const renderedCards = [];
+  const renderedDetails = [];
+  const model = view.buildDashboardViewModel(accounts, {
+    total: 0, cash: 100, digital: -100
+  }, [], "dormant", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: (name, account) => {
+      renderedCards.push(name);
+      return '<article data-account="' + escapeHTML(name) + '">' + account.total + '</article>';
+    },
+    renderAccountDetail: (name, account) => {
+      renderedDetails.push(name);
+      return '<button data-account="' + escapeHTML(name) + '">' + escapeHTML(account.displayName) + '</button>';
+    },
+    renderTransaction: () => ""
+  }, 6);
+  assert.equal(model.selectedAccount, "dormant");
+  assert.equal(model.totalBalance, "₱0.00");
+  assert.equal(model.accountCount, "3 partitions");
+  assert.equal(model.transactionCount, "6 transactions");
+  assert.deepEqual(model.accountNames, ["Digital", "Dormant", "New empty", "Offset"]);
+  assert.deepEqual(renderedCards, ["digital", "new-empty", "offset"]);
+  assert.deepEqual([...renderedDetails].sort(), ["digital", "dormant", "new-empty", "offset"]);
+  assert.doesNotMatch(model.accountGridHTML, /data-account="dormant"/);
+  assert.match(model.accountGridHTML, /data-account="offset"/);
+  assert.match(model.accountGridHTML, /data-account="new-empty"/);
+  assert.match(model.accountNameListHTML, /value="Dormant"/);
+  assert.ok(model.accountFilters.some(item => item.account === "dormant"));
+  assert.match(model.allAccountsHTML, /<details class="inactive-partitions"/);
+  assert.doesNotMatch(model.allAccountsHTML, /<details[^>]*\bopen(?:=|\s|>)/);
+  assert.match(model.allAccountsHTML, /Inactive \/ history/);
+  assert.match(model.allAccountsHTML, /class="inactive-count">1</);
+  assert.match(model.allAccountsHTML, /data-account="dormant"/);
+});
+
+test("dashboard keeps inactive history discoverable when no active partitions remain", () => {
+  const model = view.buildDashboardViewModel({
+    dormant: { displayName: "Dormant", total: 0, cash: 0, digital: 0, counts: denominations.map(() => 0), transactionCount: 1 }
+  }, { total: 0, cash: 0, digital: 0 }, [], "all", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: () => { throw new Error("Inactive history must not render as an active card."); },
+    renderAccountDetail: name => '<button data-account="' + name + '"></button>',
+    renderTransaction: () => ""
+  });
+  assert.equal(model.accountCount, "0 partitions");
+  assert.match(model.accountGridHTML, /No active partitions/);
+  assert.match(model.allAccountsHTML, /<details class="inactive-partitions"/);
+  assert.match(model.allAccountsHTML, /data-account="dormant"/);
+});
+
 test("dashboard view model preserves a valid selected partition and singular count", () => {
   const model = view.buildDashboardViewModel({
-    wallet: { displayName: "Wallet", total: 1, cash: 1, digital: 0, counts: denominations.map(() => 0) }
+    wallet: { displayName: "Wallet", total: 1, cash: 1, digital: 0, counts: [1, ...denominations.slice(1).map(() => 0)], transactionCount: 1 }
   }, { total: 1, cash: 1, digital: 0 }, [], "wallet", {
     escapeHTML,
     formatMoney,
