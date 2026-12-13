@@ -19,6 +19,7 @@ let transactions = [];
 let recentTransactions = [];
 let partitionTransactions = [];
 let accountSummaries = [];
+let partitionRegistry = [];
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
@@ -49,9 +50,43 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
+function validatePartitionMovements(entries) {
+  const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  for (const entry of entries) {
+    const account = canonicalPartitionKey(entry.account);
+    const partition = registry.get(account);
+    if (!partition) throw new Error("Create this partition first and choose its type.");
+    domainFunctions.validateMovementType(partition.type, entry);
+  }
+}
+function withoutPartitionType(entry) {
+  const { partitionType, ...movement } = entry;
+  return movement;
+}
+async function ensurePartitionRegistry(entries) {
+  const seen = new Set();
+  for (const entry of entries) {
+    const account = canonicalPartitionKey(entry.account);
+    if (!account || seen.has(account)) continue;
+    seen.add(account);
+    let partition = partitionRegistry.find(item => item.account === account);
+    if (!partition) {
+      const type = ["physical", "digital", "mixed"].includes(entry.partitionType) ? entry.partitionType : "physical";
+      partition = await storageFunctions.createPartition(entry.account, type);
+      partitionRegistry = [...partitionRegistry, partition];
+    }
+    domainFunctions.validateMovementType(partition.type, entry);
+  }
+}
 const transactionController = transactionControllerFunctions.create({
-  createTransactionRecord: (id, date, description, entries, createdAt) => createTransactionRecord(id, date, description, entries, createdAt),
-  mergeEditedTransaction: (current, description, date, entries) => mergeEditedTransaction(current, description, date, entries),
+  createTransactionRecord: (id, date, description, entries, createdAt) => {
+    validatePartitionMovements(entries);
+    return createTransactionRecord(id, date, description, entries.map(withoutPartitionType), createdAt);
+  },
+  mergeEditedTransaction: (current, description, date, entries) => {
+    validatePartitionMovements(entries);
+    return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
+  },
   validateTransactionRecord,
   buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
   hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
@@ -90,11 +125,19 @@ function escapeHTML(value) {
 }
 function getAccountComposition(records) {
   if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
+  const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
   return Object.fromEntries(accountSummaries.map(summary => {
     const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
     const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
     const digital = numeric(summary.digitalCents) / 100;
-    return [summary.account, { displayName: summary.displayName || summary.account, counts, cash, digital, total: cash + digital, transactionCount: summary.transactionCount }];
+    const partition = registry.get(summary.account);
+    return [summary.account, {
+      displayName: summary.displayName || partition?.displayName || summary.account,
+      counts, cash, digital, total: cash + digital,
+      transactionCount: summary.transactionCount,
+      type: partition?.type || "physical",
+      isHidden: partition?.isHidden === true
+    }];
   }));
 }
 function getTotalComposition(records) {
@@ -182,13 +225,15 @@ function render() {
   updateAccountOptions(model.accountFilters);
 }
 async function refreshState() {
-  const [summaries, recent, count, partitionRecent] = await Promise.all([
+  const [summaries, partitions, recent, count, partitionRecent] = await Promise.all([
     storageFunctions.getAccountSummaries(),
+    storageFunctions.getPartitions(),
     storageFunctions.getRecentTransactions(50),
     storageFunctions.getTransactionCount(),
     selectedPartition ? storageFunctions.getRecentTransactionsByAccount(selectedPartition, 20) : Promise.resolve([])
   ]);
   accountSummaries = summaries;
+  partitionRegistry = partitions;
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
   partitionTransactions = sortTransactions(partitionRecent);
@@ -344,22 +389,47 @@ function renderMovementTabs(containerId) {
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
 }
+function syncMovementPartitionType(card) {
+  const name = card.querySelector(".account-input");
+  const type = card.querySelector(".partition-type-input");
+  if (!name || !type) return;
+  const key = canonicalPartitionKey(name.value);
+  const partition = partitionRegistry.find(item => item.account === key);
+  if (partition) {
+    type.value = partition.type;
+    type.disabled = true;
+    type.dataset.currentType = partition.type;
+  } else {
+    type.disabled = false;
+    type.value = type.dataset.newType || "physical";
+  }
+}
 function addMovementRow(account, containerId = "movementRows") {
   activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
-  return movementFormFunctions.addMovementRow($(containerId), account, {
+  const card = movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
     updateTotals: () => updateEntryTotal(containerId)
   });
+  syncMovementPartitionType(card);
+  const name = card.querySelector(".account-input");
+  const type = card.querySelector(".partition-type-input");
+  name.addEventListener("input", () => syncMovementPartitionType(card));
+  name.addEventListener("change", () => syncMovementPartitionType(card));
+  type.addEventListener("change", () => { type.dataset.newType = type.value; });
+  return card;
 }
 function inferMovementMode(entry) {
   return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card) {
-  return movementFormFunctions.readMovement(card, {
-    denominations: DENOMINATIONS, numeric, entryAmount
-  });
+  return {
+    ...movementFormFunctions.readMovement(card, {
+      denominations: DENOMINATIONS, numeric, entryAmount
+    }),
+    partitionType: card.querySelector(".partition-type-input")?.value || "physical"
+  };
 }
 function updateEntryTotal(containerId = "movementRows") {
   movementFormFunctions.updateMovementTotals(
@@ -403,6 +473,7 @@ async function saveTransactionEdit(event) {
   event.preventDefault();
   try {
     const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
+    await ensurePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
       editingTransactionId,
       $("editDescription").value,
@@ -464,10 +535,12 @@ function applyGuidedTransfer() {
 async function submitTransaction(event) {
   event.preventDefault();
   try {
+    const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+    await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
-      movements: [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement)
+      movements
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
