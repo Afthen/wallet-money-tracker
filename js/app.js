@@ -522,11 +522,15 @@ function applyGuidedTransfer() {
     );
     if (!entries) return;
     $("movementRows").innerHTML = "";
+    $("movementTabs").innerHTML = "";
+    activeMovementIndexes.movementRows = 0;
     entries.forEach(entry => {
       const card = addMovementRow(entry.account);
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
+    activeMovementIndexes.movementRows = 0;
+    updateEntryTotal();
     if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].account + " → " + entries[1].account;
     $("guidedTransferPanel").hidden = true;
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
