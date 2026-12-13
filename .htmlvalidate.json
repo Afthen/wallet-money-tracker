@@ -1,0 +1,9 @@
+{
+  "extends": ["html-validate:recommended"],
+  "rules": {
+    "no-trailing-whitespace": "off",
+    "wcag/h32": "off",
+    "wcag/h37": "off",
+    "wcag/h63": "off"
+  }
+}

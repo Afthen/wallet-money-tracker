@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -19,8 +19,8 @@
     <header class="topbar">
       <div class="brand-mark" aria-hidden="true">W</div>
       <div class="brand-copy"><strong>Wallet</strong><span>Money Tracker</span></div>
-      <button class="icon-button" id="restoreButton" aria-label="Restore backup" title="Restore backup">↧</button>
-      <button class="icon-button" id="backupButton" aria-label="Export backup" title="Export backup">↥</button>
+      <button type="button" class="icon-button" id="restoreButton" aria-label="Restore backup" title="Restore backup">↧</button>
+      <button type="button" class="icon-button" id="backupButton" aria-label="Export backup" title="Export backup">↥</button>
     </header>
 
     <main>
@@ -32,7 +32,7 @@
         <article class="hero-card">
           <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
           <div class="hero-total" id="totalBalance">₱0.00</div>
-          <div class="hero-composition" aria-label="Balance composition">
+          <div class="hero-composition" role="group" aria-label="Balance composition">
             <div><small>Physical cash</small><strong id="totalCashBalance">₱0.00</strong></div>
             <div><small>Digital</small><strong id="totalDigitalBalance">₱0.00</strong></div>
           </div>
@@ -40,14 +40,14 @@
         </article>
         <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
-        <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" data-screen="ledgerScreen">See all</button></div>
+        <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
 
       <section class="screen" id="ledgerScreen">
         <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
         <label class="search-box"><span>⌕</span><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
-        <div class="history-period-nav" aria-label="Navigate transaction history by period">
+        <div class="history-period-nav" role="group" aria-label="Navigate transaction history by period">
           <div class="history-period-presets">
             <button class="period-chip" type="button" data-history-period="today" aria-pressed="false">Today</button>
             <button class="period-chip" type="button" data-history-period="week" aria-pressed="false">This week</button>
@@ -59,12 +59,12 @@
             <button class="month-step" id="nextHistoryMonth" type="button" aria-label="Next month">›</button>
           </div>
         </div>
-        <div class="date-filter-row" aria-label="Filter transactions by date range">
+        <div class="date-filter-row" role="group" aria-label="Filter transactions by date range">
           <label>From<input id="dateFromFilter" type="date"></label>
           <label>To<input id="dateToFilter" type="date"></label>
           <button class="text-button" id="clearDateFilters" type="button">Clear dates</button>
         </div>
-        <div class="filter-row" id="accountFilters"><button class="filter-chip selected" data-account="all">All partitions</button></div>
+        <div class="filter-row" id="accountFilters"><button type="button" class="filter-chip selected" data-account="all">All partitions</button></div>
         <div class="ledger-summary" id="ledgerSummary" role="status" aria-live="polite"></div>
         <div class="transaction-list ledger-list" id="ledgerTransactions"></div>
         <button class="secondary-button load-more" id="loadMoreTransactions" type="button" hidden>Load more</button>
@@ -73,7 +73,7 @@
       <section class="screen" id="addScreen">
         <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
         <form id="transactionForm" class="entry-form">
-          <label class="field-label">Description<input id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
           <div class="transfer-helper">
@@ -81,8 +81,8 @@
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
               <p>Move money between two digital partitions. Both sides are created together and the transfer nets to zero.</p>
               <div class="transfer-fields">
-                <label class="field-label">From<input id="transferSource" list="accountNameList" placeholder="Source partition"></label>
-                <label class="field-label">To<input id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
+                <label class="field-label">From<input type="text" id="transferSource" list="accountNameList" placeholder="Source partition"></label>
+                <label class="field-label">To<input type="text" id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
                 <label class="field-label">Amount (₱)<input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
               </div>
               <button class="secondary-button" id="applyTransferButton" type="button">Use transfer movements</button>
@@ -123,16 +123,16 @@
     </main>
 
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
-      <button class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
-      <button class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
-      <button class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
+      <button type="button" class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
+      <button type="button" class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
+      <button type="button" class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
+      <button type="button" class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
     </nav>
   </div>
   <dialog id="editDialog" class="edit-dialog">
     <form id="editForm" method="dialog">
       <h2>Edit transaction</h2>
-      <label class="field-label">Description<input id="editDescription" maxlength="120" required></label>
+      <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
       <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Select a partition to edit its composition</span></div>
       <div class="movement-tabs" id="editMovementTabs" role="group" aria-label="Select a partition to edit"></div>
