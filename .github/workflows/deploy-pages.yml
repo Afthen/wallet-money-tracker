@@ -39,8 +39,6 @@ jobs:
           node-version: 22
       - name: Prepare the allowlisted static site
         run: npm run build:pages
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
       - name: Upload the Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

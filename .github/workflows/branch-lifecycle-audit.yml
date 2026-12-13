@@ -42,48 +42,29 @@ jobs:
         with:
           script: |
             const fs = require('fs');
+            const { execFileSync } = require('child_process');
             const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
-            const repositoryFullName = `${context.repo.owner}/${context.repo.repo}`;
-            const [branches, pulls, issues] = await Promise.all([
-              github.paginate(github.rest.repos.listBranches, { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }),
-              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
-              github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
-            ]);
-            const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
-            const fence = String.fromCharCode(96).repeat(3);
-            const pullRequests = pulls.map(pr => {
-              const supersededLines = (pr.body || '').split(String.fromCharCode(10)).filter(line => /superseded by/i.test(line)).join(' ');
-              const supersededByPrNumbers = [...supersededLines.matchAll(/#([0-9]+)/g)].map(match => Number(match[1]));
-              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#([0-9]+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
-              return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
-            });
-            const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
-              const body = issue.body || '';
-              const start = body.indexOf('<!-- agent-task:v1 -->');
-              const end = body.indexOf('<!-- /agent-task:v1 -->', start + 1);
-              if (start < 0 && end < 0) return [];
-              if (start < 0 || end < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
-              const block = body.slice(start, end);
-              const markerStart = block.indexOf(fence + 'json');
-              const payloadStart = markerStart >= 0 ? block.indexOf(String.fromCharCode(10), markerStart) : -1;
-              const payloadEnd = payloadStart >= 0 ? block.indexOf(fence, payloadStart + 1) : -1;
-              if (payloadStart < 0 || payloadEnd < 0) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
-              try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(block.slice(payloadStart + 1, payloadEnd).trim()) }]; }
-              catch { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }]; }
-            });
-            const defaultBranch = context.payload.repository?.default_branch || 'main';
-            const sameRepoHeadRefs = new Set(pullRequests.filter(pr => pr.headRepo === repositoryFullName).map(pr => pr.headRef));
+            const { captureRepositorySnapshot, buildBranchLifecycleSnapshot } = require('./scripts/github-task-snapshot.js');
+            const captured = await captureRepositorySnapshot({ graphql: github.graphql, owner: context.repo.owner, repo: context.repo.repo });
+            const repositoryFullName = captured.repositoryFullName;
+            const branchLines = execFileSync('git', ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/remotes/origin'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean);
+            const branches = branchLines.map(line => {
+              const [ref, sha] = line.trim().split(/\s+/);
+              const name = ref.startsWith('origin/') ? ref.slice('origin/'.length) : ref;
+              return { name, sha };
+            }).filter(item => item.name && item.name !== 'HEAD');
+            const sameRepoHeadRefs = new Set(captured.pullRequests.filter(pr => pr.headRepo === repositoryFullName).map(pr => pr.headRef));
             const comparisons = [];
             for (const item of branches) {
-              if (item.name === defaultBranch || sameRepoHeadRefs.has(item.name)) continue;
+              if (item.name === captured.defaultBranch || sameRepoHeadRefs.has(item.name)) continue;
               const comparison = compareLocalRefs({
-                baseRef: `refs/remotes/origin/${defaultBranch}`,
-                headRef: `refs/remotes/origin/${item.name}`
+                baseRef: 'refs/remotes/origin/' + captured.defaultBranch,
+                headRef: 'refs/remotes/origin/' + item.name
               });
               comparisons.push({ branch: item.name, ...comparison });
             }
-            const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, validIssueNumbers: [...realIssueNumbers], issues: taskIssues, comparisons };
+            const snapshot = buildBranchLifecycleSnapshot(captured, { branches, comparisons });
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${realIssueNumbers.size} real issue numbers, ${taskIssues.length} task-metadata issues, and ${comparisons.length} local Git comparisons. No repository state was modified.`);
+            core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. No REST inventory calls or repository state mutations.');
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json

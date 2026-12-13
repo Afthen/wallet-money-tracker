@@ -97,3 +97,21 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(regression.includes('["diff", "--name-only", "-z"'));
  assert.ok(branches.includes("compareLocalRefs"));
 });
+
+test("task-graph and branch-lifecycle inventories use a shared bounded GraphQL snapshot",()=>{
+ const root=path.join(__dirname,"..");
+ const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
+ const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
+ const snapshot=fs.readFileSync(path.join(root,"scripts","github-task-snapshot.js"),"utf8");
+ for(const workflow of [graph,branches]) {
+  assert.ok(workflow.includes("captureRepositorySnapshot"));
+  assert.equal(workflow.includes("github.paginate"),false);
+  assert.equal(workflow.includes("github.rest."),false);
+ }
+ assert.ok(branches.includes("for-each-ref"));
+ assert.ok(snapshot.includes("pullRequests(first:100"));
+ assert.ok(snapshot.includes("pageInfo { hasNextPage endCursor }"));
+ assert.ok(snapshot.includes("rateLimit { remaining resetAt cost }"));
+ assert.ok(snapshot.includes("Changed-file list exceeds the bounded GraphQL page"));
+ assert.ok(snapshot.includes("Review-thread list exceeds the bounded GraphQL page"));
+});
