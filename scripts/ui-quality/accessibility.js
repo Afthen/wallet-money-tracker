@@ -89,7 +89,7 @@ async function main() {
     await scan("transaction-edit-dialog");
 
     for (let choice = 1; choice <= 4; choice++) {
-      await page.goto(new URL("design/round-1/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
+      await page.goto(new URL("design/round-2/choice-" + choice + ".html", server.url).toString(), { waitUntil: "networkidle" });
       await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
       await scan("choice-" + choice + "-home");
       await page.locator("[data-screen=activity]").click();
