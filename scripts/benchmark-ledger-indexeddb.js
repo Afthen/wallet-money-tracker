@@ -1,6 +1,7 @@
 "use strict";
 
 const http = require("node:http");
+const path = require("node:path");
 const { chromium } = require("playwright");
 
 async function run() {
@@ -16,6 +17,7 @@ async function run() {
       if (message.text().startsWith("LEDGER_INDEXEDDB_PROGRESS ")) process.stdout.write(message.text() + "\n");
     });
     await page.goto("http://127.0.0.1:" + server.address().port);
+    await page.addScriptTag({ path: path.join(__dirname, "../js/storage.js") });
     return await page.evaluate(async () => {
       const accountNames = Array.from({ length: 33 }, (_, index) => index === 0 ? "Wallet" : "Synthetic partition " + String(index + 1).padStart(2, "0"));
       const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
@@ -359,9 +361,7 @@ async function run() {
         let canonicalAccountAllIds = null;
         let canonicalRecentIds = null;
         let canonicalTotals = null;
-        const candidateKinds = count >= 100000
-          ? ["legacy", "indexed"]
-          : ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"];
+        const candidateKinds = ["legacy", "indexed", "indexedCompact", "indexedDateOnly", "indexedSeparate"];
         for (const kind of candidateKinds) {
           const name = "ledger-bench-" + kind + "-" + count;
           await remove(name).catch(() => {});
@@ -471,10 +471,50 @@ async function run() {
         output.push({ transactions: count, candidates });
         console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, completed: true }));
       }
+      await remove("wallet-money-tracker").catch(() => {});
+      await WalletStorage.openDatabase(value => String(value ?? ""));
+      const saveRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 100 }, (_, index) => makeRecord(200000 + repeat * 100 + index));
+        const start = performance.now();
+        for (const item of items) await WalletStorage.saveTransaction(item);
+        saveRuns.push(performance.now() - start);
+      }
+      const restoreRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 500 }, (_, index) => makeRecord(300000 + repeat * 500 + index));
+        const start = performance.now();
+        await WalletStorage.commitBackupRestore(items, null, false, items.length);
+        restoreRuns.push(performance.now() - start);
+      }
+      const singleAccountRestoreRuns = [];
+      for (let repeat = 0; repeat < 3; repeat++) {
+        const items = Array.from({ length: 500 }, (_, index) => {
+          const record = makeRecord(400000 + repeat * 500 + index);
+          return { ...record, entries: record.entries.map(entry => ({ ...entry, account: "Single benchmark wallet" })) };
+        });
+        const start = performance.now();
+        await WalletStorage.commitBackupRestore(items, null, false, items.length);
+        singleAccountRestoreRuns.push(performance.now() - start);
+      }
+      const storageApiCount = await WalletStorage.getTransactionCount();
+      const storageApiSummaries = await WalletStorage.getAccountSummaries();
+      if (storageApiCount !== 3300 || storageApiSummaries.length !== accountNames.length + 1) {
+        throw new Error("Real storage API benchmark did not preserve transaction-count and account-summary invariants: " +
+          JSON.stringify({ storageApiCount, summaryCount: storageApiSummaries.length }));
+      }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; five candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000 to keep the required stress test bounded; 1,000-record write transactions; three date-range, account/date, all-time-account, recent-50, edit-100, restore-conflict-lookup-1000, bulk-restore-500, and aggregation repetitions reported as medians; storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
-        results: output
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; five raw schema candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000; plus actual WalletStorage.saveTransaction (100 sequential writes) and WalletStorage.commitBackupRestore (500-record atomic restore) repeated three times with 33-account and one-account fixtures to isolate summary fan-out. All data synthetic. Storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        results: output,
+        storageApi: {
+          saveTransaction100MedianMs: median(saveRuns),
+          commitBackupRestore500MedianMs: median(restoreRuns),
+          commitBackupRestore500SingleAccountMedianMs: median(singleAccountRestoreRuns),
+          transactionCount: storageApiCount,
+          accountSummaryCount: storageApiSummaries.length,
+          measuredRepetitions: 3
+        }
       };
     });
   } finally {
