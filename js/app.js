@@ -87,7 +87,6 @@ const backupController = backupControllerFunctions.create({
   },
   planBackupRestore,
   commitBackupRestore: (items, importComplete, hasHistoricalData, restoredCount) => storageFunctions.commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount),
-  setNeedsLegacyImport: value => { needsLegacyImport = value; },
   setTransactions: items => { transactions = items; },
   sortTransactions,
   refreshState,
