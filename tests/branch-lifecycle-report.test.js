@@ -94,6 +94,6 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  for(const workflow of [ui,regression,graph,branches,deploy]) assert.equal(workflow.includes("repos.getContent"),false);
  assert.equal(regression.includes("compareCommits"),false);
  assert.equal(branches.includes("compareCommitsWithBasehead"),false);
- assert.ok(regression.includes("git diff --name-only"));
+ assert.ok(regression.includes('["diff", "--name-only", "-z"'));
  assert.ok(branches.includes("compareLocalRefs"));
 });
