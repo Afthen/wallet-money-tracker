@@ -1,35 +1,7 @@
 {
   "schemaVersion": 1,
-  "status": "enforced",
+  "status": "baseline-pending",
   "runs": 3,
-  "thresholds": {
-    "performance": {
-      "min": 0.95,
-      "max": 1
-    },
-    "accessibility": {
-      "min": 0.95,
-      "max": 1
-    },
-    "bestPractices": {
-      "min": 0.95,
-      "max": 1
-    },
-    "lcpMs": {
-      "max": 2000
-    },
-    "cls": {
-      "max": 0.05
-    },
-    "tbtMs": {
-      "max": 200
-    },
-    "fcpMs": {
-      "max": 1500
-    },
-    "transferBytes": {
-      "max": 200000
-    }
-  },
-  "note": "Measured exact-PR-head baseline: three pinned ubuntu-24.04/Playwright Chromium 1.58.0 mobile-form-factor runs; median Performance/Accessibility/Best Practices 1.00, LCP 84.41ms, CLS 0.0092, TBT 0ms, FCP 65.85ms, transfer 151,195 bytes. Each run and the median must satisfy thresholds. TBT is a lab metric, not field INP."
+  "thresholds": null,
+  "note": "Blocking thresholds remain disabled until three repeated runs on canonical main establish a valid mobile baseline using Lighthouse simulated mobile throttling. Earlier provided-throttling measurements were effectively unthrottled and are invalid for mobile budgets; do not use them. Preserve per-run and median results, then set evidence-based thresholds with variance headroom. TBT is a lab metric, not field INP."
 }
