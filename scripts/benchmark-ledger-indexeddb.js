@@ -497,6 +497,31 @@ async function run() {
         await WalletStorage.commitBackupRestore(items, null, false, items.length);
         singleAccountRestoreRuns.push(performance.now() - start);
       }
+      const emptySummaryProbe = makeRecord(500000);
+      await WalletStorage.commitBackupRestore([emptySummaryProbe], null, false, 1);
+      const emptySummaryProbeState = {
+        transactionCount: await WalletStorage.getTransactionCount(),
+        summaries: await WalletStorage.getAccountSummaries()
+      };
+      if (emptySummaryProbeState.transactionCount !== 1 || emptySummaryProbeState.summaries.length !== 1) {
+        throw new Error("Empty-summary restore did not create the exact derived summary: " +
+          JSON.stringify({ transactionCount: emptySummaryProbeState.transactionCount, summaries: emptySummaryProbeState.summaries.length }));
+      }
+      await WalletStorage.deleteTransaction(emptySummaryProbe.id);
+      if (await WalletStorage.getTransactionCount() !== 0 || (await WalletStorage.getAccountSummaries()).length !== 0) {
+        throw new Error("Deleting the empty-summary probe did not return storage to an empty state.");
+      }
+      const malformedRestore = { ...makeRecord(500001), entries: [{ account: "Malformed", counts: Array(8).fill(1), digital: 0 }] };
+      let malformedRestoreRejected = false;
+      try {
+        await WalletStorage.commitBackupRestore([makeRecord(500002), malformedRestore], null, false, 2);
+      } catch {
+        malformedRestoreRejected = true;
+      }
+      if (!malformedRestoreRejected || await WalletStorage.getTransactionCount() !== 0 ||
+          (await WalletStorage.getAccountSummaries()).length !== 0 || await WalletStorage.getTransaction("synthetic-500002")) {
+        throw new Error("Malformed restore did not roll back records, summaries, and count atomically.");
+      }
       const storageApiCount = await WalletStorage.getTransactionCount();
       const storageApiSummaries = await WalletStorage.getAccountSummaries();
       if (storageApiCount !== 3300 || storageApiSummaries.length !== accountNames.length + 1) {
@@ -513,7 +538,13 @@ async function run() {
           commitBackupRestore500SingleAccountMedianMs: median(singleAccountRestoreRuns),
           transactionCount: storageApiCount,
           accountSummaryCount: storageApiSummaries.length,
-          measuredRepetitions: 3
+          measuredRepetitions: 3,
+          summaryWriteStrategyCases: {
+            dense33AccountRestore: "covered by the 33-account restore against 33 existing summaries",
+            sparseSingleAccountRestore: "covered by the single-account restore against the existing summary set",
+            emptySummaryRestore: "passed",
+            malformedRestoreRollback: "passed"
+          }
         }
       };
     });
