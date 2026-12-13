@@ -32,8 +32,11 @@ jobs:
       - name: Check out exact triggering source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 1
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          fetch-depth: 0
+      - name: Check out exact UI quality commit
+        run: git checkout --detach "$UI_QUALITY_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

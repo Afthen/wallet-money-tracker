@@ -79,6 +79,11 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
  const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
  for(const workflow of [ui,regression,graph,branches]) assert.ok(workflow.includes("actions/checkout@v4"));
+ assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
+ for(const workflow of [regression,graph,branches]) {
+  assert.ok(workflow.includes("refs/pull/{0}/merge"));
+  assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
+ }
  for(const workflow of [ui,regression,graph,branches]) {
   const config=workflow.indexOf("git config --global init.defaultObjectFormat sha256");
   const checkout=workflow.indexOf("actions/checkout@v4");
