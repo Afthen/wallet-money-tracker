@@ -37,7 +37,7 @@ function pull(number, body = "", state = "OPEN") {
     headRepository: { nameWithOwner: "Afthen/wallet-money-tracker" },
     baseRefName: "main",
     baseRefOid: sha("a"),
-    mergedAt: state === "CLOSED" ? "2026-12-13T00:00:00Z" : null,
+    mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
     mergeable: "MERGEABLE",
     reviewDecision: null
   };
@@ -82,7 +82,7 @@ function fakeGraphql(responses) {
 test("paginates the pull-request connection independently", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1, taskBody(205))], [pull(205)], false, "issues-end", true, "pulls-page-1"),
-    repositoryPage([], [pull(201, "", "CLOSED")], false, "issues-end", false, "pulls-page-2"),
+    repositoryPage([], [pull(201, "", "MERGED")], false, "issues-end", false, "pulls-page-2"),
     detailPage()
   ]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
@@ -224,6 +224,7 @@ test("fails closed when pagination claims another page without a cursor", async 
 test("the shared snapshot query uses GraphQL connections and rate-limit telemetry", () => {
   assert.ok(REPOSITORY_QUERY.includes("issues(first:100"));
   assert.ok(REPOSITORY_QUERY.includes("pullRequests(first:100"));
+  assert.ok(REPOSITORY_QUERY.includes("states:[OPEN,CLOSED,MERGED]"));
   assert.ok(REPOSITORY_QUERY.includes("rateLimit { remaining resetAt cost }"));
   assert.equal(REPOSITORY_QUERY.includes("github.rest"), false);
 });

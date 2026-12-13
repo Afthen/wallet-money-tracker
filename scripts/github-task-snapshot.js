@@ -8,11 +8,11 @@ const REPOSITORY_QUERY = [
   "query($owner:String!,$repo:String!,$issueCursor:String,$pullCursor:String) {",
   "  repository(owner:$owner,name:$repo) {",
   "    defaultBranchRef { name target { oid } }",
-  "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED]) {",
+  "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED,MERGED]) {",
   "      nodes { number title state body }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
-  "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED]) {",
+  "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
   "      nodes { number title state body isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeable reviewDecision }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
@@ -40,7 +40,8 @@ function parseTaskMetadata(body) {
 }
 
 function normalizeState(state) {
-  return String(state || "").toLowerCase();
+  const normalized = String(state || "").toLowerCase();
+  return normalized === "merged" ? "closed" : normalized;
 }
 
 function normalizeReviewDecision(decision) {
