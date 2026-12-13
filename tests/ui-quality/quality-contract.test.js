@@ -40,3 +40,16 @@ test("Lighthouse budgets remain report-only until measured baselines exist", () 
   assert.ok(budgets.thresholds.lcpMs.max <= 2000);
   assert.ok(budgets.thresholds.cls.max <= 0.05);
 });
+
+test("visual regression baseline is pinned and complete", () => {
+  const baseline = JSON.parse(fs.readFileSync(path.join(__dirname, "visual-baseline.json"), "utf8"));
+  assert.equal(baseline.schemaVersion, 1);
+  assert.equal(baseline.environment.runner, "ubuntu-24.04");
+  assert.equal(baseline.environment.browser, "Playwright Chromium 1.58.0");
+  assert.equal(Object.keys(baseline.screenshots).length, 29);
+  for (const [key, shot] of Object.entries(baseline.screenshots)) {
+    assert.match(key, /@(phone-360|phone-390|desktop-1440)$/);
+    assert.equal(shot.width > 0 && shot.height > 0, true);
+    assert.match(shot.pixelSha256, /^[a-f0-9]{64}$/);
+  }
+});
