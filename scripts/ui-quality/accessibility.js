@@ -96,18 +96,48 @@ async function main() {
       await scan("choice-" + choice + "-activity");
       await page.locator("[data-screen=partitions]").click();
       await scan("choice-" + choice + "-partitions");
-      await page.locator("[data-screen=add]").click();
+      await page.locator("[data-screen=home]").click();
+      await page.locator('[data-screen="add"]:visible, [data-go="add"]:visible').first().click();
+      await page.locator("#digital").fill("0");
+      const readTotal = async () => Number((await page.locator("#entry-total").textContent()).replace(/[^0-9.-]/g, ""));
+      for (const denomination of [1000, 500, 200, 100, 50, 20, 10, 5, 1]) {
+        const increment = page.locator('[data-step="1"][data-denom="' + denomination + '"]');
+        const decrement = page.locator('[data-step="-1"][data-denom="' + denomination + '"]');
+        const count = page.locator('[data-count="' + denomination + '"]');
+        if (!(await increment.getAttribute("aria-label")) || !(await decrement.getAttribute("aria-label"))) {
+          throw new Error("Choice " + choice + " denomination " + denomination + " has an unlabeled tick control.");
+        }
+        await increment.focus();
+        await increment.press("Enter");
+        if ((await count.textContent()).trim() !== "1" || await readTotal() !== denomination) {
+          throw new Error("Choice " + choice + " failed keyboard increment for denomination " + denomination + ".");
+        }
+        await decrement.focus();
+        await decrement.press("Space");
+        if ((await count.textContent()).trim() !== "0" || await readTotal() !== 0) {
+          throw new Error("Choice " + choice + " failed keyboard decrement for denomination " + denomination + ".");
+        }
+        await decrement.click();
+        if ((await count.textContent()).trim() !== "0" || await readTotal() !== 0) {
+          throw new Error("Choice " + choice + " allowed a negative denomination count for " + denomination + ".");
+        }
+      }
       await page.locator("#digital").fill("125.50");
+      if (Math.abs(await readTotal() - 125.5) > 0.001) throw new Error("Choice " + choice + " digital amount did not update the preview total.");
       await scan("choice-" + choice + "-add");
-      await page.locator("[data-theme-choice=dark]").click();
+      await page.locator(".theme button[data-theme=dark]").click();
       if (await page.locator("body").getAttribute("data-theme") !== "dark") throw new Error("Choice " + choice + " failed to apply Dark theme.");
-      await page.locator("[data-theme-choice=system]").click();
+      await page.locator(".theme button[data-theme=system]").click();
     }
 
     report.passed = report.blockingViolations.length === 0;
     fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
     if (!report.passed) {
-      process.stderr.write("Accessibility gate found " + report.blockingViolations.length + " critical/serious WCAG violations. See artifacts/ui-quality/accessibility.json.\n");
+      process.stderr.write("Accessibility gate found " + report.blockingViolations.length + " critical/serious WCAG violations.\n");
+      for (const violation of report.blockingViolations) {
+        process.stderr.write(JSON.stringify({ state: violation.state, id: violation.id, impact: violation.impact, help: violation.help, nodes: violation.nodes.map(node => ({ target: node.target, summary: node.summary })) }) + "\n");
+      }
+      process.stderr.write("Full report: artifacts/ui-quality/accessibility.json\n");
       process.exitCode = 1;
     } else {
       process.stdout.write("Accessibility gate passed with " + report.advisoryViolations.length + " moderate/minor advisory findings.\n");
