@@ -518,6 +518,9 @@ function readMovement(card) {
     partitionType: card.querySelector(".partition-type-input")?.value || "physical"
   };
 }
+function hasMovementAmount(entry) {
+  return entry.counts.some(count => numeric(count) !== 0) || numeric(entry.digital) !== 0;
+}
 function updateEntryTotal(containerId = "movementRows") {
   movementFormFunctions.updateMovementTotals(
     $(containerId),
@@ -559,7 +562,7 @@ async function openTransactionEditor(id) {
 async function saveTransactionEdit(event) {
   event.preventDefault();
   try {
-    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
     await ensurePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
       editingTransactionId,
@@ -622,7 +625,7 @@ function applyGuidedTransfer() {
 async function submitTransaction(event) {
   event.preventDefault();
   try {
-    const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
     await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
