@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   classifyChangedFiles,
   resolveChangedFiles,
@@ -147,4 +149,14 @@ test("UI and storage plans preserve their required verification", () => {
   });
   assert.equal(verificationPlan("full").benchmarks, true);
   assert.equal(verificationPlan("unexpected").scope, "full");
+});
+
+test("docs-only workflow plan keeps required fast checks and skips browser, benchmarks, and Pages", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  const regression = workflow.match(/      - name: Run regression suite\\n([\\s\\S]*?)(?=\\n      - name:|$)/);
+  assert.ok(regression, "required regression step must exist");
+  assert.doesNotMatch(regression[1], /\\bif:/, "required regression must run for every scope");
+  assert.match(workflow, /- name: Run browser end-to-end test\\n        if: steps\\.classify\\.outputs\\.browser == 'true'/);
+  assert.match(workflow, /- name: Benchmark compact backup formats\\n        if: steps\\.classify\\.outputs\\.benchmarks == 'true'/);
+  assert.match(workflow, /- name: Build and validate the Pages artifact\\n        if: steps\\.classify\\.outputs\\.pages == 'true'/);
 });
