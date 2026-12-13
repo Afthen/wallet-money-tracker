@@ -559,6 +559,15 @@ async function submitTransaction(event) {
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
+    const persistenceStatus = await storageFunctions.requestPersistentStorage();
+    const persistenceMessage = {
+      granted: "Browser persistent storage is granted; this reduces automatic eviction risk but is not a backup.",
+      denied: "Browser persistent storage was not granted; the browser may evict local wallet data under storage pressure.",
+      unsupported: "This browser does not support persistent-storage requests; wallet data remains in browser-managed IndexedDB.",
+      error: "The persistent-storage request failed; wallet data remains in browser-managed IndexedDB."
+    }[persistenceStatus];
+    $("storageStatus").title = persistenceMessage;
+    $("storageStatus").setAttribute("aria-label", "Stored on this device. " + persistenceMessage);
     applyHistoryPeriod("month", false);
     await refreshState();
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
