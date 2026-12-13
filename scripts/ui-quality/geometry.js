@@ -19,7 +19,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: "en-PH", timezoneId: "Asia/Manila", reducedMotion: "reduce" });
   const page = await context.newPage();
-  const report = { viewports: [], errors: [] };
+  const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, viewports: [], errors: [] };
   try {
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
