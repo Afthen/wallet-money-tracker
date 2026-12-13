@@ -6,7 +6,7 @@ An Android-first personal money tracker built with HTML, CSS, and TypeScript-aut
 
 A fresh installation opens directly into an empty wallet. Open **Add**, enter a description and date, name a partition, and record its physical cash and/or digital value. Save the transaction to create the partition and immediately update the wallet balance and activity.
 
-**This wallet is designed for one phone.** IndexedDB on that phone is the sole authoritative wallet database. There is no spreadsheet/TSV import, portable backup/export/restore, device-to-device transfer, cloud sync, or second transaction store.
+**Spreadsheet/TSV import is not a supported user workflow.** It is not required for first use and is not part of the app's primary interface. To move existing wallet records between devices, use a version-2 JSON backup.
 
 ## Current capabilities
 
@@ -28,15 +28,15 @@ Physical cash is tracked by denomination; digital money is tracked as a precise 
 
 A transaction's linked partition movements remain grouped under one transaction description. Balances are always derived from the ledger. The app does not infer income or expense categories from movement signs or partition names.
 
-Legacy records may contain date labels without a year. Their original labels are preserved in IndexedDB; date filtering applies the documented legacy-year interpretation without rewriting the stored label.
+Legacy records may contain date labels without a year. Their original labels are preserved in storage and backups; date filtering applies the documented legacy-year interpretation without rewriting the stored label.
 
-## On-device storage and privacy
+## Backup, restore, and privacy
 
-The wallet stores transactions in the browser's IndexedDB database on the phone. IndexedDB is the sole authoritative live wallet store; balances are derived from ledger movements. The app works offline and does not send transaction records to a server.
+Use **Export backup** in the header to save a compact version-2 backup outside the browser. Modern browsers gzip the portable `.wmt.gz` file locally; browsers without compression support export the same compact payload as `.wmt.json`.
 
-Where the browser supports it, the app requests persistent storage and checks whether the browser granted it. The app remains usable if the API is unavailable or the request is denied. A granted persistent-storage status reduces the risk of automatic browser eviction; it is not a backup and does not guarantee recovery.
+Restore works offline. It validates the complete backup before writing, adds records that are not already present, skips matching IDs, and rejects conflicting IDs without applying a partial restore. The obsolete version-1 object format is not supported.
 
-**Important data-loss limitation:** clearing the app's site data, deleting or resetting the browser profile, uninstalling/resetting the browser, losing or damaging the phone, or a browser/platform failure can permanently erase the wallet. There is no built-in export, import, restore, cloud sync, or cross-device recovery mechanism. Keep the phone and its browser profile safe.
+Transactions are stored in the browser's IndexedDB on the device and are not sent to a server. Clearing browser/site data can erase the local database, so export backups regularly. To move existing records to another device, restore a version-2 JSON backup there. Spreadsheet files are not a supported import or recovery format.
 
 ## TypeScript runtime and development checks
 
@@ -48,6 +48,7 @@ The maintained TypeScript sources compile to browser JavaScript:
 - Unified movement composition: `src/movement-form.ts` → `js/movement-form.js`
 - Navigation and toast behavior: `src/ui-controller.ts` → `js/ui-controller.js`
 - Cash reconciliation: `src/reconciliation-controller.ts` → `js/reconciliation-controller.js`
+- Backup and restore: `src/backup-controller.ts` → `js/backup-controller.js`
 - Transaction lifecycle: `src/transaction-controller.ts` → `js/transaction-controller.js`
 - Offline app shell: `src/service-worker.ts` → `service-worker.js`
 
@@ -60,6 +61,7 @@ npm test
 npm run test:e2e
 ```
 
+Run `node scripts/benchmark-backup-format.js` to reproduce the synthetic 1,000-transaction size comparison. These fixtures are synthetic and contain no owner data.
 
 The CI workflow selects verification from the complete changed-file set. The Regression tests workflow always installs dependencies, runs `npm run validate:agent`, and runs `npm test`; the selected scope controls the more expensive checks.
 
@@ -69,10 +71,10 @@ The CI workflow selects verification from the complete changed-file set. The Reg
 | --- | --- | --- | --- | --- | --- |
 | Documentation-only | Skipped | Skipped | Skipped | Skipped | Skipped |
 | UI, runtime, or PWA | Verified | Run | Run | Built and validated | Skipped |
-| Storage or domain | Verified | Run | Run | Built and validated | Run |
+| Storage, domain, or backup | Verified | Run | Run | Built and validated | Run |
 | Full / unknown | Verified | Run | Run | Built and validated | Run |
 
-The docs-only path is deliberately narrow: every changed path must be a Markdown/text documentation file or be under `docs/`. It still runs the repository-contract validator and the full Node regression suite. It skips generated-output comparison, strict TypeScript, Chromium installation/E2E, the Pages artifact build, and the canonical IndexedDB benchmark.
+The docs-only path is deliberately narrow: every changed path must be a Markdown/text documentation file or be under `docs/`. It still runs the repository-contract validator and the full Node regression suite. It skips generated-output comparison, strict TypeScript, Chromium installation/E2E, the Pages artifact build, and storage/backup benchmarks.
 
 The workflow fails closed to the full suite when the changed-file list is empty, unsafe, incomplete, or unavailable; when a pull-request file count does not match the complete API result; when a push comparison is invalid, truncated, or incomplete; when a path is unclassified; or when a workflow, manifest, dependency, repository-contract, or change-classifier path changes. Manual dispatches and pushes to `main` always select the full suite. In particular, changes anywhere under `.github/`, to `agent-repo.json`, `AGENTS.md`, `AGENTS.index.json`, `CORE_RULES.md`, package manifests/lockfiles, `.npmrc`, or the CI classifier/tests require full verification.
 
@@ -80,7 +82,7 @@ The workflow fails closed to the full suite when the changed-file list is empty,
 
 - **npm dependencies:** `actions/setup-node` uses its npm cache with `package-lock.json` as the dependency path. A lockfile change changes the cache key; the workflow still runs the dependency-install step on every job.
 - **Playwright browser binaries:** the browser cache key is `playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}`. It is restored only for UI, storage, and full scopes. Chromium is installed when that exact OS/lockfile cache is absent; browser dependencies are installed for each browser-enabled run.
-- **Canonical IndexedDB benchmark evidence:** `.benchmark-cache/result.txt` is keyed by runner OS plus the hashes of `src/storage.ts`, `js/storage.js`, `js/domain.js`, `scripts/benchmark-ledger-indexeddb.js`, `package-lock.json`, and `tsconfig.storage.json`. A change to any input invalidates the cached result and reruns the expensive browser IndexedDB candidate benchmark. A cache hit reuses only that exact-input benchmark result; the canonical-ledger representation benchmark still runs whenever the selected scope enables benchmarks.
+- **Canonical IndexedDB benchmark evidence:** `.benchmark-cache/result.txt` is keyed by runner OS plus the hashes of `src/storage.ts`, `js/storage.js`, `js/domain.js`, `scripts/benchmark-ledger-indexeddb.js`, `package-lock.json`, and `tsconfig.storage.json`. A change to any input invalidates the cached result and reruns the expensive browser IndexedDB candidate benchmark. A cache hit reuses only that exact-input benchmark result; the compact-backup and canonical-ledger representation benchmarks still run whenever the selected scope enables benchmarks.
 
 These caches accelerate repeated equivalent work; they do not replace the required checks or allow stale evidence to stand in for changed inputs.
 
@@ -92,7 +94,7 @@ The dedicated **Deterministic UI quality** GitHub Actions workflow runs the non-
 - **Accessibility:** axe-core WCAG 2.0/2.1/2.2 A/AA scans across the primary screens and representative dialog states. Critical and serious findings block; moderate/minor findings remain visible in the report until explicitly ratcheted down.
 - **Responsive geometry:** horizontal-overflow checks and 44px minimum touch-target assertions across 360px, 390px, 768px, 1024px, and 1440px layouts using synthetic long-content data.
 - **Visual regression:** deterministic screenshot fingerprints across phone and desktop viewports. The browser, runner, locale, timezone, color scheme, and reduced-motion setting are pinned; visual changes require an intentional baseline update. PR CI compares against the committed 29-state fingerprint baseline and never accepts changes automatically. For an intentional visual change, use the manual workflow-dispatch baseline option, review the uploaded `visual-baseline.json` and screenshot PNGs, then replace the committed baseline explicitly.
-- **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. Each run and the median must meet the enforced canonical-main budgets from commit `208ddb5` (run [#49080471492](https://github.com/Afthen/wallet-money-tracker/actions/runs/49080471492)): Performance ≥0.95, Accessibility/Best Practices ≥0.98, LCP ≤2,300ms, CLS ≤0.02, TBT ≤150ms, FCP ≤1,100ms, and transfer size ≤175,000 bytes. These thresholds retain headroom above measured variance; TBT is a lab metric, not field INP. Earlier unthrottled `provided`-mode measurements were discarded.
+- **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. The report retains each run and publishes medians for Performance, Accessibility, Best Practices, LCP, CLS, TBT, FCP, and transfer size. Budgets remain report-only until the first three-run baseline is collected on canonical `main`; earlier unthrottled measurements are not used to set mobile thresholds. Lab TBT is not field INP.
 - **Markup and assets:** HTML validation, CSS rules, manifest/icon existence, local HTML references, unique IDs, and service-worker precache integrity.
 
 The serialized merge gate requires **Regression tests**, **Agent task graph audit**, **Branch lifecycle audit**, and **Deterministic UI quality** to pass on the exact PR head before integration.
