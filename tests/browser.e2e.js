@@ -774,6 +774,25 @@ async function main() {
     if (largeSearchState.fullLedgerReads !== 0 || largeSearchState.count !== 50 || !/50 of 1[0-9]{2} transactions shown/.test(largeSearchState.summary)) {
       throw new Error("50k date/search query did not remain bounded and complete: " + JSON.stringify(largeSearchState));
     }
+
+    await tapAndFill(largeHistoryPage.locator("#dateFromFilter"), "2026-03-15");
+    await tapAndFill(largeHistoryPage.locator("#dateToFilter"), "2026-03-15");
+    await largeHistoryPage.locator("#dateToFilter").dispatchEvent("change");
+    await largeHistoryPage.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "50 of 137 transactions shown");
+    await largeHistoryPage.locator('#accountFilters [data-account="Wallet"]').click();
+    await largeHistoryPage.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "50 of 137 transactions shown");
+    const combinedHistoryState = await largeHistoryPage.evaluate(() => ({
+      fullLedgerReads: window.__fullLedgerReads,
+      count: document.querySelectorAll("#ledgerTransactions .transaction-item").length,
+      summary: document.querySelector("#ledgerSummary").textContent,
+      selectedAccount: document.querySelector("#accountFilters .selected")?.textContent?.trim()
+    }));
+    if (combinedHistoryState.fullLedgerReads !== 0 || combinedHistoryState.count !== 50 ||
+        combinedHistoryState.summary !== "50 of 137 transactions shown" ||
+        combinedHistoryState.selectedAccount !== "Wallet") {
+      throw new Error("50k inclusive date range, search, and account filters did not compose as a bounded query: " +
+        JSON.stringify(combinedHistoryState));
+    }
     await largeHistoryContext.close();
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
