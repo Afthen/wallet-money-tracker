@@ -19,8 +19,8 @@ test("UI and PWA changes retain generated, type, browser, and Pages verification
   assert.equal(classifyChangedFiles(["service-worker.js", "manifest.json"]).scope, "ui");
 });
 
-test("financial storage and backup changes retain the full correctness and benchmark path", () => {
-  assert.equal(classifyChangedFiles(["src/storage.ts", "tests/backup-controller.test.js"]).scope, "storage");
+test("financial storage changes retain the full correctness and benchmark path", () => {
+  assert.equal(classifyChangedFiles(["src/storage.ts", "tests/data-validation.test.js"]).scope, "storage");
   assert.equal(classifyChangedFiles(["js/domain.js"]).scope, "storage");
 });
 
