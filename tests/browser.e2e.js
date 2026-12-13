@@ -3,7 +3,6 @@ const { startDevServer } = require("../scripts/dev-server");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml" };
 
