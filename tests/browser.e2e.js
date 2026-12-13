@@ -583,19 +583,31 @@ async function main() {
         "; page errors: " + offlineErrors.join("; ") +
         "; console: " + offlineConsole.join("; "));
     }
+    const firstInstallNotice = offlinePage.locator("#appUpdateNotice");
+    if (await firstInstallNotice.isVisible()) throw new Error("First service-worker installation must not show an update notice.");
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    if (await firstInstallNotice.isVisible()) throw new Error("A controlled page without a replacement worker must not show an update notice.");
+    await offlinePage.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event("controllerchange")));
+    await firstInstallNotice.waitFor({ state: "visible", timeout: 3000 });
+    await assertTouchTarget(offlinePage.locator("#reloadAppButton"), "Reload app");
+    await Promise.all([
+      offlinePage.waitForNavigation({ waitUntil: "domcontentloaded" }),
+      offlinePage.locator("#reloadAppButton").click()
+    ]);
+    await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
+    if (await firstInstallNotice.isVisible()) throw new Error("The explicit update reload did not clear the update notice.");
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v48");
+      const current = await caches.open("wallet-money-tracker-v49");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v48")) throw new Error("The expected app-shell cache was not created.");
+    if (!cachedShell.names.includes("wallet-money-tracker-v49")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
