@@ -52,6 +52,8 @@ function readAllowedAssets(root) {
     "existing-google-sheets-wallet-money-tracker-formula.txt"
   ]);
   const forbiddenDirectories = [".github", "src", "tests", "scripts", "types", "node_modules", "_site"];
+  const publicRootFiles = new Set(["index.html", "manifest.json", "service-worker.js"]);
+  const publicAssetDirectories = new Set(["css", "js", "icons"]);
   const allowed = new Map();
   for (const relativePath of assets) {
     const segments = typeof relativePath === "string" ? relativePath.split("/") : [];
@@ -63,6 +65,10 @@ function readAllowedAssets(root) {
       relativePath === directory || relativePath.startsWith(directory + "/")
     )) {
       throw new Error("Repository-only or private path cannot be served: " + relativePath);
+    }
+
+    if (!publicRootFiles.has(relativePath) && !publicAssetDirectories.has(segments[0])) {
+      throw new Error("Non-app repository path cannot be served: " + relativePath);
     }
 
     const target = path.resolve(root, relativePath);
