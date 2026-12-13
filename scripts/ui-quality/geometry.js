@@ -77,7 +77,8 @@ async function main() {
       for (const viewport of viewports.slice(0, 2)) {
         await page.setViewportSize(viewport);
         for (const name of ["home", "activity", "partitions", "add"]) {
-          await page.locator("[data-screen=" + name + "]").click();
+          const navigationControl = page.locator("[data-screen=" + name + "], [data-go=" + name + "]").first();
+          await navigationControl.click();
           const metrics = await page.evaluate(() => ({
             viewportWidth: window.innerWidth,
             documentWidth: document.documentElement.scrollWidth,
