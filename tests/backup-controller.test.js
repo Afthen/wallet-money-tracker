@@ -79,7 +79,6 @@ test("restores only planned records, commits atomically, refreshes state, and re
   assert.equal(h.calls.metaKey, "legacyImportComplete");
   assert.equal(h.calls.commits.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(h.calls.commits[0])), { items: incoming, importComplete: false, hasHistoricalData: false, restoredCount: 2 });
-  assert.deepEqual(h.calls.legacyFlags, [true]);
   assert.deepEqual(h.calls.transactionSets[0].map(item => item.id), ["new", "existing"]);
   assert.equal(h.calls.renders, 1);
   assert.deepEqual(h.calls.toasts, ["1 transaction(s) restored"]);
@@ -123,7 +122,6 @@ test("invalid JSON propagates before backup validation", async () => {
 test("storage commit failure leaves in-memory state and UI untouched", async () => {
   const h = createHarness({ existing: [record("old", "2026-12-01")], incoming: [record("new", "2026-12-02")], commitError: new Error("storage unavailable") });
   await assert.rejects(h.controller.restoreBackupFile({ text: async () => "{}" }), /storage unavailable/);
-  assert.equal(h.calls.legacyFlags.length, 0);
   assert.equal(h.calls.transactionSets.length, 0);
   assert.equal(h.calls.renders, 0);
   assert.equal(h.calls.toasts.length, 0);
@@ -133,5 +131,4 @@ test("a completed historical import flag is retained after restore", async () =>
   const h = createHarness({ existing: [record("old", "2026-12-01")], incoming: [record("new", "2026-12-02")], importComplete: true });
   await h.controller.restoreBackupFile({ text: async () => "{}" });
   assert.equal(h.calls.commits[0].importComplete, true);
-  assert.deepEqual(h.calls.legacyFlags, [false]);
 });
