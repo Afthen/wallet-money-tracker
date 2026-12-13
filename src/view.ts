@@ -222,6 +222,7 @@ namespace WalletView {
     digital: number;
     counts: readonly number[];
     transactionCount?: number;
+    isHidden?: boolean;
   }
 
   export interface PartitionDetailViewModel {
