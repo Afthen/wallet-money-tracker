@@ -1,4 +1,5 @@
 const { chromium } = require("playwright");
+const { startDevServer } = require("../scripts/dev-server");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -95,6 +96,8 @@ async function main() {
   });
   await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
   const browser = await chromium.launch({ headless: true });
+  let devServer;
+  let devContext;
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -110,6 +113,20 @@ async function main() {
   const endUxTask = () => page.evaluate(() => window.__uxEndTask());
   page.on("pageerror", error => failures.push(error.message));
   try {
+    devServer = await startDevServer({ root, host: "localhost", port: 0 });
+    devContext = await browser.newContext({ serviceWorkers: "allow" });
+    const devPage = await devContext.newPage();
+    await devPage.goto(devServer.url);
+    await devPage.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    const devServiceWorkerRegistered = await devPage.evaluate(async () =>
+      "serviceWorker" in navigator && Boolean(await navigator.serviceWorker.getRegistration())
+    );
+    if (devServiceWorkerRegistered) throw new Error("Local development must not register the production service worker.");
+    await devContext.close();
+    devContext = null;
+    await devServer.close();
+    devServer = null;
+
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
@@ -851,6 +868,8 @@ async function main() {
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, backup export/restore, 2026 historical date filtering, duplicate skip, conflict rejection, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
+    if (devContext) await devContext.close();
+    if (devServer) await devServer.close();
     await context.close();
     await browser.close();
     await new Promise(resolve => server.close(resolve));
