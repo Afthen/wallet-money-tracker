@@ -9,6 +9,12 @@ var WalletView;
         return '<div class="reconcile-totals"><span>Ledger cash<b>' + helpers.formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + helpers.formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (comparison.variance === 0 ? "balanced" : "unbalanced") + '">' + (comparison.variance > 0 ? "Over by " : comparison.variance < 0 ? "Short by " : "Balanced · ") + helpers.formatMoney(Math.abs(comparison.variance)) + '</strong>' + mismatchHTML;
     }
     WalletView.renderReconciliationResult = renderReconciliationResult;
+    function renderDigitalReconciliationResult(expectedCents, countedCents, helpers) {
+        const varianceCents = countedCents - expectedCents;
+        const label = varianceCents > 0 ? "Over by " : varianceCents < 0 ? "Short by " : "Balanced · ";
+        return '<div class="reconcile-digital-summary"><span>Ledger digital<b>' + helpers.formatMoney(expectedCents / 100) + '</b></span><span>Counted digital<b>' + helpers.formatMoney(countedCents / 100) + '</b></span><strong class="reconcile-variance ' + (varianceCents === 0 ? "balanced" : "unbalanced") + '">' + label + helpers.formatMoney(Math.abs(varianceCents) / 100) + '</strong></div>';
+    }
+    WalletView.renderDigitalReconciliationResult = renderDigitalReconciliationResult;
     function renderAccountDetail(name, account, helpers) {
         return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
     }
@@ -34,7 +40,7 @@ var WalletView;
     WalletView.renderPartitionActivity = renderPartitionActivity;
     function renderMovementTemplate(account, helpers) {
         const denominationFields = [...helpers.denominations].reverse().map(value => '<label class="denom-field"><span>₱' + value + '</span><span class="denom-stepper"><button type="button" data-denom-step="-1" aria-label="Decrease ₱' + value + ' cash count">−</button><input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0" aria-label="₱' + value + ' cash count"><button type="button" data-denom-step="1" aria-label="Increase ₱' + value + ' cash count">+</button></span></label>').join("");
-        return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
+        return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
     }
     WalletView.renderMovementTemplate = renderMovementTemplate;
     function renderTransaction(item, actions, helpers) {
@@ -61,11 +67,13 @@ var WalletView;
     WalletView.renderDescriptionSuggestions = renderDescriptionSuggestions;
     function buildDashboardViewModel(accounts, aggregate, transactions, selectedAccount, helpers, totalTransactionCount = transactions.length) {
         const accountEntries = Object.entries(accounts).sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName));
-        const inactiveEntries = accountEntries.filter(([, account]) => Number(account.transactionCount) > 0 &&
+        const hiddenEntries = accountEntries.filter(([, account]) => account.isHidden === true);
+        const visibleEntries = accountEntries.filter(([, account]) => account.isHidden !== true);
+        const inactiveEntries = visibleEntries.filter(([, account]) => Number(account.transactionCount) > 0 &&
             account.counts.every(count => Number(count) === 0) &&
             Number(account.digital) === 0);
         const inactiveKeys = new Set(inactiveEntries.map(([account]) => account));
-        const activeEntries = accountEntries.filter(([account]) => !inactiveKeys.has(account));
+        const activeEntries = visibleEntries.filter(([account]) => !inactiveKeys.has(account));
         const accountKeys = accountEntries.map(([account]) => account);
         const accountNames = accountEntries.map(([, account]) => account.displayName);
         const accountFilters = accountEntries.map(([account, detail]) => ({ account, displayName: detail.displayName }));
@@ -73,10 +81,14 @@ var WalletView;
             ? "all"
             : selectedAccount;
         const recent = [...transactions].reverse().slice(0, 6);
-        const noPartitionsHTML = '<div class="empty-state"><p>No partitions yet. Add your first transaction to start tracking.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add first transaction</button></div>';
+        const noPartitionsHTML = '<div class="empty-state"><p>No partitions yet. Create your first partition to start tracking.</p><button type="button" class="primary-button empty-state-action" data-manage-partitions>Create partition</button></div>';
         const noActiveHTML = '<div class="empty-state"><p>No active partitions. Previous activity is available in Inactive / history. Add a movement to reactivate a partition.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add movement</button></div>';
+        const noVisibleHTML = '<div class="empty-state"><p>All partitions are hidden. They still count toward your wallet balance and remain in history.</p><button type="button" class="primary-button empty-state-action" data-manage-partitions>Manage hidden partitions</button></div>';
         const inactiveHTML = inactiveEntries.length
             ? '<details class="inactive-partitions" aria-label="Inactive partition history"><summary><span>Inactive / history</span><span class="inactive-count">' + inactiveEntries.length + '</span></summary><div class="inactive-partition-list">' + inactiveEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + '</div></details>'
+            : "";
+        const hiddenHTML = hiddenEntries.length
+            ? '<details class="hidden-partitions" aria-label="Hidden partitions"><summary><span>Hidden partitions</span><span class="inactive-count">' + hiddenEntries.length + '</span></summary><div class="hidden-partition-list">' + hiddenEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + '</div></details>'
             : "";
         return {
             selectedAccount: normalizedAccount,
@@ -89,10 +101,10 @@ var WalletView;
             transactionCount: totalTransactionCount.toLocaleString() + " transactions",
             accountGridHTML: activeEntries.length
                 ? activeEntries.map(([name, account]) => helpers.renderAccountCard(name, account)).join("")
-                : accountEntries.length ? noActiveHTML : noPartitionsHTML,
+                : visibleEntries.length ? noActiveHTML : hiddenEntries.length ? noVisibleHTML : noPartitionsHTML,
             accountNameListHTML: accountNames.map(name => '<option value="' + helpers.escapeHTML(name) + '"></option>').join(""),
             allAccountsHTML: accountEntries.length
-                ? activeEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + inactiveHTML
+                ? activeEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + inactiveHTML + hiddenHTML
                 : noPartitionsHTML,
             recentTransactionsHTML: recent.length
                 ? recent.map(item => helpers.renderTransaction(item, false)).join("")

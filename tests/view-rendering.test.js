@@ -76,6 +76,8 @@ test("movement-card template preserves denomination inputs and escapes the parti
   assert.equal((html.match(/value="0"/g) || []).length, 10);
   assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;"/);
   assert.match(html, /aria-label="Partition name"/);
+  assert.match(html, /class="partition-type-input"/);
+  assert.match(html, /option value="physical" selected>Physical/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
@@ -454,9 +456,9 @@ test("dashboard view model preserves exact empty states", () => {
     renderTransaction: () => { throw new Error("No transaction should be rendered."); }
   });
   assert.equal(model.accountCount, "0 partitions");
-  assert.equal(model.accountGridHTML, "<div class=\"empty-state\"><p>No partitions yet. Add your first transaction to start tracking.</p><button type=\"button\" class=\"primary-button empty-state-action\" data-screen=\"addScreen\">Add first transaction</button></div>");
+  assert.equal(model.accountGridHTML, '<div class="empty-state"><p>No partitions yet. Create your first partition to start tracking.</p><button type="button" class="primary-button empty-state-action" data-manage-partitions>Create partition</button></div>');
   assert.equal(model.accountNameListHTML, "");
-  assert.equal(model.allAccountsHTML, "<div class=\"empty-state\"><p>No partitions yet. Add your first transaction to start tracking.</p><button type=\"button\" class=\"primary-button empty-state-action\" data-screen=\"addScreen\">Add first transaction</button></div>");
+  assert.equal(model.allAccountsHTML, '<div class="empty-state"><p>No partitions yet. Create your first partition to start tracking.</p><button type="button" class="primary-button empty-state-action" data-manage-partitions>Create partition</button></div>');
   assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your transactions will appear here after your first entry.</div>');
 });
 
@@ -507,4 +509,60 @@ test("ledger view groups records by normalized calendar day and keeps unknown da
   assert.equal((model.html.match(/class="ledger-day-group"/g) || []).length, 3);
   assert.equal((model.html.match(/data-id="newer-/g) || []).length, 2);
   assert.match(model.html, /data-id="unknown"/);
+});
+
+
+test("dashboard separates hidden partitions while retaining their balances and history filters", () => {
+  const zero = denominations.map(() => 0);
+  const cards = [];
+  const details = [];
+  const model = view.buildDashboardViewModel({
+    visible: { displayName: "Visible", total: 100, cash: 100, digital: 0, counts: [1, ...zero.slice(1)], transactionCount: 1 },
+    hidden: { displayName: "Hidden", total: 50, cash: 0, digital: 50, counts: zero, transactionCount: 2, isHidden: true },
+    "hidden-empty": { displayName: "Hidden empty", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 0, isHidden: true }
+  }, { total: 150, cash: 100, digital: 50 }, [], "hidden", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: name => { cards.push(name); return '<article data-card="' + name + '"></article>'; },
+    renderAccountDetail: name => { details.push(name); return '<button data-account="' + name + '"></button>'; },
+    renderTransaction: () => ""
+  });
+  assert.equal(model.totalBalance, "₱150.00");
+  assert.equal(model.accountCount, "1 partition");
+  assert.equal(model.selectedAccount, "hidden");
+  assert.deepEqual(cards, ["visible"]);
+  assert.deepEqual([...details].sort(), ["hidden", "hidden-empty", "visible"]);
+  assert.match(model.accountGridHTML, /data-card="visible"/);
+  assert.doesNotMatch(model.accountGridHTML, /data-card="hidden"/);
+  assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
+  assert.match(model.allAccountsHTML, /Hidden partitions/);
+  assert.match(model.allAccountsHTML, /data-account="hidden"/);
+  assert.ok(model.accountFilters.some(item => item.account === "hidden"));
+});
+
+test("dashboard offers partition management when every partition is hidden", () => {
+  const model = view.buildDashboardViewModel({
+    hidden: { displayName: "Hidden", total: 5, cash: 5, digital: 0, counts: [0, 0, 0, 0, 1, 0, 0, 0, 0], transactionCount: 1, isHidden: true }
+  }, { total: 5, cash: 5, digital: 0 }, [], "all", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: () => { throw new Error("Hidden partitions must not render as active cards."); },
+    renderAccountDetail: name => '<button data-account="' + name + '"></button>',
+    renderTransaction: () => ""
+  });
+  assert.match(model.accountGridHTML, /All partitions are hidden/);
+  assert.match(model.accountGridHTML, /data-manage-partitions/);
+  assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
+});
+
+
+test("digital reconciliation renders exact-cent expected, counted, and variance values", () => {
+  const balanced = view.renderDigitalReconciliationResult(12345, 12345, { formatMoney });
+  assert.match(balanced, /Ledger digital<b>₱123\.45/);
+  assert.match(balanced, /Counted digital<b>₱123\.45/);
+  assert.match(balanced, /Balanced · ₱0\.00/);
+  const short = view.renderDigitalReconciliationResult(12345, 12000, { formatMoney });
+  assert.match(short, /Short by ₱3\.45/);
+  const over = view.renderDigitalReconciliationResult(12345, 13000, { formatMoney });
+  assert.match(over, /Over by ₱6\.55/);
 });

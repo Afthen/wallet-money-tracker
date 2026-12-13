@@ -1,9 +1,19 @@
+declare namespace WalletView {
+  function renderDigitalReconciliationResult(
+    expectedCents: number,
+    countedCents: number,
+    helpers: { formatMoney(value: number): string }
+  ): string;
+}
+
 namespace WalletReconciliationController {
   type Denomination = 1000 | 500 | 200 | 100 | 50 | 20 | 10 | 5 | 1;
 
   interface AccountComposition {
     displayName: string;
     counts: number[];
+    digital: number;
+    type: "physical" | "digital" | "mixed";
   }
 
   export interface Dependencies {
@@ -16,7 +26,7 @@ namespace WalletReconciliationController {
 
   function getElement<T extends HTMLElement>(id: string): T {
     const element = document.getElementById(id);
-    if (!element) throw new Error("Missing cash-reconciliation element: " + id);
+    if (!element) throw new Error("Missing reconciliation element: " + id);
     return element as T;
   }
 
@@ -28,22 +38,42 @@ namespace WalletReconciliationController {
     const account = getElement<HTMLSelectElement>("reconcileAccount").value;
     const inputs = [...getElement<HTMLDivElement>("reconcileDenominations").querySelectorAll<HTMLInputElement>("[data-count-denom]")];
     const values = inputs.map(input => input.value.trim());
+    const digitalInput = getElement<HTMLInputElement>("reconcileDigitalCount");
     const result = getElement<HTMLDivElement>("reconcileResult");
+    const detail = dependencies.getAccountComposition()[account];
 
-    if (!account) {
+    if (!account || !detail) {
       result.textContent = "Choose a partition.";
-      return;
-    }
-    if (values.some(value => value === "")) {
-      result.textContent = "Enter all nine denomination counts to compare.";
       return;
     }
 
     try {
-      const expected = dependencies.getAccountComposition()[account]?.counts ??
-        Array(dependencies.denominations.length).fill(0);
-      const comparison = WalletDomain.calculateCashReconciliation(expected, values, dependencies.denominations);
-      result.innerHTML = WalletView.renderReconciliationResult(comparison, { formatMoney: dependencies.formatMoney });
+      const output: string[] = [];
+      if (detail.type !== "digital") {
+        if (values.some(value => value === "")) {
+          result.textContent = "Enter all nine denomination counts to compare.";
+          return;
+        }
+        const comparison = WalletDomain.calculateCashReconciliation(detail.counts, values, dependencies.denominations);
+        output.push(WalletView.renderReconciliationResult(comparison, { formatMoney: dependencies.formatMoney }));
+      }
+      if (detail.type !== "physical") {
+        const raw = digitalInput.value.trim();
+        if (!raw) {
+          result.textContent = "Enter the digital balance counted to compare.";
+          return;
+        }
+        const value = Number(raw);
+        const cents = value * 100;
+        const countedCents = Math.round(cents);
+        if (!Number.isFinite(value) || !Number.isSafeInteger(countedCents) || Math.abs(cents - countedCents) > 1e-7) {
+          result.textContent = "Enter a valid digital amount using whole cents.";
+          return;
+        }
+        const expectedCents = Math.round(detail.digital * 100);
+        output.push(WalletView.renderDigitalReconciliationResult(expectedCents, countedCents, { formatMoney: dependencies.formatMoney }));
+      }
+      result.innerHTML = output.join("");
     } catch (error) {
       result.textContent = errorMessage(error);
     }
@@ -58,15 +88,22 @@ namespace WalletReconciliationController {
     const accountSelect = getElement<HTMLSelectElement>("reconcileAccount");
     accountSelect.innerHTML = controls.accountsHTML;
     if (accountKeys.includes(preselectedAccount)) accountSelect.value = preselectedAccount;
+    else if (accountKeys.length) accountSelect.value = accountKeys[0];
     getElement<HTMLDivElement>("reconcileDenominations").innerHTML = controls.denominationsHTML;
-    getElement<HTMLDivElement>("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
+    getElement<HTMLInputElement>("reconcileDigitalCount").value = "";
+    getElement<HTMLDivElement>("reconcileResult").textContent = "Enter the counted balance to compare.";
+    const selected = dependencies.getAccountComposition()[accountSelect.value];
+    getElement<HTMLDivElement>("reconcileCashSection").hidden = selected?.type === "digital";
+    getElement<HTMLDivElement>("reconcileDigitalSection").hidden = selected?.type === "physical";
 
     if (!accountKeys.length) {
-      dependencies.toast("Add a partition before reconciling cash");
+      dependencies.toast("Create a partition before reconciling balances");
       return;
     }
 
     getElement<HTMLDialogElement>("reconcileDialog").showModal();
-    getElement<HTMLDivElement>("reconcileDenominations").querySelector<HTMLInputElement>("input")?.focus();
+    (selected?.type === "digital"
+      ? getElement<HTMLInputElement>("reconcileDigitalCount")
+      : getElement<HTMLDivElement>("reconcileDenominations").querySelector<HTMLInputElement>("input"))?.focus();
   }
 }
