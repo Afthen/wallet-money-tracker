@@ -7,12 +7,14 @@ const path = require("node:path");
 const test = require("node:test");
 const { startDevServer } = require("../scripts/dev-server");
 
-async function fixture(t, assets = ["index.html", "css/app.css"]) {
+async function fixture(t, assets = ["index.html", "css/app.css", "design/round-1/choice-1.html"]) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "wmt-dev-server-"));
   await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets } }));
   await fs.writeFile(path.join(root, "index.html"), "<main>Wallet</main>");
   await fs.mkdir(path.join(root, "css"));
   await fs.writeFile(path.join(root, "css", "app.css"), "body { margin: 0; }");
+  await fs.mkdir(path.join(root, "design", "round-1"), { recursive: true });
+  await fs.writeFile(path.join(root, "design", "round-1", "choice-1.html"), "<main>Design preview</main>");
   await fs.mkdir(path.join(root, "src"));
   await fs.writeFile(path.join(root, "src", "app.ts"), "private source");
   await fs.writeFile(path.join(root, "README.md"), "private documentation");
@@ -48,6 +50,11 @@ test("serves only allowlisted app assets with correct MIME types and no-store he
     const response = await fetch(new URL(privatePath, server.url));
     assert.equal(response.status, 404, privatePath + " must not be served by the local preview.");
   }
+
+  const preview = await fetch(new URL("design/round-1/choice-1.html", server.url));
+  assert.equal(preview.status, 200);
+  assert.match(preview.headers.get("content-type"), /^text\/html/);
+  assert.equal(await preview.text(), "<main>Design preview</main>");
 
   const head = await fetch(server.url, { method: "HEAD" });
   assert.equal(head.status, 200);

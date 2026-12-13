@@ -18,7 +18,7 @@ function run(name, command, args) {
   if (result.status !== 0) report.errors.push(name + " exited with status " + result.status);
 }
 
-run("html-validate", "npx", ["--no-install", "html-validate", "index.html"]);
+run("html-validate", "npx", ["--no-install", "html-validate", "index.html", "design/round-1/choice-1.html", "design/round-1/choice-2.html", "design/round-1/choice-3.html", "design/round-1/choice-4.html"]);
 run("stylelint", "npx", ["--no-install", "stylelint", "css/app.css", "--config", ".stylelintrc.json"]);
 
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
@@ -36,6 +36,17 @@ for (const match of html.matchAll(/\b(?:src|href)=["']\.\/([^"'?#]+)["']/g)) {
   const asset = path.resolve(root, relative);
   if (!asset.startsWith(root + path.sep) || !fs.existsSync(asset)) report.errors.push("Broken local HTML reference: ./" + relative);
 }
+const previewAssets = repository.pages.assets.filter(asset => asset.startsWith("design/round-1/"));
+if (previewAssets.length !== 4) report.errors.push("Round-one design preview allowlist must contain exactly four pages.");
+for (const relative of previewAssets) {
+  const preview = fs.readFileSync(path.join(root, relative), "utf8");
+  const denominationRows = (preview.match(/class="count-input denomination"/g) || []).length;
+  if (denominationRows !== 9) report.errors.push("Design preview must expose all nine denomination rows: " + relative);
+  if (!preview.includes("data-theme-choice=" + String.fromCharCode(34) + "system" + String.fromCharCode(34))) report.errors.push("Design preview must default to the System theme: " + relative);
+  if (!preview.includes("Digital") || !preview.includes("Sample data")) report.errors.push("Design preview is missing the unified Digital row or synthetic-data label: " + relative);
+  if (/\bindexedDB\b|serviceWorker\.register|fetch\s*\(/i.test(preview)) report.errors.push("Design preview must remain isolated from wallet storage and network access: " + relative);
+}
+
 const serviceWorker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 const precacheMatch = serviceWorker.match(/const APP_FILES = \[([\s\S]*?)\];/);
 if (!precacheMatch) {
@@ -47,7 +58,7 @@ if (!precacheMatch) {
     const resolved = path.resolve(root, relative);
     if (!resolved.startsWith(root + path.sep) || !fs.existsSync(resolved)) report.errors.push("Broken service-worker precache reference: " + asset);
   }
-  const pageAssets = repository.pages.assets.map(asset => "./" + asset).filter(asset => asset !== "./service-worker.js");
+  const pageAssets = repository.pages.assets.map(asset => "./" + asset).filter(asset => asset !== "./service-worker.js" && !asset.startsWith("./design/"));
   for (const asset of pageAssets) {
     if (!precache.includes(asset)) report.errors.push("Pages asset is missing from the service-worker precache: " + asset);
   }

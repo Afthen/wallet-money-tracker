@@ -53,7 +53,7 @@ function readAllowedAssets(root) {
   ]);
   const forbiddenDirectories = [".github", "src", "tests", "scripts", "types", "node_modules", "_site"];
   const publicRootFiles = new Set(["index.html", "manifest.json", "service-worker.js"]);
-  const publicAssetDirectories = new Set(["css", "js", "icons"]);
+  const publicAssetDirectories = new Set(["css", "js", "icons", "design"]);
   const allowed = new Map();
   for (const relativePath of assets) {
     const segments = typeof relativePath === "string" ? relativePath.split("/") : [];
