@@ -88,7 +88,7 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /function migratePartitionRegistry\(upgrade: IDBTransaction\)/);
   assert.match(storageSource, /else if \(oldVersion < 4\)/, "future schema upgrades must not overwrite user-edited partition metadata");
   assert.match(storageSource, /upgrade\.objectStore\(STORE\)\.openCursor\(\)/);
-  assert.match(storageSource, /for \(const \\[account, media\\] of observed\)/, "registry membership must come from ledger movements, not the derived summary projection");
+  assert.ok(storageSource.includes("for (const [account, media] of observed)"), "registry membership must come from ledger movements, not the derived summary projection");
   assert.match(storageSource, /hasCash && media\.hasDigital[\s\S]*?"mixed"/);
   assert.match(storageSource, /media\?\.hasDigital \? "digital" : "physical"/);
   assert.match(storageSource, /isHidden: false/);
