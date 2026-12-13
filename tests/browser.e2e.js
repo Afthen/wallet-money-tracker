@@ -1102,7 +1102,7 @@ async function main() {
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
-    if (uxMetrics.length !== 9) throw new Error("Expected nine instrumented UX tasks; received " + uxMetrics.length);
+    if (uxMetrics.length !== 10) throw new Error("Expected ten instrumented UX tasks, including inactive-partition history/reactivation; received " + uxMetrics.length);
     if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
