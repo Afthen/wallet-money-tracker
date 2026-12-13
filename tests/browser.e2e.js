@@ -210,6 +210,18 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
     await endUxTask();
+    await page.waitForFunction(() => {
+      const status = document.querySelector("#storageStatus")?.textContent || "";
+      return status === "On-device storage protected" || status === "On-device storage may be cleared";
+    });
+    const storageStatus = await page.evaluate(() => ({
+      label: document.querySelector("#storageStatus")?.textContent,
+      explanation: document.querySelector("#storageStatusPill")?.title || ""
+    }));
+    if (!storageStatus.explanation.includes("site data") ||
+        !["On-device storage protected", "On-device storage may be cleared"].includes(storageStatus.label)) {
+      throw new Error("The wallet must expose the actual browser persistence status and its data-loss limitations.");
+    }
     const initialStorageState = await page.evaluate(async () => ({
       fullLedgerReads: window.__fullLedgerReads,
       count: await WalletStorage.getTransactionCount(),
