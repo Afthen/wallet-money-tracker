@@ -319,7 +319,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (afterRejectedMovement !== 1) throw new Error("An incompatible movement changed the ledger.");
 
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
-    await page.locator('[data-open-partition="Digital Wallet"]').click();
+    await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
     await page.locator("#reconcileDigitalCount").fill("125.50");
@@ -386,7 +386,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("133.00"), null, { timeout: 10000 });
 
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
-    await page.locator('[data-open-partition="Mixed Wallet"]').click();
+    await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
