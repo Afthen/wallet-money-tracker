@@ -28,6 +28,9 @@ async function main() {
   });
   const page = await context.newPage();
   const actual = {};
+  const environment = { browser: "Playwright Chromium 1.58.0", runner: "ubuntu-24.04", locale: "en-PH", timezone: "Asia/Manila", colorScheme: "light", reducedMotion: "reduce" };
+  const screenshotDirectory = path.join(root, "artifacts", "ui-quality", "screenshots");
+  fs.mkdirSync(screenshotDirectory, { recursive: true });
   const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
   const capture = async (name, viewport) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -36,6 +39,8 @@ async function main() {
     const pixels = PNG.sync.read(bytes);
     const hash = crypto.createHash("sha256").update(pixels.data).digest("hex");
     const key = name + "@" + viewport.name;
+    const fileName = key.replace(/[^a-z0-9-]/gi, "-") + ".png";
+    fs.writeFileSync(path.join(screenshotDirectory, fileName), bytes);
     actual[key] = { width: pixels.width, height: pixels.height, pixelSha256: hash };
     report.screenshots.push({ key, width: pixels.width, height: pixels.height, pixelSha256: hash });
   };
@@ -108,7 +113,7 @@ async function main() {
       fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
       fs.writeFileSync(baselinePath, JSON.stringify({
         schemaVersion: 1,
-        environment: { browser: "Playwright Chromium 1.58.0", runner: "ubuntu-24.04", locale: "en-PH", timezone: "Asia/Manila", colorScheme: "light", reducedMotion: "reduce" },
+        environment,
         screenshots: actual
       }, null, 2) + "\n");
       fs.copyFileSync(baselinePath, path.join(root, "artifacts", "ui-quality", "visual-baseline.json"));
@@ -116,6 +121,9 @@ async function main() {
     } else {
       if (!fs.existsSync(baselinePath)) throw new Error("Visual baseline is missing; establish it from a reviewed current-main run.");
       const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+      if (JSON.stringify(baseline.environment) !== JSON.stringify(environment)) {
+        report.mismatches.push({ key: "environment", reason: "visual baseline environment differs from the pinned CI environment", expected: baseline.environment, actual: environment });
+      }
       for (const [key, value] of Object.entries(actual)) {
         const expected = baseline.screenshots[key];
         if (!expected) report.mismatches.push({ key, reason: "missing baseline" });
