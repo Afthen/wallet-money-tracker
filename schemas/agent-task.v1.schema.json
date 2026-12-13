@@ -132,11 +132,11 @@
         },
         "baseSha": {
           "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
         },
         "headSha": {
           "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
         },
         "status": {
           "enum": [
@@ -185,7 +185,7 @@
               },
               "headSha": {
                 "type": "string",
-                "pattern": "^[0-9a-f]{40}$"
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
               },
               "conclusion": {
                 "enum": [
