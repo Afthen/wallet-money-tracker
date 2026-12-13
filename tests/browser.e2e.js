@@ -138,6 +138,7 @@ async function main() {
     const fileInputs = page.locator('input[type="file"]');
     if (await fileInputs.count() !== 1) throw new Error("A fresh wallet must expose only the dedicated backup-restore file input.");
     const restoreInput = page.locator("#restoreFile");
+    if (await restoreInput.getAttribute("type") !== "file" || await restoreInput.getAttribute("multiple") !== null) throw new Error("Backup restore must be a single-file native backup picker.");
     if (await restoreInput.isVisible()) throw new Error("The backup-restore file input must remain hidden behind the clearly labeled Restore backup action.");
     const acceptedBackupTypes = (await restoreInput.getAttribute("accept") || "").split(",").map(value => value.trim().toLowerCase());
     const allowedBackupTypes = [".wmt", ".gz", ".json", "application/gzip", "application/json"];
