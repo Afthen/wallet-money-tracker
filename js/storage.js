@@ -142,6 +142,10 @@ var WalletStorage;
     function writeBulkRestoreSummaryDeltas(tx, deltas) {
         if (!deltas.size)
             return;
+        if (deltas.size < 8) {
+            writeSummaryDeltas(tx, deltas);
+            return;
+        }
         const store = tx.objectStore(ACCOUNT_SUMMARIES);
         const countRequest = store.count();
         countRequest.onsuccess = () => {
