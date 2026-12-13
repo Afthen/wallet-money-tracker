@@ -382,18 +382,6 @@ function mergeEditedTransaction(current, description, date, entries) {
 function createTransactionRecord(id, date, description, entries, createdAt) {
   return domainFunctions.createTransactionRecord(id, date, description, entries, createdAt, DENOMINATIONS);
 }
-function validateBackup(data) {
-  return domainFunctions.validateBackup(data, DENOMINATIONS);
-}
-function createBackupV2(records, exportedAt) {
-  return domainFunctions.createBackupV2(records, exportedAt, DENOMINATIONS);
-}
-function stableSerialize(value) {
-  return domainFunctions.stableSerialize(value);
-}
-function planBackupRestore(existing, incoming) {
-  return domainFunctions.planBackupRestore(existing, incoming);
-}
 async function openTransactionEditor(id) {
   const item = await transactionController.getTransaction(id);
   if (!item) return;
@@ -601,7 +589,7 @@ function configureServiceWorkerUpdates() {
     checkForUpdates();
   }).catch(() => {});
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateBackup, createBackupV2, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, planBackupRestore, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") {
   configureServiceWorkerUpdates();
   init();
