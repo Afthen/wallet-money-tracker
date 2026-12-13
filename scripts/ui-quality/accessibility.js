@@ -96,12 +96,13 @@ async function main() {
       await scan("choice-" + choice + "-activity");
       await page.locator("[data-screen=partitions]").click();
       await scan("choice-" + choice + "-partitions");
-      await page.locator("[data-screen=add]").click();
+      await page.locator("[data-screen=home]").click();
+      await page.locator('[data-screen="add"]:visible, [data-go="add"]:visible').first().click();
       await page.locator("#digital").fill("125.50");
       await scan("choice-" + choice + "-add");
-      await page.locator("[data-theme-choice=dark]").click();
+      await page.locator("[data-theme=dark]").click();
       if (await page.locator("body").getAttribute("data-theme") !== "dark") throw new Error("Choice " + choice + " failed to apply Dark theme.");
-      await page.locator("[data-theme-choice=system]").click();
+      await page.locator("[data-theme=system]").click();
     }
 
     report.passed = report.blockingViolations.length === 0;
