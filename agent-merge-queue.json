@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "targetBranch": "main",
+  "maxConcurrentHeldGates": 1,
+  "candidateSource": "issue.agent-task.v1.integration",
+  "statuses": [
+    "blocked",
+    "queued",
+    "eligible",
+    "held",
+    "merged"
+  ],
+  "mergeGateStates": [
+    "free",
+    "held",
+    "released"
+  ],
+  "requiredChecks": [
+    "Regression tests",
+    "Agent task graph audit",
+    "Branch lifecycle audit"
+  ],
+  "eligibilityRequirements": [
+    "candidate issue is open and all declared issue dependencies are closed",
+    "pull request exists, is open, targets main, is not draft, and is mergeable",
+    "integration.baseSha equals the current main SHA",
+    "integration.headSha equals the current pull-request head SHA",
+    "every required check is successful on the exact integration.headSha",
+    "reviewState.unresolvedThreads is zero and decision is none or approved",
+    "integration.blockers is empty"
+  ],
+  "acquireProcedure": [
+    "re-fetch main, the PR, complete diff, dependencies, required checks, reviews, and unresolved review threads",
+    "verify every eligibility requirement against the exact current base/head SHAs",
+    "set status=held and mergeGate=held on the candidate issue with the exact SHAs and successful check evidence",
+    "allow only one main-target mutation while the gate is held"
+  ],
+  "releaseProcedure": [
+    "re-fetch main and verify the merge commit and merged PR",
+    "set the completed candidate status=merged and mergeGate=released",
+    "re-fetch every remaining candidate and refresh baseSha, headSha, check evidence, eligibility, blockers, and nextTransition",
+    "return candidates with stale SHAs or checks to queued/blocked before another gate can be held"
+  ],
+  "invariants": [
+    "at most one held candidate for main",
+    "a held candidate must be eligible and have no blockers",
+    "a candidate with stale base/head or incomplete required checks cannot be eligible",
+    "the issue metadata is the only candidate-state source of truth; this file defines policy only"
+  ]
+}
