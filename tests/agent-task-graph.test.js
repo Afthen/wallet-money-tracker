@@ -55,14 +55,14 @@ const integration=(pullRequest,headSha,overrides={})=>({
   ...overrides
 });
 const candidate=(issue,pullRequest,branch,headSha,overrides={})=>{
-  const value=metadata(issue,null,[]);
+  const value=metadata(issue,null,[],["src/task.ts"]);
   value.checkpoint.branch=branch;
   value.integration=integration(pullRequest,headSha,overrides);
   return wrapped(value);
 };
 const integrationContext=(pullRequests,targetBranchSha="a".repeat(40))=>({policy:mergePolicy,pullRequests,targetBranchSha});
 const pull=(number,branch,headSha,overrides={})=>({
-  number,state:"open",draft:false,mergeable:true,headRef:branch,headSha,baseRef:"main",baseSha:"0".repeat(40),mergedAt:null,...overrides
+  number,state:"open",draft:false,mergeable:true,headRef:branch,headSha,baseRef:"main",baseSha:"a".repeat(40),changedPaths:["src/task.ts"],changedPathsComplete:true,mergedAt:null,...overrides
 });
 
 test("accepts one eligible exact-head candidate with complete checks and resolved reviews",()=>{
@@ -88,6 +88,30 @@ test("rejects an eligible candidate with stale base or head SHAs",()=>{
   const staleHead=candidate(1005,1805,"feature/stale-head","b".repeat(40));
   const headErrors=validateTaskGraph([staleHead],integrationContext([pull(1805,"feature/stale-head","c".repeat(40))]));
   assert.ok(headErrors.some(error=>error.includes("pull request head SHA changed")));
+});
+
+test("rejects an eligible candidate when the actual PR base SHA differs from the recorded base",()=>{
+  const head="b".repeat(40);
+  const issue=candidate(1013,1813,"feature/base-drift",head);
+  const changedBase=pull(1813,"feature/base-drift",head,{baseSha:"c".repeat(40)});
+  assert.ok(validateTaskGraph([issue],integrationContext([changedBase])).some(error=>error.includes("pull request base SHA changed")));
+});
+
+test("rejects PR diffs outside the reserved write set or incomplete file inventories",()=>{
+  const head="b".repeat(40);
+  const outside=candidate(1014,1814,"feature/unreserved",head);
+  const outsidePr=pull(1814,"feature/unreserved",head,{changedPaths:["src/other.ts"]});
+  assert.ok(validateTaskGraph([outside],integrationContext([outsidePr])).some(error=>error.includes("outside its reserved write set")));
+  const incomplete=candidate(1015,1815,"feature/incomplete",head);
+  const incompletePr=pull(1815,"feature/incomplete",head,{changedPathsComplete:false});
+  assert.ok(validateTaskGraph([incomplete],integrationContext([incompletePr])).some(error=>error.includes("complete pull-request changed-file list")));
+});
+
+test("rejects PR branches that do not match their task checkpoint",()=>{
+  const head="b".repeat(40);
+  const issue=candidate(1016,1816,"feature/expected",head);
+  const mismatched=pull(1816,"feature/actual",head);
+  assert.ok(validateTaskGraph([issue],integrationContext([mismatched])).some(error=>error.includes("branch does not match")));
 });
 
 test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
