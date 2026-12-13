@@ -179,8 +179,8 @@ test("lockfile-keyed npm caching is configured after exact SHA-256 source checko
   const checkout = workflow.indexOf("- name: Check out exact triggering source");
   const nodeSetup = workflow.indexOf("- name: Set up Node.js");
   assert.ok(checkout >= 0 && checkout < nodeSetup);
-  assert.match(workflow, /git config --global init\\.defaultObjectFormat sha256/);
-  assert.match(workflow, /cache-dependency-path: package-lock\\.json/);
+  assert.ok(workflow.includes("git config --global init.defaultObjectFormat sha256"));
+  assert.ok(workflow.includes("cache-dependency-path: package-lock.json"));
   assert.doesNotMatch(workflow, /Retrieve source at the triggering commit/);
 });
 
