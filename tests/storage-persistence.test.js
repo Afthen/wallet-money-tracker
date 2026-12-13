@@ -91,6 +91,8 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /hasCash && media\.hasDigital[\s\S]*?"mixed"/);
   assert.match(storageSource, /media\?\.hasDigital \? "digital" : "physical"/);
   assert.match(storageSource, /isHidden: false/);
+  assert.match(storageSource, /Number\(entry\.digital \?\? 0\)/, "missing legacy digital values must remain zero");
+  assert.match(storageSource, /Number\(count \?\? 0\)/, "missing legacy cash counts must remain zero");
   assert.match(storageSource, /upgrade\.abort\(\)/);
   assert.match(source, /const DB_VERSION = 4;/);
   assert.match(source, /function migratePartitionRegistry\(upgrade\)/);
