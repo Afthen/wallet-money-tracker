@@ -115,6 +115,8 @@ async function main() {
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
+    if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
+    if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
