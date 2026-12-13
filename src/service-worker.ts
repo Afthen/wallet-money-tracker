@@ -1,6 +1,6 @@
 const serviceWorker = self as unknown as ServiceWorkerGlobalScope;
 
-const CACHE_NAME = "wallet-money-tracker-v53";
+const CACHE_NAME = "wallet-money-tracker-v52";
 const APP_FILES = [
   "./",
   "./index.html",
@@ -16,11 +16,7 @@ const APP_FILES = [
   "./js/app.js",
   "./icons/icon.svg",
   "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./design/round-1/choice-1.html",
-  "./design/round-1/choice-2.html",
-  "./design/round-1/choice-3.html",
-  "./design/round-1/choice-4.html"
+  "./icons/icon-512.png"
 ];
 
 serviceWorker.addEventListener("install", event => {
