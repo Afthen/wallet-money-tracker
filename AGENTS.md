@@ -53,13 +53,14 @@ D-01 — Accounting semantics and ledger integrity
 - Any change to import, grouping, balance, transfer, denomination, or restore logic requires deterministic regression coverage against synthetic edge cases and reconciliation evidence.
 
 D-02 — Local-first privacy and import safety
-- Spreadsheet and historical-file import are not supported user workflows. Never fetch private financial exports from the repository or send transaction data to a server.
+- Historical source files are selected and parsed locally in the browser. Never fetch a private export from the repository or send its contents to a server.
+- The formula-reference export is not a valid transaction-import source; detect and reject it clearly rather than parsing it as ordinary TSV.
 - Do not commit plaintext historical transaction exports or personal financial records. Keep test data synthetic and clearly labeled.
-- The supported product is one owner and one phone. IndexedDB is the sole authoritative live wallet store; do not implement portable backup/export/import, cross-device transfer, or synchronization unless the owner explicitly changes this product requirement.
-- Request browser persistent storage where supported and report the actual grant state without blocking wallet use. Persistence reduces automatic eviction risk but is not a backup or recovery guarantee: explicit site-data clearing, browser-profile deletion, browser reset/uninstall, device loss, hardware failure, and other platform failures can still destroy the wallet. State these limitations plainly.
+- Explain that IndexedDB data is device/browser-local and can be lost when site data is cleared; maintain and test user-controlled JSON backup/recovery paths.
 
 D-03 — Persistence and destructive-operation safety
 - IndexedDB is the persistence authority for app records. Keep related multi-record writes and completion metadata atomic where correctness depends on them.
+- Restore must validate schema and IDs before mutation, avoid duplicate imports, and reject conflicting IDs without partial writes.
 - Editing/deleting grouped transactions must preserve movement relationships and denomination/digital semantics. Provide recoverability/undo for destructive actions where implemented.
 - Never silently overwrite an existing record during import or restore.
 
