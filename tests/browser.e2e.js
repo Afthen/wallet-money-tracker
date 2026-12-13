@@ -135,7 +135,19 @@ async function main() {
     const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(dashboardOnboardingText)) throw new Error("The empty dashboard must not present spreadsheet-import instructions.");
     const fileInputs = page.locator('input[type="file"]');
-    if (await fileInputs.count() !== 0) throw new Error("The single-phone wallet must not expose portable import or backup file pickers.");
+    if (await fileInputs.count() !== 1 ||
+        await fileInputs.first().evaluate(input => !input.closest("#historyMigrationScreen") || input.closest("#historyMigrationScreen").classList.contains("active"))) {
+      throw new Error("The one-time migration picker must remain hidden from ordinary wallet use.");
+    }
+    const migrationPage = await context.newPage();
+    await migrationPage.goto("http://127.0.0.1:4173/?one-time-history-migration=1");
+    await migrationPage.locator("#historyMigrationScreen").waitFor({ state: "visible", timeout: 10000 });
+    if (!(await migrationPage.locator("#historyMigrationScreen").evaluate(element => element.classList.contains("active"))) ||
+        !(await migrationPage.locator("#historyMigrationFile").isVisible()) ||
+        !(await migrationPage.locator("#historyMigrationImport").isDisabled())) {
+      throw new Error("The explicitly requested one-time migration route did not initialize safely.");
+    }
+    await migrationPage.close();
     if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
     const firstEntryCta = page.locator("#accountGrid .empty-state-action");
     if (await firstEntryCta.innerText() !== "Add first transaction") throw new Error("The empty wallet must expose a direct first-transaction action.");
