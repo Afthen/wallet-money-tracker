@@ -72,6 +72,28 @@ async function main() {
         if (undersizedTargets.length) report.errors.push("Touch targets below 44px in " + name + " at " + viewport.width + "px: " + JSON.stringify(undersizedTargets));
       }
     }
+    for (let choice = 1; choice <= 4; choice++) {
+      await page.goto(new URL("design/round-1/choice-" + choice + ".html", server.url), { waitUntil: "networkidle" });
+      for (const viewport of viewports.slice(0, 2)) {
+        await page.setViewportSize(viewport);
+        for (const name of ["home", "activity", "partitions", "add"]) {
+          await page.locator("[data-screen=" + name + "]").click();
+          const metrics = await page.evaluate(() => ({
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            undersizedTargets: [...document.querySelectorAll("button,input,select,textarea")].filter(element => {
+              const rect = element.getBoundingClientRect();
+              const style = getComputedStyle(element);
+              return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden" && !element.closest("[hidden]") && (rect.width < 44 || rect.height < 44);
+            }).map(element => ({ label: (element.getAttribute("aria-label") || element.innerText || element.id || element.tagName).trim().slice(0, 50), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) }))
+          }));
+          if (Math.max(metrics.documentWidth, metrics.bodyWidth) > metrics.viewportWidth) report.errors.push("Horizontal overflow in choice " + choice + " " + name + " at " + viewport.width + "px: " + JSON.stringify(metrics));
+          if (metrics.undersizedTargets.length) report.errors.push("Touch target below 44px in choice " + choice + " " + name + " at " + viewport.width + "px: " + JSON.stringify(metrics.undersizedTargets));
+          report.viewports.push({ choice, viewport, state: name, ...metrics });
+        }
+      }
+    }
     fs.mkdirSync(path.join(root, "artifacts", "ui-quality"), { recursive: true });
     fs.writeFileSync(path.join(root, "artifacts", "ui-quality", "geometry.json"), JSON.stringify(report, null, 2) + "\n");
     if (report.errors.length) {
