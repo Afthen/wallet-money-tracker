@@ -508,3 +508,47 @@ test("ledger view groups records by normalized calendar day and keeps unknown da
   assert.equal((model.html.match(/data-id="newer-/g) || []).length, 2);
   assert.match(model.html, /data-id="unknown"/);
 });
+
+
+test("dashboard separates hidden partitions while retaining their balances and history filters", () => {
+  const zero = denominations.map(() => 0);
+  const cards = [];
+  const details = [];
+  const model = view.buildDashboardViewModel({
+    visible: { displayName: "Visible", total: 100, cash: 100, digital: 0, counts: [1, ...zero.slice(1)], transactionCount: 1 },
+    hidden: { displayName: "Hidden", total: 50, cash: 0, digital: 50, counts: zero, transactionCount: 2, isHidden: true },
+    "hidden-empty": { displayName: "Hidden empty", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 0, isHidden: true }
+  }, { total: 150, cash: 100, digital: 50 }, [], "hidden", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: name => { cards.push(name); return '<article data-card="' + name + '"></article>'; },
+    renderAccountDetail: name => { details.push(name); return '<button data-account="' + name + '"></button>'; },
+    renderTransaction: () => ""
+  });
+  assert.equal(model.totalBalance, "₱150.00");
+  assert.equal(model.accountCount, "1 partition");
+  assert.equal(model.selectedAccount, "hidden");
+  assert.deepEqual(cards, ["visible"]);
+  assert.deepEqual([...details].sort(), ["hidden", "hidden-empty", "visible"]);
+  assert.match(model.accountGridHTML, /data-card="visible"/);
+  assert.doesNotMatch(model.accountGridHTML, /data-card="hidden"/);
+  assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
+  assert.match(model.allAccountsHTML, /Hidden partitions/);
+  assert.match(model.allAccountsHTML, /data-account="hidden"/);
+  assert.ok(model.accountFilters.some(item => item.account === "hidden"));
+});
+
+test("dashboard offers partition management when every partition is hidden", () => {
+  const model = view.buildDashboardViewModel({
+    hidden: { displayName: "Hidden", total: 5, cash: 5, digital: 0, counts: [0, 0, 0, 0, 1, 0, 0, 0, 0], transactionCount: 1, isHidden: true }
+  }, { total: 5, cash: 5, digital: 0 }, [], "all", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: () => { throw new Error("Hidden partitions must not render as active cards."); },
+    renderAccountDetail: name => '<button data-account="' + name + '"></button>',
+    renderTransaction: () => ""
+  });
+  assert.match(model.accountGridHTML, /All partitions are hidden/);
+  assert.match(model.accountGridHTML, /data-manage-partitions/);
+  assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
+});
