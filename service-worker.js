@@ -12,7 +12,6 @@ const APP_FILES = [
     "./js/movement-form.js",
     "./js/ui-controller.js",
     "./js/reconciliation-controller.js",
-    "./js/backup-controller.js",
     "./js/transaction-controller.js",
     "./js/app.js",
     "./icons/icon.svg",
