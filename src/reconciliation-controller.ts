@@ -1,3 +1,11 @@
+declare namespace WalletView {
+  function renderDigitalReconciliationResult(
+    expectedCents: number,
+    countedCents: number,
+    helpers: { formatMoney(value: number): string }
+  ): string;
+}
+
 namespace WalletReconciliationController {
   type Denomination = 1000 | 500 | 200 | 100 | 50 | 20 | 10 | 5 | 1;
 
