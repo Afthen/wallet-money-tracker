@@ -10,45 +10,39 @@ on:
 permissions:
   contents: read
   issues: read
+
+concurrency:
+  group: agent-task-graph-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   validate:
     runs-on: ubuntu-24.04
     steps:
+      - name: Check out exact triggering source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Fetch canonical main ref
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Retrieve exact validator and capture read-only issue snapshot
+      - name: Capture read-only issue and PR snapshot
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            const [source, policy] = await Promise.all([
-              github.rest.repos.getContent({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                path: 'scripts/validate-agent-task-graph.js',
-                ref: context.sha
-              }),
-              github.rest.repos.getContent({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                path: 'agent-merge-queue.json',
-                ref: context.sha
-              })
-            ]);
-            if (Array.isArray(source.data) || source.data.type !== 'file' ||
-                Array.isArray(policy.data) || policy.data.type !== 'file') {
-              throw new Error('Expected validator and merge-queue policy at the exact triggering commit.');
-            }
-            fs.mkdirSync('scripts', { recursive: true });
-            fs.writeFileSync('scripts/validate-agent-task-graph.js', Buffer.from(source.data.content, 'base64'));
-            fs.writeFileSync('agent-merge-queue.json', Buffer.from(policy.data.content, 'base64'));
-            const [issues, pulls, target] = await Promise.all([
+            const { execFileSync } = require('child_process');
+            const defaultBranch = context.payload.repository?.default_branch || 'main';
+            const [issues, pulls] = await Promise.all([
               github.paginate(github.rest.issues.listForRepo, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
-              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
-              github.rest.repos.getBranch({ owner: context.repo.owner, repo: context.repo.repo, branch: 'main' })
+              github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 })
             ]);
+            const targetBranchSha = execFileSync('git', ['rev-parse', `refs/remotes/origin/${defaultBranch}`], { encoding: 'utf8' }).trim();
             const issueNodes = issues.filter(issue => !issue.pull_request).map(({ number, title, state, body }) => ({ number, title, state, body }));
             const taskPullRequestNodes = pulls
               .filter(pr => (pr.body || '').includes('<!-- agent-task:v1 -->'))
@@ -84,9 +78,9 @@ jobs:
             const snapshot = {
               issues: [...issueNodes, ...taskPullRequestNodes].sort((a, b) => a.number - b.number),
               pullRequests: pullRequestNodes,
-              targetBranchSha: target.data.commit.sha
+              targetBranchSha
             };
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info(`Retrieved validator and merge policy at ${context.sha}; captured ${issueNodes.length} issues, ${taskPullRequestNodes.length} task-bearing PR records, and ${pullRequestNodes.length} PR refs. Target main is ${target.data.commit.sha}. No issue or repository state is modified.`);
+            core.info(`Captured exact-checkout validator/policy at ${context.sha}; ${issueNodes.length} issues, ${taskPullRequestNodes.length} task-bearing PRs, and ${pullRequestNodes.length} PR refs. Target ${defaultBranch} is ${targetBranchSha}. No repository state is modified.`);
       - name: Validate hierarchy, readiness, write-set ownership, and serialized merge queue
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json

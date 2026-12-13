@@ -1,5 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {buildBranchLifecycleReport}=require("../scripts/branch-lifecycle-report");
+const {buildBranchLifecycleReport,compareLocalRefs}=require("../scripts/branch-lifecycle-report");
+const os=require("node:os"),{execFileSync}=require("node:child_process");
 const fixture=()=>JSON.parse(fs.readFileSync(path.join(__dirname,"fixtures/branch-lifecycle/representative.json"),"utf8"));
 test("classifies exact merged PR heads as owner-side cleanup candidates",()=>{const r=buildBranchLifecycleReport(fixture());const b=r.branches.find(x=>x.name==="feature/merged");assert.equal(b.status,"merged-pr");assert.equal(b.safeForOwnerCleanup,true);assert.deepEqual(b.prNumbers,[1]);});
 test("requires an explicit merged superseder for closed unmerged PR branches",()=>{const r=buildBranchLifecycleReport(fixture());const b=r.branches.find(x=>x.name==="feature/superseded");assert.equal(b.status,"superseded-closed-pr");assert.equal(b.safeForOwnerCleanup,true);assert.ok(b.reason.includes("#3"));});
@@ -34,3 +35,53 @@ test("closed task metadata cannot satisfy active PR issue-link enforcement",()=>
 test("sorts historical traceability gaps deterministically",()=>{const s=fixture();s.pullRequests[0].linkedIssueNumbers=[];s.pullRequests[2].linkedIssueNumbers=[];const r=buildBranchLifecycleReport(s);const names=r.traceabilityGaps.map(x=>x.name);assert.deepEqual(names,[...names].sort());assert.equal(r.summary.traceabilityGapCount,names.length);});
 
 test("classifies post-PR commits as superseded only when a named superseder merged",()=>{const s=fixture();s.pullRequests.find(x=>x.number===5).supersededByPrNumbers=[3];const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/post-pr-commit");assert.equal(b.status,"superseded-post-pr-commit");assert.equal(b.safeForOwnerCleanup,true);assert.deepEqual(b.issueNumbers,[103]);});
+
+test("local Git comparison preserves ahead/behind counts and sensitive-path warnings",()=>{
+ const cwd=fs.mkdtempSync(path.join(os.tmpdir(),"branch-lifecycle-git-"));
+ const git=(...args)=>execFileSync("git",args,{cwd,stdio:"ignore"});
+ try {
+  git("init","-b","main");
+  git("config","user.email","ci@example.invalid");
+  git("config","user.name","CI");
+  fs.writeFileSync(path.join(cwd,"base.txt"),"base");
+  git("add","base.txt");git("commit","-m","base");
+  git("branch","feature");
+  fs.writeFileSync(path.join(cwd,"main-only.txt"),"main");
+  git("add","main-only.txt");git("commit","-m","main change");
+  git("checkout","feature");
+  fs.mkdirSync(path.join(cwd,"historical-export"),{recursive:true});
+  fs.writeFileSync(path.join(cwd,"historical-export","plaintext.csv"),"synthetic");
+  git("add",".");git("commit","-m","sensitive path change");
+  const result=compareLocalRefs({baseRef:"main",headRef:"feature",cwd});
+  assert.equal(result.status,"diverged");
+  assert.equal(result.aheadBy,1);
+  assert.equal(result.behindBy,1);
+  assert.equal(result.changedPathCount,1);
+  assert.equal(result.sensitivePathWarning,true);
+ } finally { fs.rmSync(cwd,{recursive:true,force:true}); }
+});
+test("local Git comparison fails closed when a branch ref is missing",()=>{
+ const cwd=fs.mkdtempSync(path.join(os.tmpdir(),"branch-lifecycle-missing-"));
+ const git=(...args)=>execFileSync("git",args,{cwd,stdio:"ignore"});
+ try {
+  git("init","-b","main");git("config","user.email","ci@example.invalid");git("config","user.name","CI");
+  fs.writeFileSync(path.join(cwd,"base.txt"),"base");git("add","base.txt");git("commit","-m","base");
+  const result=compareLocalRefs({baseRef:"main",headRef:"missing",cwd});
+  assert.equal(result.status,"comparison-error");
+  assert.equal(result.aheadBy,null);
+  assert.equal(result.sensitivePathWarning,false);
+ } finally { fs.rmSync(cwd,{recursive:true,force:true}); }
+});
+test("CI workflows use exact checkout and local Git instead of per-file/per-branch REST retrieval",()=>{
+ const root=path.join(__dirname,"..");
+ const ui=fs.readFileSync(path.join(root,".github","workflows","ui-quality.yml"),"utf8");
+ const regression=fs.readFileSync(path.join(root,".github","workflows","test.yml"),"utf8");
+ const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
+ const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
+ for(const workflow of [ui,regression,graph,branches]) assert.match(workflow,/actions\\/checkout@v4/);
+ for(const workflow of [ui,regression,graph,branches]) assert.doesNotMatch(workflow,/repos\\.getContent/);
+ assert.doesNotMatch(regression,/compareCommits/);
+ assert.doesNotMatch(branches,/compareCommitsWithBasehead/);
+ assert.match(regression,/git diff --name-only/);
+ assert.match(branches,/compareLocalRefs/);
+});

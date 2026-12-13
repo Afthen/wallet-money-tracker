@@ -13,27 +13,32 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+
+concurrency:
+  group: branch-lifecycle-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   report:
     runs-on: ubuntu-24.04
     steps:
+      - name: Check out exact triggering source and branch history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Fetch all branch refs for local comparisons
+        run: git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Retrieve exact reporter and capture read-only repository inventory
+      - name: Capture read-only repository inventory and local branch comparisons
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
+            const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
             const repositoryFullName = `${context.repo.owner}/${context.repo.repo}`;
-            const reporter = await github.rest.repos.getContent({
-              owner: context.repo.owner, repo: context.repo.repo,
-              path: 'scripts/branch-lifecycle-report.js', ref: context.sha
-            });
-            if (Array.isArray(reporter.data) || reporter.data.type !== 'file') throw new Error('Branch reporter missing at exact triggering commit.');
-            fs.mkdirSync('scripts', { recursive: true });
-            fs.writeFileSync('scripts/branch-lifecycle-report.js', Buffer.from(reporter.data.content, 'base64'));
             const [branches, pulls, issues] = await Promise.all([
               github.paginate(github.rest.repos.listBranches, { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }),
               github.paginate(github.rest.pulls.list, { owner: context.repo.owner, repo: context.repo.repo, state: 'all', per_page: 100 }),
@@ -41,9 +46,9 @@ jobs:
             ]);
             const realIssueNumbers = new Set(issues.filter(issue => !issue.pull_request).map(issue => issue.number));
             const pullRequests = pulls.map(pr => {
-              const supersededLines = (pr.body || '').split(/\r?\n/).filter(line => /superseded by/i.test(line)).join(' ');
-              const supersededByPrNumbers = [...supersededLines.matchAll(/#(\d+)/g)].map(match => Number(match[1]));
-              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#(\d+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
+              const supersededLines = (pr.body || '').split(/\\r?\\n/).filter(line => /superseded by/i.test(line)).join(' ');
+              const supersededByPrNumbers = [...supersededLines.matchAll(/#(\\d+)/g)].map(match => Number(match[1]));
+              const linkedIssueNumbers = [...(pr.body || '').matchAll(/#(\\d+)/g)].map(match => Number(match[1])).filter(number => realIssueNumbers.has(number));
               return { number: pr.number, state: pr.state, mergedAt: pr.merged_at, headRef: pr.head.ref, headSha: pr.head.sha, headRepo: pr.head.repo?.full_name || null, linkedIssueNumbers: [...new Set(linkedIssueNumbers)], supersededByPrNumbers: [...new Set(supersededByPrNumbers)] };
             });
             const taskIssues = issues.filter(issue => !issue.pull_request).flatMap(issue => {
@@ -52,7 +57,7 @@ jobs:
               const endMarkerMissing = end < 0;
               if (start < 0 && end < 0) return [];
               if (start < 0 || endMarkerMissing) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
-              const block = body.slice(start, end), match = block.match(/```json\s*([\s\S]*?)```/i);
+              const block = body.slice(start, end), match = block.match(/\`\`\`json\\s*([\\s\\S]*?)\`\`\`/i);
               if (!match) return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }];
               try { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadata: JSON.parse(match[1]) }]; }
               catch { return [{ number: issue.number, state: issue.state, title: issue.title, taskMetadataError: true }]; }
@@ -62,17 +67,14 @@ jobs:
             const comparisons = [];
             for (const item of branches) {
               if (item.name === defaultBranch || sameRepoHeadRefs.has(item.name)) continue;
-              try {
-                const comparison = await github.rest.repos.compareCommitsWithBasehead({ owner: context.repo.owner, repo: context.repo.repo, basehead: `${defaultBranch}...${item.name}` });
-                const files = comparison.data.files || [];
-                comparisons.push({ branch: item.name, status: comparison.data.status, aheadBy: comparison.data.ahead_by, behindBy: comparison.data.behind_by, changedPathCount: files.length, sensitivePathWarning: files.some(file => /plaintext|historical.*export|export.*historical/i.test(file.filename)) });
-              } catch (error) {
-                comparisons.push({ branch: item.name, status: 'comparison-error', aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false });
-                core.warning(`Could not compare branch ${item.name} with ${defaultBranch}: ${error.message}`);
-              }
+              const comparison = compareLocalRefs({
+                baseRef: `refs/remotes/origin/${defaultBranch}`,
+                headRef: `refs/remotes/origin/${item.name}`
+              });
+              comparisons.push({ branch: item.name, ...comparison });
             }
             const snapshot = { repositoryFullName, defaultBranch, branches: branches.map(item => ({ name: item.name, sha: item.commit.sha })), pullRequests, validIssueNumbers: [...realIssueNumbers], issues: taskIssues, comparisons };
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${realIssueNumbers.size} real issue numbers, ${taskIssues.length} task-metadata issues, and ${comparisons.length} branch comparisons. No repository, branch, issue, or PR state was modified.`);
+            core.info(`Captured ${branches.length} branch refs, ${pullRequests.length} PRs, ${realIssueNumbers.size} real issue numbers, ${taskIssues.length} task-metadata issues, and ${comparisons.length} local Git comparisons. No repository state was modified.`);
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
