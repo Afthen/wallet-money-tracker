@@ -174,3 +174,23 @@
 .inactive-partition-list .account-detail{background:#fff}
 @media(min-width:760px){.inactive-partition-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1000px){.inactive-partition-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+
+/* Partition management and explicit media types */
+.screen-heading-actions{display:flex;align-items:center;gap:6px;flex:none}
+.partition-type-field{flex:0 0 108px;margin:0;font-size:9px}
+.partition-type-input{display:block;width:100%;height:44px;margin-top:5px;padding:0 7px;border:1px solid var(--line);border-radius:9px;background:#fbfcfe;color:var(--ink);font:11px system-ui}
+.partition-type-input:disabled{opacity:.8;background:#f1f4f8;color:#5c6878}
+.partition-manager-list{display:flex;flex-direction:column;gap:8px;margin:12px 0 20px}
+.partition-manager-row{display:grid;grid-template-columns:minmax(0,1fr) 112px auto;align-items:center;gap:8px;padding:11px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe}
+.partition-manager-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.partition-manager-copy strong{font-size:11px;overflow-wrap:anywhere}
+.partition-manager-copy small{font-size:9px;color:var(--muted)}
+.partition-manager-type{display:block;min-width:0;font-size:9px;font-weight:600;color:var(--muted)}
+.partition-manager-type select{display:block;width:100%;height:40px;margin-top:4px;padding:0 6px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:10px system-ui}
+.partition-visibility-button{min-width:48px;padding:6px}
+.hidden-partitions,.inactive-partitions{margin-top:12px;border:1px solid var(--line);border-radius:14px;background:#f8faff;overflow:hidden}
+.hidden-partitions>summary,.inactive-partitions>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 14px;font-size:11px;font-weight:700;cursor:pointer;list-style:none}
+.hidden-partitions>summary::-webkit-details-marker,.inactive-partitions>summary::-webkit-details-marker{display:none}
+.hidden-partition-list,.inactive-partition-list{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
+@media(max-width:420px){.screen-heading-actions{gap:2px}.screen-heading-actions .text-button{padding-left:6px;padding-right:6px;font-size:10px}.partition-manager-row{grid-template-columns:minmax(0,1fr) auto}.partition-manager-type{grid-column:1}.partition-visibility-button{grid-column:2;grid-row:1}}
