@@ -190,6 +190,6 @@ test("docs-only workflow plan keeps required fast checks and skips browser, benc
   assert.ok(regression, "required regression step must exist");
   assert.doesNotMatch(regression[1], /\bif:/, "required regression must run for every scope");
   assert.match(workflow, /- name: Run browser end-to-end test\n        if: steps\.classify\.outputs\.browser == 'true'/);
-  assert.match(workflow, /- name: Benchmark compact backup formats\n        if: steps\.classify\.outputs\.benchmarks == 'true'/);
+  assert.doesNotMatch(workflow, /Benchmark compact backup formats|benchmark-backup-format/);
   assert.match(workflow, /- name: Build and validate the Pages artifact\n        if: steps\.classify\.outputs\.pages == 'true'/);
 });
