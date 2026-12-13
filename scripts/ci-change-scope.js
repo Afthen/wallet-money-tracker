@@ -104,7 +104,7 @@ function resolveChangedFiles(options = {}) {
     }
     const before = options.beforeSha;
     const files = options.pushFiles;
-    if (typeof before !== "string" || !/^[0-9a-f]{40}$/i.test(before) || /^0+$/.test(before)) {
+    if (typeof before !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(before) || /^0+$/.test(before)) {
       return { files: null, reason: "push has no valid prior commit; full suite required" };
     }
     if (!Array.isArray(files) || files.length === 0 || files.length >= MAX_COMPARE_FILES ||

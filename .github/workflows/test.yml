@@ -52,7 +52,7 @@ jobs:
             if (eventName === "pull_request") {
               const base = process.env.PR_BASE_SHA;
               const head = process.env.PR_HEAD_SHA;
-              if (!/^[0-9a-f]{40}$/i.test(base) || !/^[0-9a-f]{40}$/i.test(head)) {
+              if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(base) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(head)) {
                 throw new Error("Pull request base/head SHA is unavailable.");
               }
               const files = gitFiles(["diff", "--name-only", "-z", `${base}...${head}`]);
@@ -65,7 +65,7 @@ jobs:
               const before = process.env.BEFORE_SHA || "";
               let files = null;
               let complete = false;
-              if (/^[0-9a-f]{40}$/i.test(before) && !/^0+$/.test(before)) {
+              if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(before) && !/^0+$/.test(before)) {
                 files = gitFiles(["diff", "--name-only", "-z", before, process.env.GITHUB_SHA]);
                 complete = true;
               }
