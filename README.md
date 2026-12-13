@@ -24,7 +24,7 @@ A modern, Android-first personal money tracker built with plain HTML and CSS, wi
 
 ## Starting with a new wallet
 
-A fresh installation opens directly into an empty wallet. Select **Add transaction**, enter a description and date, name a partition, and record its physical cash and/or digital value. Saving the first transaction creates the partition and updates the wallet balance and activity. No spreadsheet or historical export is required.
+A fresh installation opens directly into an empty wallet. Open **Add**, enter a description and date, name a partition, and record its physical cash and/or digital value. Saving the first transaction creates the partition and updates the wallet balance and activity. No spreadsheet or historical export is required.
 
 ## Historical spreadsheet migration
 
