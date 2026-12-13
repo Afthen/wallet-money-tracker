@@ -108,4 +108,4 @@ A corrected Amount formula should use the same resolved partition rule as the su
 ))
 ```
 
-This keeps the restored formula export unchanged as historical reference material. The formula-version export remains rejected as an import source; use the plaintext/TSV export for import.
+This keeps the restored formula export unchanged as historical reference material. The formula-version export remains rejected by the retained legacy parser. Spreadsheet import is not exposed in the current first-use UI; use version-2 JSON backups to move existing records between devices.
