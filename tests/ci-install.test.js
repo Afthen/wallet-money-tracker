@@ -129,7 +129,7 @@ test("CI manifest declares the service-worker TypeScript inputs and output", () 
   }
 });
 
-test("CI and Pages workflows retrieve file lists from the repository manifest", () => {
+test("CI and Pages workflows use exact checkout and preserve the Pages manifest allowlist", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
   assert.ok(regression.includes("actions/checkout@v4"));
@@ -138,6 +138,9 @@ test("CI and Pages workflows retrieve file lists from the repository manifest", 
   assert.ok(deployment.includes("actions/checkout@v4"));
   assert.ok(deployment.includes('git checkout --detach "$GITHUB_SHA"'));
   assert.doesNotMatch(deployment, /repos\.getContent/);
+  assert.doesNotMatch(deployment, /actions\/configure-pages@v5/);
+  assert.ok(deployment.includes("actions/upload-pages-artifact@v3"));
+  assert.ok(deployment.includes("actions/deploy-pages@v4"));
   const build = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
   assert.match(build, /manifest\.pages/);
   assert.match(build, /manifest\.pages/);
