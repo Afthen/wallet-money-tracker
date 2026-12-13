@@ -176,11 +176,11 @@ namespace WalletView {
       transactionCount: totalTransactionCount.toLocaleString() + " transactions",
       accountGridHTML: accountEntries.length
         ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
-        : '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>',
+        : '<div class="empty-state"><p>No partitions yet. Add your first transaction to start tracking.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add first transaction</button></div>',
       accountNameListHTML: accountNames.map(name => '<option value="' + helpers.escapeHTML(name) + '"></option>').join(""),
       allAccountsHTML: accountEntries.length
         ? accountEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("")
-        : '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>',
+        : '<div class="empty-state"><p>No partitions yet. Add your first transaction to start tracking.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add first transaction</button></div>',
       recentTransactionsHTML: recent.length
         ? recent.map(item => helpers.renderTransaction(item, false)).join("")
         : '<div class="empty-state">Your transactions will appear here after your first entry.</div>'
