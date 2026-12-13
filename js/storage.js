@@ -247,6 +247,17 @@ var WalletStorage;
         });
     }
     WalletStorage.openDatabase = openDatabase;
+    async function requestPersistentStorage(storageManager = typeof navigator === "undefined" ? undefined : navigator.storage) {
+        if (!storageManager || typeof storageManager.persist !== "function")
+            return "unsupported";
+        try {
+            return await storageManager.persist() ? "granted" : "denied";
+        }
+        catch {
+            return "error";
+        }
+    }
+    WalletStorage.requestPersistentStorage = requestPersistentStorage;
     function getMeta(key) {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(META, "readonly").objectStore(META).get(key);
