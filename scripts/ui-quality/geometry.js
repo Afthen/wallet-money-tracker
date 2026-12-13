@@ -44,16 +44,32 @@ async function main() {
       for (const [name, selector] of states) {
         await page.locator(selector).click();
         await page.locator(".screen.active").waitFor();
-        const metrics = await page.evaluate(() => ({
-          viewportWidth: window.innerWidth,
-          documentWidth: document.documentElement.scrollWidth,
-          bodyWidth: document.body.scrollWidth,
-          activeScreen: document.querySelector(".screen.active")?.id
-        }));
+        const metrics = await page.evaluate(() => {
+          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]),select,textarea,[role="button"]')]
+            .filter(element => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+              return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 &&
+                !element.closest('[hidden],[aria-hidden="true"]');
+            })
+            .map(element => {
+              const rect = element.getBoundingClientRect();
+              return { label: (element.getAttribute("aria-label") || element.innerText || element.id || element.tagName).trim().slice(0, 60), width: Math.round(rect.width), height: Math.round(rect.height) };
+            });
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            bodyWidth: document.body.scrollWidth,
+            activeScreen: document.querySelector(".screen.active")?.id,
+            touchTargets: targets
+          };
+        });
         const overflow = Math.max(metrics.documentWidth, metrics.bodyWidth) > metrics.viewportWidth;
-        const record = { viewport, state: name, ...metrics, overflow };
+        const undersizedTargets = metrics.touchTargets.filter(target => target.width < 44 || target.height < 44);
+        const record = { viewport, state: name, ...metrics, overflow, undersizedTargets };
         report.viewports.push(record);
         if (overflow) report.errors.push("Horizontal overflow in " + name + " at " + viewport.width + "px: " + JSON.stringify(metrics));
+        if (undersizedTargets.length) report.errors.push("Touch targets below 44px in " + name + " at " + viewport.width + "px: " + JSON.stringify(undersizedTargets));
       }
     }
     fs.mkdirSync(path.join(root, "artifacts", "ui-quality"), { recursive: true });
