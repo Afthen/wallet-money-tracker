@@ -15,7 +15,7 @@ test("deterministic UI quality is required by the serialized main merge gate", (
 });
 
 test("UI quality commands are declared in the package manifest", () => {
-  for (const key of ["ui-quality:install", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:visual", "ui-quality:lighthouse"]) {
+  for (const key of ["ui-quality:install", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:prototypes", "ui-quality:visual", "ui-quality:lighthouse"]) {
     assert.equal(typeof packageJson.scripts[key], "string", key);
   }
 });
@@ -30,6 +30,7 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
     "scripts/ui-quality/markup.js",
     "scripts/ui-quality/accessibility.js",
     "scripts/ui-quality/geometry.js",
+    "scripts/ui-quality/prototypes.js",
     "scripts/ui-quality/visual.js",
     "scripts/ui-quality/lighthouse.js",
     "tests/ui-quality/quality-contract.test.js",
