@@ -120,6 +120,22 @@ test("push classification requires a complete, non-initial commit comparison", (
   }).files, null);
 });
 
+test("accepts SHA-256 object IDs for push comparisons", () => {
+  const files = [{ filename: "README.md" }];
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "a".repeat(64),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }), { files, reason: "complete push comparison" });
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "0".repeat(64),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }).files, null);
+});
+
 test("manual dispatch and unknown events fail closed", () => {
   for (const eventName of ["workflow_dispatch", "schedule", "issues", "unknown"]) {
     assert.equal(resolveChangedFiles({ eventName, pullRequestFiles: [{ filename: "README.md" }] }).files, null);
@@ -158,11 +174,14 @@ test("UI and storage plans preserve their required verification", () => {
   assert.equal(verificationPlan("unexpected").scope, "full");
 });
 
-test("lockfile-keyed npm caching is configured only after source retrieval", () => {
+test("lockfile-keyed npm caching is configured after exact SHA-256 source checkout", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.ok(workflow.indexOf("- name: Retrieve source at the triggering commit") <
-    workflow.indexOf("- name: Set up Node.js"));
-  assert.match(workflow, /cache-dependency-path: package-lock\.json/);
+  const checkout = workflow.indexOf("- name: Check out exact triggering source");
+  const nodeSetup = workflow.indexOf("- name: Set up Node.js");
+  assert.ok(checkout >= 0 && checkout < nodeSetup);
+  assert.ok(workflow.includes("git config --global init.defaultObjectFormat sha256"));
+  assert.ok(workflow.includes("cache-dependency-path: package-lock.json"));
+  assert.doesNotMatch(workflow, /Retrieve source at the triggering commit/);
 });
 
 test("docs-only workflow plan keeps required fast checks and skips browser, benchmarks, and Pages", () => {
