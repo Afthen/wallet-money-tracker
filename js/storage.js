@@ -25,8 +25,8 @@ var WalletStorage;
             return { supported: true, persisted: false };
         }
     }
-    let resolveDateKey = value => String(value ?? "");
     WalletStorage.requestPersistentStorage = requestPersistentStorage;
+    let resolveDateKey = value => String(value ?? "");
     function requireDatabase() {
         if (!database)
             throw new Error("Database is not open.");
