@@ -56,7 +56,6 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
-let needsLegacyImport = false;
 const backupController = backupControllerFunctions.create({
   getTransactions: () => transactions,
   getAllTransactions,
@@ -91,7 +90,6 @@ const backupController = backupControllerFunctions.create({
   },
   planBackupRestore,
   commitBackupRestore: (items, importComplete, hasHistoricalData, restoredCount) => storageFunctions.commitBackupRestore(items, importComplete, hasHistoricalData, restoredCount),
-  setNeedsLegacyImport: value => { needsLegacyImport = value; },
   setTransactions: items => { transactions = items; },
   sortTransactions,
   refreshState,
@@ -121,27 +119,6 @@ const transactionController = transactionControllerFunctions.create({
   now: () => new Date().toISOString(),
   createId: () => "local-" + crypto.randomUUID()
 });
-async function importLegacyIfNeeded() {
-  needsLegacyImport = !(await getMeta("legacyImportComplete"));
-}
-async function importLegacyFile(file) {
-  if (!file) return;
-  const legacyText = await file.text();
-  const parsed = parseLegacyTSV(legacyText);
-  if (!parsed.length) throw new Error("No transaction rows could be read from that file.");
-  const existing = await storageFunctions.getTransactionsByIds(parsed.map(item => item.id));
-  const plan = planBackupRestore(existing, parsed);
-  const importedAt = new Date().toISOString();
-  await storageFunctions.commitLegacyImport(plan.toAdd, {
-    importedAt,
-    count: parsed.length,
-    source: file.name || "local spreadsheet export"
-  });
-  needsLegacyImport = false;
-  await refreshState();
-  const added = plan.toAdd.length;
-  toast(added.toLocaleString() + " historical transactions imported; " + plan.skipped.toLocaleString() + " matching records skipped");
-}
 function localDateString(date = new Date()) {
   return domainFunctions.localDateString(date);
 }
@@ -237,7 +214,6 @@ function renderTransaction(item, actions = false) {
   });
 }
 function render() {
-  $("legacyImportPanel").hidden = !needsLegacyImport;
   const model = viewFunctions.buildDashboardViewModel(
     getAccountComposition(),
     getTotalComposition(),
@@ -555,20 +531,11 @@ async function submitTransaction(event) {
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
-    await importLegacyIfNeeded();
     applyHistoryPeriod("month", false);
     await refreshState();
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
-    $("legacyImportButton").addEventListener("click", () => $("legacyImportFile").click());
-    $("legacyImportFile").addEventListener("change", async event => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      try { await importLegacyFile(file); }
-      catch (error) { alert("Import failed: " + error.message); }
-      finally { event.target.value = ""; }
-    });
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
       syncHistoryNavigationFromCustomRange();

@@ -115,6 +115,8 @@ async function main() {
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
+    if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
+    if (!(await page.locator("#accountGrid").innerText()).includes("Add your first transaction")) throw new Error("The empty wallet must explain how to begin tracking.");
 
     await assertTouchTarget(page.locator("#restoreButton"), "Restore backup");
     await assertTouchTarget(page.locator("#backupButton"), "Export backup");
@@ -547,12 +549,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v46");
+      const current = await caches.open("wallet-money-tracker-v47");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/backup-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v46")) throw new Error("The expected app-shell cache was not created.");
+    if (!cachedShell.names.includes("wallet-money-tracker-v47")) throw new Error("The expected app-shell cache was not created.");
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));

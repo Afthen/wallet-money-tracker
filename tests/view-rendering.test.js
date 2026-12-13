@@ -386,10 +386,10 @@ test("dashboard view model preserves exact empty states", () => {
     renderTransaction: () => { throw new Error("No transaction should be rendered."); }
   });
   assert.equal(model.accountCount, "0 partitions");
-  assert.equal(model.accountGridHTML, '<div class="empty-state">No partitions yet.</div>');
+  assert.equal(model.accountGridHTML, '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>');
   assert.equal(model.accountNameListHTML, "");
-  assert.equal(model.allAccountsHTML, '<div class="empty-state">No partitions yet.</div>');
-  assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your recent activity will appear here.</div>');
+  assert.equal(model.allAccountsHTML, '<div class="empty-state">No partitions yet. Add your first transaction to create one.</div>');
+  assert.equal(model.recentTransactionsHTML, '<div class="empty-state">Your transactions will appear here after your first entry.</div>');
 });
 
 test("account filter markup selects all and the active partition", () => {

@@ -8,7 +8,7 @@ const runtime = fs.readFileSync(path.join(__dirname, "../js/backup-controller.js
 const record = (id, date, imported = false) => ({ id, date, description: "Test " + id, entries: [], imported });
 function createHarness(options = {}) {
   let stored = (options.existing || []).slice();
-  const calls = { blobs: [], anchors: [], appended: [], scheduled: [], revoked: [], commits: [], legacyFlags: [], transactionSets: [], renders: 0, toasts: [], confirmations: [], validations: 0 };
+  const calls = { blobs: [], anchors: [], appended: [], scheduled: [], revoked: [], commits: [], transactionSets: [], renders: 0, toasts: [], confirmations: [], validations: 0 };
   const anchor = { href: "", download: "", clicked: false, removed: false, click() { this.clicked = true; }, remove() { this.removed = true; } };
   const dependencies = {
     getTransactions: () => options.currentTransactions || stored,
@@ -34,7 +34,6 @@ function createHarness(options = {}) {
       calls.transactionSets.push(Array.from(stored).sort((a, b) => a.date.localeCompare(b.date)));
       calls.renders += 1;
     },
-    setNeedsLegacyImport: value => calls.legacyFlags.push(value),
     setTransactions: items => calls.transactionSets.push(Array.from(items)),
     sortTransactions: items => Array.from(items).sort((a, b) => a.date.localeCompare(b.date)),
     render: () => { calls.renders += 1; },
@@ -80,7 +79,6 @@ test("restores only planned records, commits atomically, refreshes state, and re
   assert.equal(h.calls.metaKey, "legacyImportComplete");
   assert.equal(h.calls.commits.length, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(h.calls.commits[0])), { items: incoming, importComplete: false, hasHistoricalData: false, restoredCount: 2 });
-  assert.deepEqual(h.calls.legacyFlags, [true]);
   assert.deepEqual(h.calls.transactionSets[0].map(item => item.id), ["new", "existing"]);
   assert.equal(h.calls.renders, 1);
   assert.deepEqual(h.calls.toasts, ["1 transaction(s) restored"]);
@@ -90,7 +88,6 @@ test("cancelled restore performs no commit or state refresh", async () => {
   const h = createHarness({ existing: [record("old", "2026-12-01")], incoming: [record("new", "2026-12-02")], confirm: false });
   await h.controller.restoreBackupFile({ text: async () => "{}" });
   assert.equal(h.calls.commits.length, 0);
-  assert.equal(h.calls.legacyFlags.length, 0);
   assert.equal(h.calls.transactionSets.length, 0);
   assert.equal(h.calls.renders, 0);
   assert.equal(h.calls.toasts.length, 0);
@@ -108,7 +105,6 @@ test("historical transaction metadata is preserved during restore", async () => 
   const h = createHarness({ existing, incoming: [record("new", "2026-12-02")] });
   await h.controller.restoreBackupFile({ text: async () => "{}" });
   assert.equal(h.calls.commits[0].hasHistoricalData, true);
-  assert.deepEqual(h.calls.legacyFlags, [false]);
 });
 test("backup validation errors propagate without committing or refreshing", async () => {
   const h = createHarness({ existing: [record("old", "2026-12-01")], validationError: new Error("duplicate transaction ids") });
@@ -126,7 +122,6 @@ test("invalid JSON propagates before backup validation", async () => {
 test("storage commit failure leaves in-memory state and UI untouched", async () => {
   const h = createHarness({ existing: [record("old", "2026-12-01")], incoming: [record("new", "2026-12-02")], commitError: new Error("storage unavailable") });
   await assert.rejects(h.controller.restoreBackupFile({ text: async () => "{}" }), /storage unavailable/);
-  assert.equal(h.calls.legacyFlags.length, 0);
   assert.equal(h.calls.transactionSets.length, 0);
   assert.equal(h.calls.renders, 0);
   assert.equal(h.calls.toasts.length, 0);
@@ -136,5 +131,4 @@ test("a completed historical import flag is retained after restore", async () =>
   const h = createHarness({ existing: [record("old", "2026-12-01")], incoming: [record("new", "2026-12-02")], importComplete: true });
   await h.controller.restoreBackupFile({ text: async () => "{}" });
   assert.equal(h.calls.commits[0].importComplete, true);
-  assert.deepEqual(h.calls.legacyFlags, [false]);
 });
