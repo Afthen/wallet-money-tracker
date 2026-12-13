@@ -23,6 +23,7 @@ let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId = null;
 let selectedPartition = null;
+let pendingFormulaHistoryImport = null;
 
 function getMeta(key) {
   return storageFunctions.getMeta(key);
@@ -48,6 +49,146 @@ function numeric(value) {
 function parseLegacyTSV(text) {
   return domainFunctions.parseLegacyTSV(text, DENOMINATIONS);
 }
+
+
+function parseFormulaHistoryTSV(text) {
+  const normalized = text.replace(/^\uFEFF/, "");
+  if (!/=ArrayFormula\s*\(/i.test(normalized.slice(0, 12000))) throw new Error("Choose the expected Google Sheets formula-version TSV export.");
+  const rows = []; let row = [], field = "", quoted = false, quoteClosed = false;
+  for (let index = 0; index < normalized.length; index++) {
+    const character = normalized[index];
+    if (quoted) {
+      if (character === '"') {
+        if (normalized[index + 1] === '"') { field += '"'; index++; }
+        else { quoted = false; quoteClosed = true; }
+      } else field += character;
+      continue;
+    }
+    if (quoteClosed) {
+      if (character === "\t") { row.push(field); field = ""; quoteClosed = false; }
+      else if (character === "\n" || character === "\r") {
+        row.push(field); rows.push(row); row = []; field = ""; quoteClosed = false;
+        if (character === "\r" && normalized[index + 1] === "\n") index++;
+      } else if (!/\s/.test(character)) throw new Error("Unexpected text after a quoted TSV cell.");
+      continue;
+    }
+    if (character === '"') { if (field !== "") throw new Error("Unexpected quote inside an unquoted TSV cell."); quoted = true; }
+    else if (character === "\t") { row.push(field); field = ""; }
+    else if (character === "\n" || character === "\r") {
+      row.push(field); rows.push(row); row = []; field = "";
+      if (character === "\r" && normalized[index + 1] === "\n") index++;
+    } else field += character;
+  }
+  if (quoted) throw new Error("The TSV contains an unfinished quoted cell.");
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+
+  const headers = rows[1] || [], header = index => String(headers[index] || "").trim().toLowerCase();
+  if (header(0) !== "date" || header(1) !== "description" || header(2) !== "partition") throw new Error("The TSV headers do not match the expected transaction ledger.");
+  for (let index = 0; index < DENOMINATIONS.length; index++) {
+    if (Number(String(headers[index + 3] || "").replace(/\D/g, "")) !== DENOMINATIONS[index]) throw new Error("The denomination columns do not match the wallet ledger.");
+  }
+  if (!header(12).includes("d") || !header(13).includes("amount") || !header(14).includes("net amount")) throw new Error("The digital, amount, and net-amount columns do not match the expected export.");
+
+  const months = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const parseDate = value => {
+    const match = String(value).trim().match(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat),\s*([A-Za-z]{3})\s+(\d{1,2})$/);
+    if (!match || !months[match[2].toLowerCase()]) throw new Error("Unrecognized historical date: " + value);
+    const month = months[match[2].toLowerCase()], day = Number(match[3]), date = new Date(Date.UTC(2026, month - 1, day));
+    if (date.getUTCFullYear() !== 2026 || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day || weekdays[date.getUTCDay()] !== match[1]) throw new Error("Invalid 2026 calendar date or weekday: " + value);
+    return "2026-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  };
+  const parseAmount = value => {
+    const raw = String(value ?? "").trim();
+    if (!raw || raw === "-" || raw === "—" || /^₱\s*-$/.test(raw)) return 0;
+    if (raw.startsWith("=")) {
+      const expression = raw.slice(1).replace(/\s/g, "");
+      if (!/^[+-]?\d+(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)*$/.test(expression)) throw new Error("Unsupported arithmetic formula in a monetary cell.");
+      return (expression.match(/[+-]?\d+(?:\.\d+)?/g) || []).reduce((sum, term) => sum + Number(term), 0);
+    }
+    const negative = /\([^)]*\)/.test(raw) || raw.startsWith("-"), number = Number(raw.replace(/[₱,\s()]/g, ""));
+    if (!Number.isFinite(number)) throw new Error("Invalid monetary value in the TSV.");
+    return negative ? -Math.abs(number) : number;
+  };
+
+  const candidates = []; let currentDate = "", current = null;
+  let dateStarts = 0, movementCount = 0, zeroValueMovements = 0, blankPartitionMovements = 0, amountChecks = 0, netAmountChecks = 0;
+  const finishCurrent = () => { if (current) candidates.push(current); current = null; };
+  for (let index = 2; index < rows.length; index++) {
+    const columns = rows[index] || []; while (columns.length < 17) columns.push("");
+    const dateCell = (columns[0] || "").trim(), description = (columns[1] || "").trim(), partition = (columns[2] || "").trim();
+    if (dateCell) { currentDate = parseDate(dateCell); dateStarts++; }
+    if (description) {
+      finishCurrent();
+      if (!currentDate) throw new Error("A transaction has no explicit 2026 date at source row " + (index + 1) + ".");
+      current = { id:"legacy-" + (candidates.length + 1), date:currentDate, description, entries:[], imported:true, sourceRow:index + 1, hasBlankPartition:false, sourceNetAmount:columns[14] || "" };
+    }
+    if (!current) continue;
+    const counts = DENOMINATIONS.map((_, denominationIndex) => {
+      const raw = (columns[3 + denominationIndex] || "").trim(); if (!raw) return 0;
+      const count = Number(raw); if (!Number.isSafeInteger(count)) throw new Error("Invalid denomination count at source row " + (index + 1) + ".");
+      return count;
+    });
+    const digital = parseAmount(columns[12]), digitalCents = Math.round(digital * 100);
+    if (!Number.isSafeInteger(digitalCents) || Math.abs(digital * 100 - digitalCents) > 1e-7) throw new Error("Digital amount is not an exact whole-cent value at source row " + (index + 1) + ".");
+    if (!counts.some(count => count !== 0) && digitalCents === 0) continue;
+    movementCount++;
+    if (!partition) { blankPartitionMovements++; current.hasBlankPartition = true; }
+    const account = partition || description || current.description;
+    if (!account) throw new Error("Missing partition name at source row " + (index + 1) + ".");
+    const amount = counts.reduce((sum, count, i) => sum + count * DENOMINATIONS[i], 0) + digitalCents / 100;
+    if (amount === 0) zeroValueMovements++;
+    current.entries.push({ account, counts, digital:digitalCents / 100 });
+    const sourceAmount = (columns[13] || "").trim();
+    if (partition && sourceAmount && !sourceAmount.includes("ArrayFormula")) {
+      amountChecks++;
+      if (Math.abs(parseAmount(sourceAmount) - amount) > 0.001) throw new Error("Source amount does not reconcile at row " + (index + 1) + ".");
+    }
+  }
+  finishCurrent();
+  if (!candidates.length) throw new Error("No historical transactions were found in the TSV.");
+
+  const transactions = candidates.map(candidate => {
+    if (!candidate.date || !candidate.entries.length) throw new Error("An incomplete historical transaction was found at source row " + candidate.sourceRow + ".");
+    if (!candidate.hasBlankPartition && candidate.sourceNetAmount.trim() && !candidate.sourceNetAmount.includes("ArrayFormula")) {
+      netAmountChecks++;
+      const net = candidate.entries.reduce((sum, entry) => sum + domainFunctions.entryAmount(entry, DENOMINATIONS), 0);
+      if (Math.abs(parseAmount(candidate.sourceNetAmount) - net) > 0.001) throw new Error("Source transaction net does not reconcile at row " + candidate.sourceRow + ".");
+    }
+    return domainFunctions.validateTransactionRecord({ id:candidate.id, date:candidate.date, description:candidate.description, entries:candidate.entries, imported:true, sourceRow:candidate.sourceRow }, DENOMINATIONS);
+  });
+
+  const accountTotals = new Map();
+  for (const transaction of transactions) for (const entry of transaction.entries) {
+    let total = accountTotals.get(entry.account);
+    if (!total) { total = { counts:Array(DENOMINATIONS.length).fill(0), digitalCents:0 }; accountTotals.set(entry.account, total); }
+    entry.counts.forEach((count, index) => { total.counts[index] += count; });
+    total.digitalCents += Math.round(entry.digital * 100);
+  }
+  const computedBalances = new Map();
+  for (const [account, total] of accountTotals) {
+    const balance = total.counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0) + total.digitalCents / 100;
+    if (Math.abs(balance) > 0.0001) computedBalances.set(account, balance);
+  }
+  const summaryBalances = new Map();
+  for (const columns of rows) {
+    const account = (columns[15] || "").trim(), balance = (columns[16] || "").trim();
+    if (account && !account.startsWith("=") && /^[+-]?\d+(?:\.\d+)?$/.test(balance)) {
+      if (summaryBalances.has(account)) throw new Error("The spreadsheet contains a duplicate ending-balance summary row.");
+      summaryBalances.set(account, Number(balance));
+    }
+  }
+  const summaryBalancesMatch = computedBalances.size === summaryBalances.size &&
+    [...computedBalances].every(([account, balance]) => summaryBalances.has(account) && Math.abs(summaryBalances.get(account) - balance) <= 0.001);
+  if (!summaryBalancesMatch) throw new Error("Reconstructed ending balances do not match the spreadsheet summary.");
+  return { transactions, stats: {
+    transactionCount:transactions.length, movementCount, accountCount:accountTotals.size, dateStarts,
+    firstDate:transactions[0].date, lastDate:transactions[transactions.length - 1].date,
+    zeroValueMovements, blankPartitionMovements, amountChecks, netAmountChecks,
+    summaryBalanceCount:summaryBalances.size, summaryBalancesMatch
+  }};
+}
+
 function entryAmount(entry) {
   return domainFunctions.entryAmount(entry, DENOMINATIONS);
 }
@@ -485,6 +626,105 @@ async function submitTransaction(event) {
   }
 }
 
+
+function initializeTemporaryHistoryMigration() {
+  if (new URLSearchParams(location.search).get("one-time-history-migration") !== "1") return;
+  showScreen("historyMigrationScreen");
+  const picker = $("historyMigrationFile"), preview = $("historyMigrationPreview");
+  const error = $("historyMigrationError"), importButton = $("historyMigrationImport");
+  const setError = message => { error.textContent = message; };
+  importButton.disabled = true;
+  picker.addEventListener("change", async () => {
+    pendingFormulaHistoryImport = null; importButton.disabled = true; preview.textContent = ""; setError("");
+    try {
+      const file = picker.files && picker.files[0]; if (!file) return;
+      if (file.size > 5 * 1024 * 1024) throw new Error("The selected TSV is larger than the 5 MB safety limit.");
+      const parsed = parseFormulaHistoryTSV(await file.text());
+      const expected = {
+        transactionCount:1444, movementCount:1991, accountCount:33, dateStarts:225,
+        firstDate:"2026-01-04", lastDate:"2026-10-15", zeroValueMovements:5,
+        blankPartitionMovements:19, amountChecks:1971, netAmountChecks:1423,
+        summaryBalanceCount:10, summaryBalancesMatch:true
+      };
+      for (const [key, value] of Object.entries(expected)) {
+        if (parsed.stats[key] !== value) throw new Error("The source reconciliation check failed (" + key + "). Nothing was imported.");
+      }
+      const normalized = parsed.transactions.map(item => domainFunctions.validateTransactionRecord(item, DENOMINATIONS));
+      const [existing, beforeCount, marker, beforeSummary] = await Promise.all([
+        storageFunctions.getAllTransactions(), storageFunctions.getTransactionCount(),
+        storageFunctions.getMeta("legacyImportComplete"), storageFunctions.getAccountSummaries()
+      ]);
+      if (beforeCount !== existing.length) throw new Error("The wallet transaction counter does not match its records.");
+      if (marker) throw new Error("A historical import marker already exists. This one-time migration cannot be repeated.");
+      if (existing.some(item => !transactionDateKey(item.date))) throw new Error("Existing wallet records include dates that cannot be safely checked. No data was changed.");
+      const overlap = existing.filter(item => transactionDateKey(item.date) <= "2026-10-15");
+      if (overlap.length) throw new Error(overlap.length + " existing wallet transactions overlap the imported history period. Reconcile them first; nothing was imported.");
+      const ids = new Set(existing.map(item => item.id));
+      if (normalized.some(item => ids.has(item.id))) throw new Error("An imported transaction ID already exists. Nothing was imported.");
+      pendingFormulaHistoryImport = { normalized, beforeCount, beforeSummary, existingCount:existing.length };
+      preview.textContent = "Verified source: 1,444 transactions; 1,991 movements across 33 partitions; 4 Jan–15 Oct 2026. Five zero-net cash-composition movements and 19 blank-partition fallbacks are preserved. 1,971 source amount checks and 1,423 transaction-net checks passed; all 10 nonzero ending balances match. This wallet currently contains " + existing.length + " transactions, all outside the imported date range.";
+      importButton.disabled = false;
+    } catch (failure) { setError(failure && failure.message ? failure.message : String(failure)); }
+  });
+  importButton.addEventListener("click", async () => {
+    const pending = pendingFormulaHistoryImport; if (!pending || importButton.disabled) return;
+    importButton.disabled = true; let committed = false;
+    try {
+      const [currentRecords, currentCount, marker] = await Promise.all([
+        storageFunctions.getAllTransactions(), storageFunctions.getTransactionCount(), storageFunctions.getMeta("legacyImportComplete")
+      ]);
+      if (marker || currentCount !== pending.beforeCount || currentRecords.length !== pending.existingCount) throw new Error("The wallet changed after preflight. Re-select the file and validate it again.");
+      if (!window.confirm("Import the verified 2026 history into this device's wallet?\n\n1,444 transactions and 1,991 movements will be added. Existing records will not be overwritten. This operation cannot be repeated.")) {
+        importButton.disabled = false; return;
+      }
+      await storageFunctions.commitLegacyImport(pending.normalized, {
+        importedAt:new Date().toISOString(), count:pending.normalized.length,
+        source:"Owner-directed one-time Google Sheets formula TSV migration"
+      });
+      committed = true;
+      const [afterCount, afterRecords, actualSummaries, hasHistory, importMarker] = await Promise.all([
+        storageFunctions.getTransactionCount(), storageFunctions.getAllTransactions(),
+        storageFunctions.getAccountSummaries(), storageFunctions.getMeta("hasHistoricalData"),
+        storageFunctions.getMeta("legacyImportComplete")
+      ]);
+      const afterIds = new Set(afterRecords.map(item => item.id));
+      if (afterCount !== pending.beforeCount + pending.normalized.length || afterRecords.length !== afterCount ||
+          pending.normalized.some(item => !afterIds.has(item.id))) throw new Error("The import committed, but record-count verification failed.");
+      const expectedSummaries = new Map(pending.beforeSummary.map(item => [item.account, {
+        account:item.account, counts:[...item.counts], digitalCents:item.digitalCents, transactionCount:item.transactionCount
+      }]));
+      for (const transaction of pending.normalized) {
+        const seen = new Set();
+        for (const entry of transaction.entries) {
+          let summary = expectedSummaries.get(entry.account);
+          if (!summary) { summary = { account:entry.account, counts:Array(9).fill(0), digitalCents:0, transactionCount:0 }; expectedSummaries.set(entry.account, summary); }
+          entry.counts.forEach((count, index) => { summary.counts[index] += count; });
+          summary.digitalCents += Math.round(entry.digital * 100);
+          if (!seen.has(entry.account)) { summary.transactionCount++; seen.add(entry.account); }
+        }
+      }
+      const actualMap = new Map(actualSummaries.map(item => [item.account, item]));
+      if (actualMap.size !== expectedSummaries.size) throw new Error("The import committed, but account-summary count verification failed.");
+      for (const [account, expectedSummary] of expectedSummaries) {
+        const actual = actualMap.get(account);
+        if (!actual || actual.digitalCents !== expectedSummary.digitalCents ||
+            actual.transactionCount !== expectedSummary.transactionCount ||
+            actual.counts.some((count, index) => count !== expectedSummary.counts[index])) {
+          throw new Error("The import committed, but an account summary failed verification.");
+        }
+      }
+      if (!hasHistory || !importMarker) throw new Error("The import committed, but completion metadata failed verification.");
+      const cleanUrl = new URL(location.href); cleanUrl.searchParams.delete("one-time-history-migration");
+      history.replaceState(null, "", cleanUrl);
+      window.alert("History migration completed and verified. The app will reload to display the imported balances.");
+      location.reload();
+    } catch (failure) {
+      setError((committed ? "The import committed, but post-commit verification needs attention. Do not run the migration again. " : "No data was changed. ") + (failure && failure.message ? failure.message : String(failure)));
+      if (!committed) importButton.disabled = false;
+    }
+  });
+}
+
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
@@ -561,6 +801,7 @@ async function init() {
     });
     $("editForm").addEventListener("submit", saveTransactionEdit);
     $("cancelEdit").addEventListener("click", () => $("editDialog").close());
+    initializeTemporaryHistoryMigration();
   } catch (error) {
     $("accountGrid").innerHTML = '<div class="empty-state">Unable to load your tracker: ' + escapeHTML(error.message) + '</div>';
     $("totalBalance").textContent = "Unavailable";
@@ -589,7 +830,7 @@ function configureServiceWorkerUpdates() {
     checkForUpdates();
   }).catch(() => {});
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, parseFormulaHistoryTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") {
   configureServiceWorkerUpdates();
   init();

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, parseLegacyTSV, parseFormulaHistoryTSV, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -628,4 +628,53 @@ test("persistent storage capability handles grant, denial, prior grant, unsuppor
   assert.deepEqual(await request({ persisted: async () => false }), { supported: false, persisted: false });
   assert.deepEqual(await request({ persisted: async () => { throw new Error("storage unavailable"); }, persist: async () => true }), { supported: true, persisted: false });
   assert.deepEqual(await request({ persisted: async () => false, persist: async () => { throw new Error("request rejected"); } }), { supported: true, persisted: false });
+});
+
+
+test("formula TSV migration parses quoted formula cells, merged rows, and zero-net denomination changes", () => {
+  const header = ["Date","Description","Partition","[1000]","[500]","[200]","[100]","[50]","[20)","(10)","(5)","(1)","{D}"," Amount "," Net Amount ","",""];
+  const formula = '=ArrayFormula(LET(\n  row_sums, 1\n))';
+  const makeRow = values => values.map(value => {
+    const cell = String(value ?? "");
+    return /[\t\r\n"]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
+  }).join("\t");
+  const zero = Array(9).fill(0);
+  const rows = [
+    makeRow(["Transaction Details","","","Denominations"]), makeRow(header),
+    makeRow(["Sun, Jan 4","Opening transfer","Wallet",...zero,0,100,formula]),
+    makeRow(["","","Bank",...zero,-100,-100,""]),
+    makeRow(["Mon, Jan 5","Cash exchange","",0,0,0,1,0,0,0,0,0,-100,0,0]),
+    makeRow([...Array(15).fill(""),"Wallet","100"]),
+    makeRow([...Array(15).fill(""),"Bank","-100"])
+  ].join("\n");
+  const parsed = parseFormulaHistoryTSV(rows);
+  assert.equal(parsed.transactions.length, 2);
+  assert.equal(parsed.stats.movementCount, 3);
+  assert.equal(parsed.stats.accountCount, 3);
+  assert.equal(parsed.stats.dateStarts, 2);
+  assert.equal(parsed.stats.zeroValueMovements, 1);
+  assert.equal(parsed.stats.blankPartitionMovements, 1);
+  assert.equal(parsed.stats.amountChecks, 2);
+  assert.equal(parsed.stats.summaryBalanceCount, 2);
+  assert.equal(parsed.stats.summaryBalancesMatch, true);
+  assert.equal(parsed.transactions[1].entries[0].account, "Cash exchange");
+  assert.equal(parsed.transactions[1].entries[0].counts[3], 1);
+  assert.equal(parsed.transactions[1].entries[0].digital, -100);
+});
+
+test("formula TSV migration rejects invalid weekday labels and unsupported arithmetic", () => {
+  const header = ["Date","Description","Partition","[1000]","[500]","[200]","[100]","[50]","[20)","(10)","(5)","(1)","{D}"," Amount "," Net Amount "];
+  const makeRow = values => values.map(value => {
+    const cell = String(value ?? "");
+    return /[\t\r\n"]/.test(cell) ? '"' + cell.replace(/"/g, '""') + '"' : cell;
+  }).join("\t");
+  const zero = Array(9).fill(0);
+  const formula = '=ArrayFormula(LET(\n  x, 1\n))';
+  const source = (date, digital) => [
+    makeRow(["Title"]), makeRow(header),
+    makeRow([date,"Entry","Wallet",...zero,digital,0,formula]),
+    makeRow([...Array(15).fill(""),"Wallet","0"])
+  ].join("\n");
+  assert.throws(() => parseFormulaHistoryTSV(source("Mon, Jan 4", "0")), /Invalid 2026 calendar date or weekday/);
+  assert.throws(() => parseFormulaHistoryTSV(source("Sun, Jan 4", "=SUM(A1:A2)")), /Unsupported arithmetic formula/);
 });
