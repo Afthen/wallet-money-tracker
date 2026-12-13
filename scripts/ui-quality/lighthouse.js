@@ -36,10 +36,10 @@ async function serveStatic(directory) {
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    server.listen(0, "localhost", resolve);
   });
   const address = server.address();
-  return { url: "http://127.0.0.1:" + address.port + "/", close: () => new Promise(resolve => server.close(resolve)) };
+  return { url: "http://localhost:" + address.port + "/", close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 async function main() {
@@ -63,7 +63,7 @@ async function main() {
         "--chrome-path=" + chromePath,
         "--chrome-flags=--headless --no-sandbox --disable-dev-shm-usage",
         "--only-categories=performance,accessibility,best-practices"
-      ], { cwd: root, encoding: "utf8", stdio: "inherit" });
+      ], { cwd: root, encoding: "utf8", stdio: "inherit", timeout: 120000 });
       if (result.error) throw result.error;
       if (result.status !== 0) throw new Error("Lighthouse run " + index + " failed with status " + result.status);
       const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
