@@ -67,13 +67,21 @@ The CI workflow verifies generated output, strict TypeScript, repository contrac
 
 ## Run locally
 
-Serve this directory over HTTP (IndexedDB and service workers require a secure context; localhost is supported):
+Use the built-in Node development server (Node is already required for the project checks):
 
 ```bash
-python -m http.server 8000
+npm run dev
 ```
 
-Open http://localhost:8000.
+Open http://localhost:5173. The server binds to localhost, serves the repository without caching responses, and rejects paths outside the project. The production service worker is intentionally not registered on the `localhost` development origin, so edited files are loaded directly rather than from an app-shell cache. Production and the dedicated offline E2E continue to exercise the service worker.
+
+Before pushing, run the local deterministic verification path:
+
+```bash
+npm run verify:local
+```
+
+This regenerates the committed TypeScript-authored browser runtime, runs all strict TypeScript configurations, executes the Node regression suite, and validates the repository contract. It does not install Chromium or run the larger browser/performance benchmarks; the full GitHub Actions checks remain required.
 
 ## Deploy with GitHub Pages
 
