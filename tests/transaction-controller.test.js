@@ -156,7 +156,7 @@ test("failed persistence never triggers a state refresh", async () => {
     mergeEditedTransaction: (current, description, date, entries) => ({ ...current, description, date, entries }),
     validateTransactionRecord: item => item,
     buildDigitalTransfer: () => [],
-    hasMonetaryValues: () => false,
+    hasMonetaryValues: movements => movements.some(item => item.digital !== 0 || item.counts.some(value => value !== 0)),
     getTransaction: async () => record("existing"),
     saveTransaction: async () => { throw new Error("storage unavailable"); },
     deleteTransaction: async () => { throw new Error("storage unavailable"); },
