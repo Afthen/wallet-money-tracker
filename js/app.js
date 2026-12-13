@@ -47,6 +47,9 @@ function moneyNumber(value) {
 function numeric(value) {
   return domainFunctions.numeric(value);
 }
+function parseLegacyTSV(text) {
+  return domainFunctions.parseLegacyTSV(text, DENOMINATIONS);
+}
 function entryAmount(entry) {
   return domainFunctions.entryAmount(entry, DENOMINATIONS);
 }
