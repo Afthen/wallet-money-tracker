@@ -29,6 +29,24 @@ namespace WalletDomain {
     return Number.isFinite(number) ? (negative ? -Math.abs(number) : number) : 0;
   }
 
+  const invalidPartitionCharacters = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/u;
+
+  export function canonicalPartitionKey(value: unknown): string {
+    const raw = typeof value === "string" ? value : String(value ?? "");
+    return raw.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+  }
+
+  export function validatePartitionName(value: unknown): { account: string; displayName: string } {
+    if (typeof value !== "string") throw new Error("Partition names must be text.");
+    const displayName = value.trim();
+    if (!displayName) throw new Error("Enter a partition name.");
+    if (Array.from(displayName).length > 80) throw new Error("Partition names must be 80 characters or fewer.");
+    if (invalidPartitionCharacters.test(displayName)) throw new Error("Partition names cannot contain control or bidirectional formatting characters.");
+    const account = canonicalPartitionKey(displayName);
+    if (!account) throw new Error("Enter a partition name.");
+    return { account, displayName };
+  }
+
   const asFiniteNumber = (value: unknown): number => {
     const number = Number(String(value ?? "").trim());
     return Number.isFinite(number) ? number : 0;
@@ -87,6 +105,7 @@ namespace WalletDomain {
   }
   export interface AccountMovementLike extends MovementLike {
     account: string;
+    displayName?: string;
   }
 
   export interface AccountTransactionLike {
@@ -94,6 +113,7 @@ namespace WalletDomain {
   }
 
   export interface AccountComposition {
+    displayName: string;
     counts: number[];
     digital: number;
     cash: number;
@@ -112,7 +132,13 @@ namespace WalletDomain {
   ): Record<string, AccountComposition> {
     const accounts = Object.create(null) as Record<string, AccountComposition>;
     records.forEach(item => item.entries.forEach(entry => {
-      const account = accounts[entry.account] ?? (accounts[entry.account] = {
+      const accountKey = canonicalPartitionKey(entry.account);
+      if (!accountKey) throw new Error("A partition movement has no canonical identity.");
+      const displayName = typeof entry.displayName === "string" && entry.displayName.trim()
+        ? entry.displayName
+        : String(entry.account).trim();
+      const account = accounts[accountKey] ?? (accounts[accountKey] = {
+        displayName,
         counts: Array(denominations.length).fill(0),
         digital: 0,
         cash: 0,
@@ -145,6 +171,7 @@ namespace WalletDomain {
 
   export interface DigitalTransferMovement {
     account: string;
+    displayName: string;
     counts: DenominationCountTuple;
     digital: number;
     amount: number;
@@ -168,20 +195,20 @@ namespace WalletDomain {
     amount: unknown,
     denominations: readonly Denomination[]
   ): DigitalTransferTuple {
-    const from = String(source ?? "").trim();
-    const to = String(destination ?? "").trim();
+    const from = validatePartitionName(source);
+    const to = validatePartitionName(destination);
     const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
-    if (!from || !to) throw new Error("Choose both a source and destination partition.");
-    if (from.toLocaleLowerCase() === to.toLocaleLowerCase()) throw new Error("Source and destination must be different partitions.");
+    if (from.account === to.account) throw new Error("Source and destination must be different partitions.");
     if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
     const counts = Array(denominations.length).fill(0) as DenominationCountTuple;
     return [
-      { account: from, counts: [...counts] as DenominationCountTuple, digital: -value, amount: -value },
-      { account: to, counts: [...counts] as DenominationCountTuple, digital: value, amount: value }
+      { account: from.account, displayName: from.displayName, counts: [...counts] as DenominationCountTuple, digital: -value, amount: -value },
+      { account: to.account, displayName: to.displayName, counts: [...counts] as DenominationCountTuple, digital: value, amount: value }
     ];
   }
 
   export interface ValidatedMovement extends AccountMovementLike {
+    displayName: string;
     counts: DenominationCountTuple;
     digital: number;
     amount: number;
@@ -210,6 +237,7 @@ namespace WalletDomain {
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Movement " + (index + 1) + " is invalid.");
       const entry = value as Record<string, unknown>;
       if (typeof entry.account !== "string" || !entry.account.trim()) throw new Error("Movement " + (index + 1) + " needs a partition name.");
+      const partition = validatePartitionName(entry.account);
       if (!Array.isArray(entry.counts) || entry.counts.length !== denominations.length) throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
       const counts = entry.counts.map(value => {
         const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
@@ -224,7 +252,7 @@ namespace WalletDomain {
       const cents = amount * 100;
       const roundedCents = Math.round(cents);
       if (!Number.isSafeInteger(roundedCents) || Math.abs(cents - roundedCents) > 1e-7) throw new Error("The calculated movement amount must use whole cents within the safe precision range.");
-      return { ...entry, account: entry.account.trim(), counts, digital, amount } as ValidatedMovement;
+      return { ...entry, account: partition.account, displayName: partition.displayName, counts, digital, amount } as ValidatedMovement;
     });
     return { ...record, description: record.description.trim(), entries } as ValidatedTransactionRecord;
   }
@@ -251,7 +279,8 @@ namespace WalletDomain {
     });
     const entries = editedEntries.map(entry => {
       if (!entry.account) throw new Error("Every movement needs a partition name.");
-      const previous = previousByPartition.get(entry.account)?.shift();
+      const accountKey = canonicalPartitionKey(entry.account);
+      const previous = previousByPartition.get(accountKey)?.shift();
       return previous ? { ...previous, ...entry } : entry;
     });
     return validateTransactionRecord({ ...current, description, date, entries }, denominations);

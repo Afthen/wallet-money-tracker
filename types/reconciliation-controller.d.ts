@@ -1,4 +1,5 @@
 declare namespace WalletDomain {
+  function canonicalPartitionKey(value: unknown): string;
   function calculateCashReconciliation(
     expectedCounts: unknown,
     countedCounts: unknown,
@@ -12,7 +13,7 @@ declare namespace WalletView {
     helpers: { formatMoney(value: number): string }
   ): string;
   function renderReconciliationControls(
-    names: readonly string[],
+    accounts: readonly { account: string; displayName: string }[],
     denominations: readonly import("./domain").Denomination[],
     escapeHTML: (value: unknown) => string
   ): { accountsHTML: string; denominationsHTML: string };

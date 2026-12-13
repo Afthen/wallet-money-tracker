@@ -11,7 +11,8 @@ import type {
 const counts = [0, 0, 0, 0, 1, 0, 0, 0, 0] as const;
 
 const movement = {
-  account: "Everyday wallet",
+  account: "everyday wallet",
+  displayName: "Everyday wallet",
   counts: [...counts],
   digital: 12.5,
   amount: 62.5
@@ -27,8 +28,8 @@ const transaction = {
 } satisfies TransactionRecord;
 
 const transfer = [
-  { account: "Source", counts: [...counts], digital: -10, amount: -10 },
-  { account: "Destination", counts: [...counts], digital: 10, amount: 10 }
+  { account: "source", displayName: "Source", counts: [...counts], digital: -10, amount: -10 },
+  { account: "destination", displayName: "Destination", counts: [...counts], digital: 10, amount: 10 }
 ] satisfies DigitalTransferMovements;
 
 const reconciliation = {

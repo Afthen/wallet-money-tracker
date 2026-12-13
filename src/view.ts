@@ -1,6 +1,7 @@
 namespace WalletView {
   interface ViewMovement {
     account: string;
+    displayName?: string;
     counts: readonly number[];
     digital: number;
   }
@@ -13,7 +14,11 @@ namespace WalletView {
   }
 
   interface ViewAccount {
+    displayName: string;
     total: number;
+    cash: number;
+    digital: number;
+    counts: readonly number[];
   }
 
   interface ViewHelpers {
@@ -55,23 +60,23 @@ namespace WalletView {
     account: ViewAccount,
     helpers: Pick<ViewHelpers, "escapeHTML" | "formatMoney">
   ): string {
-    return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
+    return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
   }
 
   export function renderAccountCard(
     name: string,
-    amount: number,
+    account: ViewAccount,
     helpers: Pick<ViewHelpers, "escapeHTML" | "formatMoney">
   ): string {
-    return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(name) + '"><span class="account-name">' + helpers.escapeHTML(name) + '</span><span class="account-balance">' + helpers.formatMoney(amount) + '</span><span class="account-meta">View partition</span></button>';
+    return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-name">' + helpers.escapeHTML(account.displayName || name) + '</span><span class="account-balance">' + helpers.formatMoney(account.total) + '</span><span class="account-meta">View partition</span></button>';
   }
 
   export function renderPartitionActivity(
     item: ViewTransaction,
-    accountName: string,
+    accountKey: string,
     helpers: ViewHelpers
   ): string {
-    const entries = item.entries.filter(entry => entry.account === accountName);
+    const entries = item.entries.filter(entry => entry.account === accountKey);
     const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
     const counts = helpers.denominations.map((denomination, index) => entries.reduce((sum, entry) => sum + helpers.numeric(entry.counts?.[index]), 0));
     const cashParts = counts.map((count, index) => count ? count + ' × ₱' + helpers.denominations[index] : '').filter(Boolean);
@@ -99,25 +104,25 @@ namespace WalletView {
     helpers: ViewHelpers
   ): string {
     const net = helpers.transactionNet(item);
-    const detail = item.entries.map(entry => entry.account + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
+    const detail = item.entries.map(entry => (entry.displayName || entry.account) + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
     const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
     const movementDetails = item.entries.map(entry => {
       const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
       const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
       const mode = helpers.inferMovementMode(entry);
       const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
-      return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
+      return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
     }).join("");
     return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
   }
 
   export function renderAccountFilters(
-    names: readonly string[],
+    accounts: readonly { account: string; displayName: string }[],
     selectedAccount: string,
     escapeHTML: (value: unknown) => string
   ): string {
-    return '<button class="filter-chip ' + (selectedAccount === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + names.map(name =>
-      '<button class="filter-chip ' + (selectedAccount === name ? "selected" : "") + '" data-account="' + escapeHTML(name) + '">' + escapeHTML(name) + '</button>'
+    return '<button class="filter-chip ' + (selectedAccount === "all" ? "selected" : "") + '" data-account="all">All partitions</button>' + accounts.map(item =>
+      '<button class="filter-chip ' + (selectedAccount === item.account ? "selected" : "") + '" data-account="' + escapeHTML(item.account) + '">' + escapeHTML(item.displayName) + '</button>'
     ).join("");
   }
 
@@ -137,6 +142,7 @@ namespace WalletView {
   export interface DashboardViewModel {
     selectedAccount: string;
     accountNames: string[];
+    accountFilters: { account: string; displayName: string }[];
     totalBalance: string;
     totalCashBalance: string;
     totalDigitalBalance: string;
@@ -154,28 +160,31 @@ namespace WalletView {
     transactions: readonly ViewTransaction[],
     selectedAccount: string,
     helpers: Pick<ViewHelpers, "escapeHTML" | "formatMoney"> & {
-      renderAccountCard(name: string, amount: number): string;
-      renderAccountDetail(name: string, account: Pick<PartitionDetailAccount, "total">): string;
+      renderAccountCard(name: string, account: ViewAccount): string;
+      renderAccountDetail(name: string, account: ViewAccount): string;
       renderTransaction(item: ViewTransaction, actions: boolean): string;
     },
     totalTransactionCount = transactions.length
   ): DashboardViewModel {
-    const accountEntries = Object.entries(accounts).sort(([a], [b]) => a.localeCompare(b));
-    const accountNames = accountEntries.map(([name]) => name);
-    const normalizedAccount = selectedAccount !== "all" && !accountNames.includes(selectedAccount)
+    const accountEntries = Object.entries(accounts).sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName));
+    const accountKeys = accountEntries.map(([account]) => account);
+    const accountNames = accountEntries.map(([, account]) => account.displayName);
+    const accountFilters = accountEntries.map(([account, detail]) => ({ account, displayName: detail.displayName }));
+    const normalizedAccount = selectedAccount !== "all" && !accountKeys.includes(selectedAccount)
       ? "all"
       : selectedAccount;
     const recent = [...transactions].reverse().slice(0, 6);
     return {
       selectedAccount: normalizedAccount,
       accountNames,
+      accountFilters,
       totalBalance: helpers.formatMoney(aggregate.total),
       totalCashBalance: helpers.formatMoney(aggregate.cash),
       totalDigitalBalance: helpers.formatMoney(aggregate.digital),
       accountCount: accountNames.length + (accountNames.length === 1 ? " partition" : " partitions"),
       transactionCount: totalTransactionCount.toLocaleString() + " transactions",
       accountGridHTML: accountEntries.length
-        ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account.total)).join("")
+        ? accountEntries.map(([name, account]) => helpers.renderAccountCard(name, account)).join("")
         : '<div class="empty-state"><p>No partitions yet. Add your first transaction to start tracking.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add first transaction</button></div>',
       accountNameListHTML: accountNames.map(name => '<option value="' + helpers.escapeHTML(name) + '"></option>').join(""),
       allAccountsHTML: accountEntries.length
@@ -188,6 +197,7 @@ namespace WalletView {
   }
 
   export interface PartitionDetailAccount {
+    displayName: string;
     total: number;
     cash: number;
     digital: number;
@@ -228,7 +238,7 @@ namespace WalletView {
       : '').filter(Boolean).join('');
     const activity = [...transactions].reverse().filter(item => item.entries.some(entry => entry.account === selectedPartition));
     return {
-      name: selectedPartition,
+      name: account.displayName,
       balance: helpers.formatMoney(account.total),
       cashBalance: "Cash " + helpers.formatMoney(account.cash),
       digitalBalance: "Digital " + helpers.formatMoney(account.digital),
@@ -246,12 +256,12 @@ namespace WalletView {
   }
 
   export function renderReconciliationControls(
-    names: readonly string[],
+    accounts: readonly { account: string; displayName: string }[],
     denominations: readonly number[],
     escapeHTML: (value: unknown) => string
   ): CashReconciliationControls {
     return {
-      accountsHTML: names.map(name => '<option value="' + escapeHTML(name) + '">' + escapeHTML(name) + '</option>').join(""),
+      accountsHTML: accounts.map(item => '<option value="' + escapeHTML(item.account) + '">' + escapeHTML(item.displayName) + '</option>').join(""),
       denominationsHTML: denominations.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("")
     };
   }
@@ -260,7 +270,7 @@ namespace WalletView {
     id: string;
     date: string;
     description: string;
-    entries: Array<{ account: string }>;
+    entries: Array<{ account: string; displayName?: string }>;
     imported?: boolean;
     sourceRow?: number;
     createdAt?: string;
@@ -293,7 +303,7 @@ namespace WalletView {
       return Date.parse(String(a.createdAt || 0)) - Date.parse(String(b.createdAt || 0));
     }).reverse().filter(item => {
       const accountMatch = selectedAccount === "all" || item.entries.some(entry => entry.account === selectedAccount);
-      const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => entry.account.toLowerCase().includes(query));
+      const textMatch = !query || item.description.toLowerCase().includes(query) || item.entries.some(entry => String(entry.displayName || entry.account).toLowerCase().includes(query));
       const dateMatch = helpers.matchesDateRange(item.date, startDate, endDate);
       return accountMatch && textMatch && dateMatch;
     });

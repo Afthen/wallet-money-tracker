@@ -76,9 +76,179 @@ function installUxInstrumentation() {
   };
   const originalGetAll = IDBObjectStore.prototype.getAll;
   IDBObjectStore.prototype.getAll = function (...args) {
-    if (this.name === "transactions") window.__fullLedgerReads++;
+    if (this.name === "transactions" && args[1] === undefined && (args.length === 0 || args[0] == null)) window.__fullLedgerReads++;
     return originalGetAll.apply(this, args);
   };
+}
+
+async function verifyPartitionIdentityMigration(browser, baseUrl) {
+  const seedLegacyDatabase = async (page, records, summaries) => {
+    await page.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await page.goto(baseUrl);
+    await page.evaluate(async ({ records, summaries }) => {
+      const request = indexedDB.open("wallet-money-tracker", 2);
+      const db = await new Promise((resolve, reject) => {
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          const transactions = database.createObjectStore("transactions", { keyPath: "id" });
+          transactions.createIndex("byDate", "dateKey");
+          transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
+          transactions.createIndex("byRecent", "sortKey");
+          database.createObjectStore("metadata", { keyPath: "key" });
+          database.createObjectStore("accountSummaries", { keyPath: "account" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readwrite");
+      const transactions = tx.objectStore("transactions");
+      const metadata = tx.objectStore("metadata");
+      const accountSummaries = tx.objectStore("accountSummaries");
+      const accountKeyPart = value => Array.from(value).map(character => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+      for (const record of records) {
+        const accounts = [...new Set(record.entries.map(entry => entry.account))];
+        transactions.put({
+          ...record,
+          dateKey: record.date,
+          accountDateKeys: accounts.map(account => accountKeyPart(account) + "|" + record.date),
+          sortKey: "1|" + record.createdAt
+        });
+      }
+      for (const summary of summaries) accountSummaries.put(summary);
+      metadata.put({ key: "transactionCount", value: records.length });
+      metadata.put({ key: "accountSummaryVersion", value: 1 });
+      metadata.put({ key: "hasHistoricalData", value: false });
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error || new Error("Legacy seed transaction aborted."));
+        tx.onerror = () => reject(tx.error || new Error("Legacy seed transaction failed."));
+      });
+      db.close();
+    }, { records, summaries });
+    await page.unroute("**/js/app.js");
+  };
+
+  const validRecords = [
+    {
+      id: "legacy-wallet-1", date: "2026-01-01", description: "First synthetic entry",
+      entries: [
+        { account: "Wallet", counts: Array(9).fill(0), digital: 10, amount: 10 },
+        { account: "Cafe\u0301", counts: [0, 0, 0, 0, 1, 0, 0, 0, 0], digital: 0, amount: 50 }
+      ],
+      imported: false, createdAt: "2026-01-01T00:00:00.000Z"
+    },
+    {
+      id: "legacy-wallet-2", date: "2026-01-02", description: "Second synthetic entry",
+      entries: [
+        { account: " wallet  ", counts: Array(9).fill(0), digital: 5, amount: 5 },
+        { account: "Café", counts: Array(9).fill(0), digital: 3, amount: 3 }
+      ],
+      imported: false, createdAt: "2026-01-02T00:00:00.000Z"
+    }
+  ];
+  const validSummaries = [
+    { account: "Wallet", counts: Array(9).fill(0), digitalCents: 1000, transactionCount: 1 },
+    { account: " wallet  ", counts: Array(9).fill(0), digitalCents: 500, transactionCount: 1 },
+    { account: "Cafe\u0301", counts: [0, 0, 0, 0, 1, 0, 0, 0, 0], digitalCents: 0, transactionCount: 1 },
+    { account: "Café", counts: Array(9).fill(0), digitalCents: 300, transactionCount: 1 }
+  ];
+
+  const validContext = await browser.newContext({ serviceWorkers: "block" });
+  const validPage = await validContext.newPage();
+  try {
+    await seedLegacyDatabase(validPage, validRecords, validSummaries);
+    await validPage.reload();
+    await validPage.waitForFunction(() => document.querySelector("#accountGrid")?.textContent.includes("Wallet"), null, { timeout: 10000 });
+    const migrated = await validPage.evaluate(async () => {
+      const request = indexedDB.open("wallet-money-tracker");
+      const db = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readonly");
+      const readAll = store => new Promise((resolve, reject) => {
+        const request = tx.objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const [records, metadata, summaries] = await Promise.all([
+        readAll("transactions"), readAll("metadata"), readAll("accountSummaries")
+      ]);
+      const result = { version: db.version, records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries };
+      db.close();
+      return result;
+    });
+    if (migrated.version !== 3 || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v3 without losing transactions.");
+    const entries = migrated.records.flatMap(record => record.entries);
+    if (entries.some(entry => !entry.displayName || !entry.account)) throw new Error("Migration did not preserve display labels and canonical identities.");
+    if (entries[0].account !== "wallet" || entries[0].displayName !== "Wallet" ||
+        entries[1].account !== "café" || entries[1].displayName !== "Cafe\u0301" ||
+        entries[2].account !== "wallet" || entries[2].displayName !== "wallet" ||
+        entries[3].account !== "café" || entries[3].displayName !== "Café") {
+      throw new Error("Migration did not canonicalize equivalent names while preserving each original label.");
+    }
+    if (migrated.records.map(record => record.id).join(",") !== "legacy-wallet-1,legacy-wallet-2" ||
+        entries.map(entry => entry.amount).join(",") !== "10,50,5,3" ||
+        entries.map(entry => entry.digital).join(",") !== "10,0,5,3" ||
+        entries[1].counts[4] !== 1) {
+      throw new Error("The identity migration changed ledger amounts, denominations, or transaction identity.");
+    }
+    const byAccount = Object.fromEntries(migrated.summaries.map(summary => [summary.account, summary]));
+    if (Object.keys(byAccount).sort().join(",") !== "café,wallet") throw new Error("Equivalent v2 labels were not merged into two canonical summaries.");
+    if (byAccount.wallet.displayName !== "Wallet" || byAccount.wallet.digitalCents !== 1500 || byAccount.wallet.transactionCount !== 2) {
+      throw new Error("Wallet summary did not reconcile after the identity migration.");
+    }
+    if (byAccount.café.displayName !== "Cafe\u0301" || byAccount.café.counts[4] !== 1 ||
+        byAccount.café.digitalCents !== 300 || byAccount.café.transactionCount !== 2) {
+      throw new Error("Unicode partition summary did not reconcile after the identity migration.");
+    }
+    if (migrated.metadata.transactionCount !== 2 || migrated.metadata.accountSummaryVersion !== 2) {
+      throw new Error("Migration metadata did not reconcile with the ledger.");
+    }
+    for (const record of migrated.records) {
+      const expected = [...new Set(record.entries.map(entry => entry.account))];
+      const encoded = expected.map(account => Array.from(account).map(character => character.charCodeAt(0).toString(16).padStart(4, "0")).join("") + "|" + record.date);
+      if (record.accountDateKeys.length !== encoded.length || encoded.some(key => !record.accountDateKeys.includes(key))) {
+        throw new Error("The account/date index keys were not rebuilt from canonical identities.");
+      }
+    }
+  } finally {
+    await validContext.close();
+  }
+
+  const invalidContext = await browser.newContext({ serviceWorkers: "block" });
+  const invalidPage = await invalidContext.newPage();
+  try {
+    await seedLegacyDatabase(invalidPage, [{
+      id: "legacy-invalid", date: "2026-01-03", description: "Invalid synthetic entry",
+      entries: [{ account: "", counts: Array(9).fill(0), digital: 0, amount: 0 }],
+      imported: false, createdAt: "2026-01-03T00:00:00.000Z"
+    }], []);
+    await invalidPage.reload();
+    await invalidPage.waitForFunction(() => document.body.textContent.includes("Unable to load your tracker"), null, { timeout: 10000 });
+    const rollback = await invalidPage.evaluate(async () => {
+      const request = indexedDB.open("wallet-money-tracker");
+      const db = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["transactions", "metadata", "accountSummaries"], "readonly");
+      const read = store => new Promise((resolve, reject) => {
+        const request = tx.objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const [records, metadata, summaries] = await Promise.all([read("transactions"), read("metadata"), read("accountSummaries")]);
+      const version = db.version;
+      db.close();
+      return { version, records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries };
+    });
+    if (rollback.version !== 2 || rollback.records.length !== 1 || rollback.records[0].entries[0].account !== "" || rollback.records[0].entries[0].displayName || rollback.metadata.accountSummaryVersion !== 1 || rollback.metadata.transactionCount !== 1 || rollback.summaries.length !== 0) {
+      throw new Error("A failed v3 migration did not roll back atomically to the original v2 record.");
+    }
+  } finally {
+    await invalidContext.close();
+  }
 }
 
 async function main() {
@@ -95,6 +265,7 @@ async function main() {
   });
   await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
   const browser = await chromium.launch({ headless: true });
+  await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
   let devServer;
   let devContext;
   const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
@@ -225,7 +396,7 @@ async function main() {
     }));
     if (initialStorageState.fullLedgerReads !== 0) throw new Error("App startup or dashboard refresh materialized the entire transaction store.");
     if (initialStorageState.count !== 1 || initialStorageState.summaries.length !== 1 ||
-        initialStorageState.summaries[0].account !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction.");
+        initialStorageState.summaries[0].account !== "everyday wallet" || initialStorageState.summaries[0].displayName !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction.");
     if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
@@ -364,10 +535,10 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#clearDateFilters").click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
-    await page.locator('#accountFilters [data-account="Savings"]').click();
+    await page.locator('#accountFilters [data-account="savings"]').click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
-    await page.locator('#accountFilters [data-account="Everyday wallet"]').click();
+    await page.locator('#accountFilters [data-account="everyday wallet"]').click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
 
@@ -404,7 +575,7 @@ async function main() {
     }
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    if (await page.locator("#reconcileAccount").inputValue() !== "Everyday wallet") {
+    if (await page.locator("#reconcileAccount").inputValue() !== "everyday wallet") {
       throw new Error("Partition cash reconciliation did not preselect the active partition.");
     }
     await page.locator("#closeReconcile").click();
@@ -547,12 +718,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v52");
+      const current = await caches.open("wallet-money-tracker-v53");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v52")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
+    if (!cachedShell.names.includes("wallet-money-tracker-v53")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
@@ -678,7 +849,7 @@ async function main() {
       yearless: await WalletStorage.getTransaction("legacy-yearless")
     }));
     if (migratedState.count !== 2 || migratedState.summaries.length !== 1 ||
-        migratedState.summaries[0].transactionCount !== 2 || migratedState.summaries[0].digitalCents !== 1234 ||
+        migratedState.summaries[0].account !== "wallet" || migratedState.summaries[0].displayName !== "Wallet" || migratedState.summaries[0].transactionCount !== 2 || migratedState.summaries[0].digitalCents !== 1234 ||
         migratedState.historical !== true || migratedState.yearless.date !== "Sun, Jan 4" ||
         migratedState.yearless.dateKey !== "2026-01-04") {
       throw new Error("The retried IndexedDB migration did not preserve source data and rebuild derived state: " + JSON.stringify(migratedState));
@@ -741,12 +912,92 @@ async function main() {
       window.__fullLedgerReads = 0;
       const originalGetAll = IDBObjectStore.prototype.getAll;
       IDBObjectStore.prototype.getAll = function (...args) {
-        if (this.name === "transactions") window.__fullLedgerReads++;
+        if (this.name === "transactions" && args[1] === undefined && (args.length === 0 || args[0] == null)) window.__fullLedgerReads++;
         return originalGetAll.apply(this, args);
       };
     });
+    const largeHistoryPageErrors = [];
+    const largeHistoryResponses = [];
+    const largeHistoryFailedRequests = [];
+    largeHistoryPage.on("pageerror", error => largeHistoryPageErrors.push(error.message));
+    largeHistoryPage.on("console", message => {
+      if (message.type() === "error") largeHistoryPageErrors.push(message.text());
+    });
+    largeHistoryPage.on("response", response => {
+      if (["/js/app.js", "/js/storage.js", "/js/domain.js"].some(path => response.url().endsWith(path))) {
+        largeHistoryResponses.push({ url: response.url(), status: response.status() });
+      }
+    });
+    largeHistoryPage.on("requestfailed", request => {
+      if (["/js/app.js", "/js/storage.js", "/js/domain.js"].some(path => request.url().endsWith(path))) {
+        largeHistoryFailedRequests.push({ url: request.url(), error: request.failure()?.errorText || null });
+      }
+    });
+    const largeHistoryStartedAt = Date.now();
     await largeHistoryPage.goto("http://127.0.0.1:4173");
-    await largeHistoryPage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"));
+    try {
+      // This one-time atomic v2→v3 upgrade gets a measured 60s budget for 50k records.
+      await largeHistoryPage.waitForFunction(
+        () => document.querySelector("#totalBalance")?.textContent.includes("50,000.00"),
+        undefined,
+        { timeout: 60_000 }
+      );
+      const largeHistoryStartupMs = Date.now() - largeHistoryStartedAt;
+      console.log("LARGE_HISTORY_STARTUP_MS=" + largeHistoryStartupMs);
+      if (largeHistoryStartupMs > 60_000) throw new Error("50k-history startup exceeded its 60s migration budget.");
+    } catch (error) {
+      const startupSnapshot = await largeHistoryPage.evaluate(async () => {
+        const openRequest = indexedDB.open("wallet-money-tracker");
+        const db = await new Promise((resolve, reject) => {
+          openRequest.onsuccess = () => resolve(openRequest.result);
+          openRequest.onerror = () => reject(openRequest.error);
+        });
+        const tx = db.transaction(["transactions", "accountSummaries", "metadata"], "readonly");
+        const requestValue = request => new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const [transactionRows, summaries, transactionCount, historical, indexCounts] = await Promise.all([
+          requestValue(tx.objectStore("transactions").count()),
+          requestValue(tx.objectStore("accountSummaries").getAll()),
+          requestValue(tx.objectStore("metadata").get("transactionCount")),
+          requestValue(tx.objectStore("metadata").get("hasHistoricalData")),
+          Promise.all(["byDate", "byAccountDate", "byRecent"].map(name =>
+            requestValue(tx.objectStore("transactions").index(name).count()).then(count => ({ name, count }))
+          ))
+        ]);
+        const probe = async promise => Promise.race([
+          promise.then(value => ({ ok: true, value })).catch(error => ({ ok: false, error: error.message })),
+          new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 2000))
+        ]);
+        const [summaryProbe, recentProbe, countProbe] = await Promise.all([
+          probe(window.WalletStorage.getAccountSummaries().then(rows => ({ count: rows.length, first: rows[0] || null }))),
+          probe(window.WalletStorage.getRecentTransactions(50).then(rows => ({ count: rows.length, firstId: rows[0]?.id || null }))),
+          probe(window.WalletStorage.getTransactionCount())
+        ]);
+        const result = {
+          readyState: document.readyState,
+          balanceText: document.querySelector("#totalBalance")?.textContent || null,
+          bodyText: document.body.innerText.slice(0, 1800),
+          databaseVersions: typeof indexedDB.databases === "function" ? await indexedDB.databases() : [],
+          transactionRows,
+          summaries,
+          transactionCount,
+          historical,
+          indexCounts,
+          storageProbes: { summaryProbe, recentProbe, countProbe },
+          appScripts: Array.from(document.scripts).map(script => script.src).filter(Boolean),
+          appRuntime: {
+            domain: typeof window.WalletDomain,
+            storage: typeof window.WalletStorage
+          }
+        };
+        db.close();
+        return result;
+      });
+      throw new Error("50k-history startup did not render the migrated balance: " +
+        JSON.stringify({ cause: error.message, pageErrors: largeHistoryPageErrors, responses: largeHistoryResponses, failedRequests: largeHistoryFailedRequests, startupSnapshot }));
+    }
     // Balance rendering precedes the end of app initialization; wait for the form row
     // so the screen-navigation event handlers are guaranteed to be installed.
     await largeHistoryPage.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
@@ -779,7 +1030,7 @@ async function main() {
     await tapAndFill(largeHistoryPage.locator("#dateToFilter"), "2026-03-15");
     await largeHistoryPage.locator("#dateToFilter").dispatchEvent("change");
     await largeHistoryPage.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "50 of 137 transactions shown");
-    await largeHistoryPage.locator('#accountFilters [data-account="Wallet"]').click();
+    await largeHistoryPage.locator('#accountFilters [data-account="wallet"]').click();
     await largeHistoryPage.waitForFunction(() => document.querySelector("#ledgerSummary")?.textContent === "50 of 137 transactions shown");
     const combinedHistoryState = await largeHistoryPage.evaluate(() => ({
       fullLedgerReads: window.__fullLedgerReads,

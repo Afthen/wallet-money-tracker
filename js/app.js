@@ -1,6 +1,8 @@
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
   : globalThis.WalletDomain;
+const canonicalPartitionKey = domainFunctions.canonicalPartitionKey;
+const validatePartitionName = domainFunctions.validatePartitionName;
 if (typeof module !== "undefined" && module.exports) require("./storage.js");
 const storageFunctions = globalThis.WalletStorage;
 const viewFunctions = globalThis.WalletView;
@@ -92,7 +94,7 @@ function getAccountComposition(records) {
     const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
     const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
     const digital = numeric(summary.digitalCents) / 100;
-    return [summary.account, { counts, cash, digital, total: cash + digital, transactionCount: summary.transactionCount }];
+    return [summary.account, { displayName: summary.displayName || summary.account, counts, cash, digital, total: cash + digital, transactionCount: summary.transactionCount }];
   }));
 }
 function getTotalComposition(records) {
@@ -127,11 +129,11 @@ function openCashReconciliation(preselectedAccount = "") {
 function renderAccountDetail(name, account) {
   return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
 }
-function renderAccountCard(name, amount) {
-  return viewFunctions.renderAccountCard(name, amount, { escapeHTML, formatMoney });
+function renderAccountCard(name, account) {
+  return viewFunctions.renderAccountCard(name, account, { escapeHTML, formatMoney });
 }
-function renderPartitionActivity(item, accountName) {
-  return viewFunctions.renderPartitionActivity(item, accountName, {
+function renderPartitionActivity(item, accountKey) {
+  return viewFunctions.renderPartitionActivity(item, accountKey, {
     denominations: DENOMINATIONS, escapeHTML, signedMoney, entryAmount, numeric
   });
 }
@@ -177,7 +179,7 @@ function render() {
   renderPartitionDetail();
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
-  updateAccountOptions(model.accountNames);
+  updateAccountOptions(model.accountFilters);
 }
 async function refreshState() {
   const [summaries, recent, count, partitionRecent] = await Promise.all([
@@ -292,20 +294,21 @@ function syncHistoryNavigationFromCustomRange() {
   $("historyMonth").value = month;
   document.querySelectorAll("[data-history-period]").forEach(button => button.setAttribute("aria-pressed", "false"));
 }
-function updateAccountOptions(names) {
+function updateAccountOptions(accounts) {
   const filter = $("accountFilters");
   const current = selectedAccount;
-  filter.innerHTML = viewFunctions.renderAccountFilters(names, current, escapeHTML);
+  filter.innerHTML = viewFunctions.renderAccountFilters(accounts, current, escapeHTML);
   filter.querySelectorAll("[data-account]").forEach(button => button.addEventListener("click", () => {
     selectedAccount = button.dataset.account;
     renderLedger();
-    updateAccountOptions(names);
+    updateAccountOptions(accounts);
   }));
 }
 async function openPartitionDetail(name) {
-  if (!Object.prototype.hasOwnProperty.call(getAccountComposition(), name)) return;
-  selectedPartition = name;
-  partitionTransactions = sortTransactions(await storageFunctions.getRecentTransactionsByAccount(name, 20));
+  const accountKey = domainFunctions.canonicalPartitionKey(name);
+  if (!Object.prototype.hasOwnProperty.call(getAccountComposition(), accountKey)) return;
+  selectedPartition = accountKey;
+  partitionTransactions = sortTransactions(await storageFunctions.getRecentTransactionsByAccount(accountKey, 20));
   renderPartitionDetail();
   showScreen("partitionDetailScreen");
 }
@@ -385,7 +388,7 @@ async function openTransactionEditor(id) {
   $("editMovementTabs").innerHTML = "";
   activeMovementIndexes.editMovementRows = 0;
   item.entries.forEach(entry => {
-    const card = addMovementRow(entry.account, "editMovementRows");
+    const card = addMovementRow(entry.displayName || entry.account, "editMovementRows");
     card.querySelector(".digital-input").value = entry.digital;
     DENOMINATIONS.forEach((value, index) => {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
@@ -444,13 +447,13 @@ function applyGuidedTransfer() {
     $("movementTabs").innerHTML = "";
     activeMovementIndexes.movementRows = 0;
     entries.forEach(entry => {
-      const card = addMovementRow(entry.account);
+      const card = addMovementRow(entry.displayName || entry.account);
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
     activeMovementIndexes.movementRows = 0;
     updateEntryTotal();
-    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].account + " → " + entries[1].account;
+    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
     $("guidedTransferPanel").hidden = true;
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
     toast("Balanced transfer movements added");
@@ -468,7 +471,7 @@ async function submitTransaction(event) {
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
+    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
     showScreen("dashboardScreen");
@@ -496,7 +499,7 @@ async function init() {
     });
     applyHistoryPeriod("month", false);
     await refreshState();
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.account || "");
+    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
@@ -521,9 +524,10 @@ async function init() {
       selectedAccount = selectedPartition;
       $("searchInput").value = "";
       ledgerLimit = 50;
-      const names = Object.keys(getAccountComposition()).sort((a, b) => a.localeCompare(b));
       await renderLedger();
-      updateAccountOptions(names);
+      const accounts = getAccountComposition();
+      const filters = Object.entries(accounts).sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName)).map(([account, detail]) => ({ account, displayName: detail.displayName }));
+      updateAccountOptions(filters);
       showScreen("ledgerScreen");
     });
     ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
@@ -538,7 +542,7 @@ async function init() {
       panel.hidden = !panel.hidden;
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
       if (!panel.hidden) {
-        $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.account || "";
+        $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.displayName || "";
         $("transferSource").focus();
       }
     });
@@ -583,7 +587,7 @@ function configureServiceWorkerUpdates() {
     checkForUpdates();
   }).catch(() => {});
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
+if (typeof module !== "undefined" && module.exports) module.exports = { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode };
 if (typeof document !== "undefined") {
   configureServiceWorkerUpdates();
   init();

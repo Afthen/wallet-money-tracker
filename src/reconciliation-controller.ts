@@ -2,6 +2,7 @@ namespace WalletReconciliationController {
   type Denomination = 1000 | 500 | 200 | 100 | 50 | 20 | 10 | 5 | 1;
 
   interface AccountComposition {
+    displayName: string;
     counts: number[];
   }
 
@@ -49,16 +50,19 @@ namespace WalletReconciliationController {
   }
 
   export function open(preselectedAccount: string, dependencies: Dependencies): void {
-    const names = Object.keys(dependencies.getAccountComposition()).sort((a, b) => a.localeCompare(b));
-    const controls = WalletView.renderReconciliationControls(names, dependencies.denominations, dependencies.escapeHTML);
+    const accounts = Object.entries(dependencies.getAccountComposition())
+      .sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName))
+      .map(([account, detail]) => ({ account, displayName: detail.displayName }));
+    const accountKeys = accounts.map(item => item.account);
+    const controls = WalletView.renderReconciliationControls(accounts, dependencies.denominations, dependencies.escapeHTML);
     const accountSelect = getElement<HTMLSelectElement>("reconcileAccount");
     accountSelect.innerHTML = controls.accountsHTML;
-    if (names.includes(preselectedAccount)) accountSelect.value = preselectedAccount;
+    if (accountKeys.includes(preselectedAccount)) accountSelect.value = preselectedAccount;
     getElement<HTMLDivElement>("reconcileDenominations").innerHTML = controls.denominationsHTML;
     getElement<HTMLDivElement>("reconcileResult").textContent = "Enter all nine denomination counts to compare.";
 
-    if (!names.length) {
-      dependencies.toast("Import or add a partition before reconciling cash");
+    if (!accountKeys.length) {
+      dependencies.toast("Add a partition before reconciling cash");
       return;
     }
 

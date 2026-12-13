@@ -21,8 +21,9 @@ const helpers = { denominations, escapeHTML, formatMoney, signedMoney, entryAmou
 
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
-  const detail = view.renderAccountDetail(name, { total: 123.45 }, helpers);
-  const card = view.renderAccountCard(name, 123.45, helpers);
+  const account = { displayName: name, total: 123.45, cash: 123.45, digital: 0, counts: denominations.map(() => 0) };
+  const detail = view.renderAccountDetail("internal-key", account, helpers);
+  const card = view.renderAccountCard("internal-key", account, helpers);
   assert.match(detail, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(card, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(detail, /account-detail-total">₱123\.45/);
@@ -35,9 +36,9 @@ test("partition activity rendering retains movement mode and escaped content", (
     id: "activity-1",
     date: "2026-01-02",
     description: "<script>alert(1)</script>",
-    entries: [{ account: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 25, amount: 1025 }]
+    entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 25, amount: 1025 }]
   };
-  const html = view.renderPartitionActivity(item, "Wallet", helpers);
+  const html = view.renderPartitionActivity(item, "wallet", helpers);
   assert.match(html, /data-movement-mode="mixed"/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /Physical cash|Cash \+ digital/);
@@ -51,8 +52,8 @@ test("transaction rendering preserves signed movements and optional edit/delete 
     date: "2026-01-03",
     description: "Transfer <from> wallet",
     entries: [
-      { account: "Source", counts: Array(9).fill(0), digital: -50, amount: -50 },
-      { account: "Destination", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0, amount: 1000 }
+      { account: "source", displayName: "Source", counts: Array(9).fill(0), digital: -50, amount: -50 },
+      { account: "destination", displayName: "Destination", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0, amount: 1000 }
     ]
   };
   const plain = view.renderTransaction(item, false, helpers);
@@ -84,13 +85,13 @@ test("movement-card template preserves denomination inputs and escapes the parti
 
 test("ledger view filters by text, inclusive dates, and account while preserving newest-first order", () => {
   const records = [
-    { id: "rent", date: "2026-01-01", description: "Monthly Rent", entries: [{ account: "Wallet" }], createdAt: "2026-01-01T00:00:00.000Z" },
-    { id: "groceries", date: "2026-01-03", description: "Groceries", entries: [{ account: "Cash" }], createdAt: "2026-01-03T00:00:00.000Z" },
-    { id: "topup", date: "2026-01-02", description: "Wallet top-up", entries: [{ account: "Wallet" }], createdAt: "2026-01-02T00:00:00.000Z" },
+    { id: "rent", date: "2026-01-01", description: "Monthly Rent", entries: [{ account: "wallet", displayName: "Wallet" }], createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "groceries", date: "2026-01-03", description: "Groceries", entries: [{ account: "cash", displayName: "Cash" }], createdAt: "2026-01-03T00:00:00.000Z" },
+    { id: "topup", date: "2026-01-02", description: "Wallet top-up", entries: [{ account: "wallet", displayName: "Wallet" }], createdAt: "2026-01-02T00:00:00.000Z" },
     { id: "legacy", date: "2025-12-31", description: "Legacy wallet", entries: [{ account: "Wallet" }], imported: true, sourceRow: 1 }
   ];
   const rendered = [];
-  const model = view.buildLedgerView(records, "wallet", "2026-01-01", "2026-01-02", "Wallet", 1, {
+  const model = view.buildLedgerView(records, "wallet", "2026-01-01", "2026-01-02", "wallet", 1, {
     matchesDateRange: (value, start, end) => (!start || value >= start) && (!end || value <= end),
     renderTransaction: (item, actions) => {
       rendered.push({ id: item.id, actions });
@@ -116,7 +117,7 @@ test("ledger view returns exact empty state and hides load-more when no records 
 });
 
 test("ledger view searches partition names as well as descriptions", () => {
-  const records = [{ id: "cash", date: "2026-02-01", description: "Deposit", entries: [{ account: "Emergency Fund" }], createdAt: "2026-02-01T00:00:00.000Z" }];
+  const records = [{ id: "cash", date: "2026-02-01", description: "Deposit", entries: [{ account: "emergency fund", displayName: "Emergency Fund" }], createdAt: "2026-02-01T00:00:00.000Z" }];
   const model = view.buildLedgerView(records, "emergency", "", "", "all", 50, {
     matchesDateRange: () => true,
     renderTransaction: item => '<article data-id="' + item.id + '"></article>'
@@ -189,15 +190,15 @@ test("reconciliation result preserves the supplied denomination order", () => {
 });
 
 test("reconciliation controls escape partition names in both option value and label", () => {
-  const controls = view.renderReconciliationControls(['<img src=x onerror="alert(1)">', "Food & Bills"], denominations, escapeHTML);
-  assert.match(controls.accountsHTML, /value="&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;"/);
+  const controls = view.renderReconciliationControls([{ account: "malicious", displayName: '<img src=x onerror="alert(1)">' }, { account: "food & bills", displayName: "Food & Bills" }], denominations, escapeHTML);
+  assert.match(controls.accountsHTML, /value="malicious"/);
   assert.match(controls.accountsHTML, />&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;<\/option>/);
-  assert.match(controls.accountsHTML, /value="Food &amp; Bills">Food &amp; Bills/);
+  assert.match(controls.accountsHTML, /value="food &amp; bills">Food &amp; Bills/);
   assert.doesNotMatch(controls.accountsHTML, /<img/);
 });
 
 test("reconciliation controls render all nine denomination inputs in supplied order", () => {
-  const controls = view.renderReconciliationControls(["Wallet"], denominations, escapeHTML);
+  const controls = view.renderReconciliationControls([{ account: "wallet", displayName: "Wallet" }], denominations, escapeHTML);
   const values = [...controls.denominationsHTML.matchAll(/data-count-denom="(\d+)"/g)].map(match => Number(match[1]));
   assert.deepEqual(values, denominations);
   assert.equal(values.length, 9);
@@ -213,7 +214,7 @@ test("reconciliation controls preserve empty account and denomination lists", ()
 });
 
 test("partition detail renders the exact missing-partition fallback", () => {
-  const model = view.buildPartitionDetailView("Missing", null, [], {
+  const model = view.buildPartitionDetailView("missing", null, [], {
     denominations,
     formatMoney,
     renderPartitionActivity: () => { throw new Error("No activity should be rendered."); }
@@ -228,7 +229,8 @@ test("partition detail renders the exact missing-partition fallback", () => {
 });
 
 test("partition detail formats cash, digital, and non-zero denominations", () => {
-  const model = view.buildPartitionDetailView("Wallet", {
+  const model = view.buildPartitionDetailView("wallet", {
+    displayName: "Wallet",
     total: 1525.5,
     cash: 1500,
     digital: 25.5,
@@ -252,10 +254,11 @@ test("partition detail filters activity and preserves newest-first order with a 
     id: "tx-" + index,
     date: "2026-01-" + String(index + 1).padStart(2, "0"),
     description: "Transaction " + index,
-    entries: [{ account: index === 0 ? "Other" : "Wallet", counts: denominations.map(() => 0), digital: index }]
+    entries: [{ account: index === 0 ? "other" : "wallet", displayName: index === 0 ? "Other" : "Wallet", counts: denominations.map(() => 0), digital: index }]
   }));
   const rendered = [];
-  const model = view.buildPartitionDetailView("Wallet", {
+  const model = view.buildPartitionDetailView("wallet", {
+    displayName: "Wallet",
     total: 21,
     cash: 0,
     digital: 21,
@@ -277,12 +280,13 @@ test("partition detail filters activity and preserves newest-first order with a 
 });
 
 test("partition detail uses the no-cash message and hides see-all for empty activity", () => {
-  const model = view.buildPartitionDetailView("Wallet", {
+  const model = view.buildPartitionDetailView("wallet", {
+    displayName: "Wallet",
     total: 10,
     cash: 0,
     digital: 10,
     counts: denominations.map(() => 0)
-  }, [{ id: "other", date: "2026-01-01", description: "Other", entries: [{ account: "Vault", counts: denominations.map(() => 0), digital: 10 }] }], {
+  }, [{ id: "other", date: "2026-01-01", description: "Other", entries: [{ account: "vault", displayName: "Vault", counts: denominations.map(() => 0), digital: 10 }] }], {
     denominations,
     formatMoney,
     renderPartitionActivity: () => ""
@@ -294,8 +298,8 @@ test("partition detail uses the no-cash message and hides see-all for empty acti
 
 test("dashboard view model sorts partitions, escapes options, formats totals, and resets stale filters", () => {
   const accounts = {
-    "Wallet <Main>": { total: 150, cash: 100, digital: 50, counts: denominations.map(() => 0) },
-    "Food & Bills": { total: 25.5, cash: 0, digital: 25.5, counts: denominations.map(() => 0) }
+    "wallet <main>": { displayName: "Wallet <Main>", total: 150, cash: 100, digital: 50, counts: denominations.map(() => 0) },
+    "food & bills": { displayName: "Food & Bills", total: 25.5, cash: 0, digital: 25.5, counts: denominations.map(() => 0) }
   };
   const renderedCards = [];
   const renderedDetails = [];
@@ -304,9 +308,9 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
   }, [], "Removed partition", {
     escapeHTML,
     formatMoney,
-    renderAccountCard: (name, amount) => {
-      renderedCards.push([name, amount]);
-      return '<article data-account="' + escapeHTML(name) + '">' + amount + '</article>';
+    renderAccountCard: (name, account) => {
+      renderedCards.push([name, account.total]);
+      return '<article data-account="' + escapeHTML(name) + '">' + account.total + '</article>';
     },
     renderAccountDetail: (name, account) => {
       renderedDetails.push([name, account.total]);
@@ -323,26 +327,26 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
   assert.equal(model.transactionCount, "0 transactions");
   assert.match(model.accountNameListHTML, /value="Wallet &lt;Main&gt;"/);
   assert.match(model.accountNameListHTML, /value="Food &amp; Bills"/);
-  assert.deepEqual(renderedCards, [["Food & Bills", 25.5], ["Wallet <Main>", 150]]);
-  assert.deepEqual(renderedDetails, [["Food & Bills", 25.5], ["Wallet <Main>", 150]]);
-  assert.match(model.accountGridHTML, /data-account="Wallet &lt;Main&gt;"/);
-  assert.match(model.allAccountsHTML, /data-account="Food &amp; Bills"/);
+  assert.deepEqual(renderedCards, [["food & bills", 25.5], ["wallet <main>", 150]]);
+  assert.deepEqual(renderedDetails, [["food & bills", 25.5], ["wallet <main>", 150]]);
+  assert.match(model.accountGridHTML, /data-account="wallet &lt;main&gt;"/);
+  assert.match(model.allAccountsHTML, /data-account="food &amp; bills"/);
 });
 
 test("dashboard view model preserves a valid selected partition and singular count", () => {
   const model = view.buildDashboardViewModel({
-    Wallet: { total: 1, cash: 1, digital: 0, counts: denominations.map(() => 0) }
-  }, { total: 1, cash: 1, digital: 0 }, [], "Wallet", {
+    wallet: { displayName: "Wallet", total: 1, cash: 1, digital: 0, counts: denominations.map(() => 0) }
+  }, { total: 1, cash: 1, digital: 0 }, [], "wallet", {
     escapeHTML,
     formatMoney,
     renderAccountCard: name => name,
     renderAccountDetail: name => name,
     renderTransaction: () => ""
   });
-  assert.equal(model.selectedAccount, "Wallet");
+  assert.equal(model.selectedAccount, "wallet");
   assert.equal(model.accountCount, "1 partition");
-  assert.equal(model.accountGridHTML, "Wallet");
-  assert.equal(model.allAccountsHTML, "Wallet");
+  assert.equal(model.accountGridHTML, "wallet");
+  assert.equal(model.allAccountsHTML, "wallet");
   assert.doesNotMatch(model.accountGridHTML, /empty-state-action/);
   assert.doesNotMatch(model.allAccountsHTML, /empty-state-action/);
 });
@@ -352,7 +356,7 @@ test("dashboard view model renders the six newest transactions only", () => {
     id: "recent-" + index,
     date: "2026-01-01",
     description: "Recent " + index,
-    entries: [{ account: "Wallet", counts: denominations.map(() => 0), digital: index }]
+    entries: [{ account: "wallet", displayName: "Wallet", counts: denominations.map(() => 0), digital: index }]
   }));
   const rendered = [];
   const model = view.buildDashboardViewModel({}, {
@@ -397,19 +401,19 @@ test("dashboard view model preserves exact empty states", () => {
 });
 
 test("account filter markup selects all and the active partition", () => {
-  const all = view.renderAccountFilters(["Wallet", "Vault"], "all", escapeHTML);
+  const all = view.renderAccountFilters([{ account: "wallet", displayName: "Wallet" }, { account: "vault", displayName: "Vault" }], "all", escapeHTML);
   assert.match(all, /class="filter-chip selected" data-account="all">All partitions/);
-  assert.match(all, /class="filter-chip " data-account="Wallet">Wallet/);
-  const wallet = view.renderAccountFilters(["Wallet", "Vault"], "Wallet", escapeHTML);
+  assert.match(all, /class="filter-chip " data-account="wallet">Wallet/);
+  const wallet = view.renderAccountFilters([{ account: "wallet", displayName: "Wallet" }, { account: "vault", displayName: "Vault" }], "wallet", escapeHTML);
   assert.match(wallet, /class="filter-chip " data-account="all">All partitions/);
-  assert.match(wallet, /class="filter-chip selected" data-account="Wallet">Wallet/);
-  assert.match(wallet, /class="filter-chip " data-account="Vault">Vault/);
+  assert.match(wallet, /class="filter-chip selected" data-account="wallet">Wallet/);
+  assert.match(wallet, /class="filter-chip " data-account="vault">Vault/);
 });
 
 test("account filter markup escapes partition names in data attributes and labels", () => {
-  const html = view.renderAccountFilters(['<img src=x onerror="alert(1)">', "Food & Bills"], "Food & Bills", escapeHTML);
-  assert.match(html, /data-account="&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;">&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
-  assert.match(html, /class="filter-chip selected" data-account="Food &amp; Bills">Food &amp; Bills/);
+  const html = view.renderAccountFilters([{ account: "malicious", displayName: '<img src=x onerror="alert(1)">' }, { account: "food & bills", displayName: "Food & Bills" }], "food & bills", escapeHTML);
+  assert.match(html, /data-account="malicious">&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
+  assert.match(html, /class="filter-chip selected" data-account="food &amp; bills">Food &amp; Bills/);
   assert.doesNotMatch(html, /<img/);
 });
 
