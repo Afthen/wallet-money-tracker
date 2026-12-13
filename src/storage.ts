@@ -284,6 +284,20 @@ namespace WalletStorage {
     });
   }
 
+  export type PersistentStorageStatus = "granted" | "denied" | "unsupported" | "error";
+
+  export async function requestPersistentStorage(
+    storageManager: Pick<StorageManager, "persist"> | undefined =
+      typeof navigator === "undefined" ? undefined : navigator.storage
+  ): Promise<PersistentStorageStatus> {
+    if (!storageManager || typeof storageManager.persist !== "function") return "unsupported";
+    try {
+      return await storageManager.persist() ? "granted" : "denied";
+    } catch {
+      return "error";
+    }
+  }
+
   export function getMeta<T = unknown>(key: string): Promise<T | undefined> {
     return new Promise((resolve, reject) => {
       const request = requireDatabase().transaction(META, "readonly").objectStore(META).get(key);
