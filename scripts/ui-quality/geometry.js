@@ -1,0 +1,76 @@
+"use strict";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { startDevServer } = require("../dev-server");
+
+const root = path.resolve(__dirname, "../..");
+const viewports = [
+  { width: 360, height: 800 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 }
+];
+
+async function main() {
+  const server = await startDevServer({ root, host: "localhost", port: 0 });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ locale: "en-PH", timezoneId: "Asia/Manila", reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const report = { viewports: [], errors: [] };
+  try {
+    await page.goto(server.url, { waitUntil: "networkidle" });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+    const movement = page.locator("#movementRows .movement-card").first();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
+    await page.locator("#dateInput").fill("2026-01-02");
+    await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
+    await movement.locator(".digital-input").fill("123456789.99");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+
+    const states = [
+      ["dashboard", '.bottom-nav [data-screen="dashboardScreen"]'],
+      ["activity", '.bottom-nav [data-screen="ledgerScreen"]'],
+      ["add", '.bottom-nav [data-screen="addScreen"]'],
+      ["partitions", '.bottom-nav [data-screen="accountsScreen"]']
+    ];
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const [name, selector] of states) {
+        await page.locator(selector).click();
+        await page.locator(".screen.active").waitFor();
+        const metrics = await page.evaluate(() => ({
+          viewportWidth: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          activeScreen: document.querySelector(".screen.active")?.id
+        }));
+        const overflow = Math.max(metrics.documentWidth, metrics.bodyWidth) > metrics.viewportWidth;
+        const record = { viewport, state: name, ...metrics, overflow };
+        report.viewports.push(record);
+        if (overflow) report.errors.push("Horizontal overflow in " + name + " at " + viewport.width + "px: " + JSON.stringify(metrics));
+      }
+    }
+    fs.mkdirSync(path.join(root, "artifacts", "ui-quality"), { recursive: true });
+    fs.writeFileSync(path.join(root, "artifacts", "ui-quality", "geometry.json"), JSON.stringify(report, null, 2) + "\n");
+    if (report.errors.length) {
+      for (const error of report.errors) process.stderr.write(error + "\n");
+      process.exitCode = 1;
+    } else {
+      process.stdout.write("Responsive geometry passed across " + viewports.length + " viewports and " + states.length + " primary screens.\n");
+    }
+  } finally {
+    await context.close();
+    await browser.close();
+    await server.close();
+  }
+}
+
+main().catch(error => {
+  process.stderr.write((error.stack || error.message) + "\n");
+  process.exitCode = 1;
+});
