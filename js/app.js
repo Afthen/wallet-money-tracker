@@ -54,6 +54,7 @@ function validatePartitionMovements(entries) {
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
+    if (!account) throw new Error("Every movement needs a partition name.");
     const partition = registry.get(account);
     if (!partition) throw new Error("Create this partition first and choose its type.");
     domainFunctions.validateMovementType(partition.type, entry);
@@ -126,7 +127,7 @@ function escapeHTML(value) {
 function getAccountComposition(records) {
   if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
-  return Object.fromEntries(accountSummaries.map(summary => {
+  const composition = new Map(accountSummaries.map(summary => {
     const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
     const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
     const digital = numeric(summary.digitalCents) / 100;
@@ -139,6 +140,16 @@ function getAccountComposition(records) {
       isHidden: partition?.isHidden === true
     }];
   }));
+  for (const partition of partitionRegistry) {
+    if (composition.has(partition.account)) continue;
+    composition.set(partition.account, {
+      displayName: partition.displayName || partition.account,
+      counts: Array(DENOMINATIONS.length).fill(0),
+      cash: 0, digital: 0, total: 0, transactionCount: 0,
+      type: partition.type, isHidden: partition.isHidden === true
+    });
+  }
+  return Object.fromEntries(composition);
 }
 function getTotalComposition(records) {
   if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
