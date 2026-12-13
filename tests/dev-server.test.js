@@ -69,6 +69,15 @@ test("rejects traversal, missing files, and unsupported methods", async t => {
   assert.equal(post.headers.get("allow"), "GET, HEAD");
 });
 
+test("rejects private repository paths even if the manifest lists them", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "wmt-dev-server-private-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "index.html"), "<main>Wallet</main>");
+  await fs.writeFile(path.join(root, "README.md"), "private documentation");
+  await fs.writeFile(path.join(root, "agent-repo.json"), JSON.stringify({ pages: { assets: ["index.html", "README.md"] } }));
+  await assert.rejects(startDevServer({ root, host: "127.0.0.1", port: 0 }), /private path cannot be served/);
+});
+
 test("rejects unsafe or duplicate allowlist entries before listening", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "wmt-dev-server-invalid-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
