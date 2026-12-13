@@ -97,6 +97,8 @@ The dedicated **Deterministic UI quality** GitHub Actions workflow runs the non-
 - **Lighthouse:** three mobile lab runs with pinned simulated mobile throttling against the built local Pages artifact. The report retains each run and publishes medians for Performance, Accessibility, Best Practices, LCP, CLS, TBT, FCP, and transfer size. Budgets remain report-only until the first three-run baseline is collected on canonical `main`; earlier unthrottled measurements are not used to set mobile thresholds. Lab TBT is not field INP.
 - **Markup and assets:** HTML validation, CSS rules, manifest/icon existence, local HTML references, unique IDs, and service-worker precache integrity.
 
+The serialized merge gate requires **Regression tests**, **Agent task graph audit**, **Branch lifecycle audit**, and **Deterministic UI quality** to pass on the exact PR head before integration.
+
 Install the pinned top-level tools and run the checks locally:
 
 ```bash
