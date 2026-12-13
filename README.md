@@ -63,7 +63,29 @@ npm run test:e2e
 
 Run `node scripts/benchmark-backup-format.js` to reproduce the synthetic 1,000-transaction size comparison. These fixtures are synthetic and contain no owner data.
 
-The CI workflow verifies generated output, strict TypeScript, repository contracts, Node regression tests, Chromium browser E2E, and the static Pages artifact.
+The CI workflow selects verification from the complete changed-file set. The Regression tests workflow always installs dependencies, runs `npm run validate:agent`, and runs `npm test`; the selected scope controls the more expensive checks.
+
+### Verification matrix
+
+| Change scope | Generated TypeScript output | Strict TypeScript | Chromium E2E | Pages artifact | Benchmarks |
+| --- | --- | --- | --- | --- | --- |
+| Documentation-only | Skipped | Skipped | Skipped | Skipped | Skipped |
+| UI, runtime, or PWA | Verified | Run | Run | Built and validated | Skipped |
+| Storage, domain, or backup | Verified | Run | Run | Built and validated | Run |
+| Full / unknown | Verified | Run | Run | Built and validated | Run |
+
+The docs-only path is deliberately narrow: every changed path must be a Markdown/text documentation file or be under `docs/`. It still runs the repository-contract validator and the full Node regression suite. It skips generated-output comparison, strict TypeScript, Chromium installation/E2E, the Pages artifact build, and storage/backup benchmarks.
+
+The workflow fails closed to the full suite when the changed-file list is empty, unsafe, incomplete, or unavailable; when a pull-request file count does not match the complete API result; when a push comparison is invalid, truncated, or incomplete; when a path is unclassified; or when a workflow, manifest, dependency, repository-contract, or change-classifier path changes. Manual dispatches and pushes to `main` always select the full suite. In particular, changes anywhere under `.github/`, to `agent-repo.json`, `AGENTS.md`, `AGENTS.index.json`, `CORE_RULES.md`, package manifests/lockfiles, `.npmrc`, or the CI classifier/tests require full verification.
+
+### Dependency and benchmark caches
+
+- **npm dependencies:** `actions/setup-node` uses its npm cache with `package-lock.json` as the dependency path. A lockfile change changes the cache key; the workflow still runs the dependency-install step on every job.
+- **Playwright browser binaries:** the browser cache key is `playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}`. It is restored only for UI, storage, and full scopes. Chromium is installed when that exact OS/lockfile cache is absent; browser dependencies are installed for each browser-enabled run.
+- **Canonical IndexedDB benchmark evidence:** `.benchmark-cache/result.txt` is keyed by runner OS plus the hashes of `src/storage.ts`, `js/storage.js`, `js/domain.js`, `scripts/benchmark-ledger-indexeddb.js`, `package-lock.json`, and `tsconfig.storage.json`. A change to any input invalidates the cached result and reruns the expensive browser IndexedDB candidate benchmark. A cache hit reuses only that exact-input benchmark result; the compact-backup and canonical-ledger representation benchmarks still run whenever the selected scope enables benchmarks.
+
+These caches accelerate repeated equivalent work; they do not replace the required checks or allow stale evidence to stand in for changed inputs.
+
 
 ## Run locally
 
