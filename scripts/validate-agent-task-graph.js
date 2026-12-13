@@ -23,7 +23,124 @@ function pathsOverlap(left, right) {
   const a = trim(left), b = trim(right);
   return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 }
-function validateTaskGraph(issues) {
+function validateIntegrationQueue(nodes, context) {
+  const errors = [], candidates = [], held = [];
+  const policy = context && context.policy;
+  if (!policy) return { errors, candidates, held, targetBranch: null };
+  if (policy.schemaVersion !== 1 || typeof policy.targetBranch !== "string" ||
+      !Number.isInteger(policy.maxConcurrentHeldGates) || policy.maxConcurrentHeldGates < 1 ||
+      !Array.isArray(policy.requiredChecks) || policy.requiredChecks.length === 0) {
+    return { errors: ["merge queue policy is incomplete or invalid"], candidates, held, targetBranch: policy.targetBranch || null };
+  }
+  const pullRequests = new Map((context.pullRequests || []).filter(pr => pr && Number.isInteger(pr.number)).map(pr => [pr.number, pr]));
+  const targetSha = context.targetBranchSha;
+  const seenPullRequests = new Set();
+  const requiredStatuses = new Set(policy.statuses || []);
+  const requiredGateStates = new Set(policy.mergeGateStates || []);
+  const shaPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+  for (const [number, node] of nodes) {
+    const integration = node.metadata.integration;
+    if (integration === undefined) continue;
+    const prefix = "issue #" + number + ": integration ";
+    if (!integration || typeof integration !== "object" || Array.isArray(integration)) {
+      errors.push(prefix + "metadata must be an object");
+      continue;
+    }
+    const required = ["pullRequest", "targetBranch", "baseSha", "headSha", "status", "eligible", "blockers", "nextTransition", "mergeGate", "checks", "reviewState"];
+    for (const field of required) if (!(field in integration)) errors.push(prefix + "is missing " + field);
+    if (!Number.isInteger(integration.pullRequest) || integration.pullRequest < 1) errors.push(prefix + "pullRequest must be a positive integer");
+    if (typeof integration.targetBranch !== "string" || integration.targetBranch !== policy.targetBranch) errors.push(prefix + "targetBranch must equal " + policy.targetBranch);
+    if (typeof integration.baseSha !== "string" || !shaPattern.test(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
+    if (typeof integration.headSha !== "string" || !shaPattern.test(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
+    if (!requiredStatuses.has(integration.status)) errors.push(prefix + "has an invalid status");
+    if (typeof integration.eligible !== "boolean") errors.push(prefix + "eligible must be boolean");
+    if (!Array.isArray(integration.blockers) || integration.blockers.some(value => typeof value !== "string" || !value.trim())) errors.push(prefix + "blockers must be an array of non-empty strings");
+    if (typeof integration.nextTransition !== "string" || !integration.nextTransition.trim()) errors.push(prefix + "nextTransition must be a non-empty string");
+    if (!requiredGateStates.has(integration.mergeGate)) errors.push(prefix + "has an invalid mergeGate state");
+    if (!Array.isArray(integration.checks)) errors.push(prefix + "checks must be an array");
+    else for (const check of integration.checks) {
+      if (!check || typeof check !== "object" || typeof check.name !== "string" || !check.name.trim() ||
+          typeof check.headSha !== "string" || !shaPattern.test(check.headSha) ||
+          !["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "pending"].includes(check.conclusion) ||
+          !Number.isInteger(check.runId) || check.runId < 1) errors.push(prefix + "contains malformed check evidence");
+    }
+    if (!integration.reviewState || typeof integration.reviewState !== "object" ||
+        !["none", "approved", "changes_requested"].includes(integration.reviewState.decision) ||
+        !Number.isInteger(integration.reviewState.unresolvedThreads) || integration.reviewState.unresolvedThreads < 0) {
+      errors.push(prefix + "reviewState requires a valid decision and non-negative unresolvedThreads");
+    }
+    if (seenPullRequests.has(integration.pullRequest)) errors.push(prefix + "duplicates pull request #" + integration.pullRequest);
+    seenPullRequests.add(integration.pullRequest);
+    const pr = pullRequests.get(integration.pullRequest);
+    const staleReasons = [];
+    if (!pr) staleReasons.push("pull request record is missing");
+    else {
+      if (pr.baseRef !== policy.targetBranch) staleReasons.push("pull request targets " + String(pr.baseRef) + " instead of " + policy.targetBranch);
+      if (pr.baseSha !== integration.baseSha) staleReasons.push("pull request base SHA changed");
+      if (pr.headSha !== integration.headSha) staleReasons.push("pull request head SHA changed");
+      if (pr.headRef !== node.metadata.checkpoint.branch) staleReasons.push("pull request branch does not match the task checkpoint");
+      if (pr.state !== "open" && integration.status !== "merged") staleReasons.push("pull request is not open");
+      if (integration.status !== "merged" && pr.draft === true) staleReasons.push("pull request is draft");
+      if (integration.status !== "merged" && pr.mergeable !== true) staleReasons.push("pull request is not confirmed mergeable");
+    }
+    if (typeof targetSha === "string" && integration.baseSha !== targetSha) staleReasons.push("target branch SHA changed");
+    if (pr && pr.state === "open") {
+      if (pr.changedPathsComplete !== true || !Array.isArray(pr.changedPaths)) {
+        errors.push(prefix + "requires a complete pull-request changed-file list");
+      } else {
+        const reservations = Array.isArray(node.metadata.writeSet) ? node.metadata.writeSet : [];
+        for (const changedPath of pr.changedPaths) {
+          if (!safeWritePath(changedPath)) {
+            errors.push(prefix + "contains an unsafe pull-request changed path " + String(changedPath));
+          } else if (!reservations.some(reserved => safeWritePath(reserved) && pathsOverlap(changedPath, reserved))) {
+            errors.push(prefix + "changed path is outside its reserved write set: " + changedPath);
+          }
+        }
+      }
+    }
+    const blockers = Array.isArray(integration.blockers) ? integration.blockers : [];
+    if (integration.status === "blocked" && blockers.length === 0) errors.push(prefix + "blocked status requires at least one blocker");
+    if (integration.status === "queued" && (integration.eligible !== false || integration.mergeGate === "held")) errors.push(prefix + "queued status must be ineligible with a free or released gate");
+    if (integration.status === "eligible" && (integration.eligible !== true || integration.mergeGate !== "free" || blockers.length !== 0)) errors.push(prefix + "eligible status requires eligibility, no blockers, and a free gate");
+    if (integration.status === "held" && (integration.eligible !== true || integration.mergeGate !== "held" || blockers.length !== 0)) errors.push(prefix + "held status requires eligibility, no blockers, and a held gate");
+    if (integration.status === "merged" && (integration.eligible !== false || integration.mergeGate !== "released" || !pr || pr.state !== "closed" || !pr.mergedAt)) errors.push(prefix + "merged status requires an ineligible record, merged PR, and released gate");
+    if (integration.mergeGate === "held") held.push({ issue: number, pullRequest: integration.pullRequest, targetBranch: integration.targetBranch });
+    if (integration.status === "held" && integration.mergeGate !== "held") errors.push(prefix + "held status must hold the gate");
+    if (integration.mergeGate === "held" && integration.status !== "held") errors.push(prefix + "a held gate requires held status");
+    if (integration.eligible === true) {
+      if (integration.status !== "eligible" && integration.status !== "held") errors.push(prefix + "eligible candidates must be eligible or held");
+      if (blockers.length !== 0) errors.push(prefix + "eligible candidates cannot have blockers");
+      if (staleReasons.length) errors.push(prefix + "cannot be eligible: " + staleReasons.join("; "));
+      if (!pr || pr.state !== "open" || pr.draft !== false || pr.mergeable !== true) errors.push(prefix + "eligible candidates require an open, non-draft, mergeable PR");
+      if (!integration.reviewState || integration.reviewState.unresolvedThreads !== 0 ||
+          !["none", "approved"].includes(integration.reviewState.decision)) errors.push(prefix + "eligible candidates require resolved review threads and no changes-requested review");
+      for (const dependency of Array.isArray(node.metadata.dependencies) ? node.metadata.dependencies : []) {
+        const dependencyNode = nodes.get(dependency);
+        if (!dependencyNode || dependencyNode.issue.state !== "closed") errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
+      }
+      const checks = Array.isArray(integration.checks) ? integration.checks : [];
+      for (const requiredName of policy.requiredChecks) {
+        const check = checks.find(item => item && item.name === requiredName && item.headSha === integration.headSha && item.conclusion === "success" && Number.isInteger(item.runId) && item.runId > 0);
+        if (!check) errors.push(prefix + "is missing successful exact-head check evidence for " + requiredName);
+      }
+    }
+    if (integration.status === "held" && integration.eligible === true && !staleReasons.length) {
+      candidates.push({ issue: number, pullRequest: integration.pullRequest, status: integration.status, eligible: true, mergeGate: integration.mergeGate, baseSha: integration.baseSha, headSha: integration.headSha, blockers, nextTransition: integration.nextTransition, staleReasons });
+    } else {
+      candidates.push({ issue: number, pullRequest: integration.pullRequest, status: integration.status, eligible: integration.eligible, mergeGate: integration.mergeGate, baseSha: integration.baseSha, headSha: integration.headSha, blockers, nextTransition: integration.nextTransition, staleReasons });
+    }
+  }
+  for (const [number, node] of nodes) {
+    if (node.metadata.integration || node.issue.isPullRequest === true) continue;
+    const branch = node.metadata.checkpoint && node.metadata.checkpoint.branch;
+    if (typeof branch !== "string") continue;
+    const matching = [...pullRequests.values()].find(pr => pr.state === "open" && pr.baseRef === policy.targetBranch && pr.headRef === branch);
+    if (matching) errors.push("issue #" + number + ": open PR #" + matching.number + " matches the task branch but has no integration queue record");
+  }
+  if (held.length > policy.maxConcurrentHeldGates) errors.push("merge queue holds " + held.length + " gates; maximum is " + policy.maxConcurrentHeldGates);
+  return { errors, candidates, held, targetBranch: policy.targetBranch, targetBranchSha: targetSha || null };
+}
+function validateTaskGraph(issues, integrationContext = null) {
   const errors = [];
   if (!Array.isArray(issues)) return ["issue snapshot must be an array"];
   const nodes = new Map();
@@ -66,10 +183,14 @@ function validateTaskGraph(issues) {
     const ls = Array.isArray(left.metadata.sharedResources) ? left.metadata.sharedResources : [], rs = Array.isArray(right.metadata.sharedResources) ? right.metadata.sharedResources : [];
     for (const a of ls) for (const b of rs) if (typeof a === "string" && a && a === b) errors.push("shared-resource collision between issues #" + leftId + " and #" + rightId + ": " + a);
   }
+  if (integrationContext) {
+    const integration = validateIntegrationQueue(nodes, integrationContext);
+    errors.push(...integration.errors);
+  }
   return errors;
 }
-function buildTaskQueue(issues) {
-  const errors = validateTaskGraph(issues);
+function buildTaskQueue(issues, integrationContext = null) {
+  const errors = validateTaskGraph(issues, integrationContext);
   const allIssues = new Map((Array.isArray(issues) ? issues : []).filter(issue => issue && Number.isInteger(issue.number)).map(issue => [issue.number, issue]));
   const readyCandidates = [], deferredCandidates = [];
   for (const issue of Array.isArray(issues) ? issues : []) {
@@ -79,6 +200,8 @@ function buildTaskQueue(issues) {
     const reasons = [];
     if (metadata.readiness !== "ready") reasons.push("readiness is " + metadata.readiness);
     for (const blocker of Array.isArray(metadata.blockers) ? metadata.blockers : []) reasons.push("blocker: " + blocker);
+    if (metadata.integration && metadata.integration.eligible !== true) reasons.push("integration status is " + metadata.integration.status);
+    if (metadata.integration && metadata.integration.mergeGate === "held") reasons.push("main merge gate is held for PR #" + metadata.integration.pullRequest);
     for (const dependency of Array.isArray(metadata.dependencies) ? metadata.dependencies : []) {
       const dependencyIssue = allIssues.get(dependency);
       if (!dependencyIssue) reasons.push("dependency #" + dependency + " is missing from the issue snapshot");
@@ -91,18 +214,49 @@ function buildTaskQueue(issues) {
   }
   readyCandidates.sort((a, b) => a.issue - b.issue);
   deferredCandidates.sort((a, b) => a.issue - b.issue);
-  return { readyCandidates, deferredCandidates };
+  const integrationQueue = integrationContext ? validateIntegrationQueue(
+    new Map((Array.isArray(issues) ? issues : []).map(issue => {
+      let metadata;
+      try { metadata = metadataFromIssue(issue); } catch { metadata = null; }
+      return [issue.number, { issue, metadata }];
+    }).filter(([, node]) => node.metadata)),
+    integrationContext
+  ) : { candidates: [], held: [], targetBranch: null, targetBranchSha: null };
+  return { readyCandidates, deferredCandidates, integrationCandidates: integrationQueue.candidates, heldGates: integrationQueue.held, targetBranch: integrationQueue.targetBranch, targetBranchSha: integrationQueue.targetBranchSha };
 }
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
-  
-  let issues;
-  try { issues = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot: " + error.message] }) + String.fromCharCode(10)); process.exitCode = 2; return; }
-  const errors = validateTaskGraph(issues);
+  const policyFile = process.argv[3] || path.join(__dirname, "../agent-merge-queue.json");
+  let snapshot, policy;
+  try {
+    snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
+    policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+  } catch (error) {
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot or merge queue policy: " + error.message] }) + String.fromCharCode(10));
+    process.exitCode = 2;
+    return;
+  }
+  const issues = Array.isArray(snapshot) ? snapshot : snapshot.issues;
+  const integrationContext = Array.isArray(snapshot) ? { policy } : {
+    policy,
+    pullRequests: snapshot.pullRequests || [],
+    targetBranchSha: snapshot.targetBranchSha
+  };
+  const errors = validateTaskGraph(issues, integrationContext);
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
-  const queue = buildTaskQueue(issues);
-  process.stdout.write(JSON.stringify({ ok: errors.length === 0, trackedIssues, readyCandidates: queue.readyCandidates, deferredCandidates: queue.deferredCandidates, errors }) + String.fromCharCode(10));
+  const queue = buildTaskQueue(issues, integrationContext);
+  process.stdout.write(JSON.stringify({
+    ok: errors.length === 0,
+    trackedIssues,
+    readyCandidates: queue.readyCandidates,
+    deferredCandidates: queue.deferredCandidates,
+    integrationCandidates: queue.integrationCandidates,
+    heldGates: queue.heldGates,
+    targetBranch: queue.targetBranch,
+    targetBranchSha: queue.targetBranchSha,
+    errors
+  }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
 }
 if (require.main === module) main();
-module.exports = { metadataFromIssue, pathsOverlap, validateTaskGraph, buildTaskQueue };
+module.exports = { metadataFromIssue, pathsOverlap, validateTaskGraph, validateIntegrationQueue, buildTaskQueue };
