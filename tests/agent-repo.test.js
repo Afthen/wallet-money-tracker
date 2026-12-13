@@ -152,12 +152,10 @@ test("branch lifecycle audit is registered as a first-class verification command
 });
 
 
-test("manifest includes the strict backup controller runtime and Pages asset", () => {
-  assert.ok(manifest.generatedArtifacts.some(artifact =>
-    artifact.source === "src/backup-controller.ts" &&
-    artifact.output === "js/backup-controller.js" &&
-    artifact.tsconfig === "tsconfig.backup-controller.json"
-  ));
-  assert.ok(manifest.pages.assets.includes("js/backup-controller.js"));
-  assert.ok(manifest.ci.requiredFiles.includes("tests/backup-controller.test.js"));
+test("portable backup controller is absent from the shipped runtime and CI contract", () => {
+  assert.equal(manifest.generatedArtifacts.some(artifact => artifact.source === "src/backup-controller.ts"), false);
+  assert.equal(manifest.pages.assets.includes("js/backup-controller.js"), false);
+  for (const file of ["src/backup-controller.ts", "js/backup-controller.js", "tests/backup-controller.test.js", "tests/backup-format.test.js", "scripts/benchmark-backup-format.js"]) {
+    assert.equal(manifest.ci.requiredFiles.includes(file), false, file);
+  }
 });
