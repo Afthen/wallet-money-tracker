@@ -114,6 +114,17 @@ test("rejects PR branches that do not match their task checkpoint",()=>{
   assert.ok(validateTaskGraph([issue],integrationContext([mismatched])).some(error=>error.includes("branch does not match")));
 });
 
+test("accepts full SHA-256 repository object identifiers for base, head, and checks",()=>{
+  const head="b".repeat(64);
+  const issue=candidate(1017,1817,"feature/sha256",head);
+  const pr=pull(1817,"feature/sha256",head,{baseSha:"a".repeat(64)});
+  const value=metadataFromIssue(issue);
+  value.integration.baseSha="a".repeat(64);
+  replaceMetadata(issue,value);
+  const context=integrationContext([pr],"a".repeat(64));
+  assert.deepEqual(validateTaskGraph([issue],context),[]);
+});
+
 test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
   const head="b".repeat(40);
   const missingCheck=candidate(1006,1806,"feature/checks",head,{checks:[]});
