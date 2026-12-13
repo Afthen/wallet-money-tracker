@@ -212,6 +212,74 @@ function renderTransaction(item, actions = false) {
     transactionNet, inferMovementMode
   });
 }
+function renderPartitionManager() {
+  const list = $("partitionManagerList");
+  if (!list) return;
+  const composition = getAccountComposition();
+  if (!partitionRegistry.length) {
+    list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
+    return;
+  }
+  list.innerHTML = partitionRegistry.map(partition => {
+    const account = composition[partition.account] || { total: 0, transactionCount: 0 };
+    const inactive = Number(account.transactionCount) > 0 && Number(account.total) === 0;
+    const status = partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+    const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
+      .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
+    return '<article class="partition-manager-row"><div class="partition-manager-copy"><strong>' + escapeHTML(partition.displayName) + '</strong><small>' + status + ' · ' + formatMoney(account.total || 0) + '</small></div><label class="partition-manager-type">Type<select data-partition-type="' + escapeHTML(partition.account) + '">' + typeOptions + '</select></label><button type="button" class="text-button partition-visibility-button" data-toggle-partition-hidden="' + escapeHTML(partition.account) + '">' + (partition.isHidden ? "Show" : "Hide") + '</button></article>';
+  }).join("");
+}
+function openPartitionManager() {
+  $("partitionManagerError").textContent = "";
+  renderPartitionManager();
+  $("partitionManagerDialog").showModal();
+  $("newPartitionName").focus();
+}
+async function createManagedPartition() {
+  const error = $("partitionManagerError");
+  error.textContent = "";
+  try {
+    await storageFunctions.createPartition($("newPartitionName").value, $("newPartitionType").value);
+    $("newPartitionName").value = "";
+    await refreshState();
+    $("newPartitionName").focus();
+    toast("Partition created");
+  } catch (failure) {
+    error.textContent = failure.name === "ConstraintError"
+      ? "A partition with this name already exists."
+      : failure.message;
+  }
+}
+async function updateManagedPartitionType(select) {
+  const account = select.dataset.partitionType;
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition) return;
+  const previous = partition.type;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.updatePartition(account, { type: select.value });
+    await refreshState();
+    toast("Partition type updated");
+  } catch (failure) {
+    select.value = previous;
+    $("partitionManagerError").textContent = failure.name === "AbortError"
+      ? "This type would exclude a non-zero cash or digital balance. Adjust the balance before changing the type."
+      : failure.message;
+  }
+}
+async function toggleManagedPartitionVisibility(button) {
+  const account = button.dataset.togglePartitionHidden;
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition) return;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.updatePartition(account, { isHidden: !partition.isHidden });
+    await refreshState();
+    toast(partition.isHidden ? "Partition shown" : "Partition hidden");
+  } catch (failure) {
+    $("partitionManagerError").textContent = failure.message;
+  }
+}
 function render() {
   const model = viewFunctions.buildDashboardViewModel(
     getAccountComposition(),
@@ -234,6 +302,7 @@ function render() {
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
   updateAccountOptions(model.accountFilters);
+  if ($("partitionManagerDialog")?.open) renderPartitionManager();
 }
 async function refreshState() {
   const [summaries, partitions, recent, count, partitionRecent] = await Promise.all([
@@ -600,6 +669,20 @@ async function init() {
       setHistoryRange("", "", "", null);
     });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
+    $("managePartitionsButton").addEventListener("click", openPartitionManager);
+    $("closePartitionManager").addEventListener("click", () => $("partitionManagerDialog").close());
+    $("createPartitionButton").addEventListener("click", createManagedPartition);
+    $("partitionManagerList").addEventListener("change", event => {
+      const select = event.target.closest("[data-partition-type]");
+      if (select) updateManagedPartitionType(select);
+    });
+    $("partitionManagerList").addEventListener("click", event => {
+      const button = event.target.closest("[data-toggle-partition-hidden]");
+      if (button) toggleManagedPartitionVisibility(button);
+    });
+    ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
+      if (event.target.closest("[data-manage-partitions]")) openPartitionManager();
+    }));
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
     $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
     $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
