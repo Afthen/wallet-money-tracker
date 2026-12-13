@@ -46,7 +46,7 @@ test("visual baselines are only updated by an explicit manual workflow dispatch"
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /update_visual_baselines:/);
-  assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines/);
+  assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines == 'true' && '1' \|\| '0'\s*\}\}/);
   assert.doesNotMatch(workflow, /UPDATE_UI_BASELINES:\s*'1'/);
 });
 
