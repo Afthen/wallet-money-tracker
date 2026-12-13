@@ -665,3 +665,38 @@ test("new transaction construction uses the existing runtime validator", () => {
     "2026-12-12T07:00:00.000Z"
   ), /must contain exactly nine denomination counts/);
 });
+
+
+test("persistent storage capability handles grant, denial, prior grant, unsupported APIs, and rejection", async () => {
+  const request = globalThis.WalletStorage.requestPersistentStorage;
+  assert.deepEqual(await request(undefined), { supported: false, persisted: false });
+
+  let granted = false;
+  let requestCount = 0;
+  const grantedStatus = await request({
+    persisted: async () => granted,
+    persist: async () => { requestCount++; granted = true; return true; }
+  });
+  assert.deepEqual(grantedStatus, { supported: true, persisted: true });
+  assert.equal(requestCount, 1);
+
+  let deniedRequests = 0;
+  const deniedStatus = await request({
+    persisted: async () => false,
+    persist: async () => { deniedRequests++; return false; }
+  });
+  assert.deepEqual(deniedStatus, { supported: true, persisted: false });
+  assert.equal(deniedRequests, 1);
+
+  let redundantRequests = 0;
+  const existingGrant = await request({
+    persisted: async () => true,
+    persist: async () => { redundantRequests++; return true; }
+  });
+  assert.deepEqual(existingGrant, { supported: true, persisted: true });
+  assert.equal(redundantRequests, 0);
+
+  assert.deepEqual(await request({ persisted: async () => false }), { supported: false, persisted: false });
+  assert.deepEqual(await request({ persisted: async () => { throw new Error("storage unavailable"); }, persist: async () => true }), { supported: true, persisted: false });
+  assert.deepEqual(await request({ persisted: async () => false, persist: async () => { throw new Error("request rejected"); } }), { supported: true, persisted: false });
+});
