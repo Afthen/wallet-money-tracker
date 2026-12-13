@@ -44,7 +44,7 @@ jobs:
           const { classifyChangedFiles, resolveChangedFiles, verificationPlan } = require("./scripts/ci-change-scope.js");
           const eventName = process.env.EVENT_NAME;
           const gitFiles = args => execFileSync("git", args, { encoding: "utf8" })
-            .split(String.fromCharCode(10)).map(filename => filename.endsWith(String.fromCharCode(13)) ? filename.slice(0, -1) : filename).filter(Boolean).map(filename => ({ filename }));
+            .split(String.fromCharCode(0)).filter(Boolean).map(filename => ({ filename }));
           try {
             let resolved;
             if (eventName === "pull_request") {
@@ -53,7 +53,7 @@ jobs:
               if (!/^[0-9a-f]{40}$/i.test(base) || !/^[0-9a-f]{40}$/i.test(head)) {
                 throw new Error("Pull request base/head SHA is unavailable.");
               }
-              const files = gitFiles(["diff", "--name-only", `${base}...${head}`]);
+              const files = gitFiles(["diff", "--name-only", "-z", `${base}...${head}`]);
               resolved = resolveChangedFiles({
                 eventName,
                 pullRequestFiles: files,
@@ -64,7 +64,7 @@ jobs:
               let files = null;
               let complete = false;
               if (/^[0-9a-f]{40}$/i.test(before) && !/^0+$/.test(before)) {
-                files = gitFiles(["diff", "--name-only", before, process.env.GITHUB_SHA]);
+                files = gitFiles(["diff", "--name-only", "-z", before, process.env.GITHUB_SHA]);
                 complete = true;
               }
               resolved = resolveChangedFiles({

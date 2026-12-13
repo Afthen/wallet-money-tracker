@@ -15,7 +15,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: branch-lifecycle-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  group: branch-lifecycle-${{ github.event.pull_request.head.ref || github.event.issue.number || github.ref_name }}
   cancel-in-progress: true
 jobs:
   report:
@@ -26,8 +26,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: blob:none
       - name: Fetch all branch refs for local comparisons
-        run: git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+        run: git fetch --filter=blob:none --prune origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

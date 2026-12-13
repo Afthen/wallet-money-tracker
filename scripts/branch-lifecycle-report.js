@@ -8,13 +8,13 @@ function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     maxBuffer: 16 * 1024 * 1024
-  }).trim();
+  });
   try {
-    run(["merge-base", baseRef, headRef]);
-    const aheadBy = Number(run(["rev-list", "--count", `${baseRef}..${headRef}`]));
-    const behindBy = Number(run(["rev-list", "--count", `${headRef}..${baseRef}`]));
-    const changedFiles = run(["diff", "--name-only", `${baseRef}...${headRef}`])
-      .split(String.fromCharCode(10)).map(line => line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line)
+    run(["merge-base", baseRef, headRef]).trim();
+    const aheadBy = Number(run(["rev-list", "--count", `${baseRef}..${headRef}`]).trim());
+    const behindBy = Number(run(["rev-list", "--count", `${headRef}..${baseRef}`]).trim());
+    const changedFiles = run(["diff", "--name-only", "-z", `${baseRef}...${headRef}`])
+      .split(String.fromCharCode(0))
       .filter(Boolean);
     const status = aheadBy === 0 && behindBy === 0
       ? "identical"
