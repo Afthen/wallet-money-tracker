@@ -26,6 +26,7 @@ var WalletStorage;
         }
     }
     let resolveDateKey = value => String(value ?? "");
+    WalletStorage.requestPersistentStorage = requestPersistentStorage;
     function requireDatabase() {
         if (!database)
             throw new Error("Database is not open.");
