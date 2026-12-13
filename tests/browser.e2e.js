@@ -426,6 +426,7 @@ async function main() {
     await page.reload();
     await page.locator("#recentTransactions").getByText("E2E edited opening balance").waitFor();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    await page.evaluate(installUxInstrumentation);
 
 
 
