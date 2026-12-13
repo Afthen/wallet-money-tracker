@@ -39,12 +39,25 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
   ]) assert.ok(required.has(file), file);
 });
 
-test("Lighthouse uses simulated mobile throttling and defers budgets until canonical-main baseline", () => {
+test("Lighthouse budgets are enforced from the canonical-main simulated-mobile baseline", () => {
   const budgets = JSON.parse(fs.readFileSync(path.join(__dirname, "lighthouse-budgets.json"), "utf8"));
   const lighthouse = fs.readFileSync(path.join(root, "scripts", "ui-quality", "lighthouse.js"), "utf8");
-  assert.equal(budgets.status, "baseline-pending");
+  assert.equal(budgets.status, "enforced");
   assert.equal(budgets.runs, 3);
-  assert.equal(budgets.thresholds, null);
+  assert.equal(budgets.baseline.commit, "208ddb5f8d29493d34dc6a5da0bed390e1388401bab244513c2518d109792f4a");
+  assert.equal(budgets.baseline.runId, 49080471492);
+  assert.equal(budgets.baseline.environment.throttlingMethod, "simulate");
+  assert.equal(budgets.baseline.runs.length, 3);
+  assert.equal(budgets.baseline.median.performance, 0.99);
+  assert.equal(budgets.baseline.median.lcpMs, 1971.69675);
+  assert.equal(budgets.thresholds.performance.min, 0.95);
+  assert.equal(budgets.thresholds.accessibility.min, 0.98);
+  assert.equal(budgets.thresholds.bestPractices.min, 0.98);
+  assert.equal(budgets.thresholds.lcpMs.max, 2300);
+  assert.equal(budgets.thresholds.cls.max, 0.02);
+  assert.equal(budgets.thresholds.tbtMs.max, 150);
+  assert.equal(budgets.thresholds.fcpMs.max, 1100);
+  assert.equal(budgets.thresholds.transferBytes.max, 175000);
   assert.match(lighthouse, /throttlingMethod: "simulate"/);
   assert.doesNotMatch(lighthouse, /throttlingMethod: "provided"/);
 });
