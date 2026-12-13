@@ -51,6 +51,8 @@ async function main() {
     });
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
+    await page.locator("#accountGrid .empty-state-action").waitFor({ state: "visible" });
+    await page.addStyleTag({ content: ".toast,.app-update-notice{display:none!important}" });
 
     for (const viewport of viewports) {
       await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
