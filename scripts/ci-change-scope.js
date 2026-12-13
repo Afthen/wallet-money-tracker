@@ -3,7 +3,6 @@
 const path = require("node:path");
 
 const FULL_EXACT = new Set([
-  ".github",
   "AGENTS.md",
   "AGENTS.index.json",
   "CORE_RULES.md",
@@ -55,6 +54,7 @@ const UI_EXACT = new Set([
 const DOC_PATTERN = /\.(?:md|mdx|rst|adoc|txt)$/i;
 const UI_PREFIXES = ["css/", "icons/", "src/view.ts", "src/movement-form.ts", "src/ui-controller.ts", "src/reconciliation-controller.ts"];
 const STORAGE_PREFIXES = ["src/storage/", "src/backup/", "src/transactions/"];
+const MAX_COMPARE_FILES = 300;
 
 function safePath(value) {
   return typeof value === "string" &&
@@ -69,15 +69,48 @@ function changedPathNames(changedFiles) {
   if (!Array.isArray(changedFiles) || changedFiles.length === 0) return null;
   const paths = [];
   for (const entry of changedFiles) {
-    const names = typeof entry === "string"
-      ? [entry]
-      : entry && typeof entry === "object"
-        ? [entry.filename, entry.previous_filename].filter(value => value !== undefined && value !== null)
-        : [];
-    if (names.length === 0 || names.some(name => !safePath(name))) return null;
+    let names;
+    if (typeof entry === "string") {
+      names = [entry];
+    } else if (entry && typeof entry === "object" &&
+        typeof entry.filename === "string" && entry.filename.length > 0) {
+      names = [entry.filename];
+      if (entry.previous_filename !== undefined && entry.previous_filename !== null) {
+        if (typeof entry.previous_filename !== "string" || entry.previous_filename.length === 0) return null;
+        names.push(entry.previous_filename);
+      }
+    } else {
+      return null;
+    }
+    if (names.some(name => !safePath(name))) return null;
     paths.push(...names);
   }
   return paths.length ? paths : null;
+}
+
+function resolveChangedFiles(options = {}) {
+  const eventName = options.eventName;
+  if (eventName === "pull_request") {
+    const files = options.pullRequestFiles;
+    const expected = options.pullRequestChangedCount;
+    if (!Array.isArray(files) || !Number.isInteger(expected) || expected < 1 || files.length !== expected) {
+      return { files: null, reason: "pull-request changed-file list is empty or incomplete" };
+    }
+    return { files, reason: "complete pull-request changed-file list" };
+  }
+  if (eventName === "push") {
+    const before = options.beforeSha;
+    const files = options.pushFiles;
+    if (typeof before !== "string" || !/^[0-9a-f]{40}$/i.test(before) || /^0+$/.test(before)) {
+      return { files: null, reason: "push has no valid prior commit; full suite required" };
+    }
+    if (!Array.isArray(files) || files.length === 0 || files.length >= MAX_COMPARE_FILES ||
+        options.pushComparisonComplete !== true) {
+      return { files: null, reason: "push comparison is empty, truncated, or incomplete" };
+    }
+    return { files, reason: "complete push comparison" };
+  }
+  return { files: null, reason: "event is not a pull request or push; full suite required" };
 }
 
 function classifyChangedFiles(changedFiles) {
@@ -109,4 +142,18 @@ function classifyChangedFiles(changedFiles) {
   return { scope: "full", reason: "unclassified path; fail closed to the full suite" };
 }
 
-module.exports = { classifyChangedFiles };
+function verificationPlan(scope) {
+  const selected = ["docs", "ui", "storage", "full"].includes(scope) ? scope : "full";
+  const browser = selected !== "docs";
+  const benchmarks = selected === "storage" || selected === "full";
+  return {
+    generated: browser,
+    typecheck: browser,
+    browser,
+    pages: browser,
+    benchmarks,
+    scope: selected
+  };
+}
+
+module.exports = { classifyChangedFiles, resolveChangedFiles, verificationPlan };
