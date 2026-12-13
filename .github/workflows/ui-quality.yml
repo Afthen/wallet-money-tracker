@@ -66,7 +66,7 @@ jobs:
       - name: Capture eight Round 2 dark/light screenshot previews
         run: npm run ui-quality:prototypes
       - name: Capture and exercise four Round 3 component prototypes
-        run: npm run ui-quality:round-3
+        run: node scripts/ui-quality/round-3-prototypes.js
       - name: Run visual regression
         env:
           UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
