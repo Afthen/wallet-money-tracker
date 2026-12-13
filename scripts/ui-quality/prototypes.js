@@ -37,7 +37,7 @@ async function main() {
       for (const theme of themes) {
         await page.evaluate(value => {
           document.body.dataset.theme = value;
-          document.querySelectorAll(".theme button[data-theme]").forEach(button => {
+          document.querySelectorAll(".theme-options button[data-theme]").forEach(button => {
             button.setAttribute("aria-pressed", String(button.dataset.theme === value));
           });
         }, theme);
