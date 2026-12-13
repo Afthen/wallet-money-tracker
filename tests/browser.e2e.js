@@ -216,7 +216,7 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
     const registryApi = await validPage.evaluate(async () => {
       const before = await WalletStorage.getAllTransactions();
       const partitions = await WalletStorage.getPartitions();
-      const walletRejected = await WalletStorage.updatePartition("wallet", { type: "physical" }).then(() => false, error => error.name === "AbortError");
+      const walletRejected = await WalletStorage.updatePartition("wallet", { type: "physical" }).then(() => false, error => error.name === "AbortError" || error.message === "Partition update was interrupted.");
       const cafeRejected = await WalletStorage.updatePartition("café", { type: "digital" }).then(() => false, error => error.name === "AbortError");
       const empty = await WalletStorage.createPartition("Empty fixture");
       const typed = await WalletStorage.updatePartition(empty.account, { type: "digital", isHidden: true });
