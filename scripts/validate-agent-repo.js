@@ -29,6 +29,7 @@ const REQUIRED_CI_FILES = [
   "scripts/ui-quality/lighthouse.js",
   "tests/ui-quality/quality-contract.test.js",
   "tests/ui-quality/lighthouse-budgets.json",
+  "tests/ui-quality/visual-baseline.json",
   "src/backup-controller.ts",
   "js/backup-controller.js",
   "tests/backup-controller.test.js",
