@@ -28,7 +28,7 @@ async function main() {
   });
   const page = await context.newPage();
   const actual = {};
-  const report = { commit: process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
+  const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
   const capture = async (name, viewport) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
@@ -111,6 +111,7 @@ async function main() {
         environment: { browser: "Playwright Chromium 1.58.0", runner: "ubuntu-24.04", locale: "en-PH", timezone: "Asia/Manila", colorScheme: "light", reducedMotion: "reduce" },
         screenshots: actual
       }, null, 2) + "\n");
+      fs.copyFileSync(baselinePath, path.join(root, "artifacts", "ui-quality", "visual-baseline.json"));
       report.baselineUpdated = true;
     } else {
       if (!fs.existsSync(baselinePath)) throw new Error("Visual baseline is missing; establish it from a reviewed current-main run.");
