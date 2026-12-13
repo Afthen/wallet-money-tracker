@@ -67,6 +67,12 @@
       "output": "service-worker.js",
       "buildScript": "build:types",
       "tsconfig": "tsconfig.service-worker.json"
+    },
+    {
+      "source": "src/transaction-controller.ts",
+      "output": "js/transaction-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.transaction-controller.json"
     }
   ],
   "verification": [
@@ -157,7 +163,12 @@
       "tests/ledger-architecture-benchmark.test.js",
       "scripts/benchmark-ledger-indexeddb.js",
       "tests/ux-benchmark.test.js",
-      "tests/fixtures/ux/baseline.json"
+      "tests/fixtures/ux/baseline.json",
+      "src/transaction-controller.ts",
+      "js/transaction-controller.js",
+      "tests/transaction-controller.test.js",
+      "tsconfig.transaction-controller.json",
+      "types/transaction-controller.d.ts"
     ],
     "optionalFiles": [
       "package-lock.json",
@@ -211,6 +222,7 @@
       "js/ui-controller.js",
       "js/reconciliation-controller.js",
       "js/backup-controller.js",
+      "js/transaction-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
