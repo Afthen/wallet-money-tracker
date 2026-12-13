@@ -311,7 +311,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Existing partition type selection must be locked to its registry value.");
     }
 
-    await page.locator("#movementRows [data-denom=" + '"1"' + "]").first().fill("1");
+    await page.locator('#movementRows [data-denom="1"]').first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Digital partitions cannot contain physical cash movements"), null, { timeout: 10000 });
