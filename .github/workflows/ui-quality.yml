@@ -76,6 +76,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: round-2-screenshot-previews-${{ github.run_id }}
-          path: artifacts/ui-quality/
+          path: artifacts/ui-quality/round-2-previews/
           if-no-files-found: warn
           retention-days: 30
