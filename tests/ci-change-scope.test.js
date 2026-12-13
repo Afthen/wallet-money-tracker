@@ -1,0 +1,176 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  classifyChangedFiles,
+  resolveChangedFiles,
+  verificationPlan
+} = require("../scripts/ci-change-scope");
+
+test("documentation-only changes use the fast Node verification path", () => {
+  assert.equal(classifyChangedFiles(["README.md", "docs/development.md"]).scope, "docs");
+});
+
+test("UI and PWA changes retain generated, type, browser, and Pages verification", () => {
+  assert.equal(classifyChangedFiles(["js/app.js", "css/app.css", "tests/browser.e2e.js"]).scope, "ui");
+  assert.equal(classifyChangedFiles(["service-worker.js", "manifest.json"]).scope, "ui");
+});
+
+test("financial storage and backup changes retain the full correctness and benchmark path", () => {
+  assert.equal(classifyChangedFiles(["src/storage.ts", "tests/backup-controller.test.js"]).scope, "storage");
+  assert.equal(classifyChangedFiles(["js/domain.js"]).scope, "storage");
+});
+
+test("workflow, manifest, dependency, and classifier changes always run the full suite", () => {
+  for (const file of [
+    ".github/workflows/test.yml",
+    "agent-repo.json",
+    "package.json",
+    "package-lock.json",
+    "scripts/ci-change-scope.js",
+    "tests/ci-change-scope.test.js"
+  ]) {
+    assert.equal(classifyChangedFiles([file]).scope, "full", file);
+  }
+});
+
+test("unknown paths fail closed to the full suite", () => {
+  assert.equal(classifyChangedFiles(["scripts/unclassified-maintenance.js"]).scope, "full");
+  assert.equal(classifyChangedFiles(["tests/unclassified.test.js"]).scope, "full");
+});
+
+test("empty and malformed change lists fail closed", () => {
+  for (const value of [[], null, [{}], [{ previous_filename: "README.md" }], ["../private.txt"], ["/absolute/path.md"], ["docs\\\\private.md"]]) {
+    assert.equal(classifyChangedFiles(value).scope, "full");
+  }
+});
+
+test("renamed files classify both the old and new paths", () => {
+  assert.equal(classifyChangedFiles([
+    { filename: "README.md", previous_filename: "docs/old-readme.md", status: "renamed" }
+  ]).scope, "docs");
+  assert.equal(classifyChangedFiles([
+    { filename: "README.md", previous_filename: "js/app.js", status: "renamed" }
+  ]).scope, "ui");
+  assert.equal(classifyChangedFiles([
+    { filename: "src/storage.ts", previous_filename: "README.md", status: "renamed" }
+  ]).scope, "storage");
+});
+
+test("mixed changes select the most comprehensive required verification", () => {
+  assert.equal(classifyChangedFiles(["README.md", "js/app.js"]).scope, "ui");
+  assert.equal(classifyChangedFiles(["js/app.js", "src/storage.ts"]).scope, "storage");
+  assert.equal(classifyChangedFiles(["src/storage.ts", ".github/workflows/test.yml"]).scope, "full");
+});
+
+test("pull-request classification requires a complete paginated file list", () => {
+  const files = [{ filename: "README.md" }, { filename: "docs/guide.md" }];
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: files,
+    pullRequestChangedCount: 2
+  }), { files, reason: "complete pull-request changed-file list" });
+  assert.equal(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: files,
+    pullRequestChangedCount: 3
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "pull_request",
+    pullRequestFiles: [],
+    pullRequestChangedCount: 0
+  }).files, null);
+});
+
+test("push classification requires a complete, non-initial commit comparison", () => {
+  const files = [{ filename: "README.md" }];
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }), { files, reason: "complete push comparison" });
+  assert.deepEqual(resolveChangedFiles({
+    eventName: "push",
+    isDefaultBranch: true,
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }), { files: null, reason: "default-branch pushes always require the full suite" });
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "0".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: true
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: Array.from({ length: 300 }, (_, index) => ({ filename: "docs/" + index + ".md" })),
+    pushComparisonComplete: true
+  }).files, null);
+  assert.equal(resolveChangedFiles({
+    eventName: "push",
+    beforeSha: "1".repeat(40),
+    pushFiles: files,
+    pushComparisonComplete: false
+  }).files, null);
+});
+
+test("manual dispatch and unknown events fail closed", () => {
+  for (const eventName of ["workflow_dispatch", "schedule", "issues", "unknown"]) {
+    assert.equal(resolveChangedFiles({ eventName, pullRequestFiles: [{ filename: "README.md" }] }).files, null);
+  }
+});
+
+test("docs-only plan skips Chromium, browser E2E, benchmarks, and Pages while keeping fast checks", () => {
+  assert.deepEqual(verificationPlan("docs"), {
+    scope: "docs",
+    generated: false,
+    typecheck: false,
+    browser: false,
+    pages: false,
+    benchmarks: false
+  });
+});
+
+test("UI and storage plans preserve their required verification", () => {
+  assert.deepEqual(verificationPlan("ui"), {
+    scope: "ui",
+    generated: true,
+    typecheck: true,
+    browser: true,
+    pages: true,
+    benchmarks: false
+  });
+  assert.deepEqual(verificationPlan("storage"), {
+    scope: "storage",
+    generated: true,
+    typecheck: true,
+    browser: true,
+    pages: true,
+    benchmarks: true
+  });
+  assert.equal(verificationPlan("full").benchmarks, true);
+  assert.equal(verificationPlan("unexpected").scope, "full");
+});
+
+test("lockfile-keyed npm caching is configured only after source retrieval", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.ok(workflow.indexOf("- name: Retrieve source at the triggering commit") <
+    workflow.indexOf("- name: Set up Node.js"));
+  assert.match(workflow, /cache-dependency-path: package-lock\.json/);
+});
+
+test("docs-only workflow plan keeps required fast checks and skips browser, benchmarks, and Pages", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  const regression = workflow.match(/      - name: Run regression suite\n([\s\S]*?)(?=\n      - name:|$)/);
+  assert.ok(regression, "required regression step must exist");
+  assert.doesNotMatch(regression[1], /\bif:/, "required regression must run for every scope");
+  assert.match(workflow, /- name: Run browser end-to-end test\n        if: steps\.classify\.outputs\.browser == 'true'/);
+  assert.match(workflow, /- name: Benchmark compact backup formats\n        if: steps\.classify\.outputs\.benchmarks == 'true'/);
+  assert.match(workflow, /- name: Build and validate the Pages artifact\n        if: steps\.classify\.outputs\.pages == 'true'/);
+});

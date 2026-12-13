@@ -172,7 +172,9 @@
       "tsconfig.transaction-controller.json",
       "types/transaction-controller.d.ts",
       "scripts/dev-server.js",
-      "tests/dev-server.test.js"
+      "tests/dev-server.test.js",
+      "scripts/ci-change-scope.js",
+      "tests/ci-change-scope.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",
