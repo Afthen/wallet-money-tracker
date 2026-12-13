@@ -382,7 +382,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
     }
-    await page.locator("#reconcileDenominations [data-count-denom]").fill("0");
+    await page.locator("#reconcileDenominations [data-count-denom]").evaluateAll(inputs => {
+      inputs.forEach(input => { input.value = "0"; });
+      inputs.forEach(input => input.dispatchEvent(new Event("input", { bubbles: true })));
+    });
     await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("1");
     await page.locator("#reconcileDigitalCount").fill("5.50");
     await page.waitForFunction(() => {
