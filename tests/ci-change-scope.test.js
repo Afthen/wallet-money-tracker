@@ -151,6 +151,13 @@ test("UI and storage plans preserve their required verification", () => {
   assert.equal(verificationPlan("unexpected").scope, "full");
 });
 
+test("lockfile-keyed npm caching is configured only after source retrieval", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  assert.ok(workflow.indexOf("- name: Retrieve source at the triggering commit") <
+    workflow.indexOf("- name: Set up Node.js"));
+  assert.match(workflow, /cache-dependency-path: package-lock\\.json/);
+});
+
 test("docs-only workflow plan keeps required fast checks and skips browser, benchmarks, and Pages", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const regression = workflow.match(/      - name: Run regression suite\n([\s\S]*?)(?=\n      - name:|$)/);
