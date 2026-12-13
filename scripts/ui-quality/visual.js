@@ -89,6 +89,8 @@ async function main() {
     }
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
+    await page.locator("#ledgerTransactions .transaction-breakdown summary").first().waitFor({ state: "visible" });
     await page.locator("#ledgerTransactions .transaction-breakdown summary").first().click();
     await page.locator("#ledgerTransactions [data-edit]").first().click();
     await page.locator("#editDialog[open]").waitFor();
