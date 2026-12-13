@@ -8,7 +8,7 @@ const REPOSITORY_QUERY = [
   "query($owner:String!,$repo:String!,$issueCursor:String,$pullCursor:String) {",
   "  repository(owner:$owner,name:$repo) {",
   "    defaultBranchRef { name target { oid } }",
-  "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED,MERGED]) {",
+  "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED]) {",
   "      nodes { number title state body }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
