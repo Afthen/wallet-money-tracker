@@ -222,7 +222,7 @@ function renderPartitionManager() {
   }
   list.innerHTML = partitionRegistry.map(partition => {
     const account = composition[partition.account] || { total: 0, transactionCount: 0 };
-    const inactive = Number(account.transactionCount) > 0 && Number(account.total) === 0;
+    const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
     const status = partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
     const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
       .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
