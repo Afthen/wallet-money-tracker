@@ -9,6 +9,7 @@ const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 
 function createHarness(accounts = {}) {
   const inputs = denominations.map(() => ({ value: "0", focused: false, focus() { this.focused = true; } }));
+  const normalizedAccounts = Object.fromEntries(Object.entries(accounts).map(([key, value]) => [key, { digital: 0, type: "physical", ...value }]));
   const elements = {
     reconcileAccount: { value: "", innerHTML: "" },
     reconcileDenominations: {
@@ -17,6 +18,9 @@ function createHarness(accounts = {}) {
       querySelector: () => inputs[0]
     },
     reconcileResult: { textContent: "", innerHTML: "" },
+    reconcileDigitalCount: { value: "", focused: false, focus() { this.focused = true; } },
+    reconcileCashSection: { hidden: false },
+    reconcileDigitalSection: { hidden: false },
     reconcileDialog: { opened: false, showModal() { this.opened = true; } }
   };
   const calls = { calculations: [], toasts: [], controls: [] };
@@ -31,6 +35,7 @@ function createHarness(accounts = {}) {
       }
     },
     WalletView: {
+      renderDigitalReconciliationResult(expected, counted) { calls.digital = { expected, counted }; return "digital:" + (counted - expected); },
       renderReconciliationControls(accounts, values) {
         calls.controls.push({ accounts, denominations: values });
         return { accountsHTML: accounts.map(item => "<option value=\"" + item.account + "\">" + item.displayName + "</option>").join(""), denominationsHTML: "<input>" };
@@ -48,7 +53,7 @@ function createHarness(accounts = {}) {
     calls,
     dependencies: {
       denominations,
-      getAccountComposition: () => accounts,
+      getAccountComposition: () => normalizedAccounts,
       escapeHTML: value => String(value),
       formatMoney: value => "₱" + value.toFixed(2),
       toast: message => calls.toasts.push(message)
@@ -63,13 +68,13 @@ test("open renders sorted accounts, preselects the requested partition, opens th
   assert.equal(harness.elements.reconcileAccount.value, "wallet");
   assert.equal(harness.elements.reconcileDialog.opened, true);
   assert.equal(harness.inputs[0].focused, true);
-  assert.equal(harness.elements.reconcileResult.textContent, "Enter all nine denomination counts to compare.");
+  assert.equal(harness.elements.reconcileResult.textContent, "Enter the counted balance to compare.");
 });
 
 test("open reports the empty-account state without opening a dialog", () => {
   const harness = createHarness();
   harness.controller.open("", harness.dependencies);
-  assert.deepEqual(harness.calls.toasts, ["Add a partition before reconciling cash"]);
+  assert.deepEqual(harness.calls.toasts, ["Create a partition before reconciling balances"]);
   assert.equal(harness.elements.reconcileDialog.opened, false);
 });
 
@@ -101,4 +106,37 @@ test("refresh exposes domain validation errors without injecting HTML", () => {
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.elements.reconcileResult.textContent, "Counted cash must use non-negative whole numbers.");
   assert.equal(harness.elements.reconcileResult.innerHTML, "");
+});
+
+
+test("digital-only reconciliation compares exact whole cents without cash inputs", () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 123.45, counts: Array(9).fill(0) } });
+  harness.controller.open("wallet", harness.dependencies);
+  assert.equal(harness.elements.reconcileCashSection.hidden, true);
+  assert.equal(harness.elements.reconcileDigitalSection.hidden, false);
+  assert.equal(harness.elements.reconcileDigitalCount.focused, true);
+  harness.elements.reconcileDigitalCount.value = "123.45";
+  harness.controller.refresh(harness.dependencies);
+  assert.deepEqual(harness.calls.digital, { expected: 12345, counted: 12345 });
+  assert.equal(harness.elements.reconcileResult.innerHTML, "digital:0");
+});
+
+test("digital reconciliation rejects fractional cents and never rounds them silently", () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 1, counts: Array(9).fill(0) } });
+  harness.elements.reconcileAccount.value = "wallet";
+  harness.elements.reconcileDigitalCount.value = "1.001";
+  harness.controller.refresh(harness.dependencies);
+  assert.equal(harness.elements.reconcileResult.textContent, "Enter a valid digital amount using whole cents.");
+  assert.equal(harness.calls.digital, undefined);
+});
+
+test("mixed reconciliation requires and reports both cash denominations and digital cents", () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "mixed", digital: 10.25, counts: [1, 0, 0, 0, 0, 0, 0, 0, 0] } });
+  harness.elements.reconcileAccount.value = "wallet";
+  harness.inputs[0].value = "1";
+  harness.elements.reconcileDigitalCount.value = "10.25";
+  harness.controller.refresh(harness.dependencies);
+  assert.equal(harness.calls.calculations.length, 1);
+  assert.deepEqual(harness.calls.digital, { expected: 1025, counted: 1025 });
+  assert.equal(harness.elements.reconcileResult.innerHTML, "rendered:0digital:0");
 });
