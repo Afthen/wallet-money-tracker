@@ -7,6 +7,24 @@ var WalletStorage;
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
     let database;
+    async function requestPersistentStorage() {
+        const storageManager = typeof navigator === "undefined" ? undefined : navigator.storage;
+        if (!storageManager || typeof storageManager.persist !== "function" ||
+            typeof storageManager.persisted !== "function") {
+            return { supported: false, persisted: false };
+        }
+        try {
+            let persisted = await storageManager.persisted();
+            if (!persisted) {
+                await storageManager.persist();
+                persisted = await storageManager.persisted();
+            }
+            return { supported: true, persisted };
+        }
+        catch {
+            return { supported: true, persisted: false };
+        }
+    }
     let resolveDateKey = value => String(value ?? "");
     function requireDatabase() {
         if (!database)
