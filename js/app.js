@@ -174,6 +174,11 @@ function calculateCashReconciliation(expectedCounts, countedCounts) {
 function reconciliationDependencies() {
   return { denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast };
 }
+function syncReconciliationSections() {
+  const detail = getAccountComposition()[$("reconcileAccount").value];
+  $("reconcileCashSection").hidden = detail?.type === "digital";
+  $("reconcileDigitalSection").hidden = detail?.type === "physical";
+}
 function refreshReconcileResult() {
   reconciliationControllerFunctions.refresh(reconciliationDependencies());
 }
@@ -701,8 +706,9 @@ async function init() {
       const button = event.target.closest("[data-open-partition]");
       if (button) openPartitionDetail(button.dataset.openPartition);
     }));
-    $("reconcileAccount").addEventListener("change", refreshReconcileResult);
+    $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
+    $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
     $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
