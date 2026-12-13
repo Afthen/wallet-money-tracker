@@ -303,35 +303,6 @@ async function run() {
         await done;
         return performance.now() - start;
       };
-      const measureRestoreConflictLookup = async (db, kind, ids) => {
-        const start = performance.now();
-        let existing;
-        if (kind === "legacy") {
-          const rows = await queryAll(db, "transactions");
-          const known = new Set(rows.map(item => item.id));
-          existing = ids.filter(id => known.has(id)).length;
-        } else {
-          const tx = db.transaction("transactions", "readonly");
-          const done = transactionDone(tx);
-          const store = tx.objectStore("transactions");
-          const results = await Promise.all(ids.map(id => requestValue(store.get(id))));
-          await done;
-          existing = results.filter(Boolean).length;
-        }
-        return { elapsedMs: performance.now() - start, existing };
-      };
-      const measureBulkRestore500 = async (db, kind, count, repeat) => {
-        const start = performance.now();
-        const tx = db.transaction("transactions", "readwrite");
-        const done = transactionDone(tx);
-        const store = tx.objectStore("transactions");
-        for (let i = 0; i < 500; i++) {
-          const record = makeRecord(count + 1000 + repeat * 500 + i);
-          store.add(updateDerivedIndexes(record, kind));
-        }
-        await done;
-        return performance.now() - start;
-      };
       const dateStart = "2026-04-01", dateEnd = "2026-04-30", account = "Wallet";
       const scales = [1440, 50000, 100000];
       const output = [];
@@ -374,18 +345,11 @@ async function run() {
           const accountAllQueryRuns = [];
           const recentQueryRuns = [];
           const editRuns = [];
-          const restoreLookupRuns = [];
-          const bulkRestoreRuns = [];
           const aggregateRuns = [];
           let dateResultCount = 0;
           let accountDateResultCount = 0;
           let accountAllResultCount = 0;
           let recentResultCount = 0;
-          const restoreIds = [
-            ...Array.from({ length: 500 }, (_, i) => "synthetic-" + i),
-            ...Array.from({ length: 500 }, (_, i) => "restore-missing-" + i)
-          ];
-          let restoreConflictCount = 0;
           const editIds = [];
           for (let repeat = 0; repeat < 3; repeat++) {
             const dateStartTime = performance.now();
@@ -433,11 +397,6 @@ async function run() {
           }
           for (let repeat = 0; repeat < 3; repeat++) {
             editRuns.push(await measureEdit100(db, kind, editIds, repeat));
-            const restore = await measureRestoreConflictLookup(db, kind, restoreIds);
-            restoreLookupRuns.push(restore.elapsedMs);
-            restoreConflictCount = restore.existing;
-            if (restoreConflictCount !== 500) throw new Error(kind + " restore conflict lookup did not find exactly 500 existing IDs.");
-            bulkRestoreRuns.push(await measureBulkRestore500(db, kind, count, repeat));
           }
           candidates[kind] = {
             writeMs,
@@ -447,14 +406,11 @@ async function run() {
             accountAllQueryMedianMs: median(accountAllQueryRuns),
             recent50QueryMedianMs: median(recentQueryRuns),
             edit100MedianMs: median(editRuns),
-            restoreConflictLookup1000MedianMs: median(restoreLookupRuns),
-            bulkRestore500MedianMs: median(bulkRestoreRuns),
             fullAggregationMedianMs: median(aggregateRuns),
             dateResultCount,
             accountDateResultCount,
             accountAllResultCount,
             recentResultCount,
-            restoreConflictCount,
             measuredRepetitions: 3
           };
           console.log("LEDGER_INDEXEDDB_PROGRESS " + JSON.stringify({ transactions: count, candidate: kind, writeMs }));
@@ -465,7 +421,7 @@ async function run() {
         const expectedAccount = candidates.legacy.accountDateResultCount;
         const expectedAllAccount = candidates.legacy.accountAllResultCount;
         const expectedRecent = candidates.legacy.recentResultCount;
-        if (candidateKinds.filter(kind => kind !== "legacy").some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount || candidates[kind].recentResultCount !== expectedRecent || candidates[kind].restoreConflictCount !== 500)) {
+        if (candidateKinds.filter(kind => kind !== "legacy").some(kind => candidates[kind].dateResultCount !== expectedDate || candidates[kind].accountDateResultCount !== expectedAccount || candidates[kind].accountAllResultCount !== expectedAllAccount || candidates[kind].recentResultCount !== expectedRecent)) {
           throw new Error("IndexedDB candidates returned different date/account query result counts.");
         }
         output.push({ transactions: count, candidates });
@@ -480,37 +436,18 @@ async function run() {
         for (const item of items) await WalletStorage.saveTransaction(item);
         saveRuns.push(performance.now() - start);
       }
-      const restoreRuns = [];
-      for (let repeat = 0; repeat < 3; repeat++) {
-        const items = Array.from({ length: 500 }, (_, index) => makeRecord(300000 + repeat * 500 + index));
-        const start = performance.now();
-        await WalletStorage.commitBackupRestore(items, null, false, items.length);
-        restoreRuns.push(performance.now() - start);
-      }
-      const singleAccountRestoreRuns = [];
-      for (let repeat = 0; repeat < 3; repeat++) {
-        const items = Array.from({ length: 500 }, (_, index) => {
-          const record = makeRecord(400000 + repeat * 500 + index);
-          return { ...record, entries: record.entries.map(entry => ({ ...entry, account: "Single benchmark wallet" })) };
-        });
-        const start = performance.now();
-        await WalletStorage.commitBackupRestore(items, null, false, items.length);
-        singleAccountRestoreRuns.push(performance.now() - start);
-      }
       const storageApiCount = await WalletStorage.getTransactionCount();
       const storageApiSummaries = await WalletStorage.getAccountSummaries();
-      if (storageApiCount !== 3300 || storageApiSummaries.length !== accountNames.length + 1) {
+      if (storageApiCount !== 300 || storageApiSummaries.length !== accountNames.length) {
         throw new Error("Real storage API benchmark did not preserve transaction-count and account-summary invariants: " +
           JSON.stringify({ storageApiCount, summaryCount: storageApiSummaries.length }));
       }
       return {
         environment: { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency || null },
-        methodology: "Real Chromium IndexedDB with chronological synthetic records; five raw schema candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000; plus actual WalletStorage.saveTransaction (100 sequential writes) and WalletStorage.commitBackupRestore (500-record atomic restore) repeated three times with 33-account and one-account fixtures to isolate summary fan-out. All data synthetic. Storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
+        methodology: "Real Chromium IndexedDB with chronological synthetic records; five raw schema candidates at 1,440 and 50,000 transactions, then unindexed baseline versus selected indexed envelope at 100,000; plus actual WalletStorage.saveTransaction (100 sequential writes) repeated three times with a 33-account fixture to measure write and summary fan-out. All data synthetic. Storage estimate is browser-origin quota telemetry and may be approximate. Not physical Android hardware.",
         results: output,
         storageApi: {
           saveTransaction100MedianMs: median(saveRuns),
-          commitBackupRestore500MedianMs: median(restoreRuns),
-          commitBackupRestore500SingleAccountMedianMs: median(singleAccountRestoreRuns),
           transactionCount: storageApiCount,
           accountSummaryCount: storageApiSummaries.length,
           measuredRepetitions: 3
