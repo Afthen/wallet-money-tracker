@@ -90,7 +90,7 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /upgrade\.objectStore\(STORE\)\.openCursor\(\)/);
   assert.ok(storageSource.includes("for (const [account, media] of observed)"), "registry membership must come from ledger movements, not the derived summary projection");
   assert.match(storageSource, /hasCash && media\.hasDigital[\s\S]*?"mixed"/);
-  assert.match(storageSource, /media\?\.hasDigital \? "digital" : "physical"/);
+  assert.match(storageSource, /media\.hasDigital \? "digital" : "physical"/);
   assert.match(storageSource, /isHidden: false/);
   assert.match(storageSource, /Number\(entry\.digital \?\? 0\)/, "missing legacy digital values must remain zero");
   assert.match(storageSource, /Number\(count \?\? 0\)/, "missing legacy cash counts must remain zero");
