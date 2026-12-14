@@ -52,7 +52,7 @@ The artifact contains:
 - command-NN.log: one log per command, capped at 5 MiB; each registered command has a maximum 30-minute timeout.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
 
-The hosted job has a six-hour hard timeout. Each command is independently timed and killed on timeout; task logs are capped at 5 MiB each, returned patches at 2 MiB, and evidence at 100 files / 40 MiB. npm downloads and Playwright browsers are cached by lockfile identity to reduce repeated runner setup. Every request receives its own concurrency key so a burst of dispatches does not replace an earlier pending request. Browser installation does not invoke the runner's apt dependency resolver. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
+The hosted job has a six-hour hard timeout. Each command is independently timed and killed on timeout; task logs are capped at 5 MiB each, returned patches at 2 MiB, and evidence at 100 files / 40 MiB. npm downloads and Playwright browsers are cached by lockfile identity to reduce repeated runner setup. Every request receives its own concurrency key so a burst of dispatches does not replace an earlier pending request. Before Playwright installs its required system libraries, the workflow temporarily disables only the unreachable Microsoft apt source; Ubuntu's package feeds remain enabled. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
 
 ## Security boundary
 
