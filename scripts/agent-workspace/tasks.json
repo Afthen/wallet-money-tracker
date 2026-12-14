@@ -89,7 +89,7 @@
       ]
     },
     "ui-quality": {
-      "description": "Run deterministic markup, accessibility, responsive geometry, visual regression and Lighthouse quality checks.",
+      "description": "Run deterministic markup, accessibility, responsive geometry, real-app visual regression, and Lighthouse quality checks.",
       "requiresChromium": true,
       "commands": [
         {
@@ -102,13 +102,49 @@
           "timeoutSeconds": 600
         },
         {
-          "id": "deterministic-ui-quality",
+          "id": "markup",
           "argv": [
             "npm",
             "run",
-            "ui-quality"
+            "ui-quality:markup"
           ],
-          "timeoutSeconds": 1800
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "accessibility",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:accessibility"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "responsive-geometry",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:geometry"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "real-app-visual-regression",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:visual"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "lighthouse",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:lighthouse"
+          ],
+          "timeoutSeconds": 900
         }
       ],
       "evidencePaths": [
