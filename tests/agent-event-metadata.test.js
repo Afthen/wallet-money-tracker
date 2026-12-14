@@ -37,6 +37,7 @@ test("requires strict UTC RFC 3339 event timestamps", () => {
   assert.equal(validateUtcTimestamp("2026-12-14T11:30:00.123Z"), "2026-12-14T11:30:00.123Z");
   assert.throws(() => validateUtcTimestamp("2026-12-14T19:30:00+08:00"), /UTC RFC 3339/);
   assert.throws(() => validateUtcTimestamp("not-a-time"), /UTC RFC 3339/);
+  assert.throws(() => validateUtcTimestamp("2026-02-31T11:30:00Z"), /invalid calendar date/);
   assert.throws(() => validateEventMetadata({ agentId: "agent-a", executionId: "exec-a", occurredAt: "2026-12-14T19:30:00+08:00" }), /UTC RFC 3339/);
 });
 
