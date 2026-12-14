@@ -188,7 +188,13 @@
       "scripts/agent-workspace/execute.js",
       "schemas/agent-workspace/result.v1.schema.json",
       "tests/agent-workspace/execute.test.js",
-      "docs/agent-workspace.md"
+      "docs/agent-workspace.md",
+      "scripts/agent-workspace/request.js",
+      "scripts/agent-workspace/prepare.js",
+      "scripts/agent-workspace/finalize.js",
+      "schemas/agent-workspace/request.v1.schema.json",
+      "tests/agent-workspace/request.test.js",
+      "tests/agent-workspace/prepare.test.js"
     ],
     "optionalFiles": [
       "package-lock.json",

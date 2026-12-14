@@ -1,178 +1,41 @@
-#!/usr/bin/env node
 "use strict";
-
-const fs = require("node:fs");
-const path = require("node:path");
-const { spawn } = require("node:child_process");
-
-const TASKS_PATH = path.join(__dirname, "tasks.json");
-const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
-const TASK_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
-const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
-
-function validateCommitSha(value) {
-  if (typeof value !== "string" || !COMMIT_PATTERN.test(value)) {
-    throw new Error("commit_sha must be an exact 40- or 64-character hexadecimal commit SHA.");
-  }
-  return value.toLowerCase();
+const fs=require("node:fs"),path=require("node:path"),{spawn,execFileSync}=require("node:child_process");
+const TASKS=path.join(__dirname,"tasks.json"),LOG_LIMIT=5*1024*1024,SHA=/^[a-f0-9]{40}$/i,SCRIPT=/^[a-z][a-z0-9:_-]*$/;
+function validateCommitSha(v){if(typeof v!=="string"||!SHA.test(v))throw Error("commitSha must be an exact 40-character GitHub SHA.");return v.toLowerCase();}
+function validateExecutionProfile(v){if(v!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");return v;}
+function loadTask(id,defs=JSON.parse(fs.readFileSync(TASKS,"utf8"))){const t=defs.tasks&&defs.tasks[id];if(!t||!Array.isArray(t.commands)||!t.commands.length||typeof t.requiresChromium!=="boolean"||!Array.isArray(t.evidencePaths))throw Error("unknown or malformed task identifier.");for(const c of t.commands)if(!c||typeof c.id!=="string"||!/^[a-z][a-z0-9-]{0,63}$/.test(c.id)||!SCRIPT.test(c.script)||!Number.isInteger(c.timeoutSeconds)||c.timeoutSeconds<1||c.timeoutSeconds>1800)throw Error("task definition contains an invalid command.");return t;}
+function taskEnvironment(){const e={CI:"true",FORCE_COLOR:"0",PATH:process.env.PATH||"/usr/bin:/bin",HOME:process.env.HOME||"/tmp",TMPDIR:process.env.RUNNER_TEMP||"/tmp",RUNNER_TEMP:process.env.RUNNER_TEMP||"/tmp"};if(process.env.LANG)e.LANG=process.env.LANG;return e;}
+function killGroup(c,s){if(!c.pid)return;try{process.kill(-c.pid,s);}catch{try{c.kill(s);}catch{}}}
+function runCommand(cmd,cwd,logPath){return new Promise(resolve=>{
+ const out=fs.createWriteStream(logPath,{flags:"wx"}),start=Date.now(),child=spawn("npm",["run",cmd.script],{cwd,env:taskEnvironment(),shell:false,detached:true,windowsHide:true,stdio:["ignore","pipe","pipe"]});
+ let bytes=0,overflow=false,timedOut=false,settled=false,killTimer=null;
+ const timer=setTimeout(()=>{timedOut=true;killGroup(child,"SIGTERM");killTimer=setTimeout(()=>killGroup(child,"SIGKILL"),5000);},cmd.timeoutSeconds*1000);
+ const append=b=>{if(overflow)return;const remain=LOG_LIMIT-bytes;if(b.length>remain){if(remain>0)out.write(b.subarray(0,remain));bytes=LOG_LIMIT;overflow=true;killGroup(child,"SIGTERM");return;}bytes+=b.length;out.write(b);};
+ const finish=r=>{if(settled)return;settled=true;clearTimeout(timer);if(killTimer)clearTimeout(killTimer);out.end(()=>resolve({...r,logBytes:bytes,overflow,timedOut,durationMs:Date.now()-start}));};
+ child.stdout.on("data",append);child.stderr.on("data",append);child.on("error",e=>finish({exitCode:1,error:e.message}));child.on("close",code=>finish({exitCode:overflow||timedOut||code===null?1:code}));
+});}
+function validateResult(r){
+ if(!r||r.schemaVersion!==1||!["success","failure","not_started","rejected"].includes(r.status)||!Array.isArray(r.commands)||!Array.isArray(r.changedPaths)||!Array.isArray(r.artifacts)||!Array.isArray(r.errors)||!Number.isFinite(Date.parse(r.startedAt))||(r.finishedAt!==null&&!Number.isFinite(Date.parse(r.finishedAt))))throw Error("execution result does not satisfy v1 contract.");
+ for(const c of r.commands)if(!c||typeof c.id!=="string"||!Array.isArray(c.argv)||c.argv.length!==3||c.argv[0]!=="npm"||c.argv[1]!=="run"||!SCRIPT.test(c.argv[2])||typeof c.logFile!=="string"||!/^command-[0-9]{2}\.log$/.test(c.logFile)||!Number.isInteger(c.exitCode)||!Number.isInteger(c.logBytes)||c.logBytes<0||c.logBytes>LOG_LIMIT||!Number.isInteger(c.durationMs)||typeof c.overflow!=="boolean"||typeof c.timedOut!=="boolean")throw Error("execution result contains an invalid command record.");
+ if(r.status==="success"&&r.commands.some(c=>c.exitCode!==0||c.overflow||c.timedOut))throw Error("success cannot contain a failed command.");return r;
 }
-
-function validateExecutionProfile(value) {
-  if (value !== "github-hosted-ephemeral") {
-    throw new Error("execution_profile must be github-hosted-ephemeral.");
-  }
-  return value;
+function copyEvidence(workspace,outDir,dirs){const root=path.resolve(workspace),dest=path.join(outDir,"evidence");let count=0,total=0;const copied=[];
+ function walk(src,rel){const s=fs.lstatSync(src);if(s.isSymbolicLink())return;if(s.isDirectory()){for(const n of fs.readdirSync(src).sort())walk(path.join(src,n),path.posix.join(rel,n));return;}if(!s.isFile())return;if(++count>100||(total+=s.size)>40*1024*1024)throw Error("evidence exceeds 100 files or 40 MiB.");const target=path.join(dest,...rel.split("/"));fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(src,target);copied.push("evidence/"+rel);}
+ for(const d of dirs){const src=path.resolve(root,d),rel=path.relative(root,src);if(rel.startsWith(".."+path.sep)||path.isAbsolute(rel))throw Error("evidence path escaped workspace.");if(fs.existsSync(src))walk(src,d);}return copied;}
+async function execute({requestPath,workspace,outputDir,controllerSha}){
+ const startedAt=new Date().toISOString(),started=Date.now(),commands=[],changedPaths=[],artifacts=[],errors=[];let req=null,checked=null;
+ try{
+  req=JSON.parse(fs.readFileSync(requestPath,"utf8"));validateCommitSha(req.commitSha);validateExecutionProfile(req.executionProfile);const task=loadTask(req.taskId);
+  checked=execFileSync("git",["rev-parse","HEAD"],{cwd:workspace,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim().toLowerCase();if(checked!==req.commitSha.toLowerCase())throw Error("checked-out HEAD differs from requested commit SHA.");
+  const prepared=JSON.parse(fs.readFileSync(path.join(outputDir,"prepared.json"),"utf8"));if(prepared.requestId!==req.requestId||prepared.commitSha!==req.commitSha||prepared.changedPaths.join("\n")!==req.files.map(f=>f.path).join("\n"))throw Error("prepared file inventory does not match request.");
+  changedPaths.push(...prepared.changedPaths);
+  for(let i=0;i<task.commands.length;i++){const c=task.commands[i],log="command-"+String(i+1).padStart(2,"0")+".log",o=await runCommand(c,workspace,path.join(outputDir,log));commands.push({id:c.id,argv:["npm","run",c.script],logFile:log,...o});artifacts.push(log);if(o.exitCode!==0||o.overflow||o.timedOut){errors.push("command failed: "+c.id);break;}}
+  if(changedPaths.length)execFileSync("git",["add","-A","--",...changedPaths],{cwd:workspace,stdio:["ignore","pipe","pipe"]});
+  const patch=changedPaths.length?execFileSync("git",["diff","--cached","--binary","--no-ext-diff","HEAD","--",...changedPaths],{cwd:workspace,encoding:"utf8",maxBuffer:8*1024*1024}):"";
+  if(Buffer.byteLength(patch,"utf8")>2*1024*1024)throw Error("patch exceeds 2 MiB.");fs.writeFileSync(path.join(outputDir,"workspace.patch"),patch);artifacts.push("workspace.patch");artifacts.push(...copyEvidence(workspace,outputDir,task.evidencePaths));
+  const result=validateResult({schemaVersion:1,status:errors.length?"failure":"success",requestId:req.requestId,taskId:req.taskId,executionProfile:req.executionProfile,requestedCommitSha:req.commitSha,checkedOutCommitSha:checked,controllerCommitSha:controllerSha||null,runner:{os:process.env.RUNNER_OS||"unknown",nodeVersion:process.version},startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-started,commands,changedPaths,patchFile:"workspace.patch",artifacts:[...new Set(artifacts)],errors,limitations:["Runner filesystem is ephemeral; only returned artifacts persist.","Task subprocesses receive no GitHub token, Actions runtime token, or repository write credential.","Only requested source paths are returned as a patch; approved task evidence is returned separately."]});
+  fs.writeFileSync(path.join(outputDir,"result.json"),JSON.stringify(result,null,2)+"\n");return result;
+ }catch(e){errors.push(String(e.message||e).slice(0,1000));const result={schemaVersion:1,status:"failure",requestId:req&&req.requestId||null,taskId:req&&req.taskId||null,executionProfile:req&&req.executionProfile||null,requestedCommitSha:req&&req.commitSha||null,checkedOutCommitSha:checked,controllerCommitSha:controllerSha||null,runner:{os:process.env.RUNNER_OS||"unknown",nodeVersion:process.version},startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-started,commands,changedPaths,patchFile:null,artifacts,errors,limitations:["Execution failed; inspect bounded logs and workflow step outcomes."]};fs.writeFileSync(path.join(outputDir,"result.json"),JSON.stringify(result,null,2)+"\n");return result;}
 }
-
-function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "utf8"))) {
-  if (typeof taskId !== "string" || !TASK_ID_PATTERN.test(taskId)) {
-    throw new Error("task_id has an invalid format.");
-  }
-  const task = definitions.tasks && definitions.tasks[taskId];
-  if (!task || !Array.isArray(task.commands) || task.commands.length === 0) {
-    throw new Error(`Unknown or invalid task_id: ${taskId}`);
-  }
-  for (const command of task.commands) {
-    if (!Array.isArray(command) || command.length < 2 || command[0] !== "npm" ||
-        command[1] !== "run" || command.length !== 3 ||
-        !/^[a-z][a-z0-9:_-]*$/.test(command[2])) {
-      throw new Error("Task definition contains a command outside the npm-script allowlist.");
-    }
-  }
-  if (typeof task.requiresChromium !== "boolean") {
-    throw new Error("Task definition must declare requiresChromium.");
-  }
-  return task;
-}
-
-function runCommand(command, cwd, logPath) {
-  return new Promise(resolve => {
-    const output = fs.createWriteStream(logPath, { flags: "wx" });
-    const child = spawn(command[0], command.slice(1), {
-      cwd,
-      env: { ...process.env, CI: "true", FORCE_COLOR: "0" },
-      shell: false,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-    let bytes = 0;
-    let overflow = false;
-    const append = chunk => {
-      if (overflow) return;
-      const remaining = LOG_LIMIT_BYTES - bytes;
-      if (chunk.length > remaining) {
-        if (remaining > 0) output.write(chunk.subarray(0, remaining));
-        bytes = LOG_LIMIT_BYTES;
-        overflow = true;
-        child.kill("SIGTERM");
-        return;
-      }
-      bytes += chunk.length;
-      output.write(chunk);
-    };
-    child.stdout.on("data", append);
-    child.stderr.on("data", append);
-    child.on("error", error => {
-      output.end();
-      resolve({ exitCode: 1, error: error.message, logBytes: bytes, overflow });
-    });
-    child.on("close", code => {
-      output.end(() => resolve({
-        exitCode: overflow ? 1 : (code === null ? 1 : code),
-        logBytes: bytes,
-        overflow
-      }));
-    });
-  });
-}
-
-function validateResult(result) {
-  if (!result || result.schemaVersion !== 1 || !["success", "failure"].includes(result.status) ||
-      typeof result.taskId !== "string" || !TASK_ID_PATTERN.test(result.taskId) ||
-      typeof result.description !== "string" || result.profile !== "github-hosted-ephemeral" ||
-      !COMMIT_PATTERN.test(result.requestedCommitSha) ||
-      !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
-      !Number.isFinite(Date.parse(result.startedAt)) ||
-      !Number.isFinite(Date.parse(result.finishedAt)) ||
-      !Array.isArray(result.commands)) {
-    throw new Error("Execution result does not satisfy the v1 result contract.");
-  }
-  for (const command of result.commands) {
-    if (!command || !Array.isArray(command.argv) || command.argv.length !== 3 ||
-        command.argv[0] !== "npm" || command.argv[1] !== "run" ||
-        !/^[a-z][a-z0-9:_-]*$/.test(command.argv[2]) ||
-        typeof command.logFile !== "string" || !/^command-[0-9]{2}\\.log$/.test(command.logFile) ||
-        !Number.isInteger(command.exitCode) ||
-        !Number.isInteger(command.logBytes) || command.logBytes < 0 || command.logBytes > LOG_LIMIT_BYTES ||
-        typeof command.overflow !== "boolean" ||
-        (command.error !== undefined && typeof command.error !== "string")) {
-      throw new Error("Execution result contains a command record outside the v1 contract.");
-    }
-  }
-  if (result.status === "success" && result.commands.some(command => command.exitCode !== 0 || command.overflow)) {
-    throw new Error("A successful execution cannot contain a failed or overflowed command.");
-  }
-  return result;
-}
-
-async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
-  const exactSha = validateCommitSha(commitSha);
-  const executionProfile = validateExecutionProfile(profile);
-  const task = loadTask(taskId);
-  const actualSha = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
-  }).trim().toLowerCase();
-  if (actualSha !== exactSha) {
-    throw new Error(`Checked-out HEAD ${actualSha} does not equal requested commit ${exactSha}.`);
-  }
-
-  fs.mkdirSync(outputDir, { recursive: true });
-  const startedAt = new Date().toISOString();
-  const commands = [];
-  let status = "success";
-  for (let index = 0; index < task.commands.length; index += 1) {
-    const command = task.commands[index];
-    const logFile = `command-${String(index + 1).padStart(2, "0")}.log`;
-    const result = await runCommand(command, cwd, path.join(outputDir, logFile));
-    commands.push({ argv: command, logFile, ...result });
-    if (result.exitCode !== 0) {
-      status = "failure";
-      break;
-    }
-  }
-
-  const result = validateResult({
-    schemaVersion: 1,
-    status,
-    taskId,
-    description: task.description,
-    profile: executionProfile,
-    requestedCommitSha: exactSha,
-    checkedOutCommitSha: actualSha,
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    commands
-  });
-  fs.writeFileSync(path.join(outputDir, "result.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
-  return result;
-}
-
-module.exports = { validateCommitSha, validateExecutionProfile, loadTask, validateResult, execute };
-
-if (require.main === module) {
-  const [taskId, commitSha, profile] = process.argv.slice(2);
-  const outputDir = process.env.AGENT_WORKSPACE_OUTPUT;
-  if (!outputDir) {
-    console.error("AGENT_WORKSPACE_OUTPUT must point to the dedicated artifact directory.");
-    process.exit(2);
-  }
-  execute({ taskId, commitSha, profile, cwd: process.cwd(), outputDir })
-    .then(result => {
-      console.log(`Level 1 task ${result.taskId}: ${result.status} at ${result.checkedOutCommitSha}`);
-      if (result.status !== "success") process.exitCode = 1;
-    })
-    .catch(error => {
-      console.error(error.message);
-      process.exitCode = 2;
-    });
-}
+if(require.main===module){execute({requestPath:process.env.AGENT_WORKSPACE_REQUEST,workspace:process.env.AGENT_WORKSPACE_DIR,outputDir:process.env.AGENT_WORKSPACE_OUTPUT,controllerSha:process.env.CONTROLLER_SHA}).then(r=>{process.stdout.write("Workspace task "+r.taskId+": "+r.status+"\n");if(r.status!=="success")process.exitCode=1;}).catch(e=>{process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;});}
+module.exports={validateCommitSha,validateExecutionProfile,loadTask,runCommand,validateResult,copyEvidence,execute};

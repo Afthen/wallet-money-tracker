@@ -1,38 +1,72 @@
-# Level 1 GitHub Actions development workspace
+# Agent-directed GitHub Actions workspace
 
-The **Agent development workspace** workflow is a manually dispatched, ephemeral task runner layered over the existing CI workflows. It is not a persistent shell, does not attach this ChatGPT session to a runner, and does not replace Regression tests, UI quality, task-graph, or branch-lifecycle gates.
+The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit, apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The agent retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
 
-## Dispatch
+## API dispatch without a workflow-dispatch endpoint
 
-1. Open **Actions → Agent development workspace → Run workflow**.
-2. Enter the exact 40- or 64-character commit SHA to inspect.
-3. Select the `github-hosted-ephemeral` execution profile (the initial runner backend).
-4. Select one repository-defined task:
-   - `repository-checks`: Node regression and repository-contract validation.
-   - `browser-e2e`: Chromium browser E2E.
-   - `full-verification`: generated TypeScript build, strict typecheck, Node regression, repository validation, and Chromium E2E.
-5. Start the workflow. The workflow checks out the requested SHA into an isolated `workspace/` directory and independently confirms that `HEAD` equals the requested SHA before running any task.
-6. Download the `agent-workspace-<run>-<attempt>` artifact from the completed run. It contains `result.json` and one bounded log per executed command.
+The connected GitHub interface can create issues even when it does not expose the Actions workflow_dispatch endpoint. A dispatch issue is therefore the API transport:
 
-The workflow accepts no command strings, arbitrary paths, scripts, or environment overrides. Task IDs map to committed definitions in `scripts/agent-workspace/tasks.json`; the executor accepts only `npm run <script>` entries from those definitions. Add a new task by changing that reviewed file and its tests—not by widening dispatch inputs.
+1. Create an issue titled **[AGENT WORKSPACE] short task description**.
+2. Start its body with the exact marker: <!-- agent-workspace:dispatch:v1 -->
+3. Add one fenced JSON request block.
+4. Opening the issue triggers the workflow on the default branch. Only owner-created issues with the marker and title prefix are accepted.
+5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
 
-## Result contract
+Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
 
-`schemas/agent-workspace/result.v1.schema.json` defines the versioned result. It records the requested and checked-out commit SHAs, task ID, ephemeral profile, start/end timestamps, exact argument vectors, exit codes, log names, and bounded log sizes. Logs are capped at 5 MiB per command; overflow terminates the command and fails the task. A failed task still uploads its result/log artifact before the workflow is marked failed.
+## Request contract
 
-Artifacts expire after seven days. They are evidence for that run, not durable workspace state or a resumable filesystem.
+The request schema is in schemas/agent-workspace/request.v1.schema.json. Example:
+
+    {
+      "schemaVersion": 1,
+      "requestId": "issue-123",
+      "taskId": "full-verification",
+      "executionProfile": "github-hosted-ephemeral",
+      "commitSha": "0123456789abcdef0123456789abcdef01234567",
+      "files": [
+        {
+          "operation": "write",
+          "path": "src/example.ts",
+          "content": "export const example = 1;\n"
+        }
+      ]
+    }
+
+The task ID selects a committed task definition; it never supplies a command, shell fragment, executable path, or environment variable. Optional file operations support bounded UTF-8 writes and deletions: at most 20 files, 48 KiB per file, and 192 KiB total. Paths are relative and allowlisted. Traversal, symlinks, generated directories, .github, governance contracts, and secrets paths are rejected. Binary files are not accepted.
+
+Supported tasks:
+- repository-checks: Node regression and repository-contract validation.
+- browser-e2e: Chromium browser end-to-end tests.
+- full-verification: generated TypeScript build, strict typecheck, regression, repository validation, and Chromium E2E.
+- ui-quality: markup, accessibility, responsive geometry, visual regression, and Lighthouse checks. Approved screenshots and reports are copied into the artifact.
+
+## Result and patch contract
+
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+
+The artifact contains:
+- request.json: sanitized request summary and file hashes, not raw source contents.
+- result.json: machine-readable outcome, including setup and validation failures.
+- workspace.patch: Git patch for requested paths after task execution.
+- command-NN.log: one log per command, capped at 5 MiB.
+- evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
+
+The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
 
 ## Security boundary
 
-- `contents: read` is the only workflow permission.
-- Checkout does not persist its token credentials.
-- No repository secrets, write token, PR mutation, branch push, deployment, or cross-repository access is configured.
-- Only committed, allowlisted tasks run; subprocesses use argument arrays with `shell: false`.
-- The tasks are repository checks using synthetic fixtures. Do not add tasks that read real wallet records, user browser profiles, or private financial exports; do not upload those records.
-- The artifact contains task logs and the machine-readable result only. Extend artifact collection only with explicit path allowlists and privacy review.
+- Workflow permissions are contents: read and issues: read; no repository write token, secrets, deployment credential, OIDC identity, PR mutation, or cross-repository access is provided.
+- Checkout credentials are not persisted.
+- Task subprocesses receive an explicit environment allowlist; GitHub tokens and Actions runtime credentials are not forwarded.
+- Only committed task definitions are executable. The runner uses npm run with fixed registered scripts, argument arrays, and shell disabled.
+- The runner applies changes only after rejecting unsafe paths and symlink traversal. Governance/workflow files cannot be changed through this request interface.
+- Dependency installation uses npm ci --ignore-scripts.
+- Execution is bounded by a 60-minute job limit, per-command timeouts, 5-MiB logs, and bounded patch/evidence artifacts.
+- Wallet records, browser profiles, financial exports, credentials, and real user data must never enter requests, logs, fixtures, screenshots, or artifacts. Use synthetic data only.
 
-## Runner boundary and limitations
+## Lifecycle and future backends
 
-The task contract is independent of the hosted runner implementation: exact commit + task ID in; versioned result + bounded evidence out. GitHub-hosted Ubuntu runners are destroyed after each run. The interface therefore enables repeatable remote execution and artifact retrieval, but not interactive terminal access, persistent files between runs, automatic patch application, or guaranteed continuation. A future persistent VM/workspace backend can implement the same task/result contract without changing task definitions.
+Every run is an isolated Ubuntu 24.04 hosted runner. Its filesystem is destroyed after the run; only declared artifacts persist. A continuation starts from an explicit commit SHA and may consume a returned patch as a new request. This is not a live terminal, persistent VM, or autonomous model running inside Actions.
 
-A successful CI run validates the workflow and executor code. Actual end-use is not proven until a manual dispatch is run, the exact requested SHA is confirmed in `result.json`, and the artifact is downloaded and inspected.
+The protocol is backend-neutral: immutable source SHA + versioned request + task profile in; versioned result + patch + evidence out. A future persistent VM or another execution backend can implement the same contract without changing request/result semantics. GitHub Actions is the first disposable backend, not the architectural ceiling.

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://afthen.github.io/wallet-money-tracker/schemas/agent-workspace/request.v1.schema.json",
+  "title": "Level 1 Agent Workspace Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "requestId",
+    "taskId",
+    "executionProfile",
+    "commitSha"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "taskId": {
+      "type": "string",
+      "enum": [
+        "repository-checks",
+        "browser-e2e",
+        "full-verification",
+        "ui-quality"
+      ]
+    },
+    "executionProfile": {
+      "const": "github-hosted-ephemeral"
+    },
+    "commitSha": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{40}$"
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operation",
+              "path",
+              "content"
+            ],
+            "properties": {
+              "operation": {
+                "const": "write"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 240
+              },
+              "content": {
+                "type": "string",
+                "maxLength": 49152
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "operation",
+              "path"
+            ],
+            "properties": {
+              "operation": {
+                "const": "delete"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 240
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {MARKER,validateFilePath,parseIssueBody,validateRequest}=require("../../scripts/agent-workspace/request");
+const tasks={tasks:{"repository-checks":{},"ui-quality":{}}};
+const base={schemaVersion:1,requestId:"issue-123",taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",commitSha:"a".repeat(40),files:[]};
+test("parses only marked fenced issue requests",()=>{const f=String.fromCharCode(96).repeat(3),body=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("ordinary issue"));assert.throws(()=>parseIssueBody(MARKER+"\nnot json"));});
+test("validates exact fields, registered tasks and commit SHA",()=>{assert.equal(validateRequest(base,tasks).commitSha,"a".repeat(40));assert.throws(()=>validateRequest({...base,command:"rm -rf /"},tasks));assert.throws(()=>validateRequest({...base,taskId:"unknown"},tasks));assert.throws(()=>validateRequest({...base,commitSha:"short"},tasks));});
+test("rejects traversal, governance/workflow files and generated directories",()=>{for(const p of ["../README.md","/tmp/x","src/../AGENTS.md",".github/workflows/test.yml","AGENTS.md","src/AGENTS.md","CORE_RULES.md","node_modules/x","artifacts/x","unknown/x"])assert.throws(()=>validateFilePath(p));assert.equal(validateFilePath("src/domain.ts"),"src/domain.ts");});
+test("bounds file operations and rejects duplicates or oversized content",()=>{assert.equal(validateRequest({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/b.ts"}]},tasks).files.length,2);assert.throws(()=>validateRequest({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/a.ts"}]},tasks));assert.throws(()=>validateRequest({...base,files:[{operation:"write",path:"src/large.ts",content:"x".repeat(48*1024+1)}]},tasks));});

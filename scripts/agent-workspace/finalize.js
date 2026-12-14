@@ -1,0 +1,6 @@
+"use strict";
+const fs=require("node:fs"),path=require("node:path");
+function finalize(dir,outcomes){const file=path.join(dir,"result.json");let r;try{r=JSON.parse(fs.readFileSync(file,"utf8"));}catch{r={schemaVersion:1,status:"failure",requestId:null,taskId:null,requestedCommitSha:null,checkedOutCommitSha:null,commands:[],changedPaths:[],artifacts:[],errors:[],startedAt:new Date().toISOString(),finishedAt:null,durationMs:0,limitations:[]};}
+ const failed=Object.entries(outcomes).filter(([,v])=>v==="failure").map(([k])=>k);if(failed.length){r.status=r.status==="rejected"?"rejected":"failure";r.errors=[...(r.errors||[]),...failed.map(x=>"workflow step failed: "+x)];}else if(r.status==="not_started"){r.status="failure";r.errors=[...(r.errors||[]),"execution did not start."];}r.finishedAt=r.finishedAt||new Date().toISOString();fs.writeFileSync(file,JSON.stringify(r,null,2)+"\n");return r;}
+if(require.main===module){const e=process.env,r=finalize(e.AGENT_WORKSPACE_OUTPUT,{controlCheckout:e.STEP_CONTROL_CHECKOUT,request:e.STEP_REQUEST,nodeSetup:e.STEP_NODE_SETUP,targetCheckout:e.STEP_TARGET_CHECKOUT,prepare:e.STEP_PREPARE,dependencies:e.STEP_DEPENDENCIES,browser:e.STEP_BROWSER,execute:e.STEP_EXECUTE});process.stdout.write("Final result: "+r.status+"\n");}
+module.exports={finalize};
