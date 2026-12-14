@@ -44,7 +44,7 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
       throw new Error("Registered task contains a command or timeout outside the execution contract.");
     }
   }
-  for (const outputPath of task.outputPaths) validateFilePath(outputPath);
+  for (const outputPath of task.outputPaths) validateFilePath(outputPath,{allowGenerated:true});
   if (new Set(task.outputPaths).size !== task.outputPaths.length) throw new Error("Registered task contains duplicate output paths.");
   for (const evidencePath of task.evidencePaths) {
     if (typeof evidencePath !== "string" || !evidencePath || path.isAbsolute(evidencePath) ||
@@ -168,7 +168,7 @@ function copyEvidence(workspace, outputDir, directories) {
 
 function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
   const allowedPaths = [...new Set([...requestedPaths, ...outputPaths])];
-  for (const filePath of allowedPaths) validateFilePath(filePath);
+  for (const filePath of allowedPaths) validateFilePath(filePath,{allowGenerated:true});
   let patch = "";
   let changedPaths = [];
   if (allowedPaths.length) {
