@@ -24,12 +24,19 @@ function parseIssueBody(body){
  if(!m)throw Error("dispatch issue must contain a fenced JSON request immediately after its marker.");
  return JSON.parse(m[1]);
 }
+function eventOccurredAt(env){
+ if(env.ISSUE_CREATED_AT)return env.ISSUE_CREATED_AT;
+ if(env.GITHUB_EVENT_NAME==="issues"&&env.GITHUB_EVENT_PATH){
+  try{const event=JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH,"utf8"));if(event.issue&&typeof event.issue.created_at==="string")return event.issue.created_at;}catch{}
+ }
+ return new Date().toISOString();
+}
 function normalizeExecution(value,requestId,env=process.env){
  const input=value===undefined?{}:value;
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
  const allowed=["agentId","executionId","eventId","occurredAt","runId","iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
- const occurredAt=env.ISSUE_CREATED_AT||new Date().toISOString();
+ const occurredAt=eventOccurredAt(env);
  const execution={
   agentId:env.AGENT_ID||"wallet-money-tracker-agent",
   executionId:"exec-"+crypto.randomUUID(),
