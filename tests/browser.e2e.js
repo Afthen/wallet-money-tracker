@@ -563,6 +563,11 @@ async function main() {
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
         !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
     if (await page.locator("#editMovementRows .movement-card").count() !== 1 || !(await editedMovement.isVisible())) throw new Error("Edit flow must render its partition as a visible column.");
+    await page.locator("#editAddMovementButton").click();
+    if (await page.locator("#editMovementRows .movement-card").count() !== 2 ||
+        !(await page.locator("#editMovementRows .movement-card").nth(1).isVisible())) throw new Error("The edit form's top-level Add partition action must append a visible column.");
+    await page.locator("#editMovementRows .movement-card").nth(1).locator(".remove-movement").click();
+    if (await page.locator("#editMovementRows .movement-card").count() !== 1) throw new Error("Removing the temporary edit partition must restore the original column set.");
     await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();

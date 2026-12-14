@@ -209,7 +209,7 @@
 
 /* Owner-directed partition columns and persisted appearance modes. */
 .theme-control{margin-left:auto;display:flex;flex-direction:column;gap:3px;min-width:92px;font-size:9px;font-weight:700;color:var(--muted)}
-.theme-control select{width:100%;height:38px;min-height:38px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:600 11px system-ui}
+.theme-control select{width:100%;height:44px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:600 11px system-ui}
 .movement-columns{display:flex;align-items:stretch;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;padding:2px 2px 12px;max-width:100%;-webkit-overflow-scrolling:touch}
 .movement-columns>.movement-card{flex:0 0 min(82vw,300px);width:min(82vw,300px);min-width:0;margin:0;scroll-snap-align:start;background:var(--card)}
 .movement-card .movement-top{align-items:flex-start}
@@ -221,8 +221,8 @@
 .movement-card .composition-section-title{font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--blue);margin:4px 0 2px}
 .movement-card .denom-field{min-height:42px;border-bottom:1px solid var(--line);padding:3px 0}
 .movement-card .denom-field .denom-stepper{display:flex;align-items:center;gap:6px}
-.movement-card .denom-field .denom-stepper input{width:62px;height:38px;min-height:38px;margin:0;text-align:center}
-.movement-card .denom-field .denom-stepper button{width:38px;height:38px;min-height:38px;padding:0;border:1px solid var(--line);background:var(--surface-soft);color:var(--blue);border-radius:9px;font-size:18px}
+.movement-card .denom-field .denom-stepper input{width:62px;height:44px;min-height:44px;margin:0;text-align:center}
+.movement-card .denom-field .denom-stepper button{width:44px;height:44px;min-height:44px;padding:0;border:1px solid var(--line);background:var(--surface-soft);color:var(--blue);border-radius:9px;font-size:18px}
 :root[data-theme="dark"]{color-scheme:dark;--ink:#e8eff9;--muted:#a6b6cc;--line:#26384f;--paper:#070d18;--blue:#69a9ff;--navy:#050a13;--green:#57d6a0;--red:#ff858b;--card:#101b2b;--shadow:0 14px 34px rgba(0,0,0,.38);--surface:#101b2b;--surface-soft:#17263a;--input:#0b1524}
 :root[data-theme="dark"] body{background:var(--paper);color:var(--ink)}
 :root[data-theme="dark"] .topbar,:root[data-theme="dark"] .bottom-nav{background:rgba(9,17,30,.97);border-color:var(--line)}
