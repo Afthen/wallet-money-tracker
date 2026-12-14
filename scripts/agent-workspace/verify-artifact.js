@@ -17,7 +17,7 @@ function assertRegularFile(filePath, description) {
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 1024 ||
-      value.startsWith("/") || value.includes("\\") || value.includes("\0")) {
+      value.startsWith("/") || value.includes("\\") || value.includes("\0") || value.includes(":") || /[\u0001-\u001f\u007f]/.test(value)) {
     throw new Error("Manifest path must be a bounded relative POSIX path.");
   }
   const parts = value.split("/");
@@ -48,6 +48,7 @@ function listRegularFiles(root) {
     for (const name of fs.readdirSync(directory).sort()) {
       const absolute = path.join(directory, name);
       const relative = prefix ? prefix + "/" + name : name;
+      safeRelativePath(relative);
       const stat = fs.lstatSync(absolute);
       if (stat.isSymbolicLink()) {
         throw new Error("Extracted artifact contains a symbolic link: " + relative);
