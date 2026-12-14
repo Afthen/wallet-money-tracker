@@ -27,7 +27,7 @@ function parseIssueBody(body){
 function normalizeExecution(value,requestId){
  const input=value===undefined?{}:value;
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
- const allowed=["agentId","executionId","eventId","iteration","maxIterations","parentExecutionId","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
+ const allowed=["agentId","executionId","eventId","iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
  const seed=crypto.createHash("sha256").update(requestId).digest("hex").slice(0,20);
  const execution={
@@ -37,6 +37,7 @@ function normalizeExecution(value,requestId){
   iteration:input.iteration===undefined?1:input.iteration,
   maxIterations:input.maxIterations===undefined?5:input.maxIterations,
   parentExecutionId:input.parentExecutionId===undefined?null:input.parentExecutionId,
+  parentCheckpointSha256:input.parentCheckpointSha256===undefined?null:input.parentCheckpointSha256,
   timeBudgetSeconds:input.timeBudgetSeconds===undefined?1800:input.timeBudgetSeconds,
   outputBudgetBytes:input.outputBudgetBytes===undefined?5*1024*1024:input.outputBudgetBytes,
   fileBudget:input.fileBudget===undefined?20:input.fileBudget
@@ -45,10 +46,11 @@ function normalizeExecution(value,requestId){
  if(new Set([execution.agentId,execution.executionId,execution.eventId]).size!==3)throw Error("agent, execution, and event identifiers must be distinct.");
  if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!ID.test(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
  if(execution.parentExecutionId===execution.executionId)throw Error("an execution cannot be its own parent.");
+ if(execution.parentCheckpointSha256!==null&&(typeof execution.parentCheckpointSha256!=="string"||!/^([a-f0-9]{64})$/i.test(execution.parentCheckpointSha256)))throw Error("execution.parentCheckpointSha256 must be a SHA-256 digest.");
  if(!Number.isInteger(execution.iteration)||execution.iteration<1||execution.iteration>10)throw Error("execution.iteration must be an integer from 1 to 10.");
  if(!Number.isInteger(execution.maxIterations)||execution.maxIterations<1||execution.maxIterations>10||execution.iteration>execution.maxIterations)throw Error("execution.maxIterations must be 1..10 and include the current iteration.");
- if(execution.iteration===1&&execution.parentExecutionId!==null)throw Error("iteration 1 cannot declare a parent execution.");
- if(execution.iteration>1&&execution.parentExecutionId===null)throw Error("iterations after the first must identify their parent execution.");
+ if(execution.iteration===1&&(execution.parentExecutionId!==null||execution.parentCheckpointSha256!==null))throw Error("iteration 1 cannot declare a parent execution or checkpoint.");
+ if(execution.iteration>1&&(execution.parentExecutionId===null||execution.parentCheckpointSha256===null))throw Error("iterations after the first must identify their parent execution and checkpoint digest.");
  if(!Number.isInteger(execution.timeBudgetSeconds)||execution.timeBudgetSeconds<1||execution.timeBudgetSeconds>18000)throw Error("execution.timeBudgetSeconds must be 1..18000.");
  if(!Number.isInteger(execution.outputBudgetBytes)||execution.outputBudgetBytes<1024||execution.outputBudgetBytes>10*1024*1024)throw Error("execution.outputBudgetBytes must be 1024..10485760.");
  if(!Number.isInteger(execution.fileBudget)||execution.fileBudget<1||execution.fileBudget>20)throw Error("execution.fileBudget must be 1..20.");
