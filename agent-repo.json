@@ -136,12 +136,12 @@
       "index.html",
       "css/app.css",
       "package.json",
+      "package-lock.json",
       "AGENTS.md",
       "agent-repo.json",
       "scripts/validate-agent-repo.js",
       "tests/agent-repo.test.js",
       "js/app.js",
-      "scripts/ci-install-dependencies.sh",
       "scripts/build-pages-site.js",
       "tests/ci-install.test.js",
       "tests/data-validation.test.js",
@@ -198,7 +198,6 @@
       "scripts/agent-workspace/execute-runtime.js"
     ],
     "optionalFiles": [
-      "package-lock.json",
       "tsconfig.json",
       "tsconfig.build.json",
       "tsconfig.storage.json",
