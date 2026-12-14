@@ -406,6 +406,10 @@ test("rejects malformed manifests and unsafe paths independently of the generato
     const {archive,digest} = createArtifactArchive(output);
     const manifestPath = path.join(root,"SHA256SUMS.json");
     const valid = JSON.parse(fs.readFileSync(manifestPath,"utf8"));
+    const badSize = {...valid,files:[{...valid.files[0],size:valid.files[0].size+1}]};
+    fs.writeFileSync(manifestPath,JSON.stringify(badSize));
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/mismatch/);
+    fs.writeFileSync(manifestPath,JSON.stringify(valid));
     for (const bad of [
       {...valid,unexpected:true},
       {...valid,files:[{...valid.files[0],path:"../escape"}]},
