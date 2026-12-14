@@ -1032,12 +1032,15 @@ async function main() {
     await largeHistoryPage.goto("http://127.0.0.1:4173");
     try {
       // This one-time atomic v2→v3 upgrade gets a measured 60s budget for 50k records.
-      await largeHistoryPage.locator("#totalBalance").filter({ hasText: "50,000.00" }).waitFor({
-        state: "visible",
-        timeout: 60_000
-      });
-      const largeHistoryBalanceText = await largeHistoryPage.locator("#totalBalance").innerText();
-      if (!largeHistoryBalanceText.includes("50,000.00")) throw new Error("50k-history balance text did not match after the visible locator resolved.");
+      await largeHistoryPage.waitForFunction(() => {
+        const balance = document.querySelector("#totalBalance");
+        return Boolean(balance && balance.textContent.includes("50,000.00"));
+      }, null, { polling: 100, timeout: 60_000 });
+      const largeHistoryBalance = largeHistoryPage.locator("#totalBalance");
+      const largeHistoryBalanceText = await largeHistoryBalance.innerText();
+      if (!largeHistoryBalanceText.includes("50,000.00") || !(await largeHistoryBalance.isVisible())) {
+        throw new Error("50k-history balance text did not become visible after the readiness predicate resolved.");
+      }
       const largeHistoryStartupMs = Date.now() - largeHistoryStartedAt;
       console.log("LARGE_HISTORY_STARTUP_MS=" + largeHistoryStartupMs);
       if (largeHistoryStartupMs > 60_000) throw new Error("50k-history startup exceeded its 60s migration budget.");
@@ -1074,6 +1077,20 @@ async function main() {
         const result = {
           readyState: document.readyState,
           balanceText: document.querySelector("#totalBalance")?.textContent || null,
+          balanceElement: (() => {
+            const balance = document.querySelector("#totalBalance");
+            if (!balance) return null;
+            const style = window.getComputedStyle(balance);
+            const rect = balance.getBoundingClientRect();
+            return {
+              text: balance.textContent,
+              rect: { width: rect.width, height: rect.height },
+              display: style.display,
+              visibility: style.visibility,
+              opacity: style.opacity,
+              activeDashboard: document.querySelector("#dashboardScreen")?.classList.contains("active") || false
+            };
+          })(),
           bodyText: document.body.innerText.slice(0, 1800),
           databaseVersions: typeof indexedDB.databases === "function" ? await indexedDB.databases() : [],
           transactionRows,
