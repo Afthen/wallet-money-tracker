@@ -28,7 +28,7 @@
       "outputPaths": []
     },
     "browser-e2e": {
-      "description": "Run the Chromium browser end-to-end workflow.",
+      "description": "Run the Firefox mobile-PWA browser end-to-end workflow; Chromium remains available for mobile Lighthouse lab measurements.",
       "requiresChromium": true,
       "evidencePaths": [],
       "commands": [
@@ -45,7 +45,7 @@
       "outputPaths": []
     },
     "full-verification": {
-      "description": "Run generated-output, strict typing, regression, repository/task graph validation, and browser E2E.",
+      "description": "Run generated-output, strict typing, regression, repository/task graph validation, and Firefox mobile-PWA browser E2E.",
       "requiresChromium": true,
       "evidencePaths": [],
       "commands": [
