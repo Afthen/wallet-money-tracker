@@ -492,7 +492,7 @@ function validateActionPins(workflows, entries) {
   }
 
   const observed = new Set();
-  const pattern = /^\s*uses:\s*([^\s#]+)/gm;
+  const pattern = /^\s*(?:-\s*)?uses:\s*([^\s#]+)/gm;
   for (const workflow of workflows) {
     pattern.lastIndex = 0;
     let match;
@@ -528,6 +528,15 @@ test("every repository workflow uses only locked immutable action commit referen
   );
   assert.equal(result.workflowCount > 0, true);
   assert.equal(result.actionReferenceCount, lock.actions.length);
+});
+
+test("detects sequence-style inline uses keys", () => {
+  const sha = "a".repeat(40);
+  const reference = "actions/checkout@" + sha;
+  const result = validateActionPins([{file:"fixture.yml",content:"steps:\n  - uses: " + reference + "\n"}], [
+    {action:"actions/checkout",repository:"actions/checkout",releaseTag:"v4",sha,pinnedRef:reference}
+  ]);
+  assert.equal(result.actionReferenceCount, 1);
 });
 
 test("rejects mutable version tags and abbreviated commit references", () => {

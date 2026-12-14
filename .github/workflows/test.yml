@@ -21,14 +21,14 @@ jobs:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
       - name: Check out exact triggering source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref_name }}
           fetch-depth: 0
       - name: Check out exact triggering commit
         run: git checkout --detach "$GITHUB_SHA"
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
           cache: npm
@@ -96,7 +96,7 @@ jobs:
           }
           NODE
       - name: Install dependencies
-        run: bash scripts/ci-install-dependencies.sh
+        run: npm ci
       - name: Verify generated TypeScript runtime
         if: steps.classify.outputs.generated == 'true'
         run: |
@@ -174,7 +174,7 @@ jobs:
       - name: Restore Playwright browser cache
         id: playwright_cache
         if: steps.classify.outputs.browser == 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -186,7 +186,7 @@ jobs:
         run: npx playwright install chromium
       - name: Save Playwright browser cache
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true' && success()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -202,13 +202,16 @@ jobs:
         run: npm run validate:agent
       - name: Run regression suite
         run: npm test
+      - name: Run browser end-to-end test
+        if: steps.classify.outputs.browser == 'true'
+        run: npm run test:e2e
       - name: Benchmark canonical ledger representations
         if: steps.classify.outputs.benchmarks == 'true'
         run: npm run benchmark:ledger
       - name: Restore canonical ledger benchmark cache
         if: steps.classify.outputs.benchmarks == 'true'
         id: ledger_benchmark_cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .benchmark-cache
           key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
@@ -230,13 +233,10 @@ jobs:
           fi
       - name: Save canonical ledger benchmark cache
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .benchmark-cache
           key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
-      - name: Run browser end-to-end test
-        if: steps.classify.outputs.browser == 'true'
-        run: npm run test:e2e
       - name: Build and validate the Pages artifact
         if: steps.classify.outputs.pages == 'true'
         run: |

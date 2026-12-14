@@ -108,7 +108,7 @@ function buildBranchLifecycleReport(snapshot) {
     else if (exact.some(pr => pr.state === "closed" && !pr.mergedAt)) {
       const superseders = exact.flatMap(pr => supersededByMergedPr(pr, prsByNumber));
       if (superseders.length) { status = "superseded-closed-pr"; safeForOwnerCleanup = true; reason = "closed PR branch is explicitly superseded by merged PR(s) #" + [...new Set(superseders)].join(", #"); }
-      else { status = "closed-unmerged-preserve"; reason = "closed PR has no verified merged superseder"; }
+      else { status = "closed-unmerged-no-superseder"; reason = "closed PR has no verified merged superseder; review remaining work for material value before cleanup; no default retention"; }
     } else if (related.length) {
       const superseders = related.flatMap(pr => supersededByMergedPr(pr, prsByNumber));
       if (superseders.length) {
@@ -121,13 +121,29 @@ function buildBranchLifecycleReport(snapshot) {
       }
     }
     else if (owners.length) { status = "task-owned-no-pr"; reason = "open task metadata owns this branch, but no PR head is associated"; }
-    else if (historicalIssues.length) { status = "historically-owned-no-pr"; reason = "a closed task preserves historical branch traceability; no active owner or PR head is associated"; }
+    else if (historicalIssues.length) {
+      const historicalComparison = comparisonByBranch.get(branch.name);
+      if (!historicalComparison || historicalComparison.status === "comparison-error" || !Number.isInteger(historicalComparison.aheadBy)) {
+        status = "historical-no-pr-comparison-unavailable";
+        reason = "closed task records historical ownership; no active owner or PR head is associated, and comparison evidence is unavailable. This is not a branch-retention mandate";
+      } else if (historicalComparison.aheadBy === 0) {
+        status = "historical-contained-in-main";
+        safeForOwnerCleanup = !historicalComparison.sensitivePathWarning;
+        reason = historicalComparison.sensitivePathWarning
+          ? "closed task branch has no commits ahead of main; sensitive-path warning blocks cleanup classification, not because the implementation must be preserved"
+          : "closed task branch has no commits ahead of main and no active owner or PR; no product-line retention is needed";
+      } else {
+        status = "historical-unique-commits";
+        const sensitiveWarning = historicalComparison.sensitivePathWarning ? "; sensitive-path warning blocks cleanup classification" : "";
+        reason = "closed task records historical ownership; " + historicalComparison.aheadBy + " commits are not in main and require material-value review; discard if they do not improve the current product" + sensitiveWarning;
+      }
+    }
     else {
       const comparison = comparisonByBranch.get(branch.name);
       if (!comparison) { status = "untracked-no-comparison"; reason = "no PR, task owner, or main comparison evidence"; }
-      else if (comparison.status === "comparison-error" || !Number.isInteger(comparison.aheadBy)) { status = "untracked-comparison-error"; reason = "main comparison failed; preserve pending retry"; }
+      else if (comparison.status === "comparison-error" || !Number.isInteger(comparison.aheadBy)) { status = "untracked-comparison-error"; reason = "main comparison failed; cleanup classification is blocked until evidence is restored, not a retention mandate"; }
       else if (comparison.aheadBy === 0) { status = "fully-contained-in-main"; safeForOwnerCleanup = true; reason = "branch has no commits ahead of main"; }
-      else { status = "untracked-with-unique-commits"; reason = "branch has commits not contained in main; preserve for manual review"; }
+      else { status = "untracked-with-unique-commits"; reason = "branch has commits not contained in main; assess only whether any change materially improves the current product, otherwise discard"; }
     }
     const comparison = comparisonByBranch.get(branch.name);
     report.push({ name: branch.name, sha: branch.sha, status, safeForOwnerCleanup, reason, issueNumbers, traceabilityGap, prNumbers: related.map(pr => pr.number).sort((a,b)=>a-b), aheadBy: comparison ? comparison.aheadBy : null, behindBy: comparison ? comparison.behindBy : null, changedPathCount: comparison ? comparison.changedPathCount : null, sensitivePathWarning: !!(comparison && comparison.sensitivePathWarning) });
