@@ -77,6 +77,11 @@ async function main() {
     await movement.locator(".partition-type-input").selectOption("mixed");
     await movement.locator(".digital-input").fill("1250");
     await movement.locator('[data-denom="1000"]').fill("1");
+    await page.locator("#addMovementButton").click();
+    const secondMovement = page.locator("#movementRows .movement-card").nth(1);
+    await secondMovement.locator(".account-input").fill("Visual savings");
+    await secondMovement.locator(".partition-type-input").selectOption("digital");
+    await secondMovement.locator(".digital-input").fill("25");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
@@ -86,7 +91,13 @@ async function main() {
       await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
       await capture("activity-populated", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-      await capture("add-populated", viewport);
+      const columns = page.locator("#movementRows");
+      await columns.evaluate(element => { element.scrollLeft = 0; });
+      await columns.scrollIntoViewIfNeeded();
+      await capture("add-populated-first-column", viewport);
+      await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await capture("add-populated-second-column", viewport);
+      await columns.evaluate(element => { element.scrollLeft = 0; });
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
       await capture("partitions-populated", viewport);
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
@@ -108,6 +119,24 @@ async function main() {
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog[open]").waitFor();
     await capture("cash-reconciliation-dialog", viewports[1]);
+
+    await page.locator("#themePreference").selectOption("dark");
+    for (const viewport of viewports) {
+      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await capture("home-populated-dark", viewport);
+      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      const columns = page.locator("#movementRows");
+      await columns.evaluate(element => { element.scrollLeft = 0; });
+      await columns.scrollIntoViewIfNeeded();
+      await capture("add-populated-dark-first-column", viewport);
+      await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await capture("add-populated-dark-second-column", viewport);
+      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
+      await page.locator("#partitionDetailScreen.active").waitFor();
+      await capture("partition-detail-dark", viewport);
+    }
+    await page.locator("#themePreference").selectOption("system");
 
     if (process.env.UPDATE_UI_BASELINES === "1") {
       fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
