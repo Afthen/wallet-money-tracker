@@ -193,3 +193,13 @@ test("docs-only workflow plan keeps required fast checks and skips browser, benc
   assert.doesNotMatch(workflow, /Benchmark compact backup formats|benchmark-backup-format/);
   assert.match(workflow, /- name: Build and validate the Pages artifact\n        if: steps\.classify\.outputs\.pages == 'true'/);
 });
+
+test("browser E2E runs before expensive ledger benchmarks", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", ".workflows", "test.yml"), "utf8");
+  const browser = workflow.indexOf("- name: Run browser end-to-end test");
+  const canonicalBenchmark = workflow.indexOf("- name: Benchmark canonical ledger representations");
+  const indexedDbBenchmark = workflow.indexOf("- name: Benchmark browser IndexedDB candidates");
+  assert.ok(browser >= 0 && canonicalBenchmark >= 0 && indexedDbBenchmark >= 0);
+  assert.ok(browser < canonicalBenchmark, "browser E2E must run before the canonical ledger benchmark");
+  assert.ok(browser < indexedDbBenchmark, "browser E2E must run before the browser IndexedDB benchmark");
+});
