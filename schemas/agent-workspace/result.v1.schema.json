@@ -31,7 +31,8 @@
     "status": {
       "enum": [
         "success",
-        "failure"
+        "failure",
+        "rejected"
       ]
     },
     "requestId": {
