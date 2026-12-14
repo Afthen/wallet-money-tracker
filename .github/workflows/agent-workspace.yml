@@ -191,7 +191,7 @@ jobs:
           BROWSER: ${{ steps.browser.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" $DEPENDENCIES" "$BROWSER" "$EXECUTE"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$BROWSER" "$EXECUTE"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
