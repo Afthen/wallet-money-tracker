@@ -97,9 +97,12 @@ test("accepts a later iteration only with a distinct causal parent", () => {
   assert.throws(() => validateRequest(request({
     execution: { iteration: 2, maxIterations: 4 }
   }), tasks), /must identify their parent/);
-  assert.throws(() => validateRequest(request({
-    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-self", parentCheckpointSha256: "c".repeat(64), executionId: "exec-self" }
-  }), tasks), /cannot be its own parent/);
+  const regenerated = validateRequest(request({
+    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-prior-002", parentCheckpointSha256: "d".repeat(64), executionId: "exec-self", eventId: "evt-self", agentId: "other-agent" }
+  }), tasks);
+  assert.equal(regenerated.execution.agentId, "wallet-money-tracker-agent");
+  assert.notEqual(regenerated.execution.executionId, "exec-self");
+  assert.notEqual(regenerated.execution.eventId, "evt-self");
 });
 test("rejects iteration overflow, malformed identities, and out-of-range budgets", () => {
   assert.throws(() => validateRequest(request({ execution: { iteration: 6, maxIterations: 5 } }), tasks), /maxIterations/);
