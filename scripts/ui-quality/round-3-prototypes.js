@@ -212,6 +212,11 @@ async function main() {
         "no browser runtime errors"
       ]
     }, null, 2));
+    const uniqueSignatures = new Set(reports.map(report => report.signature));
+    assert.equal(uniqueSignatures.size, 4,
+      "The four Add component treatments must be structurally distinct: " +
+      JSON.stringify(reports.map(report => ({ choice: report.choice, signature: report.signature }))));
+    assert.deepEqual(errors, [], "No browser runtime errors");
     process.stdout.write("Round 3: four screenshot fixtures passed navigation, denomination, digital-cent, live-total, theme, overflow, and distinct-component checks.\n");
   } finally {
     if (page) await page.close();
