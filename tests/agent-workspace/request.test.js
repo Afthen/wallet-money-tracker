@@ -28,3 +28,37 @@ test("request schema registers the bounded browser-inspection task",()=>{
  const schema=JSON.parse(fs.readFileSync(path.join(__dirname,"../../schemas/agent-workspace/request.v1.schema.json"),"utf8"));
  assert.ok(schema.properties.taskId.enum.includes("browser-inspection"));
 });
+
+const { validateScenario, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES } = require("../../scripts/agent-workspace/browser-inspector");
+const browserScenario = {
+ schemaVersion:1,name:"wallet-dashboard-smoke",viewport:{width:390,height:844},actions:[
+  {type:"navigate",path:"/"},{type:"waitFor",selector:"#dashboardScreen h1"},
+  {type:"assertText",selector:"#dashboardScreen h1",text:"Your money"},{type:"screenshot",name:"wallet-dashboard"}
+ ]
+};
+test("accepts the bounded browser-inspection smoke scenario and publishes its limits",()=>{
+ assert.deepEqual(validateScenario(browserScenario),browserScenario);
+ assert.equal(MAX_ACTIONS,25);assert.equal(MAX_TOTAL_MS,120000);assert.equal(MAX_EVIDENCE_BYTES,15*1024*1024);
+});
+test("rejects unknown browser scenario fields and executable actions",()=>{
+ assert.throws(()=>validateScenario({...browserScenario,command:"whoami"}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"evaluate",code:"alert(1)"}]}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"click",selector:"#x",javascript:"bad"}]}));
+});
+test("rejects external, protocol-relative, query, fragment, traversal, and malformed navigation",()=>{
+ for(const value of ["https://example.com","//example.com","/?token=secret","/#private","/../AGENTS.md","/%2e%2e/AGENTS.md","/%E0%A4%A","/\\\\evil"])
+  assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"navigate",path:value}]}),value);
+});
+test("bounds browser viewport, actions, selectors, timeouts, and screenshot evidence",()=>{
+ assert.throws(()=>validateScenario({...browserScenario,viewport:{width:200,height:844}}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:Array(MAX_ACTIONS+1).fill({type:"waitFor",selector:"#x"})}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"waitFor",selector:"#x",timeoutMs:10001}]}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"waitFor",selector:"x".repeat(257)}]}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"screenshot",name:"../escape"}]}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:Array(6).fill(null).map((_,i)=>({type:"screenshot",name:"shot-"+i}))}));
+ assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"screenshot",name:"same"},{type:"screenshot",name:"same"}]}));
+});
+test("rejects malformed browser input values and unsupported keyboard keys",()=>{
+ for(const action of [{type:"fill",selector:"#description",value:42},{type:"assertText",selector:"#heading",text:null},{type:"press",selector:"#input",key:"Control+Alt+Delete;evil"},{type:"click",selector:"x\\nbody"}])
+  assert.throws(()=>validateScenario({...browserScenario,actions:[action]}));
+});
