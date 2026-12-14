@@ -49,26 +49,6 @@
       "height": 844,
       "pixelSha256": "0a8619a35236110223a11bb67909f9b25dcbce2fd47acb85b4344af6d8014fb7"
     },
-    "home-empty@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "9d5ff28007cde42698df641f0638006d24b5fef897f8d54d6d133788eb938fc6"
-    },
-    "add-empty@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "b8e9619af282f87fac666dd65cde84910457856638fc6ad66de97690701d5475"
-    },
-    "activity-empty@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "5db6f4ef6602d25a9a0e50eb22cc3bd122c89ce9c1a4e0d647cb54d9514bf5f4"
-    },
-    "partitions-empty@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "7a3946d1fe38e0465e53838e8c6125033573339976e155e57eca4cb91b7b8070"
-    },
     "home-populated@phone-360": {
       "width": 360,
       "height": 800,
@@ -118,31 +98,6 @@
       "width": 390,
       "height": 844,
       "pixelSha256": "6ad6eefa478b858ecf97c083104e45da190a9b9558462aeeecce5baceb69a846"
-    },
-    "home-populated@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "5ad497b5307ffa9ba274aebabf534605cace8df1f0dfbe033a6500aa5af4dc73"
-    },
-    "activity-populated@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "e3c82e7679a44e1deaf4efa7a87abe7dc506f99cebeb124a8d5adad8e745cc5b"
-    },
-    "add-populated@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "665f40ba4c748886b515c60581d7bc4ec3e94b55ca162d4e07069089c60c42ed"
-    },
-    "partitions-populated@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "3ff769e9bb254a6d43c42cba308dbbbf7e95b8f1898362478415f8d66868c1f5"
-    },
-    "partition-detail@desktop-1440": {
-      "width": 1440,
-      "height": 900,
-      "pixelSha256": "17389842e995c49ef8ae170bba2ff71336d90e220b0ded90beb9085abb24790a"
     },
     "transaction-edit-dialog@phone-390": {
       "width": 390,
