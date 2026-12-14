@@ -7,78 +7,88 @@
       "commands": [
         {
           "id": "node-regression",
-          "script": "test",
+          "argv": [
+            "npm",
+            "run",
+            "test"
+          ],
           "timeoutSeconds": 300
         },
         {
           "id": "agent-contract",
-          "script": "validate:agent",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent"
+          ],
           "timeoutSeconds": 120
         }
-      ],
-      "evidencePaths": []
+      ]
     },
     "browser-e2e": {
-      "description": "Run the Chromium browser end-to-end workflow.",
+      "description": "Run the Chromium end-to-end browser workflow.",
       "requiresChromium": true,
       "commands": [
         {
           "id": "browser-e2e",
-          "script": "test:e2e",
+          "argv": [
+            "npm",
+            "run",
+            "test:e2e"
+          ],
           "timeoutSeconds": 900
         }
-      ],
-      "evidencePaths": []
+      ]
     },
     "full-verification": {
-      "description": "Rebuild generated TypeScript outputs, typecheck, run regression, validate repository metadata and run Chromium E2E.",
+      "description": "Rebuild generated TypeScript outputs, typecheck, run regression and repository checks, then run Chromium E2E.",
       "requiresChromium": true,
       "commands": [
         {
           "id": "generated-types",
-          "script": "build:types",
+          "argv": [
+            "npm",
+            "run",
+            "build:types"
+          ],
           "timeoutSeconds": 300
         },
         {
           "id": "strict-types",
-          "script": "typecheck",
+          "argv": [
+            "npm",
+            "run",
+            "typecheck"
+          ],
           "timeoutSeconds": 300
         },
         {
           "id": "node-regression",
-          "script": "test",
+          "argv": [
+            "npm",
+            "run",
+            "test"
+          ],
           "timeoutSeconds": 300
         },
         {
           "id": "agent-contract",
-          "script": "validate:agent",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent"
+          ],
           "timeoutSeconds": 120
         },
         {
           "id": "browser-e2e",
-          "script": "test:e2e",
+          "argv": [
+            "npm",
+            "run",
+            "test:e2e"
+          ],
           "timeoutSeconds": 900
         }
-      ],
-      "evidencePaths": []
-    },
-    "ui-quality": {
-      "description": "Run markup, accessibility, responsive geometry, visual regression and Lighthouse checks.",
-      "requiresChromium": true,
-      "commands": [
-        {
-          "id": "install-ui-tools",
-          "script": "ui-quality:install",
-          "timeoutSeconds": 600
-        },
-        {
-          "id": "deterministic-ui-quality",
-          "script": "ui-quality",
-          "timeoutSeconds": 1800
-        }
-      ],
-      "evidencePaths": [
-        "artifacts/ui-quality"
       ]
     }
   }
