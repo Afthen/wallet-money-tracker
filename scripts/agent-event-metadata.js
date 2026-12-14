@@ -4,16 +4,15 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
+const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/;
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
-const DEFAULT_AGENT_ID = "wallet-money-tracker-agent";
 
 function validateUtcTimestamp(value, field = "occurredAt") {
   if (typeof value !== "string" || !UTC_RFC3339.test(value) || !Number.isFinite(Date.parse(value))) {
     throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
   }
-  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(value);
+  const parts = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})/.exec(value);
   const [, year, month, day, hour, minute, second] = parts.map(Number);
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
@@ -40,11 +39,9 @@ function eventOccurredAt(env = process.env) {
 
 function validateEventMetadata(value, options = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("event metadata must be an object.");
-  for (const field of ["agentId", "executionId"]) {
+  if (Object.hasOwn(value, "agentId")) throw new Error("agentId is not part of the event contract; use taskId and executionId.");
+  for (const field of ["taskId", "executionId", "eventId"]) {
     if (typeof value[field] !== "string" || !ID.test(value[field])) throw new Error(field + " has an invalid format.");
-  }
-  if (value.eventId !== undefined && (typeof value.eventId !== "string" || !ID.test(value.eventId))) {
-    throw new Error("eventId has an invalid format.");
   }
   validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
@@ -55,15 +52,15 @@ function validateEventMetadata(value, options = {}) {
     throw new Error("runId has an invalid format.");
   }
   if (value.recordedAt !== undefined) validateUtcTimestamp(value.recordedAt, "recordedAt");
-  if (value.agentId === value.executionId || value.agentId === value.eventId || value.executionId === value.eventId) {
-    throw new Error("agent, execution, and event identifiers must be distinct.");
+  if (new Set([value.taskId, value.executionId, value.eventId]).size !== 3) {
+    throw new Error("task, execution, and event identifiers must be distinct.");
   }
   return value;
 }
 
-function createEventMetadata(env = process.env) {
+function createEventMetadata(env = process.env, taskId) {
   const metadata = {
-    agentId: env.AGENT_ID || DEFAULT_AGENT_ID,
+    taskId,
     executionId: "exec-" + crypto.randomUUID(),
     eventId: "evt-" + crypto.randomUUID(),
     occurredAt: eventOccurredAt(env),
@@ -85,7 +82,7 @@ function parseEventMetadata(body) {
     throw new Error("event metadata markers are missing, incomplete, or duplicated.");
   }
   const block = body.slice(start + START.length, end);
-  const match = block.match(/```json\s*([\s\S]*?)```/i);
+  const match = block.match(/```json\\s*([\\s\\S]*?)```/i);
   if (!match) throw new Error("event metadata must contain a fenced JSON object.");
   const value = JSON.parse(match[1]);
   if (value.schemaVersion !== 1) throw new Error("event metadata schemaVersion must equal 1.");
@@ -95,9 +92,9 @@ function parseEventMetadata(body) {
 function toCommitTrailers(value) {
   validateEventMetadata(value);
   const lines = [
-    "Agent-Id: " + value.agentId,
+    "Task-Id: " + value.taskId,
     "Execution-Id: " + value.executionId,
-    "Event-Id: " + (value.eventId || "evt-" + crypto.randomUUID()),
+    "Event-Id: " + value.eventId,
     "Occurred-At: " + value.occurredAt
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
@@ -106,7 +103,6 @@ function toCommitTrailers(value) {
 }
 
 module.exports = {
-  DEFAULT_AGENT_ID,
   eventOccurredAt,
   validateUtcTimestamp,
   validateEventMetadata,
