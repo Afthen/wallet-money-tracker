@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "actions": [
+    {
+      "repository": "actions/checkout",
+      "releaseTag": "v4",
+      "sha": "11d5960a326750d5838078e36cf38b85af677262",
+      "pinnedRef": "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
+    },
+    {
+      "repository": "actions/setup-node",
+      "releaseTag": "v4",
+      "sha": "49933ea5288caeca8642d1e84afbd3f7d6820020",
+      "pinnedRef": "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+    },
+    {
+      "repository": "actions/github-script",
+      "releaseTag": "v7",
+      "sha": "f28e40c7f34bde8b3046d885e986cb6290c5673b",
+      "pinnedRef": "actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b"
+    },
+    {
+      "repository": "actions/upload-pages-artifact",
+      "releaseTag": "v3",
+      "sha": "56afc609e74202658d3ffba0e8f6dda462b719fa",
+      "pinnedRef": "actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa"
+    },
+    {
+      "repository": "actions/deploy-pages",
+      "releaseTag": "v4",
+      "sha": "d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+      "pinnedRef": "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e"
+    },
+    {
+      "repository": "actions/cache",
+      "releaseTag": "v4",
+      "sha": "0057852bfaa89a56745cba8c7296529d2fc39830",
+      "pinnedRef": "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830"
+    },
+    {
+      "repository": "actions/upload-artifact",
+      "releaseTag": "v4",
+      "sha": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "pinnedRef": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+    },
+    {
+      "repository": "actions/checkout",
+      "releaseTag": "v7.0.1",
+      "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "pinnedRef": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+      "repository": "actions/setup-node",
+      "releaseTag": "v7.2.0",
+      "sha": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+      "pinnedRef": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+    },
+    {
+      "repository": "actions/cache",
+      "releaseTag": "v6.1.0",
+      "sha": "55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "pinnedRef": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+    },
+    {
+      "repository": "actions/upload-artifact",
+      "releaseTag": "v7.0.0",
+      "sha": "bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
+      "pinnedRef": "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f"
+    }
+  ]
+}
