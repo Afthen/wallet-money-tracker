@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const {createEventMetadata} = require("../agent-event-metadata");
 
 function finalize(outputDir, outcomes) {
   const file = path.join(outputDir, "result.json");
@@ -29,6 +30,10 @@ function finalize(outputDir, outcomes) {
   if (!["success", "failure", "rejected"].includes(result.status)) result.status = "failure";
   for (const key of ["requestId", "taskId", "executionProfile", "requestedCommitSha", "checkedOutCommitSha", "controllerCommitSha"]) {
     if (result[key] === undefined) result[key] = null;
+  }
+  if (!result.execution && result.status==="failure") {
+    const taskId=result.taskId||process.env.TASK_ID||(process.env.ISSUE_NUMBER?"issue-"+process.env.ISSUE_NUMBER:"workspace-dispatch");
+    result.execution={...createEventMetadata(process.env,taskId),iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20};
   }
   if (!result.runner || typeof result.runner !== "object") {
     result.runner = {os:process.env.RUNNER_OS || "unknown",nodeVersion:process.version};
