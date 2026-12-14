@@ -157,8 +157,7 @@ test("refuses symlinked targets in generated patch paths", () => {
   initializeRepository(root);
   fs.rmSync(path.join(root, "js", "domain.js"));
   const outside = path.join(output, "outside.js");
-  fs.writeFileSync(outside, "not a workspace file");
-  fs.symlinkSync(outside, path.join(root, "js", "domain.js"));
+  fs.symlinkSync(path.join(output, "missing-target.js"), path.join(root, "js", "domain.js"));
   assert.throws(() => collectPatch(root, output, [], ["js/domain.js"]), /symbolic link/);
   fs.rmSync(root, {recursive:true,force:true});
   fs.rmSync(output, {recursive:true,force:true});
