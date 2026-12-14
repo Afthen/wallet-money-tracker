@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "name": "wallet-dashboard-smoke",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "actions": [
+    {
+      "type": "navigate",
+      "path": "/"
+    },
+    {
+      "type": "waitFor",
+      "selector": "#dashboardScreen h1"
+    },
+    {
+      "type": "assertText",
+      "selector": "#dashboardScreen h1",
+      "text": "Your money"
+    },
+    {
+      "type": "assertText",
+      "selector": "#storageStatus",
+      "text": "Stored on this device"
+    },
+    {
+      "type": "screenshot",
+      "name": "wallet-dashboard"
+    }
+  ]
+}
