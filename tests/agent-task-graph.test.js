@@ -564,15 +564,18 @@ const {
   REPOSITORY_QUERY,
   captureRepositorySnapshot,
   trackedPullRequestNumbers,
-  listPullRequestCommits
+  listPullRequestCommits,
+  captureWorkflowRuns
 } = require("../scripts/github-task-snapshot");
 
 const HEAD = "b".repeat(64);
 const MERGE = "c".repeat(64);
 const RUN_ID = 77;
 
-function taskBody() {
-  const task = { integration: { pullRequest: 2, checks: [{ name: "Regression tests", headSha: HEAD, conclusion: "success", runId: RUN_ID }] } };
+function taskBody(runAttempt) {
+  const check = { name: "Regression tests", headSha: HEAD, conclusion: "success", runId: RUN_ID };
+  if (runAttempt !== undefined) check.runAttempt = runAttempt;
+  const task = { integration: { pullRequest: 2, checks: [check] } };
   return "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) + "\n```\n<!-- /agent-task:v1 -->";
 }
 
@@ -602,6 +605,31 @@ test("tracked PR selection includes assistant-authored merged PRs", () => {
     { number: 3, state: "OPEN", body: "human-authored" }
   ];
   assert.deepEqual([...trackedPullRequestNumbers(issues, pullRequests)], [2]);
+});
+
+test("captures exact workflow run attempts when task evidence declares runAttempt", async () => {
+  const issue = { number: 1, body: taskBody(2) };
+  const rest = { actions: {
+    getWorkflowRun: async ({ run_id }) => ({ data: {
+      id: run_id, name: "Regression tests", event: "pull_request", head_sha: HEAD,
+      status: "completed", conclusion: "failure", created_at: "2026-12-14T14:30:00Z",
+      updated_at: "2026-12-14T14:35:00Z", run_attempt: 3, workflow_id: 9, pull_requests: [{ number: 2 }]
+    } }),
+    getWorkflowRunAttempt: async ({ run_id, attempt_number }) => ({ data: {
+      id: run_id, run_attempt: attempt_number, name: "Regression tests", event: "pull_request",
+      head_sha: HEAD, status: "completed", conclusion: "success",
+      created_at: "2026-12-14T14:31:00Z", updated_at: "2026-12-14T14:32:00Z",
+      pull_requests: [{ number: 2 }]
+    } })
+  } };
+  const runs = await captureWorkflowRuns(rest, "owner", "repo", [issue]);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].runAttempt, 3);
+  assert.deepEqual(runs[0].attempts, [{
+    runAttempt: 2, name: "Regression tests", event: "pull_request", headSha: HEAD,
+    status: "completed", conclusion: "success", createdAt: "2026-12-14T14:31:00Z",
+    updatedAt: "2026-12-14T14:32:00Z", pullRequests: [2]
+  }]);
 });
 
 test("captures PR commits, merge commit, author classification, timestamps, and linked workflow runs", async () => {
