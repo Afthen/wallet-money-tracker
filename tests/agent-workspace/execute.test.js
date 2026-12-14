@@ -72,6 +72,7 @@ test("subprocess environment excludes GitHub and Actions credentials", () => {
   process.env.ACTIONS_RUNTIME_TOKEN = "must-not-pass";
   const env = taskEnvironment();
   assert.equal(env.CI, "true");
+  assert.equal(env.AGENT_WORKSPACE_TASK, "true");
   assert.equal(env.GITHUB_TOKEN, undefined);
   assert.equal(env.ACTIONS_RUNTIME_TOKEN, undefined);
   for (const [key,value] of Object.entries(previous)) {
