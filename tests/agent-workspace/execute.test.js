@@ -8,8 +8,9 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
-  taskEnvironment, runCommand, execute
-} = require("../../scripts/agent-workspace/execute");
+  taskEnvironment, runCommand
+} = require("../../scripts/agent-workspace/execute-runtime");
+const {execute} = require("../../scripts/agent-workspace/execute");
 const {finalize} = require("../../scripts/agent-workspace/finalize");
 
 function temporaryDirectory(prefix) {
