@@ -37,6 +37,8 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Existing partition type selection must be locked to its registry value.");
     }
 
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#movementRows .account-input").first().waitFor({ state: "visible", timeout: 10000 });
     await page.locator('#movementRows [data-denom="1"]').first().evaluate(input => { input.value = "1"; input.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
