@@ -68,6 +68,25 @@ function trackedPullRequestNumbers(issues, pullRequests) {
   return numbers;
 }
 
+function eventTrackedPullRequestNumbers(issues, pullRequests) {
+  const numbers = new Set();
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const number = parsed.metadata && parsed.metadata.integration && parsed.metadata.integration.pullRequest;
+    if (Number.isInteger(number) && number > 0) numbers.add(number);
+  }
+  const activation = pullRequests.find(pr => pr.number === 380);
+  const effectiveAt = activation && activation.mergedAt ? Date.parse(activation.mergedAt) : Number.POSITIVE_INFINITY;
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    const assistantAuthored = body.includes(AUTHORED_MARKER) || body.includes(EVENT_MARKER);
+    const createdAfter = typeof pr.createdAt === "string" && Date.parse(pr.createdAt) > effectiveAt;
+    const mergedAfter = typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > effectiveAt;
+    if (assistantAuthored && (pr.number === 380 || createdAfter || mergedAfter)) numbers.add(pr.number);
+  }
+  return numbers;
+}
+
 function buildDetailsQuery(numbers) {
   const fields = numbers.map((number, index) => [
     "    pr" + index + ": pullRequest(number:" + number + ") {",
@@ -236,6 +255,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   }
 
   const tracked = trackedPullRequestNumbers(issues, pullRequests);
+  const eventTracked = eventTrackedPullRequestNumbers(issues, pullRequests);
   const openTracked = pullRequests.filter(pr => pr.state === "OPEN" && tracked.has(pr.number));
   const detailsByNumber = new Map();
 
@@ -262,7 +282,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   const commitsByNumber = new Map();
   const mergeCommitsByNumber = new Map();
   if (rest) {
-    for (const number of [...tracked].sort((a, b) => a - b)) {
+    for (const number of [...eventTracked].sort((a, b) => a - b)) {
       const pr = pullRequests.find(item => item.number === number);
       if (!pr) continue;
       commitsByNumber.set(number, await listPullRequestCommits(rest, owner, repo, number));
@@ -310,6 +330,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
       baseSha: pr.baseRefOid,
       mergedAt: pr.mergedAt || null,
       mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,
+      eventTracked: eventTracked.has(pr.number),
       mergeCommit: mergeCommitsByNumber.has(pr.number) ? mergeCommitsByNumber.get(pr.number) : null,
       commits: commitsByNumber.get(pr.number) || [],
       reviewDecision: normalizeReviewDecision(pr.reviewDecision),
@@ -327,7 +348,8 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     pullRequests: normalizedPullRequests,
     workflowRuns,
     rateLimit: summarizeRateLimits(rateLimits),
-    trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b)
+    trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b),
+    eventTrackedPullRequestNumbers: [...eventTracked].sort((a, b) => a - b)
   };
 }
 
