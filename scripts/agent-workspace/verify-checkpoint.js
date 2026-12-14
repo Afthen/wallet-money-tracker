@@ -87,7 +87,7 @@ function verifyCheckpoint(requestPath, outputDir) {
       throw new Error("Checkpoint request digest mismatch.");
     }
     if (checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
-        (checkpoint.execution.iteration > 1 && !checkpoint.execution.parentExecutionId) ||
+        (checkpoint.execution.iteration > 1 && (!checkpoint.execution.parentExecutionId || !checkpoint.execution.parentCheckpointSha256)) ||
         !Number.isFinite(Date.parse(checkpoint.createdAt)) ||
         !Number.isFinite(Date.parse(checkpoint.startedAt)) ||
         !Number.isFinite(Date.parse(checkpoint.finishedAt)) ||
