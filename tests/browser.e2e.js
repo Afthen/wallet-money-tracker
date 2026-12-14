@@ -624,6 +624,7 @@ async function main() {
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
     await tapAndFill(reconciliationCounts[0], "1");
+    await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
     await endUxTask();
