@@ -35,12 +35,13 @@ concurrency:
 jobs:
   execute:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
        github.event.action == 'opened' &&
        github.event.issue.user.login == github.repository_owner &&
        startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
-       contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->'))
+       contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -54,7 +55,7 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: |
           mkdir -p "$OUTPUT_DIR"
-          printf '%s\n' '{"schemaVersion":1,"status":"not_started","requestId":null,"taskId":null,"executionProfile":null,"requestedCommitSha":null,"checkedOutCommitSha":null,"controllerCommitSha":null,"runner":null,"commands":[],"changedPaths":[],"patchFile":null,"artifacts":[],"errors":["request validation or execution did not complete"],"startedAt":"2026-12-14T00:00:00.000Z","finishedAt":null,"durationMs":0,"limitations":["Runner filesystem is ephemeral."]}' > "$OUTPUT_DIR/result.json"
+          printf '%s\n' '{"schemaVersion":1,"status":"not_started","requestId":null,"taskId":null,"executionProfile":null,"requestedCommitSha":null,"checkedOutCommitSha":null,"controllerCommitSha":null,"runner":{"os":"unknown","nodeVersion":"unknown"},"commands":[],"changedPaths":[],"patchFile":null,"artifacts":[],"errors":["request validation or execution did not complete"],"startedAt":"2026-12-14T00:00:00.000Z","finishedAt":null,"durationMs":0,"limitations":["Runner filesystem is ephemeral."]}' > "$OUTPUT_DIR/result.json"
           printf '%s\n' '{"schemaVersion":1,"status":"not_started"}' > "$OUTPUT_DIR/request.json"
 
       - name: Check out trusted control plane
@@ -82,6 +83,7 @@ jobs:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
           CONTROLLER_SHA: ${{ github.sha }}
+          DISPATCH_ACTOR: ${{ github.actor }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           ISSUE_BODY: ${{ github.event.issue.body }}
