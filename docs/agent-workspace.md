@@ -9,7 +9,7 @@ The connected GitHub interface can create issues even when it does not expose th
 1. Create an issue titled **[AGENT WORKSPACE] short task description**.
 2. Start its body with the exact marker: <!-- agent-workspace:dispatch:v1 -->
 3. Add one fenced JSON request block.
-4. Opening the issue triggers the workflow on the default branch. Only owner-created issues with the marker and title prefix are accepted. Manual workflow dispatch is also restricted to the repository owner.
+4. Opening the issue triggers the workflow on the default branch. Only issues opened through the repository owner account with the marker and title prefix are accepted. This account check is not proof of human authorship when connected clients share the owner's GitHub identity; issue dispatch is a compute trigger, not an approval signal. Manual workflow dispatch is also restricted to the repository owner account.
 5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
 
 Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
@@ -52,7 +52,7 @@ The artifact contains:
 - command-NN.log: one log per command, capped at 5 MiB.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
 
-The hosted job has a six-hour hard timeout. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
+The hosted job has a 60-minute hard timeout and runs are serialized per repository to prevent overlapping compute jobs. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
 
 ## Security boundary
 
@@ -61,6 +61,7 @@ The hosted job has a six-hour hard timeout. The workflow uploads the result arti
 - Task subprocesses receive an explicit environment allowlist; GitHub tokens and Actions runtime credentials are not forwarded.
 - Only committed task definitions are executable. The runner uses npm run with fixed registered scripts, argument arrays, and shell disabled.
 - The runner applies changes only after rejecting unsafe paths and symlink traversal. Governance/workflow files cannot be changed through this request interface.
+- Submitted source code is executed by the selected task. Treat patches as executable, potentially untrusted code; the hosted runner is disposable, but it is not a hostile-code isolation boundary. No secrets or write credentials are supplied, and owner intent must be established outside the issue marker.
 - Dependency installation uses npm ci --ignore-scripts.
 - Execution is bounded by a six-hour hosted-job limit, per-command timeouts, 5-MiB logs, and bounded patch/evidence artifacts.
 - Wallet records, browser profiles, financial exports, credentials, and real user data must never enter requests, logs, fixtures, screenshots, or artifacts. Use synthetic data only.
