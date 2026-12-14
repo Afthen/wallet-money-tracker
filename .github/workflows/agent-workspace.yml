@@ -205,6 +205,13 @@ jobs:
             node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
           fi
 
+      - name: Create deterministic artifact integrity manifest
+        id: manifest
+        if: always() && steps.control_checkout.outcome == 'success'
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
+        run: node control-plane/scripts/agent-workspace/artifact-manifest.js write "$OUTPUT_DIR"
+
       - name: Upload request, result, patch, logs and approved evidence
         if: always()
         uses: actions/upload-artifact@v7.0.0
@@ -229,8 +236,9 @@ jobs:
           BROWSER: ${{ steps.browser.outcome }}
           BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
+          MANIFEST: ${{ steps.manifest.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$MANIFEST"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
