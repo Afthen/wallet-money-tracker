@@ -54,7 +54,8 @@ test("Lighthouse uses simulated mobile throttling and defers budgets until canon
 
 test("visual baselines are only updated by an explicit manual workflow dispatch", () => {
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
-  assert.doesNotMatch(workflow, /Round [123].*screenshot|round-[123]-previews|ui-quality:prototypes/);
+  assert.doesNotMatch(workflow, /Round [123].*screenshot|round-[123]-previews|tests\\/fixtures\\/round-|ui-quality:prototypes/);
+  assert.match(workflow, /name: ui-quality-reports-\\$\\{\\{ github\\.run_id \\}\\}/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /update_visual_baselines:/);
   assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines == 'true' && '1' \|\| '0'\s*\}\}/);
