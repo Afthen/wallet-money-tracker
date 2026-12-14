@@ -187,7 +187,7 @@ test("checkpoint binds the exact result digest", () => {
 });
 
 test("creates task correlation with unique execution and event IDs and no agent identity", () => {
-  const env = { AGENT_ID: "wallet-money-tracker-agent", GITHUB_RUN_ID: "49276483792", ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" };
+  const env = { GITHUB_RUN_ID: "49276483792", ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" };
   const first = createEventMetadata(env, "repository-checks");
   const second = createEventMetadata(env, "repository-checks");
   assert.equal(first.taskId, "repository-checks");
