@@ -70,9 +70,15 @@ function fixture() {
 }
 test("normalizes stable agent, execution, and event identities with bounded defaults", () => {
   const value = validateRequest(request(), tasks);
-  assert.match(value.execution.agentId, /^agent-/);
+  assert.equal(value.execution.agentId, "wallet-money-tracker-agent");
   assert.match(value.execution.executionId, /^exec-/);
   assert.match(value.execution.eventId, /^evt-/);
+  assert.match(value.execution.occurredAt, /^\\d{4}-\\d{2}-\\d{2}T.*Z$/);
+  assert.equal(value.execution.runId, null);
+  const replay = validateRequest(request(), tasks);
+  assert.equal(replay.execution.agentId, value.execution.agentId);
+  assert.notEqual(replay.execution.executionId, value.execution.executionId);
+  assert.notEqual(replay.execution.eventId, value.execution.eventId);
   assert.equal(value.execution.iteration, 1);
   assert.equal(value.execution.maxIterations, 5);
   assert.equal(value.execution.parentExecutionId, null);
@@ -98,6 +104,8 @@ test("accepts a later iteration only with a distinct causal parent", () => {
 test("rejects iteration overflow, malformed identities, and out-of-range budgets", () => {
   assert.throws(() => validateRequest(request({ execution: { iteration: 6, maxIterations: 5 } }), tasks), /maxIterations/);
   assert.throws(() => validateRequest(request({ execution: { agentId: "Agent With Spaces" } }), tasks), /agentId/);
+  assert.throws(() => validateRequest(request({ execution: { occurredAt: "2026-12-14T12:00:00+08:00" } }), tasks), /UTC RFC 3339/);
+  assert.throws(() => validateRequest(request({ execution: { runId: "invalid run id" } }), tasks), /runId/);
   assert.throws(() => validateRequest(request({ execution: { timeBudgetSeconds: 18001 } }), tasks), /timeBudgetSeconds/);
   assert.throws(() => validateRequest(request({ execution: { outputBudgetBytes: 11 * 1024 * 1024 } }), tasks), /outputBudgetBytes/);
   assert.throws(() => validateRequest(request({ execution: { fileBudget: 0 } }), tasks), /fileBudget/);
