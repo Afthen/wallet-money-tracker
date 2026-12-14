@@ -119,14 +119,15 @@ test("Pages allowlist excludes repository-only and private reference files", () 
 });
 
 
+
 test("regression workflow requires the canonical lockfile and npm ci on every supported event", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  const required = regression.match(/const requiredPaths = \\[([\\s\\S]*?)\\];/);
-  const optional = regression.match(/const optionalPaths = \\[([\\s\\S]*?)\\];/);
+  const required = regression.match(/const requiredPaths = \[([\s\S]*?)\];/);
+  const optional = regression.match(/const optionalPaths = \[([\s\S]*?)\];/);
   assert.ok(required, "required path list exists");
   assert.ok(optional, "optional path list exists");
-  assert.match(required[1], /package-lock\\.json/);
-  assert.doesNotMatch(optional[1], /package-lock\\.json/);
+  assert.match(required[1], /package-lock\.json/);
+  assert.doesNotMatch(optional[1], /package-lock\.json/);
   assert.ok(regression.includes("run: npm ci"));
-  assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\\.sh/);
+  assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\.sh/);
 });
