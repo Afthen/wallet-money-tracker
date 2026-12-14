@@ -60,7 +60,7 @@ jobs:
 
       - name: Check out trusted control plane
         id: control_checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         continue-on-error: true
         with:
           ref: ${{ github.sha }}
@@ -71,7 +71,7 @@ jobs:
       - name: Set up Node.js 22
         id: node_setup
         if: steps.control_checkout.outcome == 'success'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7.2.0
         continue-on-error: true
         with:
           node-version: 22
@@ -100,7 +100,7 @@ jobs:
       - name: Check out the exact requested source commit
         id: target_checkout
         if: steps.request.outputs.valid == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         continue-on-error: true
         with:
           ref: ${{ steps.request.outputs.commit_sha }}
@@ -207,7 +207,7 @@ jobs:
 
       - name: Upload request, result, patch, logs and approved evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.0
         with:
           name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-workspace-output/
