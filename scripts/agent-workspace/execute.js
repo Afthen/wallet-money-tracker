@@ -233,7 +233,7 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
 }
 
 function validateResult(result) {
-  if (result && result.execution) validateEventMetadata(result.execution);
+  if (result && result.execution) validateEventMetadata(result.execution, { requireRunIdField: true });
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
       typeof result.requestId !== "string" || typeof result.taskId !== "string" ||
