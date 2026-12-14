@@ -4,6 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
+const { validateFilePath } = require("./request");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -30,7 +31,7 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
   if (typeof taskId !== "string" || !TASK_ID_PATTERN.test(taskId)) throw new Error("Invalid task identifier.");
   const task = definitions.tasks && definitions.tasks[taskId];
   if (!task || !Array.isArray(task.commands) || task.commands.length === 0 ||
-      typeof task.requiresChromium !== "boolean" || !Array.isArray(task.evidencePaths)) {
+      typeof task.requiresChromium !== "boolean" || !Array.isArray(task.evidencePaths) || !Array.isArray(task.outputPaths)) {
     throw new Error("Unknown or malformed registered task.");
   }
   for (const command of task.commands) {
@@ -43,6 +44,8 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
       throw new Error("Registered task contains a command or timeout outside the execution contract.");
     }
   }
+  for (const outputPath of task.outputPaths) validateFilePath(outputPath);
+  if (new Set(task.outputPaths).size !== task.outputPaths.length) throw new Error("Registered task contains duplicate output paths.");
   for (const evidencePath of task.evidencePaths) {
     if (typeof evidencePath !== "string" || !evidencePath || path.isAbsolute(evidencePath) ||
         evidencePath.split("/").some(part => !part || part === "." || part === "..")) {
@@ -163,19 +166,26 @@ function copyEvidence(workspace, outputDir, directories) {
   return copied;
 }
 
-function collectPatch(workspace, outputDir, changedPaths) {
+function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
+  const allowedPaths = [...new Set([...requestedPaths, ...outputPaths])];
+  for (const filePath of allowedPaths) validateFilePath(filePath);
   let patch = "";
-  if (changedPaths.length) {
-    execFileSync("git", ["add", "-A", "--", ...changedPaths], {
+  let changedPaths = [];
+  if (allowedPaths.length) {
+    execFileSync("git", ["add", "-A", "--", ...allowedPaths], {
       cwd: workspace, stdio: ["ignore", "pipe", "pipe"]
     });
-    patch = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "HEAD", "--", ...changedPaths], {
+    const names = execFileSync("git", ["diff", "--cached", "--name-only", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
+      cwd: workspace, encoding: "utf8", maxBuffer: 1024 * 1024
+    });
+    changedPaths = names.split("\n").filter(Boolean).sort();
+    patch = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
       cwd: workspace, encoding: "utf8", maxBuffer: PATCH_LIMIT_BYTES + 1
     });
   }
   if (Buffer.byteLength(patch, "utf8") > PATCH_LIMIT_BYTES) throw new Error("Returned patch exceeds 2 MiB.");
   fs.writeFileSync(path.join(outputDir, "workspace.patch"), patch, { flag: "wx" });
-  return "workspace.patch";
+  return { patchFile: "workspace.patch", changedPaths };
 }
 
 function validateResult(result) {
@@ -242,7 +252,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
         JSON.stringify(prepared.changedPaths) !== JSON.stringify(expectedPaths)) {
       throw new Error("Prepared file inventory does not match the validated request.");
     }
-    changedPaths = prepared.changedPaths;
+    const requestedPaths = prepared.changedPaths;
     for (let index = 0; index < task.commands.length; index += 1) {
       const command = task.commands[index];
       const logFile = "command-" + String(index + 1).padStart(2, "0") + ".log";
@@ -259,7 +269,9 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
         break;
       }
     }
-    const patchFile = collectPatch(workspace, outputDir, changedPaths);
+    const collected = collectPatch(workspace, outputDir, requestedPaths, task.outputPaths);
+    changedPaths = collected.changedPaths;
+    const patchFile = collected.patchFile;
     artifacts.push(patchFile);
     artifacts.push(...copyEvidence(workspace, outputDir, task.evidencePaths));
     const result = validateResult({
