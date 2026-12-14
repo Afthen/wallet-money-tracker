@@ -24,16 +24,18 @@ function parseIssueBody(body){
  if(!m)throw Error("dispatch issue must contain a fenced JSON request immediately after its marker.");
  return JSON.parse(m[1]);
 }
-function normalizeExecution(value,requestId){
+function normalizeExecution(value,requestId,env=process.env){
  const input=value===undefined?{}:value;
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
- const allowed=["agentId","executionId","eventId","iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
+ const allowed=["agentId","executionId","eventId","occurredAt","runId","iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
- const seed=crypto.createHash("sha256").update(requestId).digest("hex").slice(0,20);
+ const occurredAt=input.occurredAt===undefined?(env.ISSUE_CREATED_AT||new Date().toISOString()):input.occurredAt;
  const execution={
-  agentId:input.agentId===undefined?"agent-"+seed:input.agentId,
-  executionId:input.executionId===undefined?"exec-"+seed:input.executionId,
-  eventId:input.eventId===undefined?"evt-"+seed:input.eventId,
+  agentId:input.agentId===undefined?(env.AGENT_ID||"wallet-money-tracker-agent"):input.agentId,
+  executionId:input.executionId===undefined?"exec-"+crypto.randomUUID():input.executionId,
+  eventId:input.eventId===undefined?"evt-"+crypto.randomUUID():input.eventId,
+  occurredAt,
+  runId:input.runId===undefined?(env.GITHUB_RUN_ID||null):input.runId,
   iteration:input.iteration===undefined?1:input.iteration,
   maxIterations:input.maxIterations===undefined?5:input.maxIterations,
   parentExecutionId:input.parentExecutionId===undefined?null:input.parentExecutionId,
@@ -43,6 +45,8 @@ function normalizeExecution(value,requestId){
   fileBudget:input.fileBudget===undefined?20:input.fileBudget
  };
  for(const key of ["agentId","executionId","eventId"]){if(typeof execution[key]!=="string"||!ID.test(execution[key]))throw Error("execution."+key+" has an invalid format.");}
+ if(typeof execution.occurredAt!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(execution.occurredAt)||!Number.isFinite(Date.parse(execution.occurredAt)))throw Error("execution.occurredAt must be a valid UTC RFC 3339 timestamp.");
+ if(execution.runId!==null&&(typeof execution.runId!=="string"||!ID.test(execution.runId)))throw Error("execution.runId has an invalid format.");
  if(new Set([execution.agentId,execution.executionId,execution.eventId]).size!==3)throw Error("agent, execution, and event identifiers must be distinct.");
  if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!ID.test(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
  if(execution.parentExecutionId===execution.executionId)throw Error("an execution cannot be its own parent.");
@@ -98,7 +102,9 @@ function main(env=process.env){
    assertAuthorizedActor(env.DISPATCH_ACTOR,env.REPOSITORY_OWNER);
    raw=env.REQUEST_JSON?JSON.parse(env.REQUEST_JSON):{schemaVersion:1,requestId:"run-"+(env.GITHUB_RUN_ID||"manual"),taskId:env.TASK_ID,executionProfile:env.EXECUTION_PROFILE,commitSha:env.COMMIT_SHA,files:[]};
   }else throw Error("unsupported dispatch event.");
-  const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8")),r=validateRequest(raw,tasks);
+  const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
+  if(raw.execution===undefined)raw.execution=normalizeExecution(undefined,raw.requestId,env);
+  const r=validateRequest(raw,tasks);
   writeJson(path.join(input,"request.json"),r);
   writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,commitSha:r.commitSha,execution:r.execution,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
   writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,execution:r.execution,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
