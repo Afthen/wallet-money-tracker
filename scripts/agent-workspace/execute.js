@@ -17,6 +17,13 @@ function validateCommitSha(value) {
   return value.toLowerCase();
 }
 
+function validateExecutionProfile(value) {
+  if (value !== "github-hosted-ephemeral") {
+    throw new Error("execution_profile must be github-hosted-ephemeral.");
+  }
+  return value;
+}
+
 function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "utf8"))) {
   if (typeof taskId !== "string" || !TASK_ID_PATTERN.test(taskId)) {
     throw new Error("task_id has an invalid format.");
@@ -81,9 +88,7 @@ function runCommand(command, cwd, logPath) {
 
 async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
   const exactSha = validateCommitSha(commitSha);
-  if (profile !== "github-hosted-ephemeral") {
-    throw new Error("execution_profile must be github-hosted-ephemeral.");
-  }
+  const executionProfile = validateExecutionProfile(profile);
   const task = loadTask(taskId);
   const actualSha = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], {
     cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
@@ -112,7 +117,7 @@ async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
     status,
     taskId,
     description: task.description,
-    profile,
+    profile: executionProfile,
     requestedCommitSha: exactSha,
     checkedOutCommitSha: actualSha,
     startedAt,
@@ -123,7 +128,7 @@ async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
   return result;
 }
 
-module.exports = { validateCommitSha, loadTask, execute };
+module.exports = { validateCommitSha, validateExecutionProfile, loadTask, execute };
 
 if (require.main === module) {
   const [taskId, commitSha, profile] = process.argv.slice(2);
