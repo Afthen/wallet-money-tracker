@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/;
+const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
 
@@ -12,7 +12,7 @@ function validateUtcTimestamp(value, field = "occurredAt") {
   if (typeof value !== "string" || !UTC_RFC3339.test(value) || !Number.isFinite(Date.parse(value))) {
     throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
   }
-  const parts = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})/.exec(value);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(value);
   const [, year, month, day, hour, minute, second] = parts.map(Number);
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
@@ -82,7 +82,7 @@ function parseEventMetadata(body) {
     throw new Error("event metadata markers are missing, incomplete, or duplicated.");
   }
   const block = body.slice(start + START.length, end);
-  const match = block.match(/```json\\s*([\\s\\S]*?)```/i);
+  const match = block.match(/```json\s*([\s\S]*?)```/i);
   if (!match) throw new Error("event metadata must contain a fenced JSON object.");
   const value = JSON.parse(match[1]);
   if (value.schemaVersion !== 1) throw new Error("event metadata schemaVersion must equal 1.");
