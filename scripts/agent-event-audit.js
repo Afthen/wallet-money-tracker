@@ -202,8 +202,12 @@ function validateAgentEventSnapshot(snapshot) {
     return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors };
   }
   let effectiveAt;
-  try { validateUtcTimestamp(activation.mergedAt, "M-11 activation mergedAt"); effectiveAt = activation.mergedAt; }
-  catch (error) { errors.push(error.message); return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors }; }
+  try {
+    validateUtcTimestamp(activation.mergedAt, "M-11 activation mergedAt");
+    effectiveAt = activation.mergedAt;
+    validateUtcTimestamp(activation.mergeCommit.committedAt, "M-11 activation merge commit timestamp");
+    if (Date.parse(activation.mergeCommit.committedAt) > Date.parse(effectiveAt)) errors.push("M-11 activation merge commit timestamp is later than the source-native PR mergedAt");
+  } catch (error) { errors.push(error.message); return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors }; }
 
   const seenEventIds = new Map();
   const eventRecords = [];
