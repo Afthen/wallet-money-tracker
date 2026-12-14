@@ -60,7 +60,7 @@ function taskEnvironment() {
     CI: "true",
     FORCE_COLOR: "0",
     PATH: process.env.PATH || "/usr/bin:/bin",
-    HOME: process.env.HOME || "/tmp",
+    HOME: process.env.RUNNER_TEMP || "/tmp",
     TMPDIR: process.env.RUNNER_TEMP || "/tmp",
     RUNNER_TEMP: process.env.RUNNER_TEMP || "/tmp"
   };
@@ -188,7 +188,7 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
       cwd: workspace, encoding: "utf8", maxBuffer: 1024 * 1024
     });
     changedPaths = names.split("\0").filter(Boolean).sort();
-    patch = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
+    patch = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "HEAD", "--", ...pathspecs], {
       cwd: workspace, encoding: "utf8", maxBuffer: PATCH_LIMIT_BYTES + 1
     });
   }
