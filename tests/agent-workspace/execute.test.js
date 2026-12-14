@@ -109,7 +109,7 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     schemaVersion:1,requestId:request.requestId,commitSha:sha,changedPaths:["src/new.js"]
   }));
   const fakeNpm = path.join(bin,"npm");
-  fs.writeFileSync(fakeNpm,"#!/bin/sh\nif [ \"$2\" = \"ui-quality\" ]; then mkdir -p artifacts/ui-quality; printf 'synthetic evidence\\n' > artifacts/ui-quality/report.txt; fi\nexit 0\n");
+  fs.writeFileSync(fakeNpm,"#!/bin/sh\ncase \"$2\" in ui-quality:*) mkdir -p artifacts/ui-quality; printf 'synthetic evidence\\n' > artifacts/ui-quality/report.txt ;; esac\nexit 0\n");
   fs.chmodSync(fakeNpm,0o755);
   const priorPath = process.env.PATH;
   process.env.PATH = bin + path.delimiter + priorPath;
