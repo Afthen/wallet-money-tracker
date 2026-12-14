@@ -10,6 +10,7 @@ const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand, execute
 } = require("../../scripts/agent-workspace/execute");
+const {finalize} = require("../../scripts/agent-workspace/finalize");
 
 function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -140,4 +141,24 @@ test("validates machine-readable outcomes and rejects inconsistent success recor
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],logFile:"bad.log"}]}));
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],timedOut:true}]}));
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],logBytes:5242881}]}));
+});
+
+
+test("finalizes early setup failures into the complete result contract", () => {
+  const output = temporaryDirectory("agent-workspace-finalize-");
+  fs.writeFileSync(path.join(output,"result.json"),JSON.stringify({
+    schemaVersion:1,status:"not_started",errors:["runner setup did not complete"],commands:[],changedPaths:[],artifacts:[]
+  }));
+  const result = finalize(output,{
+    controlCheckout:"success",nodeSetup:"success",request:"success",
+    targetCheckout:"failure",prepare:"skipped",dependencies:"skipped",
+    uiTools:"skipped",browser:"skipped",execute:"skipped"
+  });
+  assert.equal(result.status,"failure");
+  assert.equal(result.runner.os,"unknown");
+  assert.equal(result.requestId,null);
+  assert.equal(result.patchFile,null);
+  assert.ok(result.errors.some(error=>error.includes("targetCheckout")));
+  assert.ok(Number.isFinite(Date.parse(result.finishedAt)));
+  fs.rmSync(output,{recursive:true,force:true});
 });
