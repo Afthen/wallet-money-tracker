@@ -27,6 +27,8 @@ test("account rendering escapes partition names and preserves balance presentati
   assert.match(detail, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(card, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(detail, /account-detail-total">₱123\.45/);
+  assert.match(detail, /class="account-detail"/);
+  assert.doesNotMatch(detail, /account-composition/);
   assert.match(card, /account-balance">₱123\.45/);
   assert.doesNotMatch(detail + card, /<img/);
 });
