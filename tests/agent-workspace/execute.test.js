@@ -413,6 +413,8 @@ test("rejects malformed manifests and unsafe paths independently of the generato
     for (const bad of [
       {...valid,unexpected:true},
       {...valid,files:[{...valid.files[0],path:"../escape"}]},
+      {...valid,files:[{...valid.files[0],path:"C:/escape"}]},
+      {...valid,files:[{...valid.files[0],path:"bad\\u0001name"}]},
       {...valid,files:[valid.files[0],valid.files[0]]},
       {...valid,files:[{...valid.files[0],sha256:"bad"}]}
     ]) {
@@ -442,6 +444,23 @@ test("rejects symbolic links in extracted artifacts and a symlinked ZIP", async 
   } finally {
     fs.rmSync(root,{recursive:true,force:true});
     fs.rmSync(outside,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+
+test("rejects non-regular filesystem entries in extracted artifacts", async () => {
+  if (process.platform === "win32") return;
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"synthetic"});
+    const {archive,digest} = createArtifactArchive(output);
+    const fifo = path.join(root,"unexpected-pipe");
+    execFileSync("mkfifo",[fifo]);
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/non-regular entry/);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
     fs.rmSync(output,{recursive:true,force:true});
   }
 });
