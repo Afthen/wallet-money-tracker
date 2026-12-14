@@ -88,7 +88,7 @@ function baseSnapshot(overrides = {}) {
     createdAt,
     updatedAt: createdAt,
     authorLogin: "owner",
-    body: "<!-- authored-by:assistant -->\n" + eventBlock(metadata),
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ ...metadata, eventId: "evt-pr-381" }),
     headSha: PR_HEAD,
     mergedAt: null,
     mergeCommitSha: null,
