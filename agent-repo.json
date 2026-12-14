@@ -81,7 +81,7 @@
     {
       "id": "browser-e2e",
       "command": "e2e",
-      "scope": "Chromium end-to-end browser flow"
+      "scope": "Firefox mobile-PWA end-to-end browser flow; Chromium remains for synthetic IndexedDB and lab measurements"
     },
     {
       "id": "strict-types",
