@@ -88,7 +88,13 @@ function verifyCheckpoint(requestPath, outputDir) {
     if (checkpoint.requestSha256 !== sha256(fs.readFileSync(requestPath))) {
       throw new Error("Checkpoint request digest mismatch.");
     }
-    if (checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
+    if (!checkpoint.execution || typeof checkpoint.execution.agentId!=="string" ||
+        typeof checkpoint.execution.executionId!=="string" || typeof checkpoint.execution.eventId!=="string" ||
+        typeof checkpoint.execution.occurredAt!=="string" ||
+        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(checkpoint.execution.occurredAt) ||
+        !Number.isFinite(Date.parse(checkpoint.execution.occurredAt)) ||
+        (checkpoint.execution.runId!==null && (typeof checkpoint.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(checkpoint.execution.runId))) ||
+        checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
         (checkpoint.execution.iteration > 1 && (!checkpoint.execution.parentExecutionId || !checkpoint.execution.parentCheckpointSha256)) ||
         !Number.isFinite(Date.parse(checkpoint.createdAt)) ||
         !Number.isFinite(Date.parse(checkpoint.startedAt)) ||
