@@ -20,7 +20,7 @@ The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for reposito
 
 ## Request contract
 
-The request schema is in schemas/agent-workspace/request.v1.schema.json. Each normalized request includes an execution identity and bounded iteration envelope. Example:
+The request schema is in schemas/agent-workspace/request.v1.schema.json. Each normalized request includes a stable logical agentId, a cryptographically unique executionId per bounded run, a distinct eventId, the event-boundary occurredAt timestamp (UTC RFC 3339), applicable GitHub Actions runId, and bounded iteration envelope. Replaying the same request creates a new executionId/eventId while preserving the logical agentId. These fields are traceability metadata only, not authentication or authorization. Example:
 
     {
       "schemaVersion": 1,
@@ -32,6 +32,8 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Each no
         "agentId": "agent-session-123",
         "executionId": "exec-iteration-1",
         "eventId": "event-iteration-1",
+        "occurredAt": "2026-12-14T11:30:00Z",
+        "runId": "49276483792",
         "iteration": 1,
         "maxIterations": 5,
         "parentExecutionId": null,
@@ -83,7 +85,7 @@ A manifest-generation failure fails the workflow, but the workflow still attempt
 
 Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
 
-The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, execution identity/iteration ancestry/budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, execution identity, event-boundary occurredAt, applicable workflow runId, iteration ancestry/budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
 
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
