@@ -13,6 +13,7 @@ test("Pages deployment watches every allowlisted build input and published asset
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
   const push = workflow.match(/(?ms)^  push:\n(.*?)(?=^  workflow_dispatch:|^permissions:)/);
   assert.ok(push, "main push trigger must be declared");
+  assert.equal(push[1].includes(workflowPath), false, "workflow-only changes must not trigger deployment");
   assert.match(push[1], /branches:\s*\[main\]/);
   const pathsBlock = push[1].match(/(?ms)^    paths:\n((?:^      - .*\n)+)/);
   assert.ok(pathsBlock, "push trigger must be path-filtered");
@@ -21,7 +22,7 @@ test("Pages deployment watches every allowlisted build input and published asset
     return match && match[1];
   }).filter(Boolean));
 
-  for (const input of [...manifest.pages.buildInputs, ...manifest.pages.assets, "agent-repo.json", workflowPath]) {
+  for (const input of [...manifest.pages.buildInputs, ...manifest.pages.assets]) {
     const covered = input.startsWith("design/") ? watched.has("design/**") : watched.has(input);
     assert.ok(covered, "Pages input is not covered by deployment path filter: " + input);
   }
