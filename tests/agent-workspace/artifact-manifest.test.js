@@ -100,6 +100,8 @@ test("rejects unsafe, duplicate, unsorted, and malformed manifest entries", () =
     assert.throws(()=>verifyManifest(root,{...base,files:[entry,entry]}),/unique|inventory/);
     assert.throws(()=>verifyManifest(root,{...base,files:[{...entry,path:"z"},{...entry,path:"a"}]}),/sorted/);
     assert.throws(()=>verifyManifest(root,{...base,files:[{...entry,sha256:"not-a-digest"}]}),/digest/);
+    assert.throws(()=>verifyManifest(root,{...base,unexpected:true}),/schema/);
+    assert.throws(()=>verifyManifest(root,{...base,files:[{...entry,path:"bad\\0path"}]}));
   } finally {
     fs.rmSync(root,{recursive:true,force:true});
   }
