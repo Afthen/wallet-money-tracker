@@ -65,6 +65,8 @@ jobs:
         run: npm run ui-quality:geometry
       - name: Capture eight Round 2 dark/light screenshot previews
         run: npm run ui-quality:prototypes
+      - name: Capture and exercise four Round 3 component prototypes
+        run: node scripts/ui-quality/round-3-prototypes.js
       - name: Run visual regression
         env:
           UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
@@ -77,5 +79,13 @@ jobs:
         with:
           name: round-2-screenshot-previews-${{ github.run_id }}
           path: artifacts/ui-quality/round-2-previews/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload Round 3 component prototype captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: round-3-component-previews-${{ github.run_id }}
+          path: artifacts/ui-quality/round-3-previews/
           if-no-files-found: warn
           retention-days: 30
