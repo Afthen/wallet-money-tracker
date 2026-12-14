@@ -91,7 +91,7 @@ function verifyCheckpoint(requestPath, outputDir) {
     if (checkpoint.requestSha256 !== sha256(fs.readFileSync(requestPath))) {
       throw new Error("Checkpoint request digest mismatch.");
     }
-    if (!checkpoint.execution || typeof checkpoint.execution.agentId!=="string" ||
+    if (!checkpoint.execution || checkpoint.execution.taskId!==checkpoint.taskId ||
         typeof checkpoint.execution.executionId!=="string" || typeof checkpoint.execution.eventId!=="string" ||
         typeof checkpoint.execution.occurredAt!=="string" ||
         !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(checkpoint.execution.occurredAt) ||
@@ -113,7 +113,7 @@ function verifyCheckpoint(requestPath, outputDir) {
     }
   } else if (result.status !== "rejected" || checkpoint.status !== "rejected" ||
       !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution) ||
-      typeof result.execution.agentId!=="string" || typeof result.execution.executionId!=="string" ||
+      typeof result.execution.taskId!=="string" || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
       !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
       !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
