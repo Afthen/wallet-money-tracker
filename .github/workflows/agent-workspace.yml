@@ -129,16 +129,9 @@ jobs:
         working-directory: workspace
         run: npm ci --ignore-scripts
 
-      - name: Install additional deterministic UI-quality tools
-        id: ui_tools
-        if: steps.dependencies.outcome == 'success' && steps.request.outputs.task_id == 'ui-quality'
-        continue-on-error: true
-        working-directory: workspace
-        run: npm run ui-quality:install
-
       - name: Install Chromium for browser tasks
         id: browser
-        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && (steps.request.outputs.task_id != 'ui-quality' || steps.ui_tools.outcome == 'success')
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
         continue-on-error: true
         working-directory: workspace
         run: npx playwright install --with-deps chromium
@@ -166,7 +159,6 @@ jobs:
           STEP_TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
           STEP_PREPARE: ${{ steps.prepare.outcome }}
           STEP_DEPENDENCIES: ${{ steps.dependencies.outcome }}
-          STEP_UI_TOOLS: ${{ steps.ui_tools.outcome }}
           STEP_BROWSER: ${{ steps.browser.outcome }}
           STEP_EXECUTE: ${{ steps.execute.outcome }}
         run: |
@@ -196,11 +188,10 @@ jobs:
           TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
           PREPARE: ${{ steps.prepare.outcome }}
           DEPENDENCIES: ${{ steps.dependencies.outcome }}
-          UI_TOOLS: ${{ steps.ui_tools.outcome }}
           BROWSER: ${{ steps.browser.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$UI_TOOLS" "$BROWSER" "$EXECUTE"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" $DEPENDENCIES" "$BROWSER" "$EXECUTE"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
