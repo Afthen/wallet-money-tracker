@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "tasks": {
+    "repository-checks": {
+      "description": "Run Node regression and repository-contract validation.",
+      "commands": [
+        ["npm", "run", "test"],
+        ["npm", "run", "validate:agent"]
+      ],
+      "requiresChromium": false
+    },
+    "browser-e2e": {
+      "description": "Run the Chromium end-to-end browser workflow.",
+      "commands": [
+        ["npm", "run", "test:e2e"]
+      ],
+      "requiresChromium": true
+    },
+    "full-verification": {
+      "description": "Rebuild generated TypeScript outputs, typecheck, run regression and repository checks, then run Chromium E2E.",
+      "commands": [
+        ["npm", "run", "build:types"],
+        ["npm", "run", "typecheck"],
+        ["npm", "run", "test"],
+        ["npm", "run", "validate:agent"],
+        ["npm", "run", "test:e2e"]
+      ],
+      "requiresChromium": true
+    }
+  }
+}
