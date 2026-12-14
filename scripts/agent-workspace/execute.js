@@ -63,7 +63,9 @@ function taskEnvironment() {
     PATH: process.env.PATH || "/usr/bin:/bin",
     HOME: process.env.RUNNER_TEMP || "/tmp",
     TMPDIR: process.env.RUNNER_TEMP || "/tmp",
-    RUNNER_TEMP: process.env.RUNNER_TEMP || "/tmp"
+    RUNNER_TEMP: process.env.RUNNER_TEMP || "/tmp",
+    npm_config_cache: path.join(process.env.HOME || "/home/runner", ".npm"),
+    PLAYWRIGHT_BROWSERS_PATH: path.join(process.env.HOME || "/home/runner", ".cache", "ms-playwright")
   };
   if (process.env.LANG) env.LANG = process.env.LANG;
   return env;
