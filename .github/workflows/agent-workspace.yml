@@ -60,7 +60,7 @@ jobs:
 
       - name: Check out trusted control plane
         id: control_checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         continue-on-error: true
         with:
           ref: ${{ github.sha }}
@@ -71,7 +71,7 @@ jobs:
       - name: Set up Node.js 22
         id: node_setup
         if: steps.control_checkout.outcome == 'success'
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         continue-on-error: true
         with:
           node-version: 22
@@ -100,7 +100,7 @@ jobs:
       - name: Check out the exact requested source commit
         id: target_checkout
         if: steps.request.outputs.valid == 'true'
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         continue-on-error: true
         with:
           ref: ${{ steps.request.outputs.commit_sha }}
@@ -123,7 +123,7 @@ jobs:
         id: npm_cache
         if: steps.prepare.outcome == 'success'
         continue-on-error: true
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.npm
           key: agent-workspace-npm-${{ runner.os }}-node22-${{ hashFiles('workspace/package-lock.json') }}
@@ -134,7 +134,7 @@ jobs:
         id: browser_cache
         if: steps.prepare.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
         continue-on-error: true
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
@@ -214,7 +214,7 @@ jobs:
 
       - name: Upload request, result, patch, logs and approved evidence
         if: always()
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/agent-workspace-output/
