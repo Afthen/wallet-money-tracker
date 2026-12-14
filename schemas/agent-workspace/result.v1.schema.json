@@ -7,16 +7,22 @@
   "required": [
     "schemaVersion",
     "status",
+    "requestId",
     "taskId",
-    "description",
-    "profile",
+    "executionProfile",
     "requestedCommitSha",
     "checkedOutCommitSha",
+    "controllerCommitSha",
     "runner",
     "startedAt",
     "finishedAt",
     "durationMs",
-    "commands"
+    "commands",
+    "changedPaths",
+    "patchFile",
+    "artifacts",
+    "errors",
+    "limitations"
   ],
   "properties": {
     "schemaVersion": {
@@ -25,29 +31,52 @@
     "status": {
       "enum": [
         "success",
-        "failure"
+        "failure",
+        "not_started",
+        "rejected"
+      ]
+    },
+    "requestId": {
+      "type": [
+        "string",
+        "null"
       ]
     },
     "taskId": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      "type": [
+        "string",
+        "null"
+      ]
     },
-    "description": {
-      "type": "string"
-    },
-    "profile": {
-      "const": "github-hosted-ephemeral"
+    "executionProfile": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "requestedCommitSha": {
-      "type": "string",
-      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "checkedOutCommitSha": {
-      "type": "string",
-      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "controllerCommitSha": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "runner": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "required": [
         "os",
@@ -67,7 +96,10 @@
       "format": "date-time"
     },
     "finishedAt": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "date-time"
     },
     "durationMs": {
@@ -137,6 +169,36 @@
             "minimum": 0
           }
         }
+      }
+    },
+    "changedPaths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "patchFile": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
       }
     }
   }
