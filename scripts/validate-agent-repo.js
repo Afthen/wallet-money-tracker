@@ -4,11 +4,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const REQUIRED_COMMANDS = ["test", "e2e", "typecheck", "buildTypes", "buildPages", "validateAgent", "validateAgentTasks", "auditBranches", "verifyArtifact"];
+const REQUIRED_COMMANDS = ["test", "e2e", "typecheck", "buildTypes", "buildPages", "validateAgent", "validateAgentTasks", "auditBranches"];
 const REQUIRED_REPOSITORY_FIELDS = ["defaultBranch", "delivery", "runtime", "persistence", "transactionDataTransport"];
 const REQUIRED_CI_FILES = [
   ".github/workflows/test.yml", "AGENTS.md", "agent-repo.json", "package.json",
-  "scripts/validate-agent-repo.js", "scripts/agent-workspace/verify-artifact.js", "tests/agent-repo.test.js", "tests/ci-install.test.js",
+  "scripts/validate-agent-repo.js", "tests/agent-repo.test.js", "tests/ci-install.test.js",
   "tests/data-validation.test.js", "tests/movement-form.test.js", "tests/view-rendering.test.js",
   "tests/browser.e2e.js",
   ".github/workflows/agent-task-graph.yml",
