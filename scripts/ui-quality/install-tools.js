@@ -16,6 +16,7 @@ const result = spawnSync("npm", [
   "--package-lock=false",
   "--no-audit",
   "--no-fund",
+  "--ignore-scripts",
   ...packages
 ], { stdio: "inherit" });
 
