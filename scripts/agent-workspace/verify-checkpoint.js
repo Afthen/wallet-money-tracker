@@ -67,7 +67,9 @@ function verifyCheckpoint(requestPath, outputDir) {
   }
   const declared = (result.artifacts || []).slice().sort();
   const checkpointPaths = checkpoint.artifacts.map(entry => entry.path).sort();
-  if (JSON.stringify(declared) !== JSON.stringify(checkpointPaths)) throw new Error("Checkpoint artifact inventory differs from the execution result.");
+  if (!declared.every(relative => checkpointPaths.includes(relative))) throw new Error("Checkpoint omits an artifact declared by the execution result.");
+  const manifestCheckpointPaths = expected.map(entry => entry.path).filter(relative => relative !== "result.json" && relative !== "checkpoint.json").sort();
+  if (JSON.stringify(manifestCheckpointPaths) !== JSON.stringify(checkpointPaths)) throw new Error("Checkpoint does not cover the complete manifest inventory.");
   for (const entry of checkpoint.artifacts) {
     const actualEntry = fileDigest(outputDir, entry.path);
     if (actualEntry.size !== entry.size || actualEntry.sha256 !== entry.sha256) {
