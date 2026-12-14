@@ -87,27 +87,11 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#movementRows .account-input").first().fill("Digital Wallet");
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Synthetic hidden partition reactivation");
+    await page.locator("#movementRows [data-denom]").evaluateAll(inputs => {
+      inputs.forEach(input => { input.value = "0"; input.dispatchEvent(new Event("input", { bubbles: true })); });
+    });
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
-    try {
-      await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("126.50"), null, { timeout: 10000 });
-    } catch {
-      const state = await page.evaluate(async () => ({
-        activeScreen: document.querySelector(".screen.active")?.id,
-        totalBalance: document.querySelector("#totalBalance")?.textContent,
-        formError: document.querySelector("#formError")?.textContent,
-        description: document.querySelector("#descriptionInput")?.value,
-        date: document.querySelector("#dateInput")?.value,
-        movements: [...document.querySelectorAll("#movementRows .movement-card")].map(card => ({
-          account: card.querySelector(".account-input")?.value,
-          digital: card.querySelector(".digital-input")?.value,
-          type: card.querySelector(".partition-type-input")?.value,
-          typeDisabled: card.querySelector(".partition-type-input")?.disabled
-        })),
-        partitions: await WalletStorage.getPartitions(),
-        transactionCount: await WalletStorage.getTransactionCount()
-      }));
-      throw new Error("Hidden partition reactivation did not update the balance: " + JSON.stringify(state));
-    }
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("126.50"), null, { timeout: 10000 });
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
     if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
