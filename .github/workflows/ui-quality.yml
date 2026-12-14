@@ -56,12 +56,12 @@ jobs:
           while IFS= read -r source; do
             sudo mv "$source" "$source.disabled"
           done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
-      - name: Install Chromium
+      - name: Install Chromium and Firefox
         if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox
       - name: Install Chromium system dependencies
         if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps chromium firefox
       - name: Validate HTML, CSS, manifest, and local assets
         run: npm run ui-quality:markup
       - name: Scan WCAG accessibility states
