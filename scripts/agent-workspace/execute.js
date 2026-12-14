@@ -79,8 +79,11 @@ function runCommand(command, cwd, logPath) {
   });
 }
 
-async function execute({ taskId, commitSha, cwd, outputDir }) {
+async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
   const exactSha = validateCommitSha(commitSha);
+  if (profile !== "github-hosted-ephemeral") {
+    throw new Error("execution_profile must be github-hosted-ephemeral.");
+  }
   const task = loadTask(taskId);
   const actualSha = require("node:child_process").execFileSync("git", ["rev-parse", "HEAD"], {
     cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
@@ -109,7 +112,7 @@ async function execute({ taskId, commitSha, cwd, outputDir }) {
     status,
     taskId,
     description: task.description,
-    profile: "github-hosted-ephemeral",
+    profile,
     requestedCommitSha: exactSha,
     checkedOutCommitSha: actualSha,
     startedAt,
@@ -123,13 +126,13 @@ async function execute({ taskId, commitSha, cwd, outputDir }) {
 module.exports = { validateCommitSha, loadTask, execute };
 
 if (require.main === module) {
-  const [taskId, commitSha] = process.argv.slice(2);
+  const [taskId, commitSha, profile] = process.argv.slice(2);
   const outputDir = process.env.AGENT_WORKSPACE_OUTPUT;
   if (!outputDir) {
     console.error("AGENT_WORKSPACE_OUTPUT must point to the dedicated artifact directory.");
     process.exit(2);
   }
-  execute({ taskId, commitSha, cwd: process.cwd(), outputDir })
+  execute({ taskId, commitSha, profile, cwd: process.cwd(), outputDir })
     .then(result => {
       console.log(`Level 1 task ${result.taskId}: ${result.status} at ${result.checkedOutCommitSha}`);
       if (result.status !== "success") process.exitCode = 1;
