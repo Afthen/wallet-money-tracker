@@ -125,3 +125,24 @@ test("regression workflow requires the canonical lockfile and npm ci on every su
   assert.ok(regression.includes("run: npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\.sh/);
 });
+
+
+test("Playwright browser caches are keyed by the full Chromium and Firefox set", () => {
+  const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  const workspace = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-workspace.yml"), "utf8");
+  assert.ok(regression.includes("playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}"));
+  assert.ok(regression.includes("run: npx playwright install chromium firefox"));
+  assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}"));
+  assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-"));
+  assert.doesNotMatch(workspace, /agent-workspace-playwright-\$\{\{ runner\.os \}\}-\n/);
+});
+
+test("Firefox E2E server cleanup runs even when browser launch fails", () => {
+  const browserE2E = fs.readFileSync(path.join(__dirname, "..", "tests", "browser.e2e.js"), "utf8");
+  const partitionE2E = fs.readFileSync(path.join(__dirname, "..", "tests", "partition-management.e2e.js"), "utf8");
+  assert.ok(browserE2E.includes("let browser;"));
+  assert.ok(browserE2E.includes("if (browser) cleanup.push(browser.close());"));
+  assert.ok(browserE2E.includes("server.close(error => error ? reject(error) : resolve())"));
+  assert.ok(partitionE2E.includes("if (browser) await browser.close();"));
+  assert.ok(partitionE2E.includes("server.close(error => error ? reject(error) : resolve())"));
+});
