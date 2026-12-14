@@ -620,6 +620,7 @@ async function main() {
     await page.locator("#backToPartitions").click();
     await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
+    await page.locator("#reconcileAccount").selectOption("everyday wallet");
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
     await tapAndFill(reconciliationCounts[0], "1");
