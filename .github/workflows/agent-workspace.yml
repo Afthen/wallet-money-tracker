@@ -205,12 +205,28 @@ jobs:
             node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
           fi
 
+      - name: Create durable per-iteration checkpoint
+        id: checkpoint
+        if: always() && steps.control_checkout.outcome == 'success'
+        env:
+          AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+        run: node control-plane/scripts/agent-workspace/create-checkpoint.js
+
       - name: Create deterministic artifact integrity manifest
         id: manifest
         if: always() && steps.control_checkout.outcome == 'success'
         env:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/artifact-manifest.js write "$OUTPUT_DIR"
+
+      - name: Independently verify checkpoint and artifact integrity
+        id: verify_checkpoint
+        if: always() && steps.control_checkout.outcome == 'success' && steps.checkpoint.outcome == 'success' && steps.manifest.outcome == 'success'
+        env:
+          AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+        run: node control-plane/scripts/agent-workspace/verify-checkpoint.js
 
       - name: Upload request, result, patch, logs and approved evidence
         if: always()
@@ -237,8 +253,10 @@ jobs:
           BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
           MANIFEST: ${{ steps.manifest.outcome }}
+          CHECKPOINT: ${{ steps.checkpoint.outcome }}
+          VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$MANIFEST"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1

@@ -196,7 +196,11 @@
       "schemas/agent-workspace/request.v1.schema.json",
       "tests/agent-workspace/request.test.js",
       "tests/agent-workspace/prepare.test.js",
-      "scripts/agent-workspace/execute-runtime.js"
+      "scripts/agent-workspace/execute-runtime.js",
+      "scripts/agent-workspace/create-checkpoint.js",
+      "scripts/agent-workspace/verify-checkpoint.js",
+      "schemas/agent-workspace/checkpoint.v1.schema.json",
+      "tests/agent-workspace-checkpoint.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
