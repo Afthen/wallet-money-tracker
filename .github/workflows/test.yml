@@ -178,11 +178,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium and Firefox and Firefox system dependencies
         if: steps.classify.outputs.browser == 'true'
         run: npx playwright install-deps chromium firefox
-      - name: Install Chromium
+      - name: Install Chromium and Firefox
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true'
         run: npx playwright install chromium firefox
       - name: Save Playwright browser cache
@@ -190,7 +190,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}
       - name: Run strict TypeScript check
         if: steps.classify.outputs.typecheck == 'true'
         run: |
