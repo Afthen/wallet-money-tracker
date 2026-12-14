@@ -88,8 +88,6 @@ jobs:
           GITHUB_RUN_ID: ${{ github.run_id }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_CREATED_AT: ${{ github.event.issue.created_at }}
-          AGENT_ID: wallet-money-tracker-agent
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
@@ -182,8 +180,6 @@ jobs:
           AGENT_WORKSPACE_DIR: ${{ github.workspace }}/workspace
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
           CONTROLLER_SHA: ${{ github.sha }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          AGENT_ID: wallet-money-tracker-agent
           RUNNER_OS: ${{ runner.os }}
         working-directory: workspace
         run: node ../control-plane/scripts/agent-workspace/execute.js
@@ -192,8 +188,6 @@ jobs:
         if: always()
         env:
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
-          AGENT_ID: wallet-money-tracker-agent
-          GITHUB_RUN_ID: ${{ github.run_id }}
           STEP_CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
           STEP_NODE_SETUP: ${{ steps.node_setup.outcome }}
           STEP_REQUEST: ${{ steps.request.outcome }}
@@ -208,7 +202,7 @@ jobs:
           if [ -f control-plane/scripts/agent-workspace/finalize.js ]; then
             node control-plane/scripts/agent-workspace/finalize.js
           else
-            node -e 'const fs=require("node:fs"),crypto=require("node:crypto"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8")),now=new Date().toISOString();r.status="failure";r.finishedAt=now;r.execution={agentId:process.env.AGENT_ID||"wallet-money-tracker-agent",executionId:"exec-"+crypto.randomUUID(),eventId:"evt-"+crypto.randomUUID(),occurredAt:now,runId:process.env.GITHUB_RUN_ID||null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20};r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
+            node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
           fi
 
       - name: Create durable per-iteration checkpoint
