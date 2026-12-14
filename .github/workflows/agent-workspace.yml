@@ -49,6 +49,9 @@ jobs:
       - name: Configure Git for the repository's SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
 
+      - name: Configure Git for SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Initialize durable result fallback
         id: initialize
         env:
