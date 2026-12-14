@@ -119,7 +119,7 @@ test("creates and independently verifies a restart-safe success checkpoint", () 
     const checkpoint = createCheckpoint(f.requestPath, f.output);
     assert.equal(checkpoint.status, "success");
     assert.equal(checkpoint.execution.executionId, f.normalized.execution.executionId);
-    assert.equal(checkpoint.artifacts.length, 2);
+    assert.equal(checkpoint.artifacts.length, 3);
     writeManifest(f.output);
     const verified = verifyCheckpoint(f.requestPath, f.output);
     assert.equal(verified.valid, true);
@@ -135,6 +135,17 @@ test("independent verification rejects tampered artifacts and stale manifests", 
     writeManifest(f.output);
     fs.appendFileSync(path.join(f.output, "workspace.patch"), "tampered");
     assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects output files omitted from the checkpoint", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    fs.writeFileSync(path.join(f.output, "untracked-output.txt"), "not checkpointed");
+    writeManifest(f.output);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /complete manifest inventory/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
