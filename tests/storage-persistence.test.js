@@ -110,3 +110,42 @@ test("partition registry exposes explicit create, read, and guarded metadata upd
   assert.match(storageSource, /nextType === "digital" && hasCash/);
   assert.match(storageSource, /PARTITIONS, ACCOUNT_SUMMARIES/);
 });
+
+test("partition retirement is zero-position guarded and keeps registry metadata distinct from visibility", () => {
+  for (const contract of [
+    "isRetired: boolean",
+    "export function retirePartition(account: string)",
+    "current.isRetired = true",
+    "summary?.counts.some(count => Number(count) !== 0)",
+    "summary?.digitalCents",
+    "Move the remaining cash and digital balance to zero",
+    "reactivateRetiredPartitionsForMovement",
+    "unretirePartitionsWithNonZeroPosition",
+    "STORE, ACCOUNT_SUMMARIES, META, PARTITIONS"
+  ]) assert.ok(storageSource.includes(contract), "missing storage contract: " + contract);
+  assert.ok(source.includes("WalletStorage.retirePartition = retirePartition"));
+});
+
+test("retired metadata defaults to false for pre-existing v4 records", () => {
+  assert.ok(storageSource.includes("isRetired: Boolean(partition.isRetired)"));
+  assert.ok(storageSource.includes("isRetired: false"));
+  assert.ok(storageSource.includes("const DB_VERSION = 4;"));
+});
+
+
+test("partition retirement exposes explicit reactivation without changing the v4 database version", () => {
+  for (const contract of ["export function retirePartition(account: string)","export function reactivatePartition(account: string)","current.isRetired = true","current.isRetired = false","const DB_VERSION = 4;"]) {
+    assert.ok(storageSource.includes(contract), "missing retirement contract: " + contract);
+  }
+  assert.ok(source.includes("WalletStorage.retirePartition = retirePartition"));
+  assert.ok(source.includes("WalletStorage.reactivatePartition = reactivatePartition"));
+});
+
+test("retired movement comparison ignores metadata edits and checks the actual post-delete position", () => {
+  assert.ok(storageSource.includes("function movementSignaturesByAccount("));
+  assert.ok(storageSource.includes("signature === before.get(account)"));
+  assert.ok(storageSource.includes("function unretirePartitionsWithNonZeroPosition("));
+  assert.ok(storageSource.includes("summary?.counts.some(count => Number(count) !== 0)"));
+  assert.ok(storageSource.includes("Number(summary?.digitalCents ?? 0) !== 0"));
+  assert.equal(storageSource.split("unretirePartitionsWithNonZeroPosition(tx, deltas)").length-1,3);
+});
