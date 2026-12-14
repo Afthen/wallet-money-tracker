@@ -98,7 +98,10 @@ async function main() {
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
       await capture("add-populated-first-column", viewport);
+      const secondColumn = columns.locator(".movement-card").nth(1);
+      await secondColumn.scrollIntoViewIfNeeded();
       await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await secondColumn.scrollIntoViewIfNeeded();
       await capture("add-populated-second-column", viewport);
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
@@ -134,7 +137,10 @@ async function main() {
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
       await capture("add-populated-dark-first-column", viewport);
+      const secondColumn = columns.locator(".movement-card").nth(1);
+      await secondColumn.scrollIntoViewIfNeeded();
       await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await secondColumn.scrollIntoViewIfNeeded();
       await capture("add-populated-dark-second-column", viewport);
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
