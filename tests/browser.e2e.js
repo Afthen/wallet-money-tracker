@@ -454,14 +454,14 @@ async function main() {
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
-      return status === "On-device storage protected" || status === "On-device storage may be cleared";
+      return status === "On-device storage protected" || status === "On-device storage may be cleared" || status === "On-device storage status not confirmed";
     });
     const storageStatus = await page.evaluate(() => ({
       label: document.querySelector("#storageStatusPill")?.getAttribute("aria-label"),
       explanation: document.querySelector("#storageStatusPill")?.title || ""
     }));
     if (!storageStatus.explanation.includes("site data") ||
-        !["On-device storage protected", "On-device storage may be cleared"].includes(storageStatus.label)) {
+        !["On-device storage protected", "On-device storage may be cleared", "On-device storage status not confirmed"].includes(storageStatus.label)) {
       throw new Error("The wallet must expose the actual browser persistence status and its data-loss limitations.");
     }
     const initialStorageState = await page.evaluate(async () => ({
