@@ -8,7 +8,7 @@ const path = require("node:path");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand
-} = require("../../scripts/agent-workspace/execute");
+} = require("../../scripts/agent-workspace/execute-runtime");
 
 test("accepts exact SHA-1 and SHA-256 commit identifiers", () => {
   assert.equal(validateCommitSha("a".repeat(40)), "a".repeat(40));
