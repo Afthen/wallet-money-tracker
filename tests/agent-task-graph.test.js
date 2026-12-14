@@ -141,6 +141,17 @@ test("rejects a draft or unmergeable PR marked eligible",()=>{
   assert.ok(validateTaskGraph([unmergeable],integrationContext([pull(1809,"feature/conflict",head,{mergeable:false})])).some(error=>error.includes("non-draft, mergeable PR")));
 });
 
+test("closed task records do not claim live PR branch ownership",()=>{
+  const historical=wrapped(metadata(1018,null,[]));
+  historical.state="closed";
+  const historicalMetadata=metadataFromIssue(historical);
+  historicalMetadata.checkpoint.branch="feature/current";
+  replaceMetadata(historical,historicalMetadata);
+  const active=candidate(1019,1819,"feature/current","b".repeat(40));
+  const context=integrationContext([pull(1819,"feature/current","b".repeat(40))]);
+  assert.deepEqual(validateTaskGraph([historical,active],context),[]);
+});
+
 test("requires an integration record for every open PR matching a tracked task branch",()=>{
   const value=metadata(1010,null,[]);
   value.checkpoint.branch="feature/missing-integration";

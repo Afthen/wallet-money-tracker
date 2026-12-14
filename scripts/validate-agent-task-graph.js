@@ -131,7 +131,7 @@ function validateIntegrationQueue(nodes, context) {
     }
   }
   for (const [number, node] of nodes) {
-    if (node.metadata.integration || node.issue.isPullRequest === true) continue;
+    if (node.issue.state === "closed" || node.metadata.integration || node.issue.isPullRequest === true) continue;
     const branch = node.metadata.checkpoint && node.metadata.checkpoint.branch;
     if (typeof branch !== "string") continue;
     const matching = [...pullRequests.values()].find(pr => pr.state === "open" && pr.baseRef === policy.targetBranch && pr.headRef === branch);
