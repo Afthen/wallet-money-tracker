@@ -88,7 +88,7 @@ The result schema is in schemas/agent-workspace/result.v1.schema.json. It record
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
 - result.json: machine-readable outcome, including setup and validation failures and the normalized execution metadata.
-- checkpoint.json: durable per-iteration recovery record, including the exact result digest and digests for every declared patch/log/evidence artifact.
+- checkpoint.json: durable per-iteration recovery record, including the exact result digest and digests for every regular file in the output artifact (request summary, prepared state, patch, logs, and evidence); the separate manifest still covers checkpoint.json and result.json.
 - workspace.patch: Git patch for requested paths plus only the generated outputs explicitly declared by the selected task profile; capped at 2 MiB.
 - command-NN.log: one log per command, capped at 5 MiB; each registered command has a maximum 30-minute timeout.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
