@@ -24,7 +24,8 @@
           ],
           "timeoutSeconds": 120
         }
-      ]
+      ],
+      "outputPaths": []
     },
     "browser-e2e": {
       "description": "Run the Chromium browser end-to-end workflow.",
@@ -40,7 +41,8 @@
           ],
           "timeoutSeconds": 900
         }
-      ]
+      ],
+      "outputPaths": []
     },
     "full-verification": {
       "description": "Run generated-output, strict typing, regression, repository/task graph validation, and browser E2E.",
@@ -74,6 +76,16 @@
           ],
           "timeoutSeconds": 900
         }
+      ],
+      "outputPaths": [
+        "js/domain.js",
+        "js/storage.js",
+        "js/view.js",
+        "js/movement-form.js",
+        "js/ui-controller.js",
+        "js/reconciliation-controller.js",
+        "service-worker.js",
+        "js/transaction-controller.js"
       ]
     },
     "ui-quality": {
@@ -92,7 +104,8 @@
       ],
       "evidencePaths": [
         "artifacts/ui-quality"
-      ]
+      ],
+      "outputPaths": []
     }
   }
 }
