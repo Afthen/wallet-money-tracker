@@ -465,6 +465,17 @@ test("requires merge trailers only from the repository audit activation, preserv
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers")));
 });
 
+test("distinguishes logical check labels from explicit workflow names", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Regression tests"', '"name": "Post-merge regression tests"');
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\\n          "workflowName": "Wrong workflow",');
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("has a different workflow name")));
+});
+
 test("rejects workflow evidence whose external run does not match the recorded head", () => {
   const snapshot = baseSnapshot();
   snapshot.workflowRuns[0].headSha = "e".repeat(64);
