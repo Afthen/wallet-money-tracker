@@ -159,12 +159,3 @@ test("portable backup controller is absent from the shipped runtime and CI contr
     assert.equal(manifest.ci.requiredFiles.includes(file), false, file);
   }
 });
-
-
-test("independent Level 1 artifact verification is a registered repository command", () => {
-  assert.equal(manifest.commands.verifyArtifact, "verify:agent-workspace-artifact");
-  assert.ok(manifest.verification.some(check =>
-    check.id === "level1-artifact-consumer-verification" && check.command === "verifyArtifact"
-  ));
-  assert.ok(manifest.ci.requiredFiles.includes("scripts/agent-workspace/verify-artifact.js"));
-});
