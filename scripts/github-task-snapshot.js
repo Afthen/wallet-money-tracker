@@ -2,6 +2,8 @@
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
+const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
+const EVENT_MARKER = "<!-- agent-event:v1 -->";
 const FENCE = String.fromCharCode(96).repeat(3);
 
 const REPOSITORY_QUERY = [
@@ -9,11 +11,11 @@ const REPOSITORY_QUERY = [
   "  repository(owner:$owner,name:$repo) {",
   "    defaultBranchRef { name target { oid } }",
   "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED]) {",
-  "      nodes { number title state body }",
+  "      nodes { number title state body createdAt updatedAt author { login } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeable reviewDecision }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -59,7 +61,7 @@ function trackedPullRequestNumbers(issues, pullRequests) {
     if (Number.isInteger(number) && number > 0) numbers.add(number);
   }
   for (const pr of pullRequests) {
-    if (typeof pr.body === "string" && pr.body.includes(TASK_MARKER) && pr.state === "OPEN") numbers.add(pr.number);
+    if (typeof pr.body === "string" && (pr.body.includes(TASK_MARKER) || pr.body.includes(AUTHORED_MARKER) || pr.body.includes(EVENT_MARKER))) numbers.add(pr.number);
   }
   return numbers;
 }
@@ -92,7 +94,74 @@ function summarizeRateLimits(entries) {
   };
 }
 
-async function captureRepositorySnapshot({ graphql, owner, repo }) {
+async function listPullRequestCommits(rest, owner, repo, pullNumber) {
+  if (!rest || !rest.pulls || typeof rest.pulls.listCommits !== "function") throw new TypeError("A REST pulls client is required to capture PR commits.");
+  const commits = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const response = await rest.pulls.listCommits({ owner, repo, pull_number: pullNumber, per_page: 100, page });
+    const records = response && response.data;
+    if (!Array.isArray(records)) throw new Error("Commit list for PR #" + pullNumber + " was incomplete.");
+    commits.push(...records.map(normalizeCommitRecord));
+    if (records.length < 100) return commits;
+  }
+  throw new Error("Commit list for PR #" + pullNumber + " exceeded 100 pages.");
+}
+
+function normalizeCommitRecord(record) {
+  const commit = record && record.commit ? record.commit : {};
+  const author = commit.author || {};
+  const committer = commit.committer || {};
+  return {
+    sha: record && record.sha ? record.sha : null,
+    message: typeof commit.message === "string" ? commit.message : "",
+    authorLogin: record && record.author && record.author.login ? record.author.login : null,
+    committerLogin: record && record.committer && record.committer.login ? record.committer.login : null,
+    authoredAt: author.date || null,
+    committedAt: committer.date || null,
+    parentShas: Array.isArray(record && record.parents) ? record.parents.map(parent => parent.sha).filter(Boolean) : []
+  };
+}
+
+async function captureWorkflowRuns(rest, owner, repo, issues) {
+  if (!rest || !rest.actions || typeof rest.actions.getWorkflowRun !== "function") throw new TypeError("A REST Actions client is required to capture workflow runs.");
+  const ids = new Set();
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const checks = parsed.metadata && parsed.metadata.integration && parsed.metadata.integration.checks;
+    if (!Array.isArray(checks)) continue;
+    for (const check of checks) {
+      if (check && Number.isInteger(check.runId) && check.runId > 0) ids.add(check.runId);
+    }
+  }
+  const runs = [];
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    try {
+      const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
+      const run = response && response.data;
+      if (!run || Number(run.id) !== id) throw new Error("workflow run response did not match requested run ID");
+      runs.push({
+        id,
+        name: run.name || null,
+        event: run.event || null,
+        headSha: run.head_sha || null,
+        status: run.status || null,
+        conclusion: run.conclusion || null,
+        createdAt: run.created_at || null,
+        updatedAt: run.updated_at || null,
+        runAttempt: Number.isInteger(run.run_attempt) ? run.run_attempt : null,
+        workflowId: Number.isInteger(run.workflow_id) ? run.workflow_id : null,
+        actorLogin: run.actor && run.actor.login ? run.actor.login : null,
+        triggeringActorLogin: run.triggering_actor && run.triggering_actor.login ? run.triggering_actor.login : null,
+        pullRequests: Array.isArray(run.pull_requests) ? run.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+      });
+    } catch (error) {
+      runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
+    }
+  }
+  return runs;
+}
+
+async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required.");
   if (!owner || !repo) throw new TypeError("Repository owner and name are required.");
 
@@ -173,13 +242,38 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
     });
   }
 
+  const commitsByNumber = new Map();
+  const mergeCommitsByNumber = new Map();
+  if (rest) {
+    for (const number of [...tracked].sort((a, b) => a - b)) {
+      const pr = pullRequests.find(item => item.number === number);
+      if (!pr) continue;
+      commitsByNumber.set(number, await listPullRequestCommits(rest, owner, repo, number));
+      const mergeSha = pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null;
+      if (mergeSha) {
+        try {
+          const response = await rest.repos.getCommit({ owner, repo, ref: mergeSha });
+          mergeCommitsByNumber.set(number, normalizeCommitRecord(response && response.data));
+        } catch (error) {
+          mergeCommitsByNumber.set(number, { sha: mergeSha, unavailable: true, error: String(error && error.message ? error.message : error) });
+        }
+      } else {
+        mergeCommitsByNumber.set(number, null);
+      }
+    }
+  }
+
   const normalizedIssues = issues.map(issue => ({
     number: issue.number,
     title: issue.title,
     state: normalizeState(issue.state),
-    body: issue.body || ""
+    body: issue.body || "",
+    createdAt: issue.createdAt || null,
+    updatedAt: issue.updatedAt || null,
+    authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
+  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues) : [];
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
@@ -187,6 +281,9 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
       title: pr.title,
       state: normalizeState(pr.state),
       body: pr.body || "",
+      createdAt: pr.createdAt || null,
+      updatedAt: pr.updatedAt || null,
+      authorLogin: pr.author && pr.author.login ? pr.author.login : null,
       draft: pr.isDraft === true,
       mergeable: pr.mergeable === "MERGEABLE",
       headRef: pr.headRefName,
@@ -195,6 +292,9 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
       baseRef: pr.baseRefName,
       baseSha: pr.baseRefOid,
       mergedAt: pr.mergedAt || null,
+      mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,
+      mergeCommit: mergeCommitsByNumber.has(pr.number) ? mergeCommitsByNumber.get(pr.number) : null,
+      commits: commitsByNumber.get(pr.number) || [],
       reviewDecision: normalizeReviewDecision(pr.reviewDecision),
       changedPaths: details ? details.changedPaths : [],
       changedPathsComplete: Boolean(details),
@@ -208,6 +308,7 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
     targetBranchSha,
     issues: normalizedIssues,
     pullRequests: normalizedPullRequests,
+    workflowRuns,
     rateLimit: summarizeRateLimits(rateLimits),
     trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b)
   };
@@ -295,5 +396,8 @@ module.exports = {
   trackedPullRequestNumbers,
   captureRepositorySnapshot,
   buildTaskGraphSnapshot,
-  buildBranchLifecycleSnapshot
+  buildBranchLifecycleSnapshot,
+  normalizeCommitRecord,
+  listPullRequestCommits,
+  captureWorkflowRuns
 };
