@@ -14,6 +14,7 @@ const MAX_SCREENSHOTS = 5;
 const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
 const MAX_TRACE_BYTES = 10 * 1024 * 1024;
 const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
+const MAX_DIAGNOSTIC_ENTRIES = 100;
 const SELECTOR = value => typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\0\r\n]/.test(value);
 const TEXT = value => typeof value === "string" && value.length <= 500 && !value.includes("\0");
 const ACTION_FIELDS = {
@@ -95,6 +96,17 @@ function safeUrl(value) {
   }
 }
 
+function safeMessage(value) {
+  const pattern = new RegExp("https?://[^\\s\\\"'<>]+", "g");
+  return String(value).replace(pattern, candidate => safeUrl(candidate)).slice(0, 500);
+}
+
+function addDiagnostic(report, key, value) {
+  const entries = report.diagnostics[key];
+  if (entries.length < MAX_DIAGNOSTIC_ENTRIES) entries.push(value);
+  else report.diagnostics.droppedEntries += 1;
+}
+
 async function runInspection(options = {}) {
   const root = path.resolve(options.root || process.cwd());
   const scenarioPath = path.resolve(options.scenarioPath || path.join(__dirname, "browser-scenario.json"));
@@ -112,9 +124,9 @@ async function runInspection(options = {}) {
     durationMs: 0,
     actions: [],
     screenshots: [],
-    diagnostics: { consoleErrors: [], pageErrors: [], failedRequests: [], httpErrors: [], blockedExternalRequests: [], unexpectedPopups: 0 },
+    diagnostics: { consoleErrors: [], pageErrors: [], failedRequests: [], httpErrors: [], blockedExternalRequests: [], unexpectedPopups: 0, droppedEntries: 0 },
     errors: [],
-    limits: { maxActions: MAX_ACTIONS, maxActionTimeoutMs: MAX_ACTION_TIMEOUT_MS, maxTotalMs: MAX_TOTAL_MS, maxScreenshots: MAX_SCREENSHOTS, maxTraceBytes: MAX_TRACE_BYTES, maxEvidenceBytes: MAX_EVIDENCE_BYTES }
+    limits: { maxActions: MAX_ACTIONS, maxActionTimeoutMs: MAX_ACTION_TIMEOUT_MS, maxTotalMs: MAX_TOTAL_MS, maxScreenshots: MAX_SCREENSHOTS, maxTraceBytes: MAX_TRACE_BYTES, maxEvidenceBytes: MAX_EVIDENCE_BYTES, maxDiagnosticEntries: MAX_DIAGNOSTIC_ENTRIES }
   };
   let server = null;
   let browser = null;
@@ -137,7 +149,7 @@ async function runInspection(options = {}) {
     await context.route("**/*", async route => {
       const url = route.request().url();
       if (new URL(url).origin !== origin) {
-        report.diagnostics.blockedExternalRequests.push(safeUrl(url));
+        addDiagnostic(report, "blockedExternalRequests", safeUrl(url));
         await route.abort("blockedbyclient");
       } else {
         await route.continue();
@@ -145,12 +157,12 @@ async function runInspection(options = {}) {
     });
     const page = await context.newPage();
     page.on("console", message => {
-      if (message.type() === "error") report.diagnostics.consoleErrors.push(message.text().slice(0, 500));
+      if (message.type() === "error") addDiagnostic(report, "consoleErrors", safeMessage(message.text()));
     });
     page.on("pageerror", error => report.diagnostics.pageErrors.push(String(error.message || error).slice(0, 500)));
     page.on("requestfailed", request => report.diagnostics.failedRequests.push(safeUrl(request.url())));
     page.on("response", response => {
-      if (response.status() >= 400) report.diagnostics.httpErrors.push({ status: response.status(), url: safeUrl(response.url()) });
+      if (response.status() >= 400) addDiagnostic(report, "httpErrors", { status: response.status(), url: safeUrl(response.url()) });
     });
     page.on("popup", popup => {
       report.diagnostics.unexpectedPopups += 1;
