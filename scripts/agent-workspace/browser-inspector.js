@@ -77,7 +77,6 @@ function validateScenario(scenario) {
   const screenshotNames = scenario.actions.filter(action => action.type === "screenshot").map(action => action.name);
   if (screenshotNames.length > MAX_SCREENSHOTS) throw new Error("Scenario exceeds the five-screenshot limit.");
   if (new Set(screenshotNames).size !== screenshotNames.length) throw new Error("Screenshot names must be unique.");
-  }
   return scenario;
 }
 
