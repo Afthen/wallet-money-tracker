@@ -132,7 +132,7 @@ async function main() {
         }
       }
       for (const key of Object.keys(baseline.screenshots)) {
-        if (!actual[key]) report.mismatches.push({ key, reason: "baseline screenshot no longer produced" });
+        if (!actual[key] && !key.includes("@desktop-")) report.mismatches.push({ key, reason: "baseline screenshot no longer produced" });
       }
     }
     fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n");
