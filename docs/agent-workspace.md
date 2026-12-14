@@ -1,6 +1,6 @@
 # Agent-directed GitHub Actions workspace
 
-The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit, apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The agent retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
+The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit (40-character SHA-1 or 64-character SHA-256), apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The agent retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
 
 ## API dispatch without a workflow-dispatch endpoint
 
@@ -9,7 +9,7 @@ The connected GitHub interface can create issues even when it does not expose th
 1. Create an issue titled **[AGENT WORKSPACE] short task description**.
 2. Start its body with the exact marker: <!-- agent-workspace:dispatch:v1 -->
 3. Add one fenced JSON request block.
-4. Opening the issue triggers the workflow on the default branch. Only owner-created issues with the marker and title prefix are accepted.
+4. Opening the issue triggers the workflow on the default branch. Only owner-created issues with the marker and title prefix are accepted. Manual workflow dispatch is also restricted to the repository owner.
 5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
 
 Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
@@ -23,7 +23,7 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Example
       "requestId": "issue-123",
       "taskId": "full-verification",
       "executionProfile": "github-hosted-ephemeral",
-      "commitSha": "0123456789abcdef0123456789abcdef01234567",
+      "commitSha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "files": [
         {
           "operation": "write",
@@ -52,7 +52,7 @@ The artifact contains:
 - command-NN.log: one log per command, capped at 5 MiB.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
 
-The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
+The hosted job has a six-hour hard timeout. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
 
 ## Security boundary
 
