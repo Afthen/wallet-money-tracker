@@ -1,0 +1,80 @@
+name: Agent development workspace
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: "Allowlisted task to execute"
+        required: true
+        type: choice
+        options:
+          - verify-local
+          - browser-e2e
+          - ui-quality
+      source_sha:
+        description: "Exact 64-character commit SHA to check out"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-workspace-${{ inputs.source_sha }}-${{ inputs.task_id }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Validate request before checkout
+        id: request
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node scripts/agent-workspace/validate-request.js
+
+      - name: Configure Git for SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Check out exact requested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Initialize Node 22 and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Chromium for browser tasks
+        if: inputs.task_id == 'browser-e2e' || inputs.task_id == 'ui-quality'
+        run: |
+          if [ "${{ inputs.task_id }}" = "ui-quality" ]; then
+            npm run ui-quality:install
+          fi
+          npx playwright install --with-deps chromium
+
+      - name: Execute allowlisted task
+        id: execute
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+        run: node scripts/agent-workspace/execute-task.js
+
+      - name: Upload task result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-workspace-${{ github.run_id }}-${{ inputs.task_id }}
+          path: artifacts/agent-workspace/
+          if-no-files-found: error
+          retention-days: 14
