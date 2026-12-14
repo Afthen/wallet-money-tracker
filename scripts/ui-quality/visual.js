@@ -97,6 +97,13 @@ async function main() {
       await page.locator("#addMovementButton").click();
       const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
       await secondFormMovement.locator(".account-input").fill("Visual reserve " + viewport.width);
+      const fullNameLayout = await secondFormMovement.evaluate(card => {
+        const label = card.querySelector(".account-field");
+        return { labelWidth: label.getBoundingClientRect().width, cardWidth: card.getBoundingClientRect().width };
+      });
+      if (fullNameLayout.labelWidth < fullNameLayout.cardWidth - 34) {
+        throw new Error("The complete partition name must have a full-width input row at " + viewport.width + "px: " + JSON.stringify(fullNameLayout));
+      }
       await secondFormMovement.locator(".partition-type-input").selectOption("digital");
       await secondFormMovement.locator(".digital-input").fill("25");
       const columns = page.locator("#movementRows");
@@ -143,6 +150,22 @@ async function main() {
     await page.locator("#reconcileDialog[open]").waitFor({ state: "detached" });
 
     await page.locator("#themePreference").selectOption("dark");
+    const transferContrast = await page.locator("#guidedTransferButton").evaluate(button => {
+      const foreground = getComputedStyle(button).color.match(/[0-9.]+/g).map(Number);
+      const background = getComputedStyle(button.closest(".transfer-helper")).backgroundColor.match(/[0-9.]+/g).map(Number);
+      const luminance = values => {
+        const channels = values.slice(0, 3).map(value => {
+          const normalized = value / 255;
+          return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+        });
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      };
+      const a = luminance(foreground), b = luminance(background);
+      return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), background };
+    });
+    if (transferContrast.ratio < 4.5 || Math.max(...transferContrast.background) > 80) {
+      throw new Error("Guided-transfer CTA must have accessible contrast on a dark surface: " + JSON.stringify(transferContrast));
+    }
     for (const viewport of viewports) {
       await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
       await capture("home-populated-dark", viewport);

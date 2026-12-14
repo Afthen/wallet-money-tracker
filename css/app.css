@@ -212,8 +212,8 @@
 .theme-control select{width:100%;height:44px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:600 11px system-ui}
 .movement-columns{display:flex;align-items:stretch;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;padding:2px 2px 12px;max-width:100%;-webkit-overflow-scrolling:touch}
 .movement-columns>.movement-card{flex:0 0 min(82vw,300px);width:min(82vw,300px);min-width:0;margin:0;scroll-snap-align:start;background:var(--card)}
-.movement-card .movement-top{align-items:flex-start}
-.movement-card .movement-top .account-field{flex:1;min-width:0}
+.movement-card .movement-top{align-items:flex-end;flex-wrap:wrap}
+.movement-card .movement-top .account-field{flex:1 1 100%;min-width:0}
 .movement-card .movement-top .partition-type-field{width:92px;flex:0 0 92px;margin:0}
 .movement-card .movement-top .partition-type-field select{width:100%;height:42px;margin-top:6px;border:1px solid var(--line);border-radius:9px;padding:0 7px;background:var(--input);color:var(--ink);font:11px system-ui}
 .movement-card .remove-movement{width:44px;height:44px;min-height:44px;margin-top:18px}
@@ -229,6 +229,8 @@
 :root[data-theme="dark"] .entry-form,:root[data-theme="dark"] .account-card,:root[data-theme="dark"] .transaction-item,:root[data-theme="dark"] .account-detail,:root[data-theme="dark"] .movement-card,:root[data-theme="dark"] .edit-dialog{background:var(--card);color:var(--ink);border-color:var(--line)}
 :root[data-theme="dark"] .hero-card{background:linear-gradient(125deg,#050b14,#123d70);box-shadow:0 16px 34px rgba(0,0,0,.42)}
 :root[data-theme="dark"] .privacy-pill,:root[data-theme="dark"] .info-panel,:root[data-theme="dark"] .transfer-helper-panel{background:#142238;color:var(--muted)}
+:root[data-theme="dark"] .transfer-helper{background:#101b2b;border-color:var(--line)}
+:root[data-theme="dark"] .transfer-helper-toggle{color:#8bbaff}
 :root[data-theme="dark"] .field-label,:root[data-theme="dark"] .account-card .account-meta,:root[data-theme="dark"] .info-panel p,:root[data-theme="dark"] .nav-item{color:var(--muted)}
 :root[data-theme="dark"] .field-label input,:root[data-theme="dark"] .field-label select,:root[data-theme="dark"] .field-label textarea,:root[data-theme="dark"] .search-box,:root[data-theme="dark"] .search-box input,:root[data-theme="dark"] .denom-field input,:root[data-theme="dark"] .reconcile-dialog .field-label select,:root[data-theme="dark"] .partition-manager-row{background:var(--input);color:var(--ink);border-color:var(--line)}
 :root[data-theme="dark"] .secondary-button,:root[data-theme="dark"] .add-partition-button{background:#14243a;border-color:#35557b;color:#8bbaff}
