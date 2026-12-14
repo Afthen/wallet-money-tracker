@@ -27,6 +27,11 @@ const ACTION_FIELDS = {
   screenshot: ["type", "name"]
 };
 
+function decodePath(value) {
+  try { return decodeURIComponent(value); }
+  catch { return null; }
+}
+
 function validateScenario(scenario) {
   if (!scenario || typeof scenario !== "object" || Array.isArray(scenario) ||
       Object.keys(scenario).some(key => !["schemaVersion", "name", "viewport", "actions"].includes(key)) ||
@@ -56,10 +61,11 @@ function validateScenario(scenario) {
       throw new Error("Scenario action timeout must be 1 to 10000 milliseconds.");
     }
     if (action.type === "navigate") {
-      if (typeof action.path !== "string" || !action.path.startsWith("/") ||
+      const decodedPath = decodePath(action.path);
+      if (typeof action.path !== "string" || decodedPath === null || !action.path.startsWith("/") ||
           action.path.startsWith("//") || action.path.includes("\\") ||
           action.path.includes("?") || action.path.includes("#") ||
-          decodeURIComponent(action.path).split("/").some(part => part === "." || part === "..")) {
+          decodedPath.split("/").some(part => part === "." || part === "..")) {
         throw new Error("Navigation must use a same-origin absolute path without traversal, query, or fragment.");
       }
     }
@@ -108,7 +114,7 @@ async function runInspection(options = {}) {
     screenshots: [],
     diagnostics: { consoleErrors: [], pageErrors: [], failedRequests: [], httpErrors: [], blockedExternalRequests: [], unexpectedPopups: 0 },
     errors: [],
-    limits: { maxActions: MAX_ACTIONS, maxActionTimeoutMs: MAX_ACTION_TIMEOUT_MS, maxTotalMs: MAX_TOTAL_MS, maxScreenshots: MAX_SCREENSHOTS, maxEvidenceBytes: MAX_EVIDENCE_BYTES }
+    limits: { maxActions: MAX_ACTIONS, maxActionTimeoutMs: MAX_ACTION_TIMEOUT_MS, maxTotalMs: MAX_TOTAL_MS, maxScreenshots: MAX_SCREENSHOTS, maxTraceBytes: MAX_TRACE_BYTES, maxEvidenceBytes: MAX_EVIDENCE_BYTES }
   };
   let server = null;
   let browser = null;
@@ -161,6 +167,7 @@ async function runInspection(options = {}) {
       const actionStarted = Date.now();
       try {
         if (action.type === "navigate") {
+      const decodedPath = decodePath(action.path);
           const target = new URL(action.path, origin);
           if (target.origin !== origin) throw new Error("Navigation escaped the loopback origin.");
           await page.goto(target.href, { waitUntil: "domcontentloaded", timeout });
