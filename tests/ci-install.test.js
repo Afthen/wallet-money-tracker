@@ -132,7 +132,7 @@ test("CI manifest declares the service-worker TypeScript inputs and output", () 
 test("CI and Pages workflows use exact checkout and preserve the Pages manifest allowlist", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
-  assert.ok(regression.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
+  assert.ok(regression.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
   assert.ok(regression.includes('git checkout --detach "$GITHUB_SHA"'));
   assert.doesNotMatch(regression, /repos\.getContent/);
   assert.ok(deployment.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
