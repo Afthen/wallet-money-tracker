@@ -39,16 +39,69 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "agentId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-        "executionId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-        "eventId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-        "iteration": { "type": "integer", "minimum": 1, "maximum": 10 },
-        "maxIterations": { "type": "integer", "minimum": 1, "maximum": 10 },
-        "parentExecutionId": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-        "parentCheckpointSha256": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" },
-        "timeBudgetSeconds": { "type": "integer", "minimum": 1, "maximum": 18000 },
-        "outputBudgetBytes": { "type": "integer", "minimum": 1024, "maximum": 10485760 },
-        "fileBudget": { "type": "integer", "minimum": 1, "maximum": 20 }
+        "agentId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "executionId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "eventId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "iteration": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "maxIterations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "parentExecutionId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "parentCheckpointSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "timeBudgetSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18000
+        },
+        "outputBudgetBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 10485760
+        },
+        "fileBudget": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\\\.[0-9]{1,9})?Z$"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+        }
       }
     },
     "files": {
