@@ -43,7 +43,7 @@ function inventory(root) {
     }
   }
   walk(root, "");
-  return found.sort((a, b) => a.path.localeCompare(b.path));
+  return found.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
 function verifyCheckpoint(requestPath, outputDir) {
   const result = readJson(path.join(outputDir, "result.json"));
@@ -87,8 +87,18 @@ function verifyCheckpoint(requestPath, outputDir) {
       throw new Error("Checkpoint request digest mismatch.");
     }
     if (checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
-        (checkpoint.execution.iteration > 1 && !checkpoint.execution.parentExecutionId)) {
-      throw new Error("Checkpoint iteration ancestry is invalid.");
+        (checkpoint.execution.iteration > 1 && !checkpoint.execution.parentExecutionId) ||
+        !Number.isFinite(Date.parse(checkpoint.createdAt)) ||
+        !Number.isFinite(Date.parse(checkpoint.startedAt)) ||
+        !Number.isFinite(Date.parse(checkpoint.finishedAt)) ||
+        Date.parse(checkpoint.finishedAt) < Date.parse(checkpoint.startedAt) ||
+        Date.parse(checkpoint.createdAt) < Date.parse(checkpoint.finishedAt)) {
+      throw new Error("Checkpoint iteration ancestry or timestamp chronology is invalid.");
+    }
+    const loggedBytes = (result.commands || []).reduce((total, command) => total + (Number.isInteger(command.logBytes) ? command.logBytes : 0), 0);
+    if (loggedBytes > request.execution.outputBudgetBytes ||
+        (result.changedPaths || []).length > request.execution.fileBudget) {
+      throw new Error("Execution result exceeds its declared output or file budget.");
     }
   } else if (result.status !== "rejected" || checkpoint.status !== "rejected") {
     throw new Error("Only a rejected request may lack a normalized request checkpoint.");
