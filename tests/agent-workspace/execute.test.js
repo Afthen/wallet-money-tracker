@@ -41,7 +41,7 @@ test("rejects abbreviated, malformed, and injected commit identifiers", () => {
 });
 
 test("loads only declared task identifiers, scripts, evidence paths, and bounded timeouts", () => {
-  const definitions = {tasks:{safe:{description:"safe",requiresChromium:false,evidencePaths:[],commands:[
+  const definitions = {tasks:{safe:{description:"safe",requiresChromium:false,evidencePaths:[],outputPaths:[],commands:[
     {id:"unit",argv:["npm","run","test"],timeoutSeconds:30}
   ]}}};
   assert.equal(loadTask("safe", definitions).commands[0].argv[2], "test");
@@ -126,6 +126,24 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     fs.rmSync(root,{recursive:true,force:true});
     fs.rmSync(output,{recursive:true,force:true});
   }
+});
+
+test("returns declared generated outputs together with requested source edits", () => {
+  const root = temporaryDirectory("agent-workspace-patch-");
+  const output = temporaryDirectory("agent-workspace-patch-output-");
+  fs.mkdirSync(path.join(root, "js"), {recursive:true});
+  fs.writeFileSync(path.join(root, "js", "domain.js"), "module.exports = 1;\\n");
+  const sha = initializeRepository(root);
+  fs.writeFileSync(path.join(root, "src", "requested.js"), "module.exports = 2;\\n");
+  fs.writeFileSync(path.join(root, "js", "domain.js"), "module.exports = 2;\\n");
+  const result = collectPatch(root, output, ["src/requested.js"], ["js/domain.js"]);
+  assert.deepEqual(result.changedPaths, ["js/domain.js", "src/requested.js"]);
+  const patch = fs.readFileSync(path.join(output, "workspace.patch"), "utf8");
+  assert.match(patch, /js\\/domain\\.js/);
+  assert.match(patch, /src\\/requested\\.js/);
+  assert.match(patch, /module\\.exports = 2/);
+  fs.rmSync(root, {recursive:true,force:true});
+  fs.rmSync(output, {recursive:true,force:true});
 });
 
 test("validates machine-readable outcomes and rejects inconsistent success records", () => {
