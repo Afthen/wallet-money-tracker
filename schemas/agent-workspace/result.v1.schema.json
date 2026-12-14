@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://afthen.github.io/wallet-money-tracker/schemas/agent-workspace/result.v1.schema.json",
-  "title": "Level 1 GitHub Actions workspace result",
+  "title": "Level 1 Agent Workspace Result",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -31,9 +31,7 @@
     "status": {
       "enum": [
         "success",
-        "failure",
-        "not_started",
-        "rejected"
+        "failure"
       ]
     },
     "requestId": {
@@ -58,25 +56,25 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     },
     "checkedOutCommitSha": {
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     },
     "controllerCommitSha": {
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     },
     "runner": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": "object",
       "additionalProperties": false,
       "required": [
         "os",
@@ -96,10 +94,7 @@
       "format": "date-time"
     },
     "finishedAt": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": "string",
       "format": "date-time"
     },
     "durationMs": {
