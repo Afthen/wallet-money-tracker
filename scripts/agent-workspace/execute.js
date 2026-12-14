@@ -239,6 +239,11 @@ function validateResult(result) {
       result.executionProfile !== "github-hosted-ephemeral" ||
       !COMMIT_PATTERN.test(result.requestedCommitSha) ||
       !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
+      !result.execution || typeof result.execution.agentId!=="string" || typeof result.execution.executionId!=="string" ||
+      typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
+      !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
+      (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId))) ||
       !Number.isFinite(Date.parse(result.startedAt)) ||
       !Number.isFinite(Date.parse(result.finishedAt)) ||
       !Number.isInteger(result.durationMs) || result.durationMs < 0 ||
@@ -286,7 +291,8 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     const execution = request.execution || normalizeExecution(undefined, request.requestId);
     request.execution = execution;
     if (!execution || typeof execution.executionId !== "string" || typeof execution.agentId !== "string" ||
-        typeof execution.eventId !== "string" || !Number.isInteger(execution.iteration) ||
+        typeof execution.eventId !== "string" || typeof execution.occurredAt !== "string" ||
+        !Number.isFinite(Date.parse(execution.occurredAt)) || !Number.isInteger(execution.iteration) ||
         !Number.isInteger(execution.maxIterations) || execution.iteration < 1 ||
         execution.iteration > execution.maxIterations || !Number.isInteger(execution.timeBudgetSeconds) ||
         !Number.isInteger(execution.outputBudgetBytes) || !Number.isInteger(execution.fileBudget)) {
