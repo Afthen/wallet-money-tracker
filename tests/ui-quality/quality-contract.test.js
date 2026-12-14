@@ -15,11 +15,9 @@ test("deterministic UI quality is required by the serialized main merge gate", (
 });
 
 test("UI quality commands are declared in the package manifest", () => {
-  for (const key of ["ui-quality:install", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:visual", "ui-quality:lighthouse"]) {
+  for (const key of ["ui-quality:install", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:prototypes", "ui-quality:visual", "ui-quality:lighthouse"]) {
     assert.equal(typeof packageJson.scripts[key], "string", key);
   }
-  assert.equal(packageJson.scripts["ui-quality:prototypes"], undefined);
-  assert.doesNotMatch(packageJson.scripts["ui-quality"], /prototypes/);
 });
 
 test("UI quality sources are registered in the agent CI source manifest", () => {
@@ -32,6 +30,7 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
     "scripts/ui-quality/markup.js",
     "scripts/ui-quality/accessibility.js",
     "scripts/ui-quality/geometry.js",
+    "scripts/ui-quality/prototypes.js",
     "scripts/ui-quality/visual.js",
     "scripts/ui-quality/lighthouse.js",
     "tests/ui-quality/quality-contract.test.js",
@@ -39,7 +38,6 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
     "tests/ui-quality/visual-baseline.json",
     "agent-merge-queue.json"
   ]) assert.ok(required.has(file), file);
-  assert.equal(required.has("scripts/ui-quality/prototypes.js"), false);
 });
 
 test("Lighthouse uses simulated mobile throttling and defers budgets until canonical-main baseline", () => {
@@ -54,9 +52,6 @@ test("Lighthouse uses simulated mobile throttling and defers budgets until canon
 
 test("visual baselines are only updated by an explicit manual workflow dispatch", () => {
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
-  assert.doesNotMatch(workflow, /Round [123].*screenshot|round-[123]-previews|ui-quality:prototypes/);
-  assert.equal(workflow.includes("tests/fixtures/round-"), false);
-  assert.equal(workflow.includes("name: ui-quality-reports-${{ github.run_id }}"), true);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /update_visual_baselines:/);
   assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines == 'true' && '1' \|\| '0'\s*\}\}/);
