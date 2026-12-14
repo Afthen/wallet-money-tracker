@@ -1032,10 +1032,15 @@ async function main() {
     await largeHistoryPage.goto("http://127.0.0.1:4173");
     try {
       // This one-time atomic v2→v3 upgrade gets a measured 60s budget for 50k records.
-      await largeHistoryPage.locator("#totalBalance").filter({ hasText: "50,000.00" }).waitFor({
-        state: "visible",
-        timeout: 60_000
-      });
+      await largeHistoryPage.waitForFunction(() => {
+        const balance = document.querySelector("#totalBalance");
+        if (!balance || !balance.textContent.includes("50,000.00")) return false;
+        const style = window.getComputedStyle(balance);
+        return balance.getClientRects().length > 0 &&
+          style.display !== "none" &&
+          style.visibility !== "hidden" &&
+          Number.parseFloat(style.opacity || "1") > 0;
+      }, null, { timeout: 60_000 });
       const largeHistoryBalanceText = await largeHistoryPage.locator("#totalBalance").innerText();
       if (!largeHistoryBalanceText.includes("50,000.00")) throw new Error("50k-history balance text did not match after the visible locator resolved.");
       const largeHistoryStartupMs = Date.now() - largeHistoryStartedAt;
