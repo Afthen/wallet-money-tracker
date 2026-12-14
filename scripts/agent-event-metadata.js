@@ -47,6 +47,7 @@ function validateEventMetadata(value, options = {}) {
     throw new Error("eventId has an invalid format.");
   }
   validateUtcTimestamp(value.occurredAt);
+  if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !ID.test(value.runId))) {
     throw new Error("runId is required and must have a valid format.");
   }
