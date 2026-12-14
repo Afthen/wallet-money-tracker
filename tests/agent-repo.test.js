@@ -159,3 +159,10 @@ test("portable backup controller is absent from the shipped runtime and CI contr
     assert.equal(manifest.ci.requiredFiles.includes(file), false, file);
   }
 });
+
+
+test("canonical CI contract requires the lockfile and has no legacy branch installer", () => {
+  assert.ok(manifest.ci.requiredFiles.includes("package-lock.json"));
+  assert.equal(manifest.ci.optionalFiles.includes("package-lock.json"), false);
+  assert.equal(manifest.ci.requiredFiles.includes("scripts/ci-install-dependencies.sh"), false);
+});
