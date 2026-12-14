@@ -163,6 +163,23 @@ test("returns declared generated outputs together with requested source edits", 
   fs.rmSync(output, {recursive:true,force:true});
 });
 
+test("treats Git pathspec metacharacters as literal filenames", () => {
+  const root = temporaryDirectory("agent-workspace-literal-path-");
+  const output = temporaryDirectory("agent-workspace-literal-output-");
+  fs.mkdirSync(path.join(root, "src"), {recursive:true});
+  fs.writeFileSync(path.join(root, "src", "*"), "literal file\\n");
+  fs.writeFileSync(path.join(root, "src", "other.js"), "must not be staged\\n");
+  initializeRepository(root);
+  fs.writeFileSync(path.join(root, "src", "*"), "changed literal file\\n");
+  const result = collectPatch(root, output, ["src/*"]);
+  assert.deepEqual(result.changedPaths, ["src/*"]);
+  const patch = fs.readFileSync(path.join(output, "workspace.patch"), "utf8");
+  assert.ok(patch.includes("src/*"));
+  assert.ok(!patch.includes("other.js"));
+  fs.rmSync(root, {recursive:true,force:true});
+  fs.rmSync(output, {recursive:true,force:true});
+});
+
 test("validates machine-readable outcomes and rejects inconsistent success records", () => {
   const sha = "a".repeat(64);
   const result = {
