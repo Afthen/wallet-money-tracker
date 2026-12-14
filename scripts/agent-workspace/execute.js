@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
 const { validateFilePath, normalizeExecution } = require("./request");
+const { validateEventMetadata } = require("../agent-event-metadata");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -232,6 +233,7 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
 }
 
 function validateResult(result) {
+  if (result && result.execution) validateEventMetadata(result.execution);
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
       typeof result.requestId !== "string" || typeof result.taskId !== "string" ||
