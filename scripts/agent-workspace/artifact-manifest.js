@@ -78,6 +78,7 @@ function writeManifest(root) {
   try {
     fs.writeFileSync(temporaryPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
     fs.renameSync(temporaryPath, manifestPath);
+    verifyManifest(absoluteRoot);
   } catch (error) {
     try { fs.rmSync(temporaryPath, { force: true }); } catch {}
     throw error;
@@ -88,7 +89,7 @@ function writeManifest(root) {
 function validateManifest(manifest) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
       manifest.schemaVersion !== MANIFEST_SCHEMA_VERSION || manifest.algorithm !== "sha256" ||
-      !Array.isArray(manifest.files)) {
+      Object.keys(manifest).sort().join(",") !== "algorithm,files,schemaVersion" || !Array.isArray(manifest.files)) {
     throw new Error("Artifact manifest does not satisfy schema version 1.");
   }
   const seen = new Set();
