@@ -102,6 +102,7 @@ async function main() {
       const columns = page.locator("#movementRows");
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
       await capture("add-populated-first-column", viewport);
       const secondColumn = columns.locator(".movement-card").nth(1);
       await secondColumn.scrollIntoViewIfNeeded();
@@ -114,6 +115,7 @@ async function main() {
           secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
         throw new Error("The second partition column is not fully visible in the horizontal scroll viewport.");
       }
+      await page.evaluate(() => window.scrollTo(0, 0));
       await capture("add-populated-second-column", viewport);
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
@@ -153,6 +155,7 @@ async function main() {
       const columns = page.locator("#movementRows");
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
       await capture("add-populated-dark-first-column", viewport);
       const secondColumn = columns.locator(".movement-card").nth(1);
       await secondColumn.scrollIntoViewIfNeeded();
@@ -165,6 +168,7 @@ async function main() {
           secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
         throw new Error("The second dark-theme partition column is not fully visible in the horizontal scroll viewport.");
       }
+      await page.evaluate(() => window.scrollTo(0, 0));
       await capture("add-populated-dark-second-column", viewport);
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
