@@ -41,6 +41,14 @@ test("requires strict UTC RFC 3339 event timestamps", () => {
   assert.throws(() => validateEventMetadata({ agentId: "agent-a", executionId: "exec-a", occurredAt: "2026-12-14T19:30:00+08:00" }), /UTC RFC 3339/);
 });
 
+test("requires an explicit nullable runId field in workspace execution records", () => {
+  const metadata = createEventMetadata({});
+  assert.doesNotThrow(() => validateEventMetadata(metadata, { requireRunIdField: true }));
+  const { runId, ...missingRunId } = metadata;
+  assert.equal(runId, null);
+  assert.throws(() => validateEventMetadata(missingRunId, { requireRunIdField: true }), /runId field must be present/);
+});
+
 test("renders and parses a machine-readable issue/PR metadata block", () => {
   const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" });
   const body = "Issue description\n\n" + renderEventMetadata(metadata);
