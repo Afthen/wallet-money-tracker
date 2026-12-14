@@ -216,7 +216,7 @@
 .movement-card .movement-top .account-field{flex:1;min-width:0}
 .movement-card .movement-top .partition-type-field{width:92px;flex:0 0 92px;margin:0}
 .movement-card .movement-top .partition-type-field select{width:100%;height:42px;margin-top:6px;border:1px solid var(--line);border-radius:9px;padding:0 7px;background:var(--input);color:var(--ink);font:11px system-ui}
-.movement-card .remove-movement{width:40px;height:42px;min-height:42px;margin-top:18px}
+.movement-card .remove-movement{width:44px;height:44px;min-height:44px;margin-top:18px}
 .add-partition-button{margin:0 0 10px;max-width:100%;border-style:solid;border-color:var(--line);background:var(--surface-soft);text-align:left;padding:0 14px}
 .movement-card .composition-section-title{font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--blue);margin:4px 0 2px}
 .movement-card .denom-field{min-height:42px;border-bottom:1px solid var(--line);padding:3px 0}
