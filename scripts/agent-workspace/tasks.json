@@ -77,11 +77,8 @@
       ]
     },
     "ui-quality": {
-      "description": "Run deterministic markup, accessibility, responsive geometry, screenshot regression, and Lighthouse checks.",
+      "description": "Run deterministic markup, accessibility, responsive geometry, visual regression and Lighthouse quality checks.",
       "requiresChromium": true,
-      "evidencePaths": [
-        "artifacts/ui-quality"
-      ],
       "commands": [
         {
           "id": "install-ui-tools",
@@ -101,6 +98,9 @@
           ],
           "timeoutSeconds": 1800
         }
+      ],
+      "evidencePaths": [
+        "artifacts/ui-quality"
       ]
     }
   }
