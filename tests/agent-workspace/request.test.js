@@ -29,7 +29,7 @@ test("request schema registers the bounded browser-inspection task",()=>{
  assert.ok(schema.properties.taskId.enum.includes("browser-inspection"));
 });
 
-const { validateScenario, safeMessage, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES } = require("../../scripts/agent-workspace/browser-inspector");
+const { validateScenario, safeMessage, safeUrl, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES } = require("../../scripts/agent-workspace/browser-inspector");
 const browserScenario = {
  schemaVersion:1,name:"wallet-dashboard-smoke",viewport:{width:390,height:844},actions:[
   {type:"navigate",path:"/"},{type:"waitFor",selector:"#dashboardScreen h1"},
