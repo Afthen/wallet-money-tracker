@@ -12,6 +12,7 @@ const MAX_ACTION_TIMEOUT_MS = 10_000;
 const MAX_TOTAL_MS = 120_000;
 const MAX_SCREENSHOTS = 5;
 const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
+const MAX_TRACE_BYTES = 10 * 1024 * 1024;
 const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
 const SELECTOR = value => typeof value === "string" && value.length > 0 && value.length <= 256 && !/[\0\r\n]/.test(value);
 const TEXT = value => typeof value === "string" && value.length <= 500 && !value.includes("\0");
@@ -197,8 +198,15 @@ async function runInspection(options = {}) {
     }
     if (Date.now() - started > MAX_TOTAL_MS) report.errors.push("Browser inspection exceeded its total runtime budget.");
     if (traceStarted) {
-      await context.tracing.stop({ path: path.join(outputDir, "trace.zip") });
+      const tracePath = path.join(outputDir, "trace.zip");
+      await context.tracing.stop({ path: tracePath });
       traceStarted = false;
+      const traceBytes = fs.statSync(tracePath).size;
+      report.traceBytes = traceBytes;
+      if (traceBytes > MAX_TRACE_BYTES || screenshotBytes + traceBytes > MAX_EVIDENCE_BYTES) {
+        fs.rmSync(tracePath, { force: true });
+        report.errors.push("Trace and screenshot evidence exceeded the combined evidence byte budget.");
+      }
     }
     report.status = report.errors.length ? "failure" : "success";
   } catch (error) {
