@@ -148,16 +148,32 @@ jobs:
         working-directory: workspace
         run: npm ci --ignore-scripts
 
+      - name: Disable the unreachable Microsoft apt feed for Playwright dependencies
+        id: apt_sources
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        run: |
+          while IFS= read -r source; do
+            sudo mv "$source" "$source.disabled"
+          done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+
       - name: Install Chromium for browser tasks
         id: browser
         if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit != 'true'
         continue-on-error: true
         working-directory: workspace
-        run: npx playwright install chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium system dependencies from cache
+        id: browser_deps
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit == 'true'
+        continue-on-error: true
+        working-directory: workspace
+        run: npx playwright install-deps chromium
+
 
       - name: Execute registered task and collect patch/evidence
         id: execute
-        if: steps.dependencies.outcome == 'success' && (steps.request.outputs.requires_chromium != 'true' || steps.browser.outcome == 'success')
+        if: steps.dependencies.outcome == 'success' && (steps.request.outputs.requires_chromium != 'true' || (steps.browser_cache.outputs.cache-hit == 'true' && steps.browser_deps.outcome == 'success') || (steps.browser_cache.outputs.cache-hit != 'true' && steps.browser.outcome == 'success'))
         continue-on-error: true
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
@@ -178,7 +194,9 @@ jobs:
           STEP_TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
           STEP_PREPARE: ${{ steps.prepare.outcome }}
           STEP_DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          STEP_APT_SOURCES: ${{ steps.apt_sources.outcome }}
           STEP_BROWSER: ${{ steps.browser.outcome }}
+          STEP_BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           STEP_EXECUTE: ${{ steps.execute.outcome }}
         run: |
           if [ -f control-plane/scripts/agent-workspace/finalize.js ]; then
@@ -207,10 +225,12 @@ jobs:
           TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
           PREPARE: ${{ steps.prepare.outcome }}
           DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          APT_SOURCES: ${{ steps.apt_sources.outcome }}
           BROWSER: ${{ steps.browser.outcome }}
+          BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$BROWSER" "$EXECUTE"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
