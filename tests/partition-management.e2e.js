@@ -167,12 +167,15 @@ async function main() {
     });
   });
   await new Promise(resolve => server.listen(4174, "127.0.0.1", resolve));
-  const browser = await firefox.launch({ headless: true });
+  let browser;
   try {
+    browser = await firefox.launch({ headless: true });
     await verifyPartitionManagementFlows(browser, "http://127.0.0.1:4174");
   } finally {
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    if (browser) await browser.close();
+    await new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
   }
 }
 main().catch(error => {
