@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateCommitSha, loadTask } = require("../../scripts/agent-workspace/execute");
+const { validateCommitSha, validateExecutionProfile, loadTask } = require("../../scripts/agent-workspace/execute");
 
 test("accepts exact SHA-1 and SHA-256 commit identifiers", () => {
   assert.equal(validateCommitSha("a".repeat(40)), "a".repeat(40));
@@ -35,5 +35,12 @@ test("rejects shell commands and arbitrary executable definitions", () => {
     assert.throws(() => loadTask("hostile", { tasks: {
       hostile: { description: "hostile", commands: [command], requiresChromium: false }
     }}));
+  }
+});
+
+test("accepts only the declared ephemeral runner backend", () => {
+  assert.equal(validateExecutionProfile("github-hosted-ephemeral"), "github-hosted-ephemeral");
+  for (const value of ["persistent-vm", "../runner", "", null]) {
+    assert.throws(() => validateExecutionProfile(value));
   }
 });
