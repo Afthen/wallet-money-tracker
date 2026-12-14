@@ -33,7 +33,7 @@
     },
     "commitSha": {
       "type": "string",
-      "pattern": "^[a-fA-F0-9]{40}$"
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     },
     "files": {
       "type": "array",
