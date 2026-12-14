@@ -267,4 +267,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { validateScenario, runInspection, safeMessage, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES };
+module.exports = { validateScenario, runInspection, safeUrl, safeMessage, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES };
