@@ -29,7 +29,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: agent-workspace-${{ github.repository }}
+  group: agent-workspace-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +44,7 @@ jobs:
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 360
     steps:
       - name: Configure Git for the repository's SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
@@ -119,6 +119,26 @@ jobs:
         working-directory: workspace
         run: node ../control-plane/scripts/agent-workspace/prepare.js
 
+      - name: Restore npm package cache
+        id: npm_cache
+        if: steps.prepare.outcome == 'success'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: agent-workspace-npm-${{ runner.os }}-node22-${{ hashFiles('workspace/package-lock.json') }}
+          restore-keys: |
+            agent-workspace-npm-${{ runner.os }}-node22-
+
+      - name: Restore Playwright browser cache
+        id: browser_cache
+        if: steps.prepare.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
+          restore-keys: |
+            agent-workspace-playwright-${{ runner.os }}-
+
       - name: Install locked dependencies without package lifecycle scripts
         id: dependencies
         if: steps.prepare.outcome == 'success'
@@ -128,10 +148,10 @@ jobs:
 
       - name: Install Chromium for browser tasks
         id: browser
-        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit != 'true'
         continue-on-error: true
         working-directory: workspace
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Execute registered task and collect patch/evidence
         id: execute
