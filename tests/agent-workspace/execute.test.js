@@ -206,7 +206,7 @@ test("validates machine-readable outcomes and rejects inconsistent success recor
   const result = {
     schemaVersion:1,status:"success",requestId:"issue-123",taskId:"repository-checks",
     executionProfile:"github-hosted-ephemeral",requestedCommitSha:sha,checkedOutCommitSha:sha,
-    execution:{agentId:"wallet-money-tracker-agent",executionId:"exec-test-001",eventId:"evt-test-001",occurredAt:"2026-12-14T00:00:00Z",runId:null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20},
+    execution:{taskId:"repository-checks",executionId:"exec-test-001",eventId:"evt-test-001",occurredAt:"2026-12-14T00:00:00Z",runId:null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20},
     controllerCommitSha:null,runner:{os:"linux",nodeVersion:"v22"},
     startedAt:"2026-12-14T00:00:00.000Z",finishedAt:"2026-12-14T00:01:00.000Z",durationMs:60000,
     commands:[{id:"unit",argv:["npm","run","test"],logFile:"command-01.log",exitCode:0,logBytes:128,overflow:false,timedOut:false,durationMs:1000}],
