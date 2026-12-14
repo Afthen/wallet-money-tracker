@@ -23,3 +23,10 @@ test("the dedicated contract is registered in the CI source manifest", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
   assert.equal(manifest.ci.requiredFiles.includes("tests/ui-quality/prototype-removal-contract.test.js"), true);
 });
+
+test("obsolete prototype runner command and CI source registration are absent", () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
+  assert.equal(packageJson.scripts["ui-quality:prototypes"], undefined);
+  assert.equal(manifest.ci.requiredFiles.includes("scripts/ui-quality/prototypes.js"), false);
+});
