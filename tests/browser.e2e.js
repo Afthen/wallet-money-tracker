@@ -299,13 +299,11 @@ async function main() {
     });
   });
   await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
-  const browser = await firefox.launch({ headless: true });
-  await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
+  let browser;
+  let context;
+  let page;
   let devServer;
   let devContext;
-  const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
@@ -316,8 +314,13 @@ async function main() {
   };
   const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
   const endUxTask = () => page.evaluate(() => window.__uxEndTask());
-  page.on("pageerror", error => failures.push(error.message));
   try {
+    browser = await firefox.launch({ headless: true });
+    await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
+    page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    page.on("pageerror", error => failures.push(error.message));
     devServer = await startDevServer({ root, host: "localhost", port: 0 });
     devContext = await browser.newContext({ serviceWorkers: "allow" });
     const devPage = await devContext.newPage();
@@ -1197,11 +1200,17 @@ async function main() {
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
-    if (devContext) await devContext.close();
-    if (devServer) await devServer.close();
-    await context.close();
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    const cleanup = [];
+    if (devContext) cleanup.push(devContext.close());
+    if (devServer) cleanup.push(devServer.close());
+    if (context) cleanup.push(context.close());
+    if (browser) cleanup.push(browser.close());
+    cleanup.push(new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    }));
+    const cleanupResults = await Promise.allSettled(cleanup);
+    const cleanupFailure = cleanupResults.find(result => result.status === "rejected");
+    if (cleanupFailure) throw cleanupFailure.reason;
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
