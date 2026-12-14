@@ -148,7 +148,83 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
         finalState.partitions.find(item => item.displayName === "Mixed Wallet")?.type !== "mixed") {
       throw new Error("Partition lifecycle changed ledger identity, hidden state, or explicit type metadata.");
     }
+
+    const retirement = await page.evaluate(async () => {
+      const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+      const zeroCounts = () => Array(denominations.length).fill(0);
+      const makeRecord = (id, account, displayName, counts, digital, description = id) => ({
+        id,
+        date: "2026-12-14",
+        description,
+        createdAt: new Date().toISOString(),
+        entries: [{
+          account,
+          displayName,
+          counts,
+          digital,
+          amount: counts.reduce((sum, count, index) => sum + count * denominations[index], 0) + digital
+        }]
+      });
+      const registry = await WalletStorage.createPartition("Retirement Candidate", "digital");
+      const plus = makeRecord("retirement-plus", registry.account, registry.displayName, zeroCounts(), 1);
+      const minus = makeRecord("retirement-minus", registry.account, registry.displayName, zeroCounts(), -1);
+      await WalletStorage.saveTransaction(plus);
+      await WalletStorage.saveTransaction(minus);
+      await WalletStorage.retirePartition(registry.account);
+      let current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (!current?.isRetired) throw new Error("A zero-position partition with history was not explicitly retired.");
+      await WalletStorage.saveTransaction({ ...plus, description: "Metadata-only edit" });
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (!current?.isRetired) throw new Error("A metadata-only transaction edit incorrectly reactivated a retired partition.");
+      const extra = makeRecord("retirement-extra-plus", registry.account, registry.displayName, zeroCounts(), 0.5);
+      const extraReverse = makeRecord("retirement-extra-minus", registry.account, registry.displayName, zeroCounts(), -0.5);
+      await WalletStorage.saveTransaction(extra);
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (current?.isRetired) throw new Error("A genuine movement did not reactivate a retired partition.");
+      await WalletStorage.saveTransaction(extraReverse);
+      await WalletStorage.retirePartition(registry.account);
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (!current?.isRetired) throw new Error("A partition that returned to zero could not be retired again.");
+      await WalletStorage.deleteTransaction(plus.id);
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (current?.isRetired) throw new Error("Deleting a historical movement left a non-zero retired partition hidden.");
+      await WalletStorage.deleteTransaction(minus.id);
+      await WalletStorage.retirePartition(registry.account);
+      await WalletStorage.restoreDeletedTransaction(plus);
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+      if (current?.isRetired) throw new Error("Undoing a deleted movement did not reactivate a retired partition.");
+      await WalletStorage.deleteTransaction(plus.id);
+      await WalletStorage.retirePartition(registry.account);
+      current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+
+      const guardCases = [
+        { name: "Physical guard", type: "physical", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0 },
+        { name: "Digital guard", type: "digital", counts: zeroCounts(), digital: 1 },
+        { name: "Mixed net-zero guard", type: "mixed", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: -1000 }
+      ];
+      for (const [index, item] of guardCases.entries()) {
+        const partition = await WalletStorage.createPartition(item.name, item.type);
+        const record = makeRecord("retirement-guard-" + index, partition.account, partition.displayName, item.counts, item.digital);
+        await WalletStorage.saveTransaction(record);
+        let rejected = false;
+        try { await WalletStorage.retirePartition(partition.account); }
+        catch (error) {
+          rejected = /Move the remaining cash and digital balance to zero/.test(error.message);
+        }
+        const unchanged = (await WalletStorage.getPartitions()).find(value => value.account === partition.account);
+        if (!rejected || unchanged?.isRetired) throw new Error(item.name + " was retired despite a non-zero ledger position.");
+        await WalletStorage.deleteTransaction(record.id);
+        await WalletStorage.retirePartition(partition.account);
+      }
+      return {
+        retiredHistoryPreserved: current?.isRetired === true,
+        transactionCount: await WalletStorage.getTransactionCount(),
+        partitionCount: (await WalletStorage.getPartitions()).length
+      };
+    });
+    if (!retirement.retiredHistoryPreserved) throw new Error("Retired partition history did not remain discoverable.");
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
+
   } finally {
     await context.close();
   }

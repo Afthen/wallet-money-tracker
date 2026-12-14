@@ -313,7 +313,8 @@ var WalletStorage;
                             account,
                             displayName: displayNames.get(account) || media.displayName || account,
                             type,
-                            isHidden: false
+                            isHidden: false,
+                            isRetired: false
                         });
                     }
                 }
@@ -471,7 +472,13 @@ var WalletStorage;
     function getPartitions() {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(PARTITIONS, "readonly").objectStore(PARTITIONS).getAll();
-            request.onsuccess = () => resolve((request.result || []).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.account.localeCompare(b.account)));
+            request.onsuccess = () => {
+                const partitions = (request.result || []).map(partition => ({
+                    ...partition,
+                    isRetired: Boolean(partition.isRetired)
+                }));
+                resolve(partitions.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.account.localeCompare(b.account)));
+            };
             request.onerror = () => reject(request.error);
         });
     }
@@ -480,13 +487,55 @@ var WalletStorage;
         if (type !== "physical" && type !== "digital" && type !== "mixed")
             return Promise.reject(new Error("Choose a valid partition type."));
         const validated = WalletDomain.validatePartitionName(name);
-        const partition = { ...validated, type, isHidden: false };
+        const partition = { ...validated, type, isHidden: false, isRetired: false };
         const tx = requireDatabase().transaction(PARTITIONS, "readwrite");
         const completion = transactionCompletion(tx, "Could not create partition.", "Partition creation was interrupted.");
         tx.objectStore(PARTITIONS).add(partition);
         return completion.then(() => partition);
     }
     WalletStorage.createPartition = createPartition;
+    function retirePartition(account) {
+        const tx = requireDatabase().transaction([PARTITIONS, ACCOUNT_SUMMARIES], "readwrite");
+        const partitions = tx.objectStore(PARTITIONS);
+        let retired;
+        let failure;
+        const completion = new Promise((resolve, reject) => {
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => { };
+            tx.onabort = () => reject(failure || tx.error || new Error("Could not retire partition."));
+        });
+        const request = partitions.get(account);
+        request.onsuccess = () => {
+            const current = request.result;
+            if (!current) {
+                failure = new Error("Partition not found.");
+                tx.abort();
+                return;
+            }
+            const summaryRequest = tx.objectStore(ACCOUNT_SUMMARIES).get(account);
+            summaryRequest.onsuccess = () => {
+                const summary = summaryRequest.result;
+                const hasCash = Boolean(summary?.counts.some(count => Number(count) !== 0));
+                const hasDigital = Number(summary?.digitalCents ?? 0) !== 0;
+                if (hasCash || hasDigital) {
+                    failure = new Error("Move the remaining cash and digital balance to zero before retiring this partition.");
+                    tx.abort();
+                    return;
+                }
+                current.isRetired = true;
+                partitions.put(current);
+                retired = { ...current, isRetired: true };
+            };
+            summaryRequest.onerror = () => tx.abort();
+        };
+        request.onerror = () => tx.abort();
+        return completion.then(() => {
+            if (!retired)
+                throw new Error("Partition retirement did not complete.");
+            return retired;
+        });
+    }
+    WalletStorage.retirePartition = retirePartition;
     function updatePartition(account, changes) {
         const tx = requireDatabase().transaction([PARTITIONS, ACCOUNT_SUMMARIES], "readwrite");
         const partitions = tx.objectStore(PARTITIONS);
@@ -528,7 +577,7 @@ var WalletStorage;
             });
             if (!result)
                 throw new Error("Partition no longer exists.");
-            return result;
+            return { ...result, isRetired: Boolean(result.isRetired) };
         });
     }
     WalletStorage.updatePartition = updatePartition;
@@ -615,8 +664,53 @@ var WalletStorage;
         return { records, total };
     }
     WalletStorage.getTransactionsByDateRange = getTransactionsByDateRange;
+    function reactivateRetiredPartitionsForMovement(tx, item, deltas) {
+        const accountsInItem = new Set(item.entries.map(entry => WalletDomain.canonicalPartitionKey(entry.account)));
+        const partitions = tx.objectStore(PARTITIONS);
+        for (const [account, delta] of deltas) {
+            const hasPositionChange = delta.counts.some(count => count !== 0) || delta.digitalCents !== 0;
+            if (!accountsInItem.has(account) || !hasPositionChange)
+                continue;
+            const request = partitions.get(account);
+            request.onsuccess = () => {
+                const partition = request.result;
+                if (partition?.isRetired) {
+                    partition.isRetired = false;
+                    partitions.put(partition);
+                }
+            };
+            request.onerror = () => tx.abort();
+        }
+    }
+    function unretirePartitionsWithNonZeroPosition(tx, deltas) {
+        const partitions = tx.objectStore(PARTITIONS);
+        const summaries = tx.objectStore(ACCOUNT_SUMMARIES);
+        for (const [account, delta] of deltas) {
+            const hasPositionChange = delta.counts.some(count => count !== 0) || delta.digitalCents !== 0;
+            if (!hasPositionChange)
+                continue;
+            const partitionRequest = partitions.get(account);
+            partitionRequest.onsuccess = () => {
+                const partition = partitionRequest.result;
+                if (!partition?.isRetired)
+                    return;
+                const summaryRequest = summaries.get(account);
+                summaryRequest.onsuccess = () => {
+                    const summary = summaryRequest.result;
+                    const hasCash = delta.counts.some((count, index) => Number(summary?.counts[index] ?? 0) + count !== 0);
+                    const hasDigital = Number(summary?.digitalCents ?? 0) + delta.digitalCents !== 0;
+                    if (hasCash || hasDigital) {
+                        partition.isRetired = false;
+                        partitions.put(partition);
+                    }
+                };
+                summaryRequest.onerror = () => tx.abort();
+            };
+            partitionRequest.onerror = () => tx.abort();
+        }
+    }
     function saveTransaction(item) {
-        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
+        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
         const transactions = tx.objectStore(STORE);
         const request = transactions.get(item.id);
         request.onsuccess = () => {
@@ -633,6 +727,7 @@ var WalletStorage;
             }
             transactions.put(withIndexes(item));
             writeSummaryDeltas(tx, deltas);
+            reactivateRetiredPartitionsForMovement(tx, item, deltas);
             if (!previous)
                 adjustTransactionCount(tx, 1);
             updateHasHistoricalData(tx, [item]);
@@ -642,7 +737,7 @@ var WalletStorage;
     }
     WalletStorage.saveTransaction = saveTransaction;
     function restoreDeletedTransaction(item) {
-        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
+        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
         const transactions = tx.objectStore(STORE);
         const request = transactions.get(item.id);
         request.onsuccess = () => {
@@ -660,6 +755,7 @@ var WalletStorage;
             }
             transactions.add(withIndexes(item));
             writeSummaryDeltas(tx, deltas);
+            reactivateRetiredPartitionsForMovement(tx, item, deltas);
             adjustTransactionCount(tx, 1);
             updateHasHistoricalData(tx, [item]);
         };
@@ -668,7 +764,7 @@ var WalletStorage;
     }
     WalletStorage.restoreDeletedTransaction = restoreDeletedTransaction;
     function deleteTransaction(id) {
-        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META], "readwrite");
+        const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
         const transactions = tx.objectStore(STORE);
         const request = transactions.get(id);
         request.onsuccess = () => {
@@ -685,6 +781,7 @@ var WalletStorage;
             }
             transactions.delete(id);
             writeSummaryDeltas(tx, deltas);
+            unretirePartitionsWithNonZeroPosition(tx, deltas);
             adjustTransactionCount(tx, -1);
         };
         request.onerror = () => tx.abort();

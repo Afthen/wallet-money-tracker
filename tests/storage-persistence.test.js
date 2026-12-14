@@ -110,3 +110,24 @@ test("partition registry exposes explicit create, read, and guarded metadata upd
   assert.match(storageSource, /nextType === "digital" && hasCash/);
   assert.match(storageSource, /PARTITIONS, ACCOUNT_SUMMARIES/);
 });
+
+test("partition retirement is zero-position guarded and keeps registry metadata distinct from visibility", () => {
+  for (const contract of [
+    "isRetired: boolean",
+    "export function retirePartition(account: string)",
+    "current.isRetired = true",
+    "summary?.counts.some(count => Number(count) !== 0)",
+    "summary?.digitalCents",
+    "Move the remaining cash and digital balance to zero",
+    "reactivateRetiredPartitionsForMovement",
+    "unretirePartitionsWithNonZeroPosition",
+    "STORE, ACCOUNT_SUMMARIES, META, PARTITIONS"
+  ]) assert.ok(storageSource.includes(contract), "missing storage contract: " + contract);
+  assert.ok(source.includes("WalletStorage.retirePartition = retirePartition"));
+});
+
+test("retired metadata defaults to false for pre-existing v4 records", () => {
+  assert.ok(storageSource.includes("isRetired: Boolean(partition.isRetired)"));
+  assert.ok(storageSource.includes("isRetired: false"));
+  assert.ok(storageSource.includes("const DB_VERSION = 4;"));
+});
