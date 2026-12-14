@@ -146,12 +146,19 @@ function normalizeCommitRecord(record) {
 async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
   if (!rest || !rest.actions || typeof rest.actions.getWorkflowRun !== "function") throw new TypeError("A REST Actions client is required to capture workflow runs.");
   const ids = new Set();
+  const requestedAttempts = new Map();
   for (const issue of issues) {
     const parsed = parseTaskMetadata(issue.body);
     const checks = parsed.metadata && parsed.metadata.integration && parsed.metadata.integration.checks;
     if (!Array.isArray(checks)) continue;
     for (const check of checks) {
-      if (check && Number.isInteger(check.runId) && check.runId > 0) ids.add(check.runId);
+      if (check && Number.isInteger(check.runId) && check.runId > 0) {
+        ids.add(check.runId);
+        if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
+          if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
+          requestedAttempts.get(check.runId).add(check.runAttempt);
+        }
+      }
     }
   }
   for (const record of [...issues, ...pullRequests]) {
@@ -175,6 +182,24 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
       const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
       const run = response && response.data;
       if (!run || Number(run.id) !== id) throw new Error("workflow run response did not match requested run ID");
+      const attempts = [];
+      for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
+        if (typeof rest.actions.getWorkflowRunAttempt !== "function") throw new TypeError("A REST Actions client with getWorkflowRunAttempt is required for explicit runAttempt evidence.");
+        const attemptResponse = await rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: id, attempt_number: attemptNumber });
+        const attempt = attemptResponse && attemptResponse.data;
+        if (!attempt || Number(attempt.id) !== id || Number(attempt.run_attempt) !== attemptNumber) throw new Error("workflow run attempt response did not match requested run ID/attempt");
+        attempts.push({
+          runAttempt: attemptNumber,
+          name: attempt.name || run.name || null,
+          event: attempt.event || run.event || null,
+          headSha: attempt.head_sha || null,
+          status: attempt.status || null,
+          conclusion: attempt.conclusion || null,
+          createdAt: attempt.created_at || null,
+          updatedAt: attempt.updated_at || null,
+          pullRequests: Array.isArray(attempt.pull_requests) ? attempt.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+        });
+      }
       runs.push({
         id,
         name: run.name || null,
@@ -185,6 +210,7 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
         createdAt: run.created_at || null,
         updatedAt: run.updated_at || null,
         runAttempt: Number.isInteger(run.run_attempt) ? run.run_attempt : null,
+        attempts,
         workflowId: Number.isInteger(run.workflow_id) ? run.workflow_id : null,
         actorLogin: run.actor && run.actor.login ? run.actor.login : null,
         triggeringActorLogin: run.triggering_actor && run.triggering_actor.login ? run.triggering_actor.login : null,
