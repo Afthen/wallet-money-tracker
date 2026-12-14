@@ -6,12 +6,13 @@ The **Agent development workspace** workflow is a manually dispatched, ephemeral
 
 1. Open **Actions → Agent development workspace → Run workflow**.
 2. Enter the exact 40- or 64-character commit SHA to inspect.
-3. Select one repository-defined task:
+3. Select the `github-hosted-ephemeral` execution profile (the initial runner backend).
+4. Select one repository-defined task:
    - `repository-checks`: Node regression and repository-contract validation.
    - `browser-e2e`: Chromium browser E2E.
    - `full-verification`: generated TypeScript build, strict typecheck, Node regression, repository validation, and Chromium E2E.
-4. Start the workflow. The workflow checks out the requested SHA into an isolated `workspace/` directory and independently confirms that `HEAD` equals the requested SHA before running any task.
-5. Download the `agent-workspace-<run>-<attempt>` artifact from the completed run. It contains `result.json` and one bounded log per executed command.
+5. Start the workflow. The workflow checks out the requested SHA into an isolated `workspace/` directory and independently confirms that `HEAD` equals the requested SHA before running any task.
+6. Download the `agent-workspace-<run>-<attempt>` artifact from the completed run. It contains `result.json` and one bounded log per executed command.
 
 The workflow accepts no command strings, arbitrary paths, scripts, or environment overrides. Task IDs map to committed definitions in `scripts/agent-workspace/tasks.json`; the executor accepts only `npm run <script>` entries from those definitions. Add a new task by changing that reviewed file and its tests—not by widening dispatch inputs.
 
