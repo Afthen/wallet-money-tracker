@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
@@ -13,6 +14,7 @@ const {
 const {execute, collectPatch, copyEvidence} = require("../../scripts/agent-workspace/execute");
 const {finalize} = require("../../scripts/agent-workspace/finalize");
 const {MANIFEST_NAME,createManifest,writeManifest,verifyManifest} = require("../../scripts/agent-workspace/artifact-manifest");
+const {verifyArtifact} = require("../../scripts/agent-workspace/verify-artifact");
 
 function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -326,5 +328,139 @@ test("rejects unsafe, duplicate, unsorted, and malformed manifest entries", () =
     assert.throws(()=>verifyManifest(root,{...base,unexpected:true}),/schema/);
   } finally {
     fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
+
+function writeIndependentArtifactFixture(root, files) {
+  const entries = [];
+  for (const [relative, content] of Object.entries(files).sort(([a],[b])=>a.localeCompare(b))) {
+    const target = path.join(root,...relative.split("/"));
+    fs.mkdirSync(path.dirname(target),{recursive:true});
+    fs.writeFileSync(target,content);
+    const bytes = Buffer.from(content);
+    entries.push({path:relative,size:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")});
+  }
+  fs.writeFileSync(path.join(root,"SHA256SUMS.json"),JSON.stringify({schemaVersion:1,algorithm:"sha256",files:entries},null,2)+"\n");
+}
+
+function createArtifactArchive(directory) {
+  const archive = path.join(directory,"artifact.zip");
+  fs.writeFileSync(archive,"synthetic zip container bytes");
+  const digest = crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
+  return {archive,digest};
+}
+
+test("independently verifies the extracted manifest and GitHub ZIP digest", async () => {
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"request.json":"{}","evidence/report.txt":"synthetic evidence","result.json":"{\"status\":\"success\"}"});
+    const {archive,digest} = createArtifactArchive(output);
+    const result = await verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:"sha256:"+digest});
+    assert.deepEqual(result,{ok:true,manifestSchemaVersion:1,fileCount:3,archiveSha256:digest,archiveSize:Buffer.byteLength("synthetic zip container bytes")});
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+test("rejects an outer ZIP digest that differs from GitHub artifact metadata", async () => {
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"synthetic"});
+    const {archive} = createArtifactArchive(output);
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:"0".repeat(64)}),/GitHub artifact API digest/);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+test("rejects modified bytes, missing files, and unlisted files", async () => {
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"original"});
+    const {archive,digest} = createArtifactArchive(output);
+    fs.writeFileSync(path.join(root,"result.json"),"tampered");
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/mismatch/);
+    writeIndependentArtifactFixture(root,{"result.json":"original"});
+    fs.rmSync(path.join(root,"result.json"));
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/inventory/);
+    writeIndependentArtifactFixture(root,{"result.json":"original"});
+    fs.writeFileSync(path.join(root,"extra.log"),"unlisted");
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/inventory/);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+test("rejects malformed manifests and unsafe paths independently of the generator", async () => {
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"synthetic"});
+    const {archive,digest} = createArtifactArchive(output);
+    const manifestPath = path.join(root,"SHA256SUMS.json");
+    const valid = JSON.parse(fs.readFileSync(manifestPath,"utf8"));
+    const badSize = {...valid,files:[{...valid.files[0],size:valid.files[0].size+1}]};
+    fs.writeFileSync(manifestPath,JSON.stringify(badSize));
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/mismatch/);
+    fs.writeFileSync(manifestPath,JSON.stringify(valid));
+    for (const bad of [
+      {...valid,unexpected:true},
+      {...valid,files:[{...valid.files[0],path:"../escape"}]},
+      {...valid,files:[{...valid.files[0],path:"C:/escape"}]},
+      {...valid,files:[{...valid.files[0],path:"bad\\u0001name"}]},
+      {...valid,files:[valid.files[0],valid.files[0]]},
+      {...valid,files:[{...valid.files[0],sha256:"bad"}]}
+    ]) {
+      fs.writeFileSync(manifestPath,JSON.stringify(bad));
+      await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}));
+    }
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+test("rejects symbolic links in extracted artifacts and a symlinked ZIP", async () => {
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const outside = temporaryDirectory("agent-workspace-consumer-outside-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"synthetic"});
+    const {archive,digest} = createArtifactArchive(output);
+    fs.writeFileSync(path.join(outside,"secret.txt"),"synthetic");
+    fs.symlinkSync(path.join(outside,"secret.txt"),path.join(root,"linked.txt"));
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/symbolic link/);
+    fs.unlinkSync(path.join(root,"linked.txt"));
+    const linkedArchive = path.join(output,"linked.zip");
+    fs.symlinkSync(archive,linkedArchive);
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:linkedArchive,expectedArchiveSha256:digest}),/regular file/);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(outside,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
+  }
+});
+
+
+test("rejects non-regular filesystem entries in extracted artifacts", async () => {
+  if (process.platform === "win32") return;
+  const root = temporaryDirectory("agent-workspace-consumer-");
+  const output = temporaryDirectory("agent-workspace-consumer-zip-");
+  try {
+    writeIndependentArtifactFixture(root,{"result.json":"synthetic"});
+    const {archive,digest} = createArtifactArchive(output);
+    const fifo = path.join(root,"unexpected-pipe");
+    execFileSync("mkfifo",[fifo]);
+    await assert.rejects(()=>verifyArtifact({artifactDirectory:root,archivePath:archive,expectedArchiveSha256:digest}),/non-regular entry/);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(output,{recursive:true,force:true});
   }
 });
