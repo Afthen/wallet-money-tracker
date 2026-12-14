@@ -536,6 +536,31 @@ var WalletStorage;
         });
     }
     WalletStorage.retirePartition = retirePartition;
+    function reactivatePartition(account) {
+        const tx = requireDatabase().transaction(PARTITIONS, "readwrite");
+        const store = tx.objectStore(PARTITIONS);
+        let result;
+        let failure;
+        const completion = new Promise((resolve, reject) => {
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error("Could not reactivate partition."));
+            tx.onabort = () => reject(failure || tx.error || new Error("Partition reactivation was interrupted."));
+        });
+        const request = store.get(account);
+        request.onsuccess = () => {
+            const current = request.result;
+            if (!current) { failure = new Error("Partition not found."); tx.abort(); return; }
+            current.isRetired = false;
+            store.put(current);
+            result = { ...current, isRetired: false };
+        };
+        request.onerror = () => tx.abort();
+        return completion.then(() => {
+            if (!result) throw new Error("Partition reactivation did not complete.");
+            return result;
+        });
+    }
+    WalletStorage.reactivatePartition = reactivatePartition;
     function updatePartition(account, changes) {
         const tx = requireDatabase().transaction([PARTITIONS, ACCOUNT_SUMMARIES], "readwrite");
         const partitions = tx.objectStore(PARTITIONS);
@@ -664,20 +689,29 @@ var WalletStorage;
         return { records, total };
     }
     WalletStorage.getTransactionsByDateRange = getTransactionsByDateRange;
-    function reactivateRetiredPartitionsForMovement(tx, item, deltas) {
-        const accountsInItem = new Set(item.entries.map(entry => WalletDomain.canonicalPartitionKey(entry.account)));
+    function movementSignaturesByAccount(record) {
+        const signatures = new Map();
+        for (const entry of record?.entries || []) {
+            const account = WalletDomain.canonicalPartitionKey(entry.account);
+            const counts = Array.from({ length: 9 }, (_, index) => Number(entry.counts[index] ?? 0));
+            const digitalCents = Math.round(Number(entry.digital ?? 0) * 100);
+            if (digitalCents === 0 && counts.every(count => count === 0)) continue;
+            const values = signatures.get(account) || [];
+            values.push(counts.join(",") + "|" + digitalCents);
+            signatures.set(account, values);
+        }
+        return new Map([...signatures].map(([account, values]) => [account, values.sort().join(";")]));
+    }
+    function reactivateRetiredPartitionsForMovement(tx, previous, next) {
+        const before = movementSignaturesByAccount(previous);
+        const after = movementSignaturesByAccount(next);
         const partitions = tx.objectStore(PARTITIONS);
-        for (const [account, delta] of deltas) {
-            const hasPositionChange = delta.counts.some(count => count !== 0) || delta.digitalCents !== 0;
-            if (!accountsInItem.has(account) || !hasPositionChange)
-                continue;
+        for (const [account, signature] of after) {
+            if (!signature || signature === before.get(account)) continue;
             const request = partitions.get(account);
             request.onsuccess = () => {
                 const partition = request.result;
-                if (partition?.isRetired) {
-                    partition.isRetired = false;
-                    partitions.put(partition);
-                }
+                if (partition?.isRetired === true) { partition.isRetired = false; partitions.put(partition); }
             };
             request.onerror = () => tx.abort();
         }
@@ -686,20 +720,15 @@ var WalletStorage;
         const partitions = tx.objectStore(PARTITIONS);
         const summaries = tx.objectStore(ACCOUNT_SUMMARIES);
         for (const [account, delta] of deltas) {
-            const hasPositionChange = delta.counts.some(count => count !== 0) || delta.digitalCents !== 0;
-            if (!hasPositionChange)
-                continue;
+            if (delta.counts.every(count => count === 0) && delta.digitalCents === 0) continue;
             const partitionRequest = partitions.get(account);
             partitionRequest.onsuccess = () => {
                 const partition = partitionRequest.result;
-                if (!partition?.isRetired)
-                    return;
+                if (partition?.isRetired !== true) return;
                 const summaryRequest = summaries.get(account);
                 summaryRequest.onsuccess = () => {
                     const summary = summaryRequest.result;
-                    const hasCash = delta.counts.some((count, index) => Number(summary?.counts[index] ?? 0) + count !== 0);
-                    const hasDigital = Number(summary?.digitalCents ?? 0) + delta.digitalCents !== 0;
-                    if (hasCash || hasDigital) {
+                    if (summary?.counts.some(count => Number(count) !== 0) || Number(summary?.digitalCents ?? 0) !== 0) {
                         partition.isRetired = false;
                         partitions.put(partition);
                     }
@@ -727,7 +756,8 @@ var WalletStorage;
             }
             transactions.put(withIndexes(item));
             writeSummaryDeltas(tx, deltas);
-            reactivateRetiredPartitionsForMovement(tx, item, deltas);
+            reactivateRetiredPartitionsForMovement(tx, previous, item);
+            unretirePartitionsWithNonZeroPosition(tx, deltas);
             if (!previous)
                 adjustTransactionCount(tx, 1);
             updateHasHistoricalData(tx, [item]);
@@ -755,7 +785,8 @@ var WalletStorage;
             }
             transactions.add(withIndexes(item));
             writeSummaryDeltas(tx, deltas);
-            reactivateRetiredPartitionsForMovement(tx, item, deltas);
+            reactivateRetiredPartitionsForMovement(tx, undefined, item);
+            unretirePartitionsWithNonZeroPosition(tx, deltas);
             adjustTransactionCount(tx, 1);
             updateHasHistoricalData(tx, [item]);
         };
