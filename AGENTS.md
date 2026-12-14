@@ -143,6 +143,14 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 - Resolve ordinary engineering decisions autonomously. Ask the owner only when a genuine product decision, material user-facing trade-off, missing requirement, unavailable capability, or explicit approval gate prevents safe progress.
 - Stop only when the intended outcome is achieved and no further in-scope executable work remains, or when all remaining work is specifically blocked or intentionally deferred with a documented reason. A status update is never a substitute for execution.
 
+### 10.2.1 Productive use of unavoidable wait time
+
+- When the current task is waiting on an external dependency or an operation that cannot be usefully advanced until a result arrives (for example, CI execution, a remote API operation, or a required review), use the available interval to make concrete progress on the highest-value independent work that is already within the owner's objectives, repository scope, and delegated authority.
+- Keep the primary task's critical path moving: prepare the next bounded step, inspect relevant evidence, or work on a disjoint task/write set. Resume the primary task promptly when its dependency clears.
+- Independent work must respect M-08/E-18 concurrency, explicit write-set reservations, shared-resource collision controls, and serialized integration. Do not parallelize conflicting mutations or bypass verification and approval gates.
+- Do not manufacture work, silently expand priorities, or incur context-switching overhead greater than the expected benefit. If no worthwhile independent work is available, use the interval for a single purposeful diagnostic or planning step rather than repeated status polling.
+- Repeated polling, API retries without a diagnosed reason, administrative churn, and mandatory housekeeping are not substitutes for independent engineering progress and must not be reported as additional development output. Poll only at useful intervals and batch independent checks where practical.
+
 ### 10.3 One canonical development line
 - Maintain exactly one canonical, authoritative development branch for the product: `main`. There must not be competing long-lived trunks, alternate canonical branches, or parallel product histories treated as equally authoritative.
 - Use isolated, short-lived feature or task branches and reviewable PRs for work, as required by the branch-isolation protocol. These are temporary workspaces, not additional canonical branches. Integrate completed work back into `main` through the required review and verification gates.
