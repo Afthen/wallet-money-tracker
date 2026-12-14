@@ -185,7 +185,7 @@ function validateWorkflowEvidence(snapshot, errors) {
       }
     }
   }
-  return { checked, runs: runs.size };
+  return { checked, runs: runs.size, runMap: runs };
 }
 
 function validateAgentEventSnapshot(snapshot) {
@@ -203,13 +203,14 @@ function validateAgentEventSnapshot(snapshot) {
   catch (error) { errors.push(error.message); return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors }; }
 
   const seenEventIds = new Map();
+  const eventRecords = [];
   let issuesChecked = 0, pullRequestsChecked = 0, commitsChecked = 0;
   for (const issue of snapshot.issues) {
     const authored = isAssistantAuthored(issue);
     const createdAfterActivation = typeof issue.createdAt === "string" && Date.parse(issue.createdAt) > Date.parse(effectiveAt);
     if (!authored && !issue.body?.includes(EVENT_START) && !issue.body?.includes(EVENT_END)) continue;
     const metadata = validateEventBody(issue, "issue #" + issue.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
-    if (metadata) issuesChecked += 1;
+    if (metadata) { issuesChecked += 1; eventRecords.push({ source: "issue #" + issue.number, record: issue, metadata }); }
   }
 
   for (const pr of snapshot.pullRequests) {
@@ -217,7 +218,7 @@ function validateAgentEventSnapshot(snapshot) {
     const createdAfterActivation = typeof pr.createdAt === "string" && Date.parse(pr.createdAt) > Date.parse(effectiveAt);
     if (!authored && !pr.body?.includes(EVENT_START) && !pr.body?.includes(EVENT_END)) continue;
     const eventMetadata = validateEventBody(pr, "PR #" + pr.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
-    if (eventMetadata) pullRequestsChecked += 1;
+    if (eventMetadata) { pullRequestsChecked += 1; eventRecords.push({ source: "PR #" + pr.number, record: pr, metadata: eventMetadata }); }
 
     const commits = Array.isArray(pr.commits) ? pr.commits : [];
     if (authored && commits.length === 0) errors.push("assistant-authored PR #" + pr.number + " has no source-native commit inventory");
@@ -236,7 +237,13 @@ function validateAgentEventSnapshot(snapshot) {
       catch (error) { errors.push("PR #" + pr.number + " commit " + commit.sha + " has an invalid timestamp: " + error.message); continue; }
       if (commit.message && /^Agent-Id\s*:/im.test(commit.message)) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
       const parsed = parseCommitTrailers(commit.message);
-      if (parsed.hasAny) validateCommitMetadata(commit, "PR #" + pr.number + " commit " + commit.sha, seenEventIds, errors, false);
+      if (parsed.hasAny) {
+        const metadata = validateCommitMetadata(commit, "PR #" + pr.number + " commit " + commit.sha, seenEventIds, errors, false);
+        if (metadata) {
+          eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata });
+          if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " commit " + commit.sha + " event Occurred-At predates M-11 activation");
+        }
+      }
     }
 
     const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
@@ -245,7 +252,11 @@ function validateAgentEventSnapshot(snapshot) {
         errors.push("assistant-authored PR #" + pr.number + " merged after M-11 activation without a retrievable merge commit");
       } else {
         if (pr.mergeCommit.sha !== pr.mergeCommitSha) errors.push("PR #" + pr.number + " merge commit SHA does not match its source-native PR mergeCommitSha");
-        validateCommitMetadata(pr.mergeCommit, "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, seenEventIds, errors, true);
+        const metadata = validateCommitMetadata(pr.mergeCommit, "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, seenEventIds, errors, true);
+        if (metadata) {
+          eventRecords.push({ source: "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, record: pr.mergeCommit, metadata });
+          if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " merge commit event Occurred-At predates M-11 activation");
+        }
         if (pr.mergeCommit.committedAt && Date.parse(pr.mergeCommit.committedAt) < Date.parse(effectiveAt)) {
           errors.push("PR #" + pr.number + " merge commit predates the M-11 activation boundary");
         }
@@ -257,6 +268,24 @@ function validateAgentEventSnapshot(snapshot) {
   }
 
   const workflow = validateWorkflowEvidence(snapshot, errors);
+  for (const event of eventRecords) {
+    const runId = event.metadata.runId;
+    if (runId === null) continue;
+    if (typeof runId !== "string" || !/^[0-9]+$/.test(runId)) {
+      errors.push(event.source + " has a non-numeric external runId");
+      continue;
+    }
+    const run = workflow.runMap.get(Number(runId));
+    if (!run || run.unavailable) {
+      errors.push(event.source + " references missing workflow run #" + runId);
+      continue;
+    }
+    if (run.createdAt && Date.parse(event.metadata.occurredAt) < Date.parse(run.createdAt)) errors.push(event.source + " occurredAt predates workflow run #" + runId);
+    if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
+    if (event.record && event.record.number && run.pullRequests && run.pullRequests.length && event.source.startsWith("PR #") && !run.pullRequests.includes(event.record.number)) {
+      errors.push(event.source + " runId does not link back to its pull request");
+    }
+  }
   return {
     ok: errors.length === 0,
     effectiveAt,
@@ -265,6 +294,7 @@ function validateAgentEventSnapshot(snapshot) {
     commitsChecked,
     workflowChecksChecked: workflow.checked,
     workflowRunsChecked: workflow.runs,
+    eventRunIdsChecked: eventRecords.filter(event => event.metadata.runId !== null).length,
     errors
   };
 }
