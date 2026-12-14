@@ -66,3 +66,7 @@ test("rejects malformed browser input values and unsupported keyboard keys",()=>
 test("redacts query strings and fragments from browser exception diagnostics",()=>{
  assert.equal(safeMessage("page failed at https://example.test/private?token=secret#account"),"page failed at https://example.test/private");
 });
+
+test("external request diagnostics expose only the origin, not path or query data",()=>{
+ assert.equal(safeUrl("https://outside.example/private/path?token=secret#fragment",{originOnly:true}),"https://outside.example");
+});
