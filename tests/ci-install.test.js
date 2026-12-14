@@ -141,7 +141,10 @@ test("Firefox E2E server cleanup runs even when browser launch fails", () => {
   const browserE2E = fs.readFileSync(path.join(__dirname, "..", "tests", "browser.e2e.js"), "utf8");
   const partitionE2E = fs.readFileSync(path.join(__dirname, "..", "tests", "partition-management.e2e.js"), "utf8");
   assert.ok(browserE2E.includes("let browser;"));
-  assert.ok(browserE2E.includes("if (browser) cleanup.push(browser.close());"));
+  assert.ok(browserE2E.includes("if (context) cleanup.push(context.close());"));
+  assert.ok(browserE2E.includes("const cleanupResults = await Promise.allSettled(cleanup);"));
+  assert.ok(browserE2E.includes("if (browser) await browser.close();"));
+  assert.ok(browserE2E.indexOf("await Promise.allSettled(cleanup)") < browserE2E.indexOf("if (browser) await browser.close();"));
   assert.ok(browserE2E.includes("server.close(error => error ? reject(error) : resolve())"));
   assert.ok(partitionE2E.includes("if (browser) await browser.close();"));
   assert.ok(partitionE2E.includes("server.close(error => error ? reject(error) : resolve())"));
