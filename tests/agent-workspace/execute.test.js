@@ -10,7 +10,7 @@ const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand
 } = require("../../scripts/agent-workspace/execute-runtime");
-const {execute} = require("../../scripts/agent-workspace/execute");
+const {execute, collectPatch, copyEvidence} = require("../../scripts/agent-workspace/execute");
 const {finalize} = require("../../scripts/agent-workspace/finalize");
 
 function temporaryDirectory(prefix) {
@@ -126,6 +126,18 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     fs.rmSync(root,{recursive:true,force:true});
     fs.rmSync(output,{recursive:true,force:true});
   }
+});
+
+test("refuses evidence paths that traverse a symlinked parent", () => {
+  const root = temporaryDirectory("agent-workspace-evidence-");
+  const outside = temporaryDirectory("agent-workspace-outside-");
+  const output = temporaryDirectory("agent-workspace-evidence-output-");
+  fs.writeFileSync(path.join(outside, "secret.txt"), "not evidence");
+  fs.symlinkSync(outside, path.join(root, "artifacts"), "dir");
+  assert.throws(() => copyEvidence(root, output, ["artifacts/ui-quality"]), /symbolic link/);
+  fs.rmSync(root, {recursive:true,force:true});
+  fs.rmSync(outside, {recursive:true,force:true});
+  fs.rmSync(output, {recursive:true,force:true});
 });
 
 test("returns declared generated outputs together with requested source edits", () => {
