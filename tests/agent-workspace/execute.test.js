@@ -61,6 +61,11 @@ test("accepts only the declared ephemeral runner backend", () => {
   for (const value of ["persistent-vm", "../runner", "", null]) assert.throws(() => validateExecutionProfile(value));
 });
 
+test("UI quality tooling installation suppresses package lifecycle scripts", () => {
+  const installer = fs.readFileSync(path.join(__dirname, "../../scripts/ui-quality/install-tools.js"), "utf8");
+  assert.ok(installer.includes("\"--ignore-scripts\""));
+});
+
 test("subprocess environment excludes GitHub and Actions credentials", () => {
   const previous = {PATH:process.env.PATH,HOME:process.env.HOME,GITHUB_TOKEN:process.env.GITHUB_TOKEN,ACTIONS_RUNTIME_TOKEN:process.env.ACTIONS_RUNTIME_TOKEN};
   process.env.GITHUB_TOKEN = "must-not-pass";
