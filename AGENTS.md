@@ -91,23 +91,23 @@ D-04 — Android-first responsive PWA behavior
 - Tooling must preserve all inherited safety and authority boundaries: do not introduce secrets, weaken security checks, bypass required validation, perform destructive actions without authorization, or edit protected governance/workflow files without the applicable owner approval.
 - When a feature task exposes a repeatable manual check, consider converting it into an automated test or validator so future changes inherit the safeguard.
 
-## 9. Agent-native repository design
+## 9. Work-centric repository design
 
-**Primary engineering consumer:** autonomous coding agents. Agents are the sole repository developers and maintainers. The owner supplies product goals, constraints, and decisions, and consumes the finished application; the owner is not expected to read source code, navigate repository internals, review implementation diffs, or manually operate development workflows.
+**Primary organizing unit:** durable work with an explicit beneficiary, outcome, scope, owner, dependencies, write set, evidence, and completion criteria. Organize the repository and its engineering system around making that work discoverable, executable, verifiable, recoverable, and integrable. Humans and capable execution agents are supported participants in the work; neither a particular agent identity nor an agent-specific workflow is the repository's organizing principle. The owner supplies product goals, constraints, and decisions and consumes the finished application; routine implementation details remain within delegated execution authority.
 
-### 9.1 Optimize the repository for agents
-- Optimize repository structure and engineering workflows for reliable agent discovery, execution, modification, diagnosis, and verification—not for human browsing or presentation.
-- Prefer explicit machine-readable contracts, schemas, manifests, dependency maps, structured task records, executable specifications, and deterministic interfaces wherever they improve correctness or reduce agent context and iteration cost.
+### 9.1 Optimize the repository for reliable task execution
+- Optimize repository structure and engineering workflows for reliable task discovery, planning, execution, modification, diagnosis, verification, and recovery across supported human and automated workflows.
+- Prefer explicit machine-readable contracts, schemas, manifests, dependency maps, structured task records, executable specifications, and deterministic interfaces wherever they improve correctness, traceability, reproducibility, or reduce context and iteration cost.
 - Use the root `agent-repo.json` as the machine-readable operational map for canonical npm commands, generated TypeScript source/config/output relationships, and verification layers. Run `npm run validate:agent` when changing repository tooling or these declarations. Keep policy in `AGENTS.md`/`CORE_RULES.md`; keep `AGENTS.index.json` dedicated to nested policy-contract registration.
 - Prefer code and tests that expose clear boundaries, invariants, state transitions, side effects, and failure modes. Favor small independently verifiable units and predictable commands over implicit conventions.
-- Make routine setup, build, generation, validation, testing, diagnostics, and maintenance executable through stable scripts or APIs. Agents should not need to infer undocumented command sequences or manually inspect output to decide whether a task succeeded.
+- Make routine setup, build, generation, validation, testing, diagnostics, and maintenance executable through stable scripts or APIs. Every task execution should have explicit commands, expected evidence, failure handling, and recovery steps rather than relying on undocumented sequences or subjective success claims.
 - Make generated artifacts reproducible and compiler-/tool-verified. Record provenance and freshness mechanically where feasible.
 - Keep the authoritative source of each fact or rule singular. Generate indexes, snapshots, summaries, and other derived views rather than maintaining duplicated narrative sources.
-- Minimize redundant prose, decorative documentation, human-oriented contributor ceremony, and manual checklists when executable contracts or automated checks can provide stronger evidence.
-- Documentation that remains should primarily help an agent act: state exact interfaces, constraints, commands, expected outputs, failure handling, and recovery steps. Use concise structured formats and link to canonical sources.
-- Build agent-facing diagnostics that identify the violated invariant, exact location, evidence, and actionable remediation. Prefer machine-readable output where tools consume it.
+- Minimize redundant prose, decorative documentation, and manual ceremony when executable contracts or automated checks can provide stronger evidence; retain concise human-readable explanations wherever they improve understanding, review, operation, or safe recovery.
+- Documentation that remains should help the relevant task participant act: state exact interfaces, constraints, commands, expected outputs, failure handling, and recovery steps. Use concise structured formats and link to canonical sources.
+- Build task-oriented diagnostics that identify the violated invariant, exact location, evidence, and actionable remediation. Prefer machine-readable output where tools consume it.
 - Reduce iteration cost proactively: parallelize independent checks, cache deterministic work safely, isolate failures, provide fast targeted tests plus authoritative full gates, and avoid unnecessary context loading.
-- Treat repository usability as the ability of an agent to complete work correctly and independently, not how approachable the tree looks to a human reader.
+- Treat repository usability as the ability to complete and verify authorized work correctly and independently, with a clear handoff to the next participant.
 
 ### 9.2 Keep the product user-centric
 - This policy applies to repository engineering and maintenance, not to the wallet application's interaction design.
@@ -115,8 +115,8 @@ D-04 — Android-first responsive PWA behavior
 - Do not compromise accounting correctness, data integrity, privacy, offline reliability, accessibility, or understandable user-facing behavior for agent convenience.
 - Owner-facing communication should focus on delivered product outcomes, meaningful product decisions, material risks, failures, and blockers. Do not ask the owner to inspect code or approve routine implementation details already within delegated authority.
 
-### 9.3 Autonomous ownership and completion
-- Agents own the complete engineering lifecycle within the owner's objectives and authority: discovery, decomposition, implementation, test design, tooling, review, integration, regression analysis, and maintenance.
+### 9.3 Task ownership and outcome completion
+- Each bounded task owns a clear outcome and its complete engineering lifecycle within the owner's objectives and authority: discovery, decomposition, implementation, test design, tooling, review, integration, regression analysis, and maintenance. The task owner is accountable for its durable record and result; execution agents are responsible participants with equal standing under M-08, not a hierarchy or an alternate source of authority.
 - Before requesting an owner decision, determine whether the question genuinely affects product intent, user-visible trade-offs, privacy, security, destructive operations, protected governance, or another explicit approval gate. Resolve ordinary engineering choices autonomously and record the rationale in the authoritative issue/PR.
 - A task is not complete merely because code was written or CI passed. Verify the product behavior and downstream effects, then inspect for newly exposed work and continue recursively under the existing completion protocol.
 - Do not treat repository readability or owner review as a substitute for tests, static analysis, executable contracts, exact-head CI, or independent verification.
