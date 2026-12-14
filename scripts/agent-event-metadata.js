@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/;
+const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
 const DEFAULT_AGENT_ID = "wallet-money-tracker-agent";
