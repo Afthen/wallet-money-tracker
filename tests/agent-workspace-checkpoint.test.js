@@ -222,6 +222,13 @@ test("requires an explicit nullable runId field in workspace execution records",
   assert.throws(() => validateEventMetadata(missingRunId, { requireRunIdField: true }), /runId field must be present/);
 });
 
+test("rejects duplicate event identities and validates optional recording time", () => {
+  const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" });
+  assert.throws(() => validateEventMetadata({ ...metadata, eventId: metadata.executionId }), /must be distinct/);
+  assert.doesNotThrow(() => validateEventMetadata({ ...metadata, recordedAt: "2026-12-14T11:31:00Z" }));
+  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt: "2026-12-14T19:31:00+08:00" }), /UTC RFC 3339/);
+});
+
 test("renders and parses a machine-readable issue/PR metadata block", () => {
   const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" });
   const body = "Issue description\n\n" + renderEventMetadata(metadata);
