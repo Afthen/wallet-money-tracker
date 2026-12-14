@@ -159,7 +159,7 @@ async function runInspection(options = {}) {
     page.on("console", message => {
       if (message.type() === "error") addDiagnostic(report, "consoleErrors", safeMessage(message.text()));
     });
-    page.on("pageerror", error => report.diagnostics.pageErrors.push(String(error.message || error).slice(0, 500)));
+    page.on("pageerror", error => addDiagnostic(report, "pageErrors", safeMessage(error.message || error)));
     page.on("requestfailed", request => report.diagnostics.failedRequests.push(safeUrl(request.url())));
     page.on("response", response => {
       if (response.status() >= 400) addDiagnostic(report, "httpErrors", { status: response.status(), url: safeUrl(response.url()) });
@@ -267,4 +267,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { validateScenario, runInspection, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES };
+module.exports = { validateScenario, runInspection, safeMessage, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES };
