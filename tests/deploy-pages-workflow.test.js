@@ -34,6 +34,6 @@ test("Pages upload and deploy use the same per-run-attempt artifact identity", (
   const identity = "github-pages-\u0024{{ github.run_id }}-\u0024{{ github.run_attempt }}";
   assert.ok(workflow.includes("name: " + identity), "upload action must use a unique run/attempt name");
   assert.ok(workflow.includes("artifact_name: " + identity), "deploy action must select that exact artifact");
-  assert.equal((workflow.match(new RegExp("^ {8}name: github-pages-", "gm")) || []).length, 1);
+  assert.equal((workflow.match(new RegExp("^ {10}name: github-pages-", "gm")) || []).length, 1);
   assert.equal((workflow.match(/artifact_name: github-pages-/g) || []).length, 1);
 });
