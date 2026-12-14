@@ -164,28 +164,37 @@ function validateWorkflowEvidence(snapshot, errors) {
         errors.push("issue #" + issue.number + " check " + String(check.name) + " references missing workflow run #" + check.runId);
         continue;
       }
-      if (run.headSha !== check.headSha) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different head SHA");
+      if (check.runAttempt !== undefined && (!Number.isInteger(check.runAttempt) || check.runAttempt < 1)) {
+        errors.push("issue #" + issue.number + " check " + check.name + " has an invalid runAttempt");
+        continue;
+      }
+      const attempt = check.runAttempt === undefined ? run : (run.attempts || []).find(item => item.runAttempt === check.runAttempt);
+      if (!attempt) {
+        errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " is missing exact attempt #" + check.runAttempt);
+        continue;
+      }
+      if (attempt.headSha !== check.headSha) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different head SHA");
       const expectedConclusion = check.conclusion === "pending" ? null : check.conclusion;
-      if (run.conclusion !== expectedConclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
-      if (check.workflowName && run.name !== check.workflowName) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
+      if (attempt.conclusion !== expectedConclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
+      if (check.workflowName && attempt.name !== check.workflowName) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
       if (check.conclusion === "pending") {
-        if (run.status === "completed") errors.push("issue #" + issue.number + " marks completed workflow run #" + check.runId + " as pending");
-      } else if (run.status !== "completed") {
+        if (attempt.status === "completed") errors.push("issue #" + issue.number + " marks completed workflow run #" + check.runId + " as pending");
+      } else if (attempt.status !== "completed") {
         errors.push("issue #" + issue.number + " records non-pending workflow run #" + check.runId + " before completion");
       }
-      if (!run.createdAt) errors.push("workflow run #" + check.runId + " is missing its source-native createdAt timestamp");
+      if (!attempt.createdAt) errors.push("workflow run #" + check.runId + " is missing its source-native createdAt timestamp");
       else {
         try {
-          validateUtcTimestamp(run.createdAt, "workflow run createdAt");
-          if (pr && pr.createdAt && Date.parse(run.createdAt) < Date.parse(pr.createdAt)) {
+          validateUtcTimestamp(attempt.createdAt, "workflow run createdAt");
+          if (pr && pr.createdAt && Date.parse(attempt.createdAt) < Date.parse(pr.createdAt)) {
             errors.push("workflow run #" + check.runId + " predates its associated PR #" + pr.number);
           }
         } catch (error) {
           errors.push("workflow run #" + check.runId + " has an invalid timestamp: " + error.message);
         }
       }
-      if (pr && Array.isArray(run.pullRequests) && run.pullRequests.length && !run.pullRequests.includes(pr.number)) {
-        errors.push("workflow run #" + check.runId + " is not linked to PR #" + pr.number);
+      if (pr && Array.isArray(attempt.pullRequests) && attempt.pullRequests.length && !attempt.pullRequests.includes(pr.number)) {
+        errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " is not linked to PR #" + pr.number);
       }
     }
   }
