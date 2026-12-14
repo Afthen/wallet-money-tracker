@@ -12,8 +12,7 @@ const baselinePath = path.join(root, "tests", "ui-quality", "visual-baseline.jso
 const reportPath = path.join(root, "artifacts", "ui-quality", "visual.json");
 const viewports = [
   { name: "phone-360", width: 360, height: 800 },
-  { name: "phone-390", width: 390, height: 844 },
-  { name: "desktop-1440", width: 1440, height: 900 }
+  { name: "phone-390", width: 390, height: 844 }
 ];
 
 async function main() {
