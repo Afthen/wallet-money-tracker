@@ -832,6 +832,7 @@ async function main() {
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
     await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
+    await offlineMovement.locator(".partition-type-input").selectOption("digital");
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
