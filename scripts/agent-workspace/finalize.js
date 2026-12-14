@@ -30,6 +30,10 @@ function finalize(outputDir, outcomes) {
   for (const key of ["requestId", "taskId", "executionProfile", "requestedCommitSha", "checkedOutCommitSha", "controllerCommitSha"]) {
     if (result[key] === undefined) result[key] = null;
   }
+  if (!result.execution && result.status==="failure") {
+    const crypto=require("node:crypto");
+    result.execution={agentId:process.env.AGENT_ID||"wallet-money-tracker-agent",executionId:"exec-"+crypto.randomUUID(),eventId:"evt-"+crypto.randomUUID(),occurredAt:now,runId:process.env.GITHUB_RUN_ID||null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20};
+  }
   if (!result.runner || typeof result.runner !== "object") {
     result.runner = {os:process.env.RUNNER_OS || "unknown",nodeVersion:process.version};
   }
