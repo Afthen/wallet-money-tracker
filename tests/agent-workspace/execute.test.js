@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateCommitSha, validateExecutionProfile, loadTask } = require("../../scripts/agent-workspace/execute");
+const { validateCommitSha, validateExecutionProfile, loadTask, validateResult } = require("../../scripts/agent-workspace/execute");
 
 test("accepts exact SHA-1 and SHA-256 commit identifiers", () => {
   assert.equal(validateCommitSha("a".repeat(40)), "a".repeat(40));
@@ -43,4 +43,30 @@ test("accepts only the declared ephemeral runner backend", () => {
   for (const value of ["persistent-vm", "../runner", "", null]) {
     assert.throws(() => validateExecutionProfile(value));
   }
+});
+
+test("validates the machine-readable v1 execution result", () => {
+  const sha = "a".repeat(64);
+  const result = {
+    schemaVersion: 1,
+    status: "success",
+    taskId: "repository-checks",
+    description: "Synthetic repository checks",
+    profile: "github-hosted-ephemeral",
+    requestedCommitSha: sha,
+    checkedOutCommitSha: sha,
+    startedAt: "2026-12-14T00:00:00.000Z",
+    finishedAt: "2026-12-14T00:01:00.000Z",
+    commands: [{
+      argv: ["npm", "run", "test"],
+      logFile: "command-01.log",
+      exitCode: 0,
+      logBytes: 128,
+      overflow: false
+    }]
+  };
+  assert.equal(validateResult(result), result);
+  assert.throws(() => validateResult({ ...result, status: "success", commands: [{ ...result.commands[0], exitCode: 1 }] }));
+  assert.throws(() => validateResult({ ...result, requestedCommitSha: "short" }));
+  assert.throws(() => validateResult({ ...result, commands: [{ ...result.commands[0], logBytes: 5242881 }] }));
 });
