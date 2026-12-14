@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const MARKER="<!-- agent-workspace:dispatch:v1 -->",SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i,ID=/^[a-z0-9][a-z0-9._-]{0,63}$/,TASK=/^[a-z][a-z0-9-]{0,63}$/;
+const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->",SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i,ID=/^[a-z0-9][a-z0-9._-]{0,63}$/,TASK=/^[a-z][a-z0-9-]{0,63}$/;
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
 const FORBIDDEN=new Set(["AGENTS.md","CORE_RULES.md","AGENTS.index.json"]);
@@ -17,9 +17,11 @@ function validateFilePath(v,options={}) {
 }
 function parseIssueBody(body){
  if(typeof body!=="string"||Buffer.byteLength(body,"utf8")>65536)throw Error("dispatch issue body is missing or exceeds 64 KiB.");
- if(!body.trimStart().startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker.");
- const m=body.match(new RegExp(MARKER+"\\s*\\x60{3}json\\s*([\\s\\S]*?)\\x60{3}"));
- if(!m)throw Error("dispatch issue must contain a fenced JSON request.");
+ let source=body.trimStart();
+ if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
+ if(!source.startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker, after the agent provenance marker when present.");
+ const m=source.match(new RegExp("^"+MARKER+"\\s*\\x60{3}json\\s*([\\s\\S]*?)\\x60{3}"));
+ if(!m)throw Error("dispatch issue must contain a fenced JSON request immediately after its marker.");
  return JSON.parse(m[1]);
 }
 function validateRequest(v,tasks){
