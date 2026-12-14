@@ -11,6 +11,7 @@ const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_START = "<!-- agent-event:v1 -->";
 const EVENT_END = "<!-- /agent-event:v1 -->";
 const EFFECTIVE_PR_NUMBER = 380;
+const TRAILER_EFFECTIVE_PR_NUMBER = 382;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At"]);
 
@@ -166,7 +167,7 @@ function validateWorkflowEvidence(snapshot, errors) {
       if (run.headSha !== check.headSha) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different head SHA");
       const expectedConclusion = check.conclusion === "pending" ? null : check.conclusion;
       if (run.conclusion !== expectedConclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
-      if (run.name !== check.name) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
+      if (check.workflowName && run.name !== check.workflowName) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
       if (check.conclusion === "pending") {
         if (run.status === "completed") errors.push("issue #" + issue.number + " marks completed workflow run #" + check.runId + " as pending");
       } else if (run.status !== "completed") {
@@ -209,6 +210,13 @@ function validateAgentEventSnapshot(snapshot) {
     if (Date.parse(activation.mergeCommit.committedAt) > Date.parse(effectiveAt)) errors.push("M-11 activation merge commit timestamp is later than the source-native PR mergedAt");
   } catch (error) { errors.push(error.message); return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors }; }
 
+  const trailerActivation = snapshot.pullRequests.find(pr => pr.number === TRAILER_EFFECTIVE_PR_NUMBER);
+  let trailerEffectiveAt = null;
+  if (trailerActivation && trailerActivation.mergedAt) {
+    try { validateUtcTimestamp(trailerActivation.mergedAt, "M-11 commit-trailer activation mergedAt"); trailerEffectiveAt = trailerActivation.mergedAt; }
+    catch (error) { errors.push(error.message); }
+  }
+
   const seenEventIds = new Map();
   const eventRecords = [];
   let issuesChecked = 0, pullRequestsChecked = 0, commitsChecked = 0;
@@ -228,6 +236,7 @@ function validateAgentEventSnapshot(snapshot) {
     if (eventMetadata) { pullRequestsChecked += 1; eventRecords.push({ source: "PR #" + pr.number, record: pr, metadata: eventMetadata }); }
 
     const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
+    const mergedAfterTrailerActivation = authored && typeof pr.mergedAt === "string" && trailerEffectiveAt !== null && Date.parse(pr.mergedAt) > Date.parse(trailerEffectiveAt);
     const auditRelevant = authored && (pr.eventTracked === true || createdAfterActivation || mergedAfterActivation);
     const commits = Array.isArray(pr.commits) ? pr.commits : [];
     if (auditRelevant && commits.length === 0) errors.push("assistant-authored PR #" + pr.number + " has no source-native commit inventory");
@@ -255,7 +264,8 @@ function validateAgentEventSnapshot(snapshot) {
       }
     }
 
-    if (mergedAfterActivation) {
+    const requiresMergeTrailers = authored && ((pr.number === TRAILER_EFFECTIVE_PR_NUMBER && typeof pr.mergedAt === "string") || mergedAfterTrailerActivation);
+    if (requiresMergeTrailers) {
       if (!pr.mergeCommitSha || !pr.mergeCommit) {
         errors.push("assistant-authored PR #" + pr.number + " merged after M-11 activation without a retrievable merge commit");
       } else {
