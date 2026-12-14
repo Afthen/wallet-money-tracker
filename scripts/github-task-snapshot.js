@@ -145,7 +145,7 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     }
   }
   const addRunIdFromMessage = message => {
-    const match = typeof message === "string" ? /^Run-Id:\\s*([0-9]+)\\s*$/im.exec(message) : null;
+    const match = typeof message === "string" ? /^Run-Id:\s*([0-9]+)\s*$/im.exec(message) : null;
     if (match) ids.add(Number(match[1]));
   };
   for (const commits of commitsByNumber.values()) for (const commit of commits) addRunIdFromMessage(commit.message);
