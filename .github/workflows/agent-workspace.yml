@@ -1,0 +1,91 @@
+name: Agent development workspace
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact repository commit SHA to check out (40 or 64 hexadecimal characters)
+        required: true
+        type: string
+      task_id:
+        description: Repository-defined task to execute
+        required: true
+        type: choice
+        options:
+          - repository-checks
+          - browser-e2e
+          - full-verification
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-workspace-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    name: Execute bounded task on exact commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Validate requested commit identifier
+        env:
+          REQUESTED_SHA: ${{ inputs.commit_sha }}
+        run: |
+          if [[ ! "$REQUESTED_SHA" =~ ^([a-fA-F0-9]{40}|[a-fA-F0-9]{64})$ ]]; then
+            echo "::error::commit_sha must be an exact 40- or 64-character hexadecimal SHA."
+            exit 1
+          fi
+
+      - name: Check out exact requested repository commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: workspace
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workspace/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: workspace
+        run: npm ci
+
+      - name: Install Chromium for browser tasks
+        if: inputs.task_id != 'repository-checks'
+        working-directory: workspace
+        run: npx playwright install --with-deps chromium
+
+      - name: Execute repository-defined task
+        id: execute
+        continue-on-error: true
+        working-directory: workspace
+        env:
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+        run: node scripts/agent-workspace/execute.js "${{ inputs.task_id }}" "${{ inputs.commit_sha }}"
+
+      - name: Upload execution result and bounded logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-workspace-output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
+
+      - name: Preserve task failure as workflow failure
+        if: always()
+        env:
+          EXECUTION_OUTCOME: ${{ steps.execute.outcome }}
+        run: |
+          if [[ "$EXECUTION_OUTCOME" != "success" ]]; then
+            echo "::error::The bounded workspace task failed. Download the agent-workspace artifact for the result and logs."
+            exit 1
+          fi
