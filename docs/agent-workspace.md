@@ -59,7 +59,7 @@ Obtain the artifact ID from the workflow run and retrieve the artifact's digest 
     gh api repos/Afthen/wallet-money-tracker/actions/artifacts/ARTIFACT_ID/zip > /tmp/agent-workspace.zip
     mkdir -p /tmp/agent-workspace-extracted
     unzip -q /tmp/agent-workspace.zip -d /tmp/agent-workspace-extracted
-    npm run verify:agent-workspace-artifact -- /tmp/agent-workspace-extracted /tmp/agent-workspace.zip "sha256:EXPECTED_DIGEST"
+    node scripts/agent-workspace/verify-artifact.js /tmp/agent-workspace-extracted /tmp/agent-workspace.zip "sha256:EXPECTED_DIGEST"
 
 The command streams the downloaded ZIP and each artifact file, compares the ZIP SHA-256 to GitHub's API digest, validates the strict manifest contract, rejects symlinks/special files/unsafe paths, checks the exact extracted file inventory, and independently recomputes every file's byte length and SHA-256. It emits a machine-readable JSON report and exits nonzero on any mismatch.
 
