@@ -111,6 +111,9 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required) 
       if (Date.parse(metadata.occurredAt) > Date.parse(commit.committedAt)) {
         errors.push(source + " trailer Occurred-At is later than the source-native commit timestamp");
       }
+      if (metadata.recordedAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
+        errors.push(source + " trailer Recorded-At precedes Occurred-At");
+      }
       if (metadata.recordedAt && Date.parse(metadata.recordedAt) > Date.parse(commit.committedAt)) {
         errors.push(source + " trailer Recorded-At is later than the source-native commit timestamp");
       }
