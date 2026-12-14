@@ -161,7 +161,8 @@ function validateWorkflowEvidence(snapshot, errors) {
         continue;
       }
       if (run.headSha !== check.headSha) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different head SHA");
-      if (run.conclusion !== check.conclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
+      const expectedConclusion = check.conclusion === "pending" ? null : check.conclusion;
+      if (run.conclusion !== expectedConclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
       if (run.name !== check.name) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
       if (check.conclusion === "pending") {
         if (run.status === "completed") errors.push("issue #" + issue.number + " marks completed workflow run #" + check.runId + " as pending");
