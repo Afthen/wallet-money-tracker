@@ -864,12 +864,12 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
       throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
     }
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Everyday wallet") {
       throw new Error("Guided transfer did not prefill the source for a valued movement.");
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
