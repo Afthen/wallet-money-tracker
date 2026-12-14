@@ -1,6 +1,65 @@
 "use strict";
-const fs=require("node:fs"),path=require("node:path");
-function finalize(dir,outcomes){const file=path.join(dir,"result.json");let r;try{r=JSON.parse(fs.readFileSync(file,"utf8"));}catch{r={schemaVersion:1,status:"failure",requestId:null,taskId:null,requestedCommitSha:null,checkedOutCommitSha:null,commands:[],changedPaths:[],artifacts:[],errors:[],startedAt:new Date().toISOString(),finishedAt:null,durationMs:0,limitations:[]};}
- const failed=Object.entries(outcomes).filter(([,v])=>v==="failure").map(([k])=>k);if(failed.length){r.status=r.status==="rejected"?"rejected":"failure";r.errors=[...(r.errors||[]),...failed.map(x=>"workflow step failed: "+x)];}else if(r.status==="not_started"){r.status="failure";r.errors=[...(r.errors||[]),"execution did not start."];}r.finishedAt=r.finishedAt||new Date().toISOString();fs.writeFileSync(file,JSON.stringify(r,null,2)+"\n");return r;}
-if(require.main===module){const e=process.env,r=finalize(e.AGENT_WORKSPACE_OUTPUT,{controlCheckout:e.STEP_CONTROL_CHECKOUT,request:e.STEP_REQUEST,nodeSetup:e.STEP_NODE_SETUP,targetCheckout:e.STEP_TARGET_CHECKOUT,prepare:e.STEP_PREPARE,dependencies:e.STEP_DEPENDENCIES,browser:e.STEP_BROWSER,execute:e.STEP_EXECUTE});process.stdout.write("Final result: "+r.status+"\n");}
-module.exports={finalize};
+
+const fs = require("node:fs");
+const path = require("node:path");
+
+function finalize(outputDir, outcomes) {
+  const file = path.join(outputDir, "result.json");
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    result = {};
+  }
+  const now = new Date().toISOString();
+  result.schemaVersion = 1;
+  result.status = result.status === "rejected" ? "rejected" : result.status;
+  const failed = Object.entries(outcomes)
+    .filter(([, outcome]) => outcome === "failure")
+    .map(([step]) => step);
+  if (failed.length) {
+    result.status = result.status === "rejected" ? "rejected" : "failure";
+    result.errors = [...(Array.isArray(result.errors) ? result.errors : []),
+      ...failed.map(step => "workflow step failed: " + step)];
+  }
+  if (result.status === "not_started" || !result.status) {
+    result.status = "failure";
+    result.errors = [...(Array.isArray(result.errors) ? result.errors : []), "execution did not start."];
+  }
+  if (!["success", "failure", "rejected"].includes(result.status)) result.status = "failure";
+  for (const key of ["requestId", "taskId", "executionProfile", "requestedCommitSha", "checkedOutCommitSha", "controllerCommitSha"]) {
+    if (result[key] === undefined) result[key] = null;
+  }
+  if (!result.runner || typeof result.runner !== "object") {
+    result.runner = {os:process.env.RUNNER_OS || "unknown",nodeVersion:process.version};
+  }
+  if (!result.runner.os) result.runner.os = process.env.RUNNER_OS || "unknown";
+  if (!result.runner.nodeVersion) result.runner.nodeVersion = process.version;
+  if (!Number.isFinite(Date.parse(result.startedAt))) result.startedAt = now;
+  if (!Number.isFinite(Date.parse(result.finishedAt))) result.finishedAt = now;
+  if (!Number.isInteger(result.durationMs) || result.durationMs < 0) result.durationMs = 0;
+  for (const key of ["commands", "changedPaths", "artifacts", "errors", "limitations"]) {
+    if (!Array.isArray(result[key])) result[key] = [];
+  }
+  if (result.patchFile === undefined) result.patchFile = null;
+  fs.writeFileSync(file, JSON.stringify(result, null, 2) + "\n");
+  return result;
+}
+
+if (require.main === module) {
+  const env = process.env;
+  const result = finalize(env.AGENT_WORKSPACE_OUTPUT, {
+    controlCheckout:env.STEP_CONTROL_CHECKOUT,
+    nodeSetup:env.STEP_NODE_SETUP,
+    request:env.STEP_REQUEST,
+    targetCheckout:env.STEP_TARGET_CHECKOUT,
+    prepare:env.STEP_PREPARE,
+    dependencies:env.STEP_DEPENDENCIES,
+    uiTools:env.STEP_UI_TOOLS,
+    browser:env.STEP_BROWSER,
+    execute:env.STEP_EXECUTE
+  });
+  process.stdout.write("Final result: " + result.status + "\n");
+}
+
+module.exports = {finalize};
