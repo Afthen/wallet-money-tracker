@@ -197,7 +197,7 @@ function validateAgentEventSnapshot(snapshot) {
     return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete"] };
   }
   const activation = snapshot.pullRequests.find(pr => pr.number === EFFECTIVE_PR_NUMBER);
-  if (!activation || !activation.mergedAt || !activation.mergeCommitSha) {
+  if (!activation || !activation.mergedAt || !activation.mergeCommitSha || !activation.mergeCommit || activation.mergeCommit.unavailable || activation.mergeCommit.sha !== activation.mergeCommitSha) {
     errors.push("M-11 activation PR #" + EFFECTIVE_PR_NUMBER + " is missing its mergedAt or mergeCommitSha source record");
     return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors };
   }
