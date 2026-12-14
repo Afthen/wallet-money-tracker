@@ -51,12 +51,16 @@ function runCommand(command, cwd, logPath) {
     let bytes = 0;
     let overflow = false;
     const append = chunk => {
-      bytes += chunk.length;
-      if (bytes > LOG_LIMIT_BYTES) {
+      if (overflow) return;
+      const remaining = LOG_LIMIT_BYTES - bytes;
+      if (chunk.length > remaining) {
+        if (remaining > 0) output.write(chunk.subarray(0, remaining));
+        bytes = LOG_LIMIT_BYTES;
         overflow = true;
         child.kill("SIGTERM");
         return;
       }
+      bytes += chunk.length;
       output.write(chunk);
     };
     child.stdout.on("data", append);
