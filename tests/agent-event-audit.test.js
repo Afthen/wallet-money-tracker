@@ -73,6 +73,7 @@ function baseSnapshot(overrides = {}) {
     headSha: ACTIVATION_HEAD,
     mergedAt: EFFECTIVE_AT,
     mergeCommitSha: "d".repeat(64),
+    mergeCommit: { sha: "d".repeat(64), committedAt: "2026-12-14T14:24:31Z", message: "activation snapshot merge" },
     commits: [{
       sha: ACTIVATION_HEAD,
       message: "snapshot commit",
