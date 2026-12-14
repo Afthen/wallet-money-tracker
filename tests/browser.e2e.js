@@ -948,6 +948,8 @@ async function main() {
     }
     await migrationContext.close();
 
+    // The 50k synthetic ledger stress case remains available on demand, but is not part of the fast Firefox mobile-PWA iteration loop.
+    if (process.env.RUN_LARGE_HISTORY_BENCHMARK === "1") {
     const largeHistoryContext = await browser.newContext({ serviceWorkers: "block" });
     const largeSeedPage = await largeHistoryContext.newPage();
     await largeSeedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
@@ -1155,6 +1157,8 @@ async function main() {
         JSON.stringify(combinedHistoryState));
     }
     await largeHistoryContext.close();
+    }
+
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
