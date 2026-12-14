@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
 const { validateFilePath, normalizeExecution } = require("./request");
+const { validateEventMetadata } = require("../agent-event-metadata");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -232,6 +233,7 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
 }
 
 function validateResult(result) {
+  if (result && result.execution) validateEventMetadata(result.execution, { requireRunIdField: true });
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
       typeof result.requestId !== "string" || typeof result.taskId !== "string" ||
@@ -239,6 +241,11 @@ function validateResult(result) {
       result.executionProfile !== "github-hosted-ephemeral" ||
       !COMMIT_PATTERN.test(result.requestedCommitSha) ||
       !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
+      !result.execution || result.execution.taskId!==result.taskId || typeof result.execution.executionId!=="string" ||
+      typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
+      !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
+      (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId))) ||
       !Number.isFinite(Date.parse(result.startedAt)) ||
       !Number.isFinite(Date.parse(result.finishedAt)) ||
       !Number.isInteger(result.durationMs) || result.durationMs < 0 ||
@@ -283,10 +290,11 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     const requestedCommitSha = validateCommitSha(request.commitSha);
     validateExecutionProfile(request.executionProfile);
     task = loadTask(request.taskId);
-    const execution = request.execution || normalizeExecution(undefined, request.requestId);
+    const execution = request.execution || normalizeExecution(undefined, request.taskId);
     request.execution = execution;
-    if (!execution || typeof execution.executionId !== "string" || typeof execution.agentId !== "string" ||
-        typeof execution.eventId !== "string" || !Number.isInteger(execution.iteration) ||
+    if (!execution || execution.taskId !== request.taskId || typeof execution.executionId !== "string" ||
+        typeof execution.eventId !== "string" || typeof execution.occurredAt !== "string" ||
+        !Number.isFinite(Date.parse(execution.occurredAt)) || !Number.isInteger(execution.iteration) ||
         !Number.isInteger(execution.maxIterations) || execution.iteration < 1 ||
         execution.iteration > execution.maxIterations || !Number.isInteger(execution.timeBudgetSeconds) ||
         !Number.isInteger(execution.outputBudgetBytes) || !Number.isInteger(execution.fileBudget)) {

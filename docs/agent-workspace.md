@@ -1,13 +1,13 @@
-# Agent-directed GitHub Actions workspace
+# Level 1 GitHub Actions workspace
 
-The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit (40-character SHA-1 or 64-character SHA-256), apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The agent retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
+The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit (40-character SHA-1 or 64-character SHA-256), apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The orchestration layer retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
 
 ## API dispatch without a workflow-dispatch endpoint
 
 The connected GitHub interface can create issues even when it does not expose the Actions workflow_dispatch endpoint. A dispatch issue is therefore the API transport:
 
 1. Create an issue titled **[AGENT WORKSPACE] short task description**.
-2. For an agent-authored issue, begin the body with the required provenance marker `<!-- authored-by:assistant -->`, then place the exact dispatch marker `<!-- agent-workspace:dispatch:v1 -->` on the next line. A manually authored owner request may begin directly with the dispatch marker.
+2. For an assistant-authored issue, begin the body with the required provenance marker `<!-- authored-by:assistant -->`, then place the exact dispatch marker `<!-- agent-workspace:dispatch:v1 -->` on the next line. A manually authored owner request may begin directly with the dispatch marker.
 3. Add one fenced JSON request block immediately after the dispatch marker.
 4. Opening the issue triggers the workflow on the default branch. Only issues opened through the repository owner account with the marker and title prefix are accepted. This account check is not proof of human authorship when connected clients share the owner's GitHub identity; issue dispatch is a compute trigger, not an approval signal. Manual workflow dispatch is also restricted to the repository owner account.
 5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
@@ -20,7 +20,7 @@ The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for reposito
 
 ## Request contract
 
-The request schema is in schemas/agent-workspace/request.v1.schema.json. Each normalized request includes an execution identity and bounded iteration envelope. Example:
+The request schema is in schemas/agent-workspace/request.v1.schema.json. The caller supplies the task and bounded iteration options. The controller binds taskId and generates executionId, eventId, occurredAt, and the applicable runId. These controller-owned fields are not accepted from request input. Example:
 
     {
       "schemaVersion": 1,
@@ -29,9 +29,6 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Each no
       "executionProfile": "github-hosted-ephemeral",
       "commitSha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "execution": {
-        "agentId": "agent-session-123",
-        "executionId": "exec-iteration-1",
-        "eventId": "event-iteration-1",
         "iteration": 1,
         "maxIterations": 5,
         "parentExecutionId": null,
@@ -83,7 +80,7 @@ A manifest-generation failure fails the workflow, but the workflow still attempt
 
 Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
 
-The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, execution identity/iteration ancestry/budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, task/execution/event correlation, UTC event time, applicable workflow run ID, iteration ancestry and budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
 
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
@@ -116,12 +113,12 @@ The protocol is backend-neutral: immutable source SHA + versioned request + task
 
 ## Bounded iterations and durable recovery
 
-A request is one bounded execution iteration, not an autonomous reasoning loop inside Actions. The orchestration agent remains responsible for inspecting the result, choosing the next action, and submitting another request when needed. Each request carries a unique agent ID, execution ID, and event ID, a one-based iteration number, a maximum iteration count (1–10), a causal parent execution/checkpoint reference for iterations after the first, and explicit time/output/file budgets. Reuse the same `agentId` when the same reasoning agent continues across iterations; request-specific defaults are derived from the unique request ID.
+A request is one bounded execution iteration, not an autonomous reasoning loop inside Actions. The orchestration layer remains responsible for inspecting the result, choosing the next action, and submitting another request when needed. Each request carries a one-based iteration number, a maximum iteration count (1–10), a causal parent execution/checkpoint reference for iterations after the first, and explicit time/output/file budgets. The controller binds the durable task ID and generates a fresh execution ID, event ID, UTC `occurredAt`, and applicable `runId` for every attempt. A retry or takeover keeps the same task ID but receives new execution and event IDs; no stable agent ID is accepted or recorded.
 
 The request's `timeBudgetSeconds` caps the combined registered command execution time (runner setup and dependency installation are outside this command budget). `outputBudgetBytes` caps combined stdout/stderr logs. `fileBudget` caps distinct requested and registered output paths. These budgets supplement—not replace—the existing 30-minute per-command timeout, 2-MiB patch cap, and 100-file/40-MiB evidence cap.
 
-After result finalization, the trusted control plane writes `checkpoint.json`. The checkpoint records the exact source SHAs, request/agent/task/execution/event identity, iteration ancestry, timestamps, command outcomes, changed paths, errors/limitations, next action, and SHA-256/size for the result and declared artifacts. The workflow then writes the ordinary artifact manifest and runs a separate `verify-checkpoint.js` consumer. That verifier compares the checkpoint against the normalized request, finalized result, actual artifact bytes, and full manifest inventory before upload.
+After result finalization, the trusted control plane writes `checkpoint.json`. The checkpoint records the exact source SHAs, request/task/execution/event correlation, iteration ancestry, UTC event time, applicable workflow run ID, command outcomes, changed paths, errors/limitations, next action, and SHA-256/size for the result and declared artifacts. The workflow then writes the ordinary artifact manifest and runs a separate `verify-checkpoint.js` consumer. That verifier compares the checkpoint against the normalized request, finalized result, actual artifact bytes, and full manifest inventory before upload.
 
-The checkpoint is recovery material, not a persistent runner filesystem and not proof that an agent has resumed. To continue, download and independently inspect the previous artifacts, verify the checkpoint, reconstruct the relevant task state, and submit a new request against the appropriate exact source SHA. For iteration N+1, supply the previous `executionId` and SHA-256 of the exact `checkpoint.json` bytes as `parentExecutionId` and `parentCheckpointSha256`. A failed or budget-exhausted iteration remains a failure/partial result; its checkpoint is retained to guide diagnosis, not converted into success.
+The checkpoint is recovery material, not a persistent runner filesystem and not proof that work has resumed. To continue, download and independently inspect the previous artifacts, verify the checkpoint, reconstruct the relevant task state, and submit a new request against the appropriate exact source SHA. For iteration N+1, supply the previous `executionId` and SHA-256 of the exact `checkpoint.json` bytes as `parentExecutionId` and `parentCheckpointSha256`. A failed or budget-exhausted iteration remains a failure/partial result; its checkpoint is retained to guide diagnosis, not converted into success.
 
 The checkpoint schema is in `schemas/agent-workspace/checkpoint.v1.schema.json`. The downloaded-artifact verifier remains a separate check of the uploaded ZIP digest and extracted file inventory; the in-run checkpoint verifier does not replace it.
