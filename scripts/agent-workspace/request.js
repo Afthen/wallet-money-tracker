@@ -91,7 +91,7 @@ function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof o
 function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+String(x).replace(/[\r\n]/g," ")).join("\n")+"\n");}
 function main(env=process.env){
  const out=env.AGENT_WORKSPACE_OUTPUT,input=env.AGENT_WORKSPACE_INPUT;if(!out||!input)throw Error("workspace input/output paths are required.");
- fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();const fallbackExecution=normalizeExecution(undefined,"rejected",{...env,ISSUE_CREATED_AT:undefined});
+ fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();const fallbackExecution=normalizeExecution(undefined,"rejected",env);
  try{
   let raw;
   if(env.GITHUB_EVENT_NAME==="issues"){
