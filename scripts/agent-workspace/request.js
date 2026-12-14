@@ -111,4 +111,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,parseIssueBody,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
