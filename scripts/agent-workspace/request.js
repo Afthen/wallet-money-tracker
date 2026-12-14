@@ -45,7 +45,7 @@ function normalizeExecution(value,requestId,env=process.env){
   fileBudget:input.fileBudget===undefined?20:input.fileBudget
  };
  for(const key of ["agentId","executionId","eventId"]){if(typeof execution[key]!=="string"||!ID.test(execution[key]))throw Error("execution."+key+" has an invalid format.");}
- if(typeof execution.occurredAt!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(execution.occurredAt)||!Number.isFinite(Date.parse(execution.occurredAt)))throw Error("execution.occurredAt must be a valid UTC RFC 3339 timestamp.");
+ if(typeof execution.occurredAt!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(execution.occurredAt)||!Number.isFinite(Date.parse(execution.occurredAt)))throw Error("execution.occurredAt must be a valid UTC RFC 3339 timestamp.");
  if(execution.runId!==null&&(typeof execution.runId!=="string"||!ID.test(execution.runId)))throw Error("execution.runId has an invalid format.");
  if(new Set([execution.agentId,execution.executionId,execution.eventId]).size!==3)throw Error("agent, execution, and event identifiers must be distinct.");
  if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!ID.test(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
