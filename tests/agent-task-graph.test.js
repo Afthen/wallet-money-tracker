@@ -467,7 +467,7 @@ test("requires merge trailers only from the repository audit activation, preserv
 
 test("correlates a recorded run attempt instead of confusing later reruns", () => {
   const snapshot = baseSnapshot();
-  snapshot.issues[0].body = snapshot.issues[0].body.replace('"runId": 123', '"runId": 123,\\n          "runAttempt": 2');
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"runId": 123', '"runId": 123,\n          "runAttempt": 2');
   snapshot.workflowRuns[0].runAttempt = 3;
   snapshot.workflowRuns[0].conclusion = "failure";
   snapshot.workflowRuns[0].attempts = [{
