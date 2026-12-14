@@ -29,13 +29,13 @@ function normalizeExecution(value,requestId,env=process.env){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
  const allowed=["agentId","executionId","eventId","occurredAt","runId","iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
- const occurredAt=input.occurredAt===undefined?(env.ISSUE_CREATED_AT||new Date().toISOString()):input.occurredAt;
+ const occurredAt=env.ISSUE_CREATED_AT||new Date().toISOString();
  const execution={
-  agentId:input.agentId===undefined?(env.AGENT_ID||"wallet-money-tracker-agent"):input.agentId,
-  executionId:input.executionId===undefined?"exec-"+crypto.randomUUID():input.executionId,
-  eventId:input.eventId===undefined?"evt-"+crypto.randomUUID():input.eventId,
+  agentId:env.AGENT_ID||"wallet-money-tracker-agent",
+  executionId:"exec-"+crypto.randomUUID(),
+  eventId:"evt-"+crypto.randomUUID(),
   occurredAt,
-  runId:input.runId===undefined?(env.GITHUB_RUN_ID||null):input.runId,
+  runId:env.GITHUB_RUN_ID||null,
   iteration:input.iteration===undefined?1:input.iteration,
   maxIterations:input.maxIterations===undefined?5:input.maxIterations,
   parentExecutionId:input.parentExecutionId===undefined?null:input.parentExecutionId,
