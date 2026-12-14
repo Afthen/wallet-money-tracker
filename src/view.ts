@@ -71,7 +71,7 @@ namespace WalletView {
     account: ViewAccount,
     helpers: Pick<ViewHelpers, "escapeHTML" | "formatMoney">
   ): string {
-    return '<button type="button" class="account-detail account-composition" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
+    return '<button type="button" class="account-detail" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
   }
 
   export function renderAccountCard(
