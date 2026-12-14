@@ -182,7 +182,13 @@
       "tests/ui-quality/lighthouse-budgets.json",
       "tests/ui-quality/visual-baseline.json",
       "tests/storage-persistence.test.js",
-      "scripts/ui-quality/prototypes.js"
+      "scripts/ui-quality/prototypes.js",
+      ".github/workflows/agent-workspace.yml",
+      "scripts/agent-workspace/tasks.json",
+      "scripts/agent-workspace/execute.js",
+      "schemas/agent-workspace/result.v1.schema.json",
+      "tests/agent-workspace/execute.test.js",
+      "docs/agent-workspace.md"
     ],
     "optionalFiles": [
       "package-lock.json",
