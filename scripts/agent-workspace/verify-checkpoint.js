@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { validateEventMetadata } = require("../agent-event-metadata");
 
 function sha256(bytes) { return crypto.createHash("sha256").update(bytes).digest("hex"); }
 function readJson(file) { return JSON.parse(fs.readFileSync(file, "utf8")); }
@@ -65,6 +66,8 @@ function verifyCheckpoint(requestPath, outputDir) {
       JSON.stringify(checkpoint.changedPaths) !== JSON.stringify(result.changedPaths || [])) {
     throw new Error("Checkpoint state differs from the execution result.");
   }
+  if (result.execution) validateEventMetadata(result.execution);
+  if (checkpoint.execution) validateEventMetadata(checkpoint.execution);
   const declared = (result.artifacts || []).slice().sort();
   const checkpointPaths = checkpoint.artifacts.map(entry => entry.path).sort();
   if (!declared.every(relative => checkpointPaths.includes(relative))) throw new Error("Checkpoint omits an artifact declared by the execution result.");
@@ -112,7 +115,7 @@ function verifyCheckpoint(requestPath, outputDir) {
       !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution) ||
       typeof result.execution.agentId!=="string" || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
-      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
       !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
       (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId)))) {
     throw new Error("Only a rejected request may lack a normalized request checkpoint, and its event identity must remain bound.");
