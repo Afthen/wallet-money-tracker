@@ -29,7 +29,7 @@ test("request schema registers the bounded browser-inspection task",()=>{
  assert.ok(schema.properties.taskId.enum.includes("browser-inspection"));
 });
 
-const { validateScenario, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES } = require("../../scripts/agent-workspace/browser-inspector");
+const { validateScenario, safeMessage, MAX_ACTIONS, MAX_TOTAL_MS, MAX_EVIDENCE_BYTES } = require("../../scripts/agent-workspace/browser-inspector");
 const browserScenario = {
  schemaVersion:1,name:"wallet-dashboard-smoke",viewport:{width:390,height:844},actions:[
   {type:"navigate",path:"/"},{type:"waitFor",selector:"#dashboardScreen h1"},
@@ -61,4 +61,8 @@ test("bounds browser viewport, actions, selectors, timeouts, and screenshot evid
 test("rejects malformed browser input values and unsupported keyboard keys",()=>{
  for(const action of [{type:"fill",selector:"#description",value:42},{type:"assertText",selector:"#heading",text:null},{type:"press",selector:"#input",key:"Control+Alt+Delete;evil"},{type:"click",selector:"x\nbody"}])
   assert.throws(()=>validateScenario({...browserScenario,actions:[action]}));
+});
+
+test("redacts query strings and fragments from browser exception diagnostics",()=>{
+ assert.equal(safeMessage("page failed at https://example.test/private?token=secret#account"),"page failed at https://example.test/private");
 });
