@@ -609,6 +609,12 @@ function applyGuidedTransfer() {
     activeMovementIndexes.movementRows = 0;
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
+      const type = card.querySelector(".partition-type-input");
+      const account = canonicalPartitionKey(entry.account);
+      if (!partitionRegistry.some(partition => partition.account === account)) {
+        type.value = "digital";
+        type.dataset.newType = "digital";
+      }
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
