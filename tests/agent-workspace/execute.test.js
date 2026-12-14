@@ -116,8 +116,8 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     assert.ok(result.artifacts.includes("workspace.patch"));
     assert.ok(result.artifacts.includes("evidence/artifacts/ui-quality/report.txt"));
     const patch = fs.readFileSync(path.join(output,"workspace.patch"),"utf8");
-    assert.match(patch,/src\\/new\\.js/);
-    assert.match(patch,/module\\.exports = 2/);
+    assert.ok(patch.includes("src/new.js"));
+    assert.ok(patch.includes("module.exports = 2"));
     assert.equal(fs.readFileSync(path.join(output,"evidence","artifacts","ui-quality","report.txt"),"utf8"),"synthetic evidence\n");
     assert.equal(result.commands.length,1);
     assert.equal(validateResult(result),result);
@@ -151,9 +151,9 @@ test("returns declared generated outputs together with requested source edits", 
   const result = collectPatch(root, output, ["src/requested.js"], ["js/domain.js"]);
   assert.deepEqual(result.changedPaths, ["js/domain.js", "src/requested.js"]);
   const patch = fs.readFileSync(path.join(output, "workspace.patch"), "utf8");
-  assert.match(patch, /js\\/domain\\.js/);
-  assert.match(patch, /src\\/requested\\.js/);
-  assert.match(patch, /module\\.exports = 2/);
+  assert.ok(patch.includes("js/domain.js"));
+  assert.ok(patch.includes("src/requested.js"));
+    assert.ok(patch.includes("module.exports = 2"));
   fs.rmSync(root, {recursive:true,force:true});
   fs.rmSync(output, {recursive:true,force:true});
 });
