@@ -20,7 +20,7 @@ The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for reposito
 
 ## Request contract
 
-The request schema is in schemas/agent-workspace/request.v1.schema.json. Example:
+The request schema is in schemas/agent-workspace/request.v1.schema.json. Each normalized request includes an execution identity and bounded iteration envelope. Example:
 
     {
       "schemaVersion": 1,
@@ -28,6 +28,18 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Example
       "taskId": "full-verification",
       "executionProfile": "github-hosted-ephemeral",
       "commitSha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "execution": {
+        "agentId": "agent-session-123",
+        "executionId": "exec-iteration-1",
+        "eventId": "event-iteration-1",
+        "iteration": 1,
+        "maxIterations": 5,
+        "parentExecutionId": null,
+        "parentCheckpointSha256": null,
+        "timeBudgetSeconds": 1800,
+        "outputBudgetBytes": 5242880,
+        "fileBudget": 20
+      },
       "files": [
         {
           "operation": "write",
@@ -71,11 +83,12 @@ A manifest-generation failure fails the workflow, but the workflow still attempt
 
 Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
 
-The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, execution identity/iteration ancestry/budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
 
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
-- result.json: machine-readable outcome, including setup and validation failures.
+- result.json: machine-readable outcome, including setup and validation failures and the normalized execution metadata.
+- checkpoint.json: durable per-iteration recovery record, including the exact result digest and digests for every declared patch/log/evidence artifact.
 - workspace.patch: Git patch for requested paths plus only the generated outputs explicitly declared by the selected task profile; capped at 2 MiB.
 - command-NN.log: one log per command, capped at 5 MiB; each registered command has a maximum 30-minute timeout.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
@@ -99,3 +112,16 @@ The hosted job has a six-hour hard timeout. Each command is independently timed 
 Every run is an isolated Ubuntu 24.04 hosted runner. Its filesystem is destroyed after the run; only declared artifacts persist. A continuation starts from an explicit commit SHA and may consume a returned patch as a new request. This is not a live terminal, persistent VM, or autonomous model running inside Actions.
 
 The protocol is backend-neutral: immutable source SHA + versioned request + task profile in; versioned result + patch + evidence out. A future persistent VM or another execution backend can implement the same contract without changing request/result semantics. GitHub Actions is the first disposable backend, not the architectural ceiling.
+
+
+## Bounded iterations and durable recovery
+
+A request is one bounded execution iteration, not an autonomous reasoning loop inside Actions. The orchestration agent remains responsible for inspecting the result, choosing the next action, and submitting another request when needed. Each request carries a unique agent ID, execution ID, and event ID, a one-based iteration number, a maximum iteration count (1–10), a causal parent execution/checkpoint reference for iterations after the first, and explicit time/output/file budgets. Reuse the same `agentId` when the same reasoning agent continues across iterations; request-specific defaults are derived from the unique request ID.
+
+The request's `timeBudgetSeconds` caps the combined registered command execution time (runner setup and dependency installation are outside this command budget). `outputBudgetBytes` caps combined stdout/stderr logs. `fileBudget` caps distinct requested and registered output paths. These budgets supplement—not replace—the existing 30-minute per-command timeout, 2-MiB patch cap, and 100-file/40-MiB evidence cap.
+
+After result finalization, the trusted control plane writes `checkpoint.json`. The checkpoint records the exact source SHAs, request/agent/task/execution/event identity, iteration ancestry, timestamps, command outcomes, changed paths, errors/limitations, next action, and SHA-256/size for the result and declared artifacts. The workflow then writes the ordinary artifact manifest and runs a separate `verify-checkpoint.js` consumer. That verifier compares the checkpoint against the normalized request, finalized result, actual artifact bytes, and full manifest inventory before upload.
+
+The checkpoint is recovery material, not a persistent runner filesystem and not proof that an agent has resumed. To continue, download and independently inspect the previous artifacts, verify the checkpoint, reconstruct the relevant task state, and submit a new request against the appropriate exact source SHA. For iteration N+1, supply the previous `executionId` and SHA-256 of the exact `checkpoint.json` bytes as `parentExecutionId` and `parentCheckpointSha256`. A failed or budget-exhausted iteration remains a failure/partial result; its checkpoint is retained to guide diagnosis, not converted into success.
+
+The checkpoint schema is in `schemas/agent-workspace/checkpoint.v1.schema.json`. The downloaded-artifact verifier remains a separate check of the uploaded ZIP digest and extracted file inventory; the in-run checkpoint verifier does not replace it.
