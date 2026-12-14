@@ -148,6 +148,22 @@ test("refuses evidence paths that traverse a symlinked parent", () => {
   fs.rmSync(output, {recursive:true,force:true});
 });
 
+
+test("refuses symlinked targets in generated patch paths", () => {
+  const root = temporaryDirectory("agent-workspace-patch-symlink-");
+  const output = temporaryDirectory("agent-workspace-patch-symlink-output-");
+  fs.mkdirSync(path.join(root, "js"), {recursive:true});
+  fs.writeFileSync(path.join(root, "js", "domain.js"), "module.exports = 1;\\n");
+  initializeRepository(root);
+  fs.rmSync(path.join(root, "js", "domain.js"));
+  const outside = path.join(output, "outside.js");
+  fs.writeFileSync(outside, "not a workspace file");
+  fs.symlinkSync(outside, path.join(root, "js", "domain.js"));
+  assert.throws(() => collectPatch(root, output, [], ["js/domain.js"]), /symbolic link/);
+  fs.rmSync(root, {recursive:true,force:true});
+  fs.rmSync(output, {recursive:true,force:true});
+});
+
 test("returns declared generated outputs together with requested source edits", () => {
   const root = temporaryDirectory("agent-workspace-patch-");
   const output = temporaryDirectory("agent-workspace-patch-output-");
