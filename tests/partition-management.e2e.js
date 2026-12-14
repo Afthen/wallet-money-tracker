@@ -166,13 +166,17 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
         }]
       });
       const registry = await WalletStorage.createPartition("Retirement Candidate", "digital");
+      await WalletStorage.updatePartition(registry.account, { isHidden: true });
       const plus = makeRecord("retirement-plus", registry.account, registry.displayName, zeroCounts(), 1);
       const minus = makeRecord("retirement-minus", registry.account, registry.displayName, zeroCounts(), -1);
       await WalletStorage.saveTransaction(plus);
       await WalletStorage.saveTransaction(minus);
       await WalletStorage.retirePartition(registry.account);
       let current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
-      if (!current?.isRetired) throw new Error("A zero-position partition with history was not explicitly retired.");
+      if (!current?.isRetired || current.isHidden !== true) throw new Error("A zero-position partition with history was not explicitly retired while preserving its hidden preference.");
+      const explicitlyReactivated = await WalletStorage.reactivatePartition(registry.account);
+      if (explicitlyReactivated.isRetired || explicitlyReactivated.isHidden !== true) throw new Error("Explicit reactivation must preserve the independent hidden preference.");
+      await WalletStorage.retirePartition(registry.account);
       await WalletStorage.saveTransaction({ ...plus, description: "Metadata-only edit" });
       current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
       if (!current?.isRetired) throw new Error("A metadata-only transaction edit incorrectly reactivated a retired partition.");
@@ -196,6 +200,25 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       await WalletStorage.deleteTransaction(plus.id);
       await WalletStorage.retirePartition(registry.account);
       current = (await WalletStorage.getPartitions()).find(item => item.account === registry.account);
+
+      const removalCandidate = await WalletStorage.createPartition("Movement Removal Candidate", "physical");
+      const retainedMovement = await WalletStorage.createPartition("Retained Movement", "digital");
+      const removalRecord = {
+        id: "retirement-removal-record",
+        date: "2026-12-14",
+        description: "Synthetic zero-net partition movements",
+        createdAt: new Date().toISOString(),
+        entries: [
+          { account: removalCandidate.account, displayName: removalCandidate.displayName, counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0, amount: 1000 },
+          { account: removalCandidate.account, displayName: removalCandidate.displayName, counts: [-1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0, amount: -1000 },
+          { account: retainedMovement.account, displayName: retainedMovement.displayName, counts: zeroCounts(), digital: 1, amount: 1 }
+        ]
+      };
+      await WalletStorage.saveTransaction(removalRecord);
+      await WalletStorage.retirePartition(removalCandidate.account);
+      await WalletStorage.saveTransaction({ ...removalRecord, entries: [removalRecord.entries[2]] });
+      const removedMovementPartition = (await WalletStorage.getPartitions()).find(item => item.account === removalCandidate.account);
+      if (!removedMovementPartition?.isRetired) throw new Error("Removing a zero-net historical movement spuriously reactivated its retired partition.");
 
       const guardCases = [
         { name: "Physical guard", type: "physical", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 0 },
