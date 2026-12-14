@@ -87,10 +87,10 @@ function validateScenario(scenario) {
   return scenario;
 }
 
-function safeUrl(value) {
+function safeUrl(value, options = {}) {
   try {
     const url = new URL(value);
-    return url.origin + url.pathname;
+    return options.originOnly ? url.origin : url.origin + url.pathname;
   } catch {
     return "[invalid-url]";
   }
@@ -149,7 +149,7 @@ async function runInspection(options = {}) {
     await context.route("**/*", async route => {
       const url = route.request().url();
       if (new URL(url).origin !== origin) {
-        addDiagnostic(report, "blockedExternalRequests", safeUrl(url));
+        addDiagnostic(report, "blockedExternalRequests", safeUrl(url, { originOnly: true }));
         await route.abort("blockedbyclient");
       } else {
         await route.continue();
@@ -160,7 +160,7 @@ async function runInspection(options = {}) {
       if (message.type() === "error") addDiagnostic(report, "consoleErrors", safeMessage(message.text()));
     });
     page.on("pageerror", error => addDiagnostic(report, "pageErrors", safeMessage(error.message || error)));
-    page.on("requestfailed", request => report.diagnostics.failedRequests.push(safeUrl(request.url())));
+    page.on("requestfailed", request => addDiagnostic(report, "failedRequests", safeUrl(request.url())));
     page.on("response", response => {
       if (response.status() >= 400) addDiagnostic(report, "httpErrors", { status: response.status(), url: safeUrl(response.url()) });
     });
