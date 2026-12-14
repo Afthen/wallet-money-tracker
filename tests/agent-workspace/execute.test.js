@@ -117,7 +117,7 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     assert.match(patch,/src\\/new\\.js/);
     assert.match(patch,/module\\.exports = 2/);
     assert.equal(fs.readFileSync(path.join(output,"evidence","artifacts","ui-quality","report.txt"),"utf8"),"synthetic evidence\n");
-    assert.equal(result.commands.length,2);
+    assert.equal(result.commands.length,1);
     assert.equal(validateResult(result),result);
   } finally {
     process.env.PATH = priorPath;
