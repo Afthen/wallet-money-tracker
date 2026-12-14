@@ -16,7 +16,7 @@ The audit derives this timestamp from PR #380 on every run. If that source recor
 
 Example issue/PR event block:
 
-```text
+````text
 <!-- agent-event:v1 -->
 ```json
 {
@@ -29,7 +29,7 @@ Example issue/PR event block:
 }
 ```
 <!-- /agent-event:v1 -->
-```
+````
 
 ## Source-authoritative time
 
