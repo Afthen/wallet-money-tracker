@@ -58,3 +58,7 @@ test("limits screenshot count", () => {
     actions: Array(6).fill(null).map((_, index) => ({ type: "screenshot", name: "shot-" + index }))
   }));
 });
+
+test("rejects malformed percent encoding in local navigation paths",()=>{
+ assert.throws(()=>validateScenario({...valid,actions:[{type:"navigate",path:"/%E0%A4%A"}]}),/percent encoding/);
+});
