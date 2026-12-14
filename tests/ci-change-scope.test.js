@@ -195,7 +195,7 @@ test("docs-only workflow plan keeps required fast checks and skips browser, benc
 });
 
 test("browser E2E runs before expensive ledger benchmarks", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", ".workflows", "test.yml"), "utf8");
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const browser = workflow.indexOf("- name: Run browser end-to-end test");
   const canonicalBenchmark = workflow.indexOf("- name: Benchmark canonical ledger representations");
   const indexedDbBenchmark = workflow.indexOf("- name: Benchmark browser IndexedDB candidates");
