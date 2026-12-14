@@ -17,6 +17,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
@@ -177,19 +178,24 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium system dependencies
+          key: playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium and Firefox and Firefox system dependencies
         if: steps.classify.outputs.browser == 'true'
-        run: npx playwright install-deps chromium
-      - name: Install Chromium
+        run: |
+          # The hosted Ubuntu image can include Microsoft's optional apt feed,
+          # which may return 403 and abort apt update before Playwright installs
+          # browser libraries. This job does not use packages from that feed.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install-deps chromium firefox
+      - name: Install Chromium and Firefox
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true'
-        run: npx playwright install chromium
+        run: npx playwright install chromium firefox
       - name: Save Playwright browser cache
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          key: playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}
       - name: Run strict TypeScript check
         if: steps.classify.outputs.typecheck == 'true'
         run: |
@@ -204,6 +210,7 @@ jobs:
         run: npm test
       - name: Run browser end-to-end test
         if: steps.classify.outputs.browser == 'true'
+        timeout-minutes: 15
         run: npm run test:e2e
       - name: Benchmark canonical ledger representations
         if: steps.classify.outputs.benchmarks == 'true'

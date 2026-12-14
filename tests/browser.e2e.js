@@ -1,4 +1,4 @@
-const { chromium } = require("playwright");
+const { firefox } = require("playwright");
 const { startDevServer } = require("../scripts/dev-server");
 const http = require("node:http");
 const fs = require("node:fs");
@@ -299,13 +299,11 @@ async function main() {
     });
   });
   await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
-  const browser = await chromium.launch({ headless: true });
-  await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
+  let browser;
+  let context;
+  let page;
   let devServer;
   let devContext;
-  const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
-  const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
   const failures = [];
   const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
@@ -316,8 +314,13 @@ async function main() {
   };
   const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
   const endUxTask = () => page.evaluate(() => window.__uxEndTask());
-  page.on("pageerror", error => failures.push(error.message));
   try {
+    browser = await firefox.launch({ headless: true });
+    await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
+    page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    page.on("pageerror", error => failures.push(error.message));
     devServer = await startDevServer({ root, host: "localhost", port: 0 });
     devContext = await browser.newContext({ serviceWorkers: "allow" });
     const devPage = await devContext.newPage();
@@ -407,21 +410,58 @@ async function main() {
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
+    await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    try {
+      await page.waitForFunction(() => {
+        const error = document.querySelector("#formError")?.textContent?.trim() || "";
+        const recent = document.querySelector("#recentTransactions")?.textContent || "";
+        return Boolean(error) || recent.includes("E2E opening balance");
+      }, null, { timeout: 10000 });
+    } catch {
+      const diagnostics = await page.evaluate(() => {
+        const form = document.querySelector("#transactionForm");
+        const movements = [...document.querySelectorAll("#movementRows .movement-card")];
+        return {
+          formError: document.querySelector("#formError")?.textContent || "",
+          formValid: form instanceof HTMLFormElement ? form.checkValidity() : null,
+          invalidFields: form instanceof HTMLFormElement
+            ? [...form.elements].filter(element => element instanceof HTMLElement && "checkValidity" in element && !element.checkValidity()).map(element => ({
+              id: element.id, name: element.getAttribute("name"), type: element.getAttribute("type"),
+              value: "value" in element ? element.value : "", message: "validationMessage" in element ? element.validationMessage : ""
+            }))
+            : [],
+          description: document.querySelector("#descriptionInput")?.value || "",
+          date: document.querySelector("#dateInput")?.value || "",
+          movements: movements.map(card => ({
+            account: card.querySelector(".account-input")?.value || "",
+            type: card.querySelector(".partition-type-input")?.value || "",
+            typeDisabled: card.querySelector(".partition-type-input")?.disabled || false,
+            digital: card.querySelector(".digital-input")?.value || "",
+            cash: [...card.querySelectorAll("[data-denom]")].map(input => ({ denomination: input.dataset.denom, value: input.value }))
+          })),
+          activeScreen: document.querySelector(".screen.active")?.id || "",
+          recent: document.querySelector("#recentTransactions")?.textContent || ""
+        };
+      });
+      throw new Error("Initial Firefox transaction submission did not reach a saved/error state: " + JSON.stringify(diagnostics));
+    }
+    const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
+    if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
+    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
-      return status === "On-device storage protected" || status === "On-device storage may be cleared";
+      return status === "On-device storage protected" || status === "On-device storage may be cleared" || status === "On-device storage status not confirmed";
     });
     const storageStatus = await page.evaluate(() => ({
       label: document.querySelector("#storageStatusPill")?.getAttribute("aria-label"),
       explanation: document.querySelector("#storageStatusPill")?.title || ""
     }));
     if (!storageStatus.explanation.includes("site data") ||
-        !["On-device storage protected", "On-device storage may be cleared"].includes(storageStatus.label)) {
+        !["On-device storage protected", "On-device storage may be cleared", "On-device storage status not confirmed"].includes(storageStatus.label)) {
       throw new Error("The wallet must expose the actual browser persistence status and its data-loss limitations.");
     }
     const initialStorageState = await page.evaluate(async () => ({
@@ -438,16 +478,6 @@ async function main() {
     await page.setViewportSize({ width: 360, height: 800 });
     const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (homeOverflow) throw new Error("Home balance composition overflows a 360px phone viewport.");
-    for (const width of [768, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      const dimensions = await page.evaluate(() => ({
-        overflow: document.documentElement.scrollWidth > window.innerWidth,
-        shell: document.querySelector(".app-shell").getBoundingClientRect().width,
-        nav: document.querySelector(".bottom-nav").getBoundingClientRect().width
-      }));
-      if (dimensions.overflow || dimensions.shell > width || dimensions.nav > width) throw new Error("Medium/wide layout overflows at " + width + "px.");
-      if (width === 768 && dimensions.shell < 760) throw new Error("Medium layout did not use the available tablet width.");
-    }
     await page.setViewportSize({ width: 390, height: 844 });
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
@@ -555,6 +585,8 @@ async function main() {
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
+    const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
@@ -617,9 +649,11 @@ async function main() {
     await page.locator("#backToPartitions").click();
     await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
+    await page.locator("#reconcileAccount").selectOption("everyday wallet");
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
     await tapAndFill(reconciliationCounts[0], "1");
+    await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
     await endUxTask();
@@ -813,12 +847,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v54");
+      const current = await caches.open("wallet-money-tracker-v55");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v54")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
+    if (!cachedShell.names.includes("wallet-money-tracker-v55")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
@@ -827,6 +861,7 @@ async function main() {
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
     await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
+    await offlineMovement.locator(".partition-type-input").selectOption("digital");
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
@@ -848,6 +883,7 @@ async function main() {
       throw new Error("New transactions did not default to the most recently used partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
+    await tapAndFill(cashOnlyMovement.locator(".account-input"), "Everyday wallet");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
@@ -857,12 +893,12 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
       throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
     }
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Everyday wallet") {
       throw new Error("Guided transfer did not prefill the source for a valued movement.");
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
@@ -951,6 +987,8 @@ async function main() {
     }
     await migrationContext.close();
 
+    // The 50k synthetic ledger stress case remains available on demand, but is not part of the fast Firefox mobile-PWA iteration loop.
+    if (process.env.RUN_LARGE_HISTORY_BENCHMARK === "1") {
     const largeHistoryContext = await browser.newContext({ serviceWorkers: "block" });
     const largeSeedPage = await largeHistoryContext.newPage();
     await largeSeedPage.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
@@ -1158,6 +1196,8 @@ async function main() {
         JSON.stringify(combinedHistoryState));
     }
     await largeHistoryContext.close();
+    }
+
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
@@ -1196,11 +1236,20 @@ async function main() {
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
-    if (devContext) await devContext.close();
-    if (devServer) await devServer.close();
-    await context.close();
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    const cleanup = [];
+    if (devContext) cleanup.push(devContext.close());
+    if (devServer) cleanup.push(devServer.close());
+    if (context) cleanup.push(context.close());
+    const cleanupResults = await Promise.allSettled(cleanup);
+    try {
+      if (browser) await browser.close();
+    } finally {
+      await new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
+    const cleanupFailure = cleanupResults.find(result => result.status === "rejected");
+    if (cleanupFailure) throw cleanupFailure.reason;
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

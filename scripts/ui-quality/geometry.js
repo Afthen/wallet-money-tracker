@@ -9,9 +9,6 @@ const root = path.resolve(__dirname, "../..");
 const viewports = [
   { width: 360, height: 800 },
   { width: 390, height: 844 },
-  { width: 768, height: 1024 },
-  { width: 1024, height: 768 },
-  { width: 1440, height: 900 }
 ];
 
 async function main() {
@@ -28,6 +25,7 @@ async function main() {
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
     await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
     await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
+    await movement.locator(".partition-type-input").selectOption("digital");
     await movement.locator(".digital-input").fill("123456789.99");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();

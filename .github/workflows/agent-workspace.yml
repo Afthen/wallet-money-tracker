@@ -137,9 +137,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
+          key: agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}
           restore-keys: |
-            agent-workspace-playwright-${{ runner.os }}-
+            agent-workspace-playwright-${{ runner.os }}-chromium-firefox-
 
       - name: Install locked dependencies without package lifecycle scripts
         id: dependencies
@@ -156,19 +156,19 @@ jobs:
             sudo mv "$source" "$source.disabled"
           done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
 
-      - name: Install Chromium for browser tasks
+      - name: Install Chromium and Firefox for browser tasks
         id: browser
         if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit != 'true'
         continue-on-error: true
         working-directory: workspace
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox
 
-      - name: Install Chromium system dependencies from cache
+      - name: Install Chromium and Firefox system dependencies from cache
         id: browser_deps
         if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit == 'true'
         continue-on-error: true
         working-directory: workspace
-        run: npx playwright install-deps chromium
+        run: npx playwright install-deps chromium firefox
 
 
       - name: Execute registered task and collect patch/evidence
