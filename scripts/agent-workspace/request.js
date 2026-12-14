@@ -4,12 +4,14 @@ const MARKER="<!-- agent-workspace:dispatch:v1 -->",SHA=/^(?:[a-f0-9]{40}|[a-f0-
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
 const FORBIDDEN=new Set(["AGENTS.md","CORE_RULES.md","AGENTS.index.json"]);
-function validateFilePath(v){
+const GENERATED_FILES=new Set(["service-worker.js","js/domain.js","js/storage.js","js/view.js","js/movement-form.js","js/ui-controller.js","js/reconciliation-controller.js","js/transaction-controller.js"]);
+function validateFilePath(v,options={}) {
  if(typeof v!=="string"||!v||v.length>240||v.startsWith("/")||v.includes("\\")||v.includes("\0"))throw Error("file path must be a short relative POSIX path.");
  const p=v.split("/");
  if(p.some(x=>!x||x==="."||x===".."))throw Error("file path contains traversal or empty segments.");
  if(p.some(x=>[".git",".github","node_modules","artifacts","test-results","playwright-report"].includes(x)||x.startsWith(".env")||x.toLowerCase()==="secrets"))throw Error("file path targets a protected or generated directory.");
  if(p.some(x=>FORBIDDEN.has(x)))throw Error("file path targets a protected governance contract.");
+ if(!options.allowGenerated&&GENERATED_FILES.has(v))throw Error("file path targets generated output; declare it as a registered task output instead.");
  if(p.length===1?!ROOT_FILES.has(p[0]):!ROOT_DIRS.has(p[0]))throw Error("file path is outside the source allowlist.");
  return v;
 }
