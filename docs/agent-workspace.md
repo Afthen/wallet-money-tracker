@@ -62,7 +62,7 @@ The hosted job has a six-hour hard timeout. The workflow uploads the result arti
 - Only committed task definitions are executable. The runner uses npm run with fixed registered scripts, argument arrays, and shell disabled.
 - The runner applies changes only after rejecting unsafe paths and symlink traversal. Governance/workflow files cannot be changed through this request interface.
 - Dependency installation uses npm ci --ignore-scripts.
-- Execution is bounded by a 60-minute job limit, per-command timeouts, 5-MiB logs, and bounded patch/evidence artifacts.
+- Execution is bounded by a six-hour hosted-job limit, per-command timeouts, 5-MiB logs, and bounded patch/evidence artifacts.
 - Wallet records, browser profiles, financial exports, credentials, and real user data must never enter requests, logs, fixtures, screenshots, or artifacts. Use synthetic data only.
 
 ## Lifecycle and future backends
