@@ -86,6 +86,35 @@ function runCommand(command, cwd, logPath) {
   });
 }
 
+function validateResult(result) {
+  if (!result || result.schemaVersion !== 1 || !["success", "failure"].includes(result.status) ||
+      typeof result.taskId !== "string" || !TASK_ID_PATTERN.test(result.taskId) ||
+      typeof result.description !== "string" || result.profile !== "github-hosted-ephemeral" ||
+      !COMMIT_PATTERN.test(result.requestedCommitSha) ||
+      !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
+      !Number.isFinite(Date.parse(result.startedAt)) ||
+      !Number.isFinite(Date.parse(result.finishedAt)) ||
+      !Array.isArray(result.commands)) {
+    throw new Error("Execution result does not satisfy the v1 result contract.");
+  }
+  for (const command of result.commands) {
+    if (!command || !Array.isArray(command.argv) || command.argv.length !== 3 ||
+        command.argv[0] !== "npm" || command.argv[1] !== "run" ||
+        !/^[a-z][a-z0-9:_-]*$/.test(command.argv[2]) ||
+        typeof command.logFile !== "string" || !/^command-[0-9]{2}\\.log$/.test(command.logFile) ||
+        !Number.isInteger(command.exitCode) ||
+        !Number.isInteger(command.logBytes) || command.logBytes < 0 || command.logBytes > LOG_LIMIT_BYTES ||
+        typeof command.overflow !== "boolean" ||
+        (command.error !== undefined && typeof command.error !== "string")) {
+      throw new Error("Execution result contains a command record outside the v1 contract.");
+    }
+  }
+  if (result.status === "success" && result.commands.some(command => command.exitCode !== 0 || command.overflow)) {
+    throw new Error("A successful execution cannot contain a failed or overflowed command.");
+  }
+  return result;
+}
+
 async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
   const exactSha = validateCommitSha(commitSha);
   const executionProfile = validateExecutionProfile(profile);
@@ -112,7 +141,7 @@ async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
     }
   }
 
-  const result = {
+  const result = validateResult({
     schemaVersion: 1,
     status,
     taskId,
@@ -123,12 +152,12 @@ async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
     startedAt,
     finishedAt: new Date().toISOString(),
     commands
-  };
+  });
   fs.writeFileSync(path.join(outputDir, "result.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
   return result;
 }
 
-module.exports = { validateCommitSha, validateExecutionProfile, loadTask, execute };
+module.exports = { validateCommitSha, validateExecutionProfile, loadTask, validateResult, execute };
 
 if (require.main === module) {
   const [taskId, commitSha, profile] = process.argv.slice(2);
