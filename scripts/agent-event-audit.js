@@ -227,9 +227,11 @@ function validateAgentEventSnapshot(snapshot) {
     const eventMetadata = validateEventBody(pr, "PR #" + pr.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
     if (eventMetadata) { pullRequestsChecked += 1; eventRecords.push({ source: "PR #" + pr.number, record: pr, metadata: eventMetadata }); }
 
+    const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
+    const auditRelevant = authored && (pr.eventTracked === true || createdAfterActivation || mergedAfterActivation);
     const commits = Array.isArray(pr.commits) ? pr.commits : [];
-    if (authored && commits.length === 0) errors.push("assistant-authored PR #" + pr.number + " has no source-native commit inventory");
-    if (authored && commits.length && pr.headSha && !commits.some(commit => commit.sha === pr.headSha)) {
+    if (auditRelevant && commits.length === 0) errors.push("assistant-authored PR #" + pr.number + " has no source-native commit inventory");
+    if (auditRelevant && commits.length && pr.headSha && !commits.some(commit => commit.sha === pr.headSha)) {
       errors.push("assistant-authored PR #" + pr.number + " commit inventory omits its head SHA");
     }
     for (const commit of commits) {
@@ -238,7 +240,7 @@ function validateAgentEventSnapshot(snapshot) {
         continue;
       }
       const committedAfterActivation = typeof commit.committedAt === "string" && Date.parse(commit.committedAt) > Date.parse(effectiveAt);
-      if (!authored || !committedAfterActivation) continue;
+      if (!auditRelevant || !committedAfterActivation) continue;
       commitsChecked += 1;
       try { validateUtcTimestamp(commit.committedAt, "PR #" + pr.number + " commit committedAt"); }
       catch (error) { errors.push("PR #" + pr.number + " commit " + commit.sha + " has an invalid timestamp: " + error.message); continue; }
@@ -253,7 +255,6 @@ function validateAgentEventSnapshot(snapshot) {
       }
     }
 
-    const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
     if (mergedAfterActivation) {
       if (!pr.mergeCommitSha || !pr.mergeCommit) {
         errors.push("assistant-authored PR #" + pr.number + " merged after M-11 activation without a retrievable merge commit");
