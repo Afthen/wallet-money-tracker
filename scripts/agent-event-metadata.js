@@ -13,7 +13,7 @@ function validateUtcTimestamp(value, field = "occurredAt") {
   if (typeof value !== "string" || !UTC_RFC3339.test(value) || !Number.isFinite(Date.parse(value))) {
     throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
   }
-  const parts = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})/.exec(value);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(value);
   const [, year, month, day, hour, minute, second] = parts.map(Number);
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) {
