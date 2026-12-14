@@ -169,7 +169,9 @@ async function main() {
         await page.locator("#liveTotal").textContent(),
         "₱" + expected.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       );
-      await page.locator("#digitalAmount").scrollIntoViewIfNeeded();
+      await page.locator("#digitalAmount").evaluate(element => {
+        element.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      });
       await page.locator("#digitalAmount").waitFor({ state: "visible" });
       await capture("add-bottom");
 
