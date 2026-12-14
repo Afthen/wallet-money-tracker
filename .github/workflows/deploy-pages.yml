@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/deploy-pages.yml'
       - 'agent-repo.json'
       - 'package.json'
       - 'scripts/build-pages-site.js'
