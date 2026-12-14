@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { validateMovementType } = require("../js/domain.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -555,4 +556,36 @@ test("completed one-time migration is absent from the application", () => {
   assert.doesNotMatch(html, /historyMigration|one-time-history-migration/i);
   assert.doesNotMatch(app, /historyMigration|one-time-history-migration|parseFormulaHistoryTSV|parseLegacyTSV|commitLegacyImport/i);
   assert.equal((html.match(/type="file"/g) || []).length, 0);
+});
+
+
+test("partition types constrain movement media without changing movement data", () => {
+  const zero = Array(9).fill(0);
+  const cash = { counts: [1, ...zero.slice(1)], digital: 0 };
+  const cashOutflow = { counts: [-1, ...zero.slice(1)], digital: 0 };
+  const digital = { counts: zero, digital: 12.5 };
+  const digitalOutflow = { counts: zero, digital: -12.5 };
+  const mixed = { counts: [1, ...zero.slice(1)], digital: 12.5 };
+  const before = structuredClone(mixed);
+
+  assert.doesNotThrow(() => validateMovementType("physical", cash));
+  assert.doesNotThrow(() => validateMovementType("physical", cashOutflow));
+  assert.throws(() => validateMovementType("physical", digital), /Physical partitions cannot contain digital/);
+  assert.throws(() => validateMovementType("physical", digitalOutflow), /Physical partitions cannot contain digital/);
+
+  assert.doesNotThrow(() => validateMovementType("digital", digital));
+  assert.doesNotThrow(() => validateMovementType("digital", digitalOutflow));
+  assert.throws(() => validateMovementType("digital", cash), /Digital partitions cannot contain physical cash/);
+  assert.throws(() => validateMovementType("digital", cashOutflow), /Digital partitions cannot contain physical cash/);
+
+  assert.doesNotThrow(() => validateMovementType("mixed", mixed));
+  assert.doesNotThrow(() => validateMovementType("mixed", { counts: zero, digital: 0 }));
+  assert.deepEqual(mixed, before);
+});
+
+test("partition movement type validation rejects invalid types and malformed movement containers", () => {
+  assert.throws(() => validateMovementType("cash", { counts: Array(9).fill(0), digital: 0 }), /valid partition type/);
+  assert.throws(() => validateMovementType(null, { counts: Array(9).fill(0), digital: 0 }), /valid partition type/);
+  assert.throws(() => validateMovementType("physical", null), /valid movement/);
+  assert.throws(() => validateMovementType("digital", []), /valid movement/);
 });

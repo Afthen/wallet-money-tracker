@@ -57,6 +57,14 @@ async function main() {
     await scan("activity-empty");
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await scan("partitions-empty");
+    await page.locator("#managePartitionsButton").click();
+    await page.locator("#partitionManagerDialog[open]").waitFor();
+    await page.locator("#newPartitionName").fill("Accessibility wallet");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.locator('#partitionManagerList').getByText("Accessibility wallet").waitFor({ state: "visible" });
+    await scan("partition-manager-populated");
+    await page.locator("#closePartitionManager").click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("Accessibility test transaction");

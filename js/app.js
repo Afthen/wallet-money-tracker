@@ -19,6 +19,7 @@ let transactions = [];
 let recentTransactions = [];
 let partitionTransactions = [];
 let accountSummaries = [];
+let partitionRegistry = [];
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
@@ -49,9 +50,44 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
+function validatePartitionMovements(entries) {
+  const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  for (const entry of entries) {
+    const account = canonicalPartitionKey(entry.account);
+    if (!account) throw new Error("Every movement needs a partition name.");
+    const partition = registry.get(account);
+    if (!partition) throw new Error("Create this partition first and choose its type.");
+    domainFunctions.validateMovementType(partition.type, entry);
+  }
+}
+function withoutPartitionType(entry) {
+  const { partitionType, ...movement } = entry;
+  return movement;
+}
+async function ensurePartitionRegistry(entries) {
+  const seen = new Set();
+  for (const entry of entries) {
+    const account = canonicalPartitionKey(entry.account);
+    if (!account || seen.has(account)) continue;
+    seen.add(account);
+    let partition = partitionRegistry.find(item => item.account === account);
+    if (!partition) {
+      const type = ["physical", "digital", "mixed"].includes(entry.partitionType) ? entry.partitionType : "physical";
+      partition = await storageFunctions.createPartition(entry.account, type);
+      partitionRegistry = [...partitionRegistry, partition];
+    }
+    domainFunctions.validateMovementType(partition.type, entry);
+  }
+}
 const transactionController = transactionControllerFunctions.create({
-  createTransactionRecord: (id, date, description, entries, createdAt) => createTransactionRecord(id, date, description, entries, createdAt),
-  mergeEditedTransaction: (current, description, date, entries) => mergeEditedTransaction(current, description, date, entries),
+  createTransactionRecord: (id, date, description, entries, createdAt) => {
+    validatePartitionMovements(entries);
+    return createTransactionRecord(id, date, description, entries.map(withoutPartitionType), createdAt);
+  },
+  mergeEditedTransaction: (current, description, date, entries) => {
+    validatePartitionMovements(entries);
+    return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
+  },
   validateTransactionRecord,
   buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
   hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
@@ -90,12 +126,30 @@ function escapeHTML(value) {
 }
 function getAccountComposition(records) {
   if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
-  return Object.fromEntries(accountSummaries.map(summary => {
+  const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  const composition = new Map(accountSummaries.map(summary => {
     const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
     const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
     const digital = numeric(summary.digitalCents) / 100;
-    return [summary.account, { displayName: summary.displayName || summary.account, counts, cash, digital, total: cash + digital, transactionCount: summary.transactionCount }];
+    const partition = registry.get(summary.account);
+    return [summary.account, {
+      displayName: summary.displayName || partition?.displayName || summary.account,
+      counts, cash, digital, total: cash + digital,
+      transactionCount: summary.transactionCount,
+      type: partition?.type || "physical",
+      isHidden: partition?.isHidden === true
+    }];
   }));
+  for (const partition of partitionRegistry) {
+    if (composition.has(partition.account)) continue;
+    composition.set(partition.account, {
+      displayName: partition.displayName || partition.account,
+      counts: Array(DENOMINATIONS.length).fill(0),
+      cash: 0, digital: 0, total: 0, transactionCount: 0,
+      type: partition.type, isHidden: partition.isHidden === true
+    });
+  }
+  return Object.fromEntries(composition);
 }
 function getTotalComposition(records) {
   if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
@@ -119,6 +173,11 @@ function calculateCashReconciliation(expectedCounts, countedCounts) {
 }
 function reconciliationDependencies() {
   return { denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast };
+}
+function syncReconciliationSections() {
+  const detail = getAccountComposition()[$("reconcileAccount").value];
+  $("reconcileCashSection").hidden = detail?.type === "digital";
+  $("reconcileDigitalSection").hidden = detail?.type === "physical";
 }
 function refreshReconcileResult() {
   reconciliationControllerFunctions.refresh(reconciliationDependencies());
@@ -145,6 +204,8 @@ function renderPartitionDetail() {
     renderPartitionActivity
   });
   $('partitionDetailName').textContent = model.name;
+  $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition";
+  $('partitionVisibilityLabel').textContent = account?.isHidden ? "Hidden from overview" : "";
   $('partitionDetailBalance').textContent = model.balance;
   $('partitionCashBalance').textContent = model.cashBalance;
   $('partitionDigitalBalance').textContent = model.digitalBalance;
@@ -157,6 +218,74 @@ function renderTransaction(item, actions = false) {
     denominations: DENOMINATIONS, escapeHTML, signedMoney, entryAmount,
     transactionNet, inferMovementMode
   });
+}
+function renderPartitionManager() {
+  const list = $("partitionManagerList");
+  if (!list) return;
+  const composition = getAccountComposition();
+  if (!partitionRegistry.length) {
+    list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
+    return;
+  }
+  list.innerHTML = partitionRegistry.map(partition => {
+    const account = composition[partition.account] || { total: 0, transactionCount: 0 };
+    const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
+    const status = partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+    const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
+      .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
+    return '<article class="partition-manager-row"><div class="partition-manager-copy"><strong>' + escapeHTML(partition.displayName) + '</strong><small>' + status + ' · ' + formatMoney(account.total || 0) + '</small></div><label class="partition-manager-type">Type<select data-partition-type="' + escapeHTML(partition.account) + '">' + typeOptions + '</select></label><button type="button" class="text-button partition-visibility-button" data-toggle-partition-hidden="' + escapeHTML(partition.account) + '">' + (partition.isHidden ? "Show" : "Hide") + '</button></article>';
+  }).join("");
+}
+function openPartitionManager() {
+  $("partitionManagerError").textContent = "";
+  renderPartitionManager();
+  $("partitionManagerDialog").showModal();
+  $("newPartitionName").focus();
+}
+async function createManagedPartition() {
+  const error = $("partitionManagerError");
+  error.textContent = "";
+  try {
+    await storageFunctions.createPartition($("newPartitionName").value, $("newPartitionType").value);
+    $("newPartitionName").value = "";
+    await refreshState();
+    $("newPartitionName").focus();
+    toast("Partition created");
+  } catch (failure) {
+    error.textContent = failure.name === "ConstraintError"
+      ? "A partition with this name already exists."
+      : failure.message;
+  }
+}
+async function updateManagedPartitionType(select) {
+  const account = select.dataset.partitionType;
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition) return;
+  const previous = partition.type;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.updatePartition(account, { type: select.value });
+    await refreshState();
+    toast("Partition type updated");
+  } catch (failure) {
+    select.value = previous;
+    $("partitionManagerError").textContent = failure.name === "AbortError" || failure.message === "Partition update was interrupted."
+      ? "This type would exclude a non-zero cash or digital balance. Adjust the balance before changing the type."
+      : failure.message;
+  }
+}
+async function toggleManagedPartitionVisibility(button) {
+  const account = button.dataset.togglePartitionHidden;
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition) return;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.updatePartition(account, { isHidden: !partition.isHidden });
+    await refreshState();
+    toast(partition.isHidden ? "Partition shown" : "Partition hidden");
+  } catch (failure) {
+    $("partitionManagerError").textContent = failure.message;
+  }
 }
 function render() {
   const model = viewFunctions.buildDashboardViewModel(
@@ -180,15 +309,18 @@ function render() {
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
   updateAccountOptions(model.accountFilters);
+  if ($("partitionManagerDialog")?.open) renderPartitionManager();
 }
 async function refreshState() {
-  const [summaries, recent, count, partitionRecent] = await Promise.all([
+  const [summaries, partitions, recent, count, partitionRecent] = await Promise.all([
     storageFunctions.getAccountSummaries(),
+    storageFunctions.getPartitions(),
     storageFunctions.getRecentTransactions(50),
     storageFunctions.getTransactionCount(),
     selectedPartition ? storageFunctions.getRecentTransactionsByAccount(selectedPartition, 20) : Promise.resolve([])
   ]);
   accountSummaries = summaries;
+  partitionRegistry = partitions;
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
   partitionTransactions = sortTransactions(partitionRecent);
@@ -344,22 +476,50 @@ function renderMovementTabs(containerId) {
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
 }
+function syncMovementPartitionType(card) {
+  const name = card.querySelector(".account-input");
+  const type = card.querySelector(".partition-type-input");
+  if (!name || !type) return;
+  const key = canonicalPartitionKey(name.value);
+  const partition = partitionRegistry.find(item => item.account === key);
+  if (partition) {
+    type.value = partition.type;
+    type.disabled = true;
+    type.dataset.currentType = partition.type;
+  } else {
+    type.disabled = false;
+    type.value = type.dataset.newType || "physical";
+  }
+}
 function addMovementRow(account, containerId = "movementRows") {
   activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
-  return movementFormFunctions.addMovementRow($(containerId), account, {
+  const card = movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
     updateTotals: () => updateEntryTotal(containerId)
   });
+  syncMovementPartitionType(card);
+  const name = card.querySelector(".account-input");
+  const type = card.querySelector(".partition-type-input");
+  name.addEventListener("input", () => syncMovementPartitionType(card));
+  name.addEventListener("change", () => syncMovementPartitionType(card));
+  type.addEventListener("change", () => { type.dataset.newType = type.value; });
+  return card;
 }
 function inferMovementMode(entry) {
   return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card) {
-  return movementFormFunctions.readMovement(card, {
-    denominations: DENOMINATIONS, numeric, entryAmount
-  });
+  return {
+    ...movementFormFunctions.readMovement(card, {
+      denominations: DENOMINATIONS, numeric, entryAmount
+    }),
+    partitionType: card.querySelector(".partition-type-input")?.value || "physical"
+  };
+}
+function hasMovementAmount(entry) {
+  return entry.counts.some(count => numeric(count) !== 0) || numeric(entry.digital) !== 0;
 }
 function updateEntryTotal(containerId = "movementRows") {
   movementFormFunctions.updateMovementTotals(
@@ -402,7 +562,8 @@ async function openTransactionEditor(id) {
 async function saveTransactionEdit(event) {
   event.preventDefault();
   try {
-    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    await ensurePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
       editingTransactionId,
       $("editDescription").value,
@@ -464,10 +625,12 @@ function applyGuidedTransfer() {
 async function submitTransaction(event) {
   event.preventDefault();
   try {
+    const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
-      movements: [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement)
+      movements
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
@@ -516,6 +679,20 @@ async function init() {
       setHistoryRange("", "", "", null);
     });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
+    $("managePartitionsButton").addEventListener("click", openPartitionManager);
+    $("closePartitionManager").addEventListener("click", () => $("partitionManagerDialog").close());
+    $("createPartitionButton").addEventListener("click", createManagedPartition);
+    $("partitionManagerList").addEventListener("change", event => {
+      const select = event.target.closest("[data-partition-type]");
+      if (select) updateManagedPartitionType(select);
+    });
+    $("partitionManagerList").addEventListener("click", event => {
+      const button = event.target.closest("[data-toggle-partition-hidden]");
+      if (button) toggleManagedPartitionVisibility(button);
+    });
+    ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
+      if (event.target.closest("[data-manage-partitions]")) openPartitionManager();
+    }));
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
     $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
     $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
@@ -534,8 +711,9 @@ async function init() {
       const button = event.target.closest("[data-open-partition]");
       if (button) openPartitionDetail(button.dataset.openPartition);
     }));
-    $("reconcileAccount").addEventListener("change", refreshReconcileResult);
+    $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
+    $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
     $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
