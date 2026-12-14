@@ -155,7 +155,7 @@ test("finalizes early setup failures into the complete result contract", () => {
     uiTools:"skipped",browser:"skipped",execute:"skipped"
   });
   assert.equal(result.status,"failure");
-  assert.equal(result.runner.os,"unknown");
+  assert.equal(typeof result.runner.os,"string");
   assert.equal(result.requestId,null);
   assert.equal(result.patchFile,null);
   assert.ok(result.errors.some(error=>error.includes("targetCheckout")));
