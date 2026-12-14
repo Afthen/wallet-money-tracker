@@ -182,6 +182,28 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
   for (const filePath of allowedPaths) validateFilePath(filePath,{allowGenerated:true});
   let patch = "";
   let changedPaths = [];
+  const root = path.resolve(workspace);
+  for (const filePath of allowedPaths) {
+    const target = path.resolve(root, ...filePath.split("/"));
+    const relative = path.relative(root, target);
+    if (!relative || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+      throw new Error("Returned patch path escaped the checked-out workspace.");
+    }
+    let current = root;
+    const segments = filePath.split("/");
+    for (let index = 0; index < segments.length; index += 1) {
+      current = path.join(current, segments[index]);
+      if (!fs.existsSync(current)) break;
+      const stat = fs.lstatSync(current);
+      if (stat.isSymbolicLink()) throw new Error("Returned patch path contains a symbolic link: " + filePath);
+      if (index < segments.length - 1 && !stat.isDirectory()) {
+        throw new Error("Returned patch path contains a non-directory parent: " + filePath);
+      }
+      if (index === segments.length - 1 && !stat.isFile()) {
+        throw new Error("Returned patch target is not a regular file: " + filePath);
+      }
+    }
+  }
   const pathspecs = allowedPaths.map(filePath => ":(literal)" + filePath);
   if (pathspecs.length) {
     execFileSync("git", ["add", "-A", "--", ...pathspecs], {
