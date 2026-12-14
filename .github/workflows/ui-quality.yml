@@ -68,8 +68,6 @@ jobs:
         run: npm run ui-quality:accessibility
       - name: Check responsive geometry
         run: npm run ui-quality:geometry
-      - name: Capture eight Round 2 dark/light screenshot previews
-        run: npm run ui-quality:prototypes
       - name: Run visual regression
         env:
           UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
@@ -83,6 +81,5 @@ jobs:
           name: ui-quality-reports-${{ github.run_id }}
           path: |
             artifacts/ui-quality/**
-            !artifacts/ui-quality/round-2-previews/**
           if-no-files-found: warn
           retention-days: 14
