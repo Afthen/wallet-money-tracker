@@ -6,7 +6,7 @@ const taskId = process.env.TASK_ID || '';
 const sourceSha = process.env.SOURCE_SHA || '';
 const errors = [];
 
-const outputDir = path.resolve('artifacts/agent-workspace');
+const outputDir = path.resolve(process.env.AGENT_WORKSPACE_OUTPUT_DIR || 'artifacts/agent-workspace');
 fs.mkdirSync(outputDir, { recursive: true });
 fs.writeFileSync(path.join(outputDir, 'stdout.log'), '');
 fs.writeFileSync(path.join(outputDir, 'stderr.log'), '');
