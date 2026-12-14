@@ -122,3 +122,14 @@ After result finalization, the trusted control plane writes `checkpoint.json`. T
 The checkpoint is recovery material, not a persistent runner filesystem and not proof that work has resumed. To continue, download and independently inspect the previous artifacts, verify the checkpoint, reconstruct the relevant task state, and submit a new request against the appropriate exact source SHA. For iteration N+1, supply the previous `executionId` and SHA-256 of the exact `checkpoint.json` bytes as `parentExecutionId` and `parentCheckpointSha256`. A failed or budget-exhausted iteration remains a failure/partial result; its checkpoint is retained to guide diagnosis, not converted into success.
 
 The checkpoint schema is in `schemas/agent-workspace/checkpoint.v1.schema.json`. The downloaded-artifact verifier remains a separate check of the uploaded ZIP digest and extracted file inventory; the in-run checkpoint verifier does not replace it.
+
+
+## Browser-native development inspection
+
+The `browser-inspection` Level 1 task runs the real allowlisted PWA on an ephemeral loopback-only server and drives it with the checked-in declarative scenario at `scripts/agent-workspace/browser-scenario.json`.
+
+Run it through the existing owner-only workspace dispatch by selecting `browser-inspection`, or locally with `npm run workspace:browser-inspection` after installing the locked dependencies and Chromium. The inspector accepts only a v1 JSON scenario with a bounded viewport and a fixed action vocabulary: same-origin path navigation, click, fill, select, press, wait for visibility, visible-text assertion, and named screenshot capture. It does not accept JavaScript, shell commands, arbitrary URLs, or external page navigation.
+
+The inspector blocks non-loopback network requests, closes unexpected popups, and records console errors, uncaught page errors, failed requests, HTTP errors, and blocked external requests. Recorded URLs omit query strings and fragments. The run is bounded to 25 actions, 10-second per-action timeouts, 120 seconds total, five screenshots, 3 MiB per screenshot, 10 MiB for the trace, and 15 MiB combined screenshot-plus-trace evidence. It always attempts to stop the Playwright trace, close the browser context/browser, and stop the development server.
+
+The task returns `evidence/agent-browser/report.json`, screenshots, and `trace.zip` through the existing artifact manifest/checkpoint pipeline. The report is diagnostic evidence, not independent proof; inspect the trace and screenshots, then run the separate artifact and checkpoint verifiers. The checked-in smoke scenario uses only synthetic empty local state and asserts the dashboard heading and local-storage status.

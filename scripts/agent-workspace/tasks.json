@@ -151,6 +151,25 @@
         "artifacts/ui-quality"
       ],
       "outputPaths": []
+    },
+    "browser-inspection": {
+      "description": "Launch the allowlisted local PWA and inspect it through a bounded declarative Playwright scenario; collect runtime diagnostics, screenshots, and a trace.",
+      "requiresChromium": true,
+      "commands": [
+        {
+          "id": "browser-inspection",
+          "argv": [
+            "npm",
+            "run",
+            "workspace:browser-inspection"
+          ],
+          "timeoutSeconds": 180
+        }
+      ],
+      "evidencePaths": [
+        "artifacts/agent-browser"
+      ],
+      "outputPaths": []
     }
   }
 }

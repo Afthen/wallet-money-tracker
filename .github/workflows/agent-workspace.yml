@@ -11,7 +11,7 @@ on:
         description: Repository-defined task profile
         required: false
         type: choice
-        options: [repository-checks, browser-e2e, full-verification, ui-quality]
+        options: [repository-checks, browser-e2e, full-verification, ui-quality, browser-inspection]
       execution_profile:
         description: Runner backend profile
         required: false

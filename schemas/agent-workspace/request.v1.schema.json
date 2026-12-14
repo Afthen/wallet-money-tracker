@@ -25,7 +25,8 @@
         "repository-checks",
         "browser-e2e",
         "full-verification",
-        "ui-quality"
+        "ui-quality",
+        "browser-inspection"
       ]
     },
     "executionProfile": {

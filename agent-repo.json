@@ -201,7 +201,9 @@
       "scripts/agent-workspace/verify-checkpoint.js",
       "schemas/agent-workspace/checkpoint.v1.schema.json",
       "tests/agent-workspace-checkpoint.test.js",
-      "tests/deploy-pages-workflow.test.js"
+      "tests/deploy-pages-workflow.test.js",
+      "scripts/agent-workspace/browser-inspector.js",
+      "scripts/agent-workspace/browser-scenario.json"
     ],
     "optionalFiles": [
       "tsconfig.json",
