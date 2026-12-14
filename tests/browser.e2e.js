@@ -1204,11 +1204,14 @@ async function main() {
     if (devContext) cleanup.push(devContext.close());
     if (devServer) cleanup.push(devServer.close());
     if (context) cleanup.push(context.close());
-    if (browser) cleanup.push(browser.close());
-    cleanup.push(new Promise((resolve, reject) => {
-      server.close(error => error ? reject(error) : resolve());
-    }));
     const cleanupResults = await Promise.allSettled(cleanup);
+    try {
+      if (browser) await browser.close();
+    } finally {
+      await new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+      });
+    }
     const cleanupFailure = cleanupResults.find(result => result.status === "rejected");
     if (cleanupFailure) throw cleanupFailure.reason;
   }
