@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://afthen.github.io/wallet-money-tracker/schemas/agent-workspace/checkpoint.v1.schema.json",
+  "title": "Level 1 Agent Workspace Checkpoint",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "checkpointId", "status", "createdAt", "requestId", "taskId",
+    "execution", "requestSha256", "requestedCommitSha", "checkedOutCommitSha",
+    "controllerCommitSha", "startedAt", "finishedAt", "durationMs", "commands",
+    "changedPaths", "artifacts", "result", "errors", "limitations", "nextAction"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "checkpointId": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "status": { "enum": ["success", "failure", "rejected"] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "requestId": { "type": ["string", "null"] },
+    "taskId": { "type": ["string", "null"] },
+    "execution": { "type": ["object", "null"] },
+    "requestSha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "requestedCommitSha": { "type": ["string", "null"], "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$" },
+    "checkedOutCommitSha": { "type": ["string", "null"], "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$" },
+    "controllerCommitSha": { "type": ["string", "null"], "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$" },
+    "startedAt": { "type": ["string", "null"], "format": "date-time" },
+    "finishedAt": { "type": ["string", "null"], "format": "date-time" },
+    "durationMs": { "type": "integer", "minimum": 0 },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "exitCode", "durationMs", "logFile"],
+        "properties": {
+          "id": { "type": "string" },
+          "exitCode": { "type": ["integer", "null"] },
+          "durationMs": { "type": ["integer", "null"], "minimum": 0 },
+          "logFile": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "changedPaths": { "type": "array", "items": { "type": "string" } },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "size", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "size": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size", "sha256"],
+      "properties": {
+        "path": { "const": "result.json" },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "errors": { "type": "array", "items": { "type": "string" } },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "nextAction": { "type": "string", "minLength": 1 }
+  }
+}
