@@ -24,17 +24,48 @@ function parseIssueBody(body){
  if(!m)throw Error("dispatch issue must contain a fenced JSON request immediately after its marker.");
  return JSON.parse(m[1]);
 }
+function normalizeExecution(value,requestId){
+ const input=value===undefined?{}:value;
+ if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
+ const allowed=["agentId","executionId","eventId","iteration","maxIterations","parentExecutionId","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
+ if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
+ const seed=crypto.createHash("sha256").update(requestId).digest("hex").slice(0,20);
+ const execution={
+  agentId:input.agentId===undefined?"agent-"+seed:input.agentId,
+  executionId:input.executionId===undefined?"exec-"+seed:input.executionId,
+  eventId:input.eventId===undefined?"evt-"+seed:input.eventId,
+  iteration:input.iteration===undefined?1:input.iteration,
+  maxIterations:input.maxIterations===undefined?5:input.maxIterations,
+  parentExecutionId:input.parentExecutionId===undefined?null:input.parentExecutionId,
+  timeBudgetSeconds:input.timeBudgetSeconds===undefined?1800:input.timeBudgetSeconds,
+  outputBudgetBytes:input.outputBudgetBytes===undefined?5*1024*1024:input.outputBudgetBytes,
+  fileBudget:input.fileBudget===undefined?20:input.fileBudget
+ };
+ for(const key of ["agentId","executionId","eventId"]){if(typeof execution[key]!=="string"||!ID.test(execution[key]))throw Error("execution."+key+" has an invalid format.");}
+ if(new Set([execution.agentId,execution.executionId,execution.eventId]).size!==3)throw Error("agent, execution, and event identifiers must be distinct.");
+ if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!ID.test(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
+ if(execution.parentExecutionId===execution.executionId)throw Error("an execution cannot be its own parent.");
+ if(!Number.isInteger(execution.iteration)||execution.iteration<1||execution.iteration>10)throw Error("execution.iteration must be an integer from 1 to 10.");
+ if(!Number.isInteger(execution.maxIterations)||execution.maxIterations<1||execution.maxIterations>10||execution.iteration>execution.maxIterations)throw Error("execution.maxIterations must be 1..10 and include the current iteration.");
+ if(execution.iteration===1&&execution.parentExecutionId!==null)throw Error("iteration 1 cannot declare a parent execution.");
+ if(execution.iteration>1&&execution.parentExecutionId===null)throw Error("iterations after the first must identify their parent execution.");
+ if(!Number.isInteger(execution.timeBudgetSeconds)||execution.timeBudgetSeconds<1||execution.timeBudgetSeconds>18000)throw Error("execution.timeBudgetSeconds must be 1..18000.");
+ if(!Number.isInteger(execution.outputBudgetBytes)||execution.outputBudgetBytes<1024||execution.outputBudgetBytes>10*1024*1024)throw Error("execution.outputBudgetBytes must be 1024..10485760.");
+ if(!Number.isInteger(execution.fileBudget)||execution.fileBudget<1||execution.fileBudget>20)throw Error("execution.fileBudget must be 1..20.");
+ return execution;
+}
 function validateRequest(v,tasks){
  if(!v||typeof v!=="object"||Array.isArray(v))throw Error("request must be a JSON object.");
- const allowed=["schemaVersion","requestId","taskId","executionProfile","commitSha","files"];
+ const allowed=["schemaVersion","requestId","taskId","executionProfile","commitSha","files","execution"];
  if(Object.keys(v).some(k=>!allowed.includes(k)))throw Error("request contains an unknown field.");
  if(v.schemaVersion!==1)throw Error("schemaVersion must equal 1.");
  if(typeof v.requestId!=="string"||!ID.test(v.requestId))throw Error("requestId has an invalid format.");
  if(typeof v.taskId!=="string"||!TASK.test(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
  if(typeof v.commitSha!=="string"||!SHA.test(v.commitSha))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
+ const execution=normalizeExecution(v.execution,v.requestId);
  const files=v.files===undefined?[]:v.files;
- if(!Array.isArray(files)||files.length>20)throw Error("files must contain at most 20 operations.");
+ if(!Array.isArray(files)||files.length>execution.fileBudget)throw Error("files must not exceed the declared execution.fileBudget.");
  const seen=new Set();let total=0;
  const normalized=files.map((f,i)=>{
   if(!f||typeof f!=="object"||Array.isArray(f))throw Error("files["+i+"] must be an object.");
@@ -47,7 +78,7 @@ function validateRequest(v,tasks){
   total+=size;if(total>192*1024)throw Error("combined file content exceeds 192 KiB.");
   return {operation:"write",path:filePath,content:f.content};
  });
- return {schemaVersion:1,requestId:v.requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:v.commitSha.toLowerCase(),files:normalized};
+ return {schemaVersion:1,requestId:v.requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:v.commitSha.toLowerCase(),execution,files:normalized};
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
 function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
@@ -67,8 +98,8 @@ function main(env=process.env){
   }else throw Error("unsupported dispatch event.");
   const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8")),r=validateRequest(raw,tasks);
   writeJson(path.join(input,"request.json"),r);
-  writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,commitSha:r.commitSha,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
-  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
+  writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,commitSha:r.commitSha,execution:r.execution,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
+  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,execution:r.execution,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
   outputs({valid:"true",commit_sha:r.commitSha,task_id:r.taskId,requires_chromium:tasks.tasks[r.taskId].requiresChromium?"true":"false"});
  }catch(e){
   const msg=String(e.message||e).slice(0,1000);
