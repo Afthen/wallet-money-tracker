@@ -3,6 +3,34 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'agent-repo.json'
+      - 'package.json'
+      - 'scripts/build-pages-site.js'
+      - 'index.html'
+      - 'manifest.json'
+      - 'service-worker.js'
+      - 'css/app.css'
+      - 'js/ui-controller.js'
+      - 'js/reconciliation-controller.js'
+      - 'js/transaction-controller.js'
+      - 'js/app.js'
+      - 'js/domain.js'
+      - 'js/storage.js'
+      - 'js/view.js'
+      - 'js/movement-form.js'
+      - 'icons/icon.svg'
+      - 'icons/icon-192.png'
+      - 'icons/icon-512.png'
+      - 'design/round-1/choice-1.html'
+      - 'design/round-1/choice-2.html'
+      - 'design/round-1/choice-3.html'
+      - 'design/round-1/choice-4.html'
+      - 'design/round-2/choice-1.html'
+      - 'design/round-2/choice-2.html'
+      - 'design/round-2/choice-3.html'
+      - 'design/round-2/choice-4.html'
+      - 'design/index.html'
   workflow_dispatch:
 
 permissions:
@@ -43,6 +71,9 @@ jobs:
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: _site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
