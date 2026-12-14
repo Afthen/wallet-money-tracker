@@ -241,7 +241,7 @@ function validateResult(result) {
       !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
       !result.execution || typeof result.execution.agentId!=="string" || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
-      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
       !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
       (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId))) ||
       !Number.isFinite(Date.parse(result.startedAt)) ||
