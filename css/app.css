@@ -245,3 +245,12 @@
 :root[data-theme="dark"] .icon-button{background:#17263a;color:var(--ink)}
 :root[data-theme="dark"] .edit-dialog::backdrop{background:rgba(0,0,0,.72)}
 @media(max-width:390px){.topbar{padding:0 14px;gap:9px}.theme-control{min-width:84px}.brand-copy strong{font-size:14px}}
+
+:root[data-theme="dark"] .partition-type-badge{background:#173456;color:#b9d4fa;border-color:#38577a}
+:root[data-theme="dark"] .composition-denominations span{background:#17263a;color:#d1e2f8;border:1px solid #2b405a}
+:root[data-theme="dark"] .composition-grid>div{background:#17263a;border:1px solid #2b405a}
+:root[data-theme="dark"] .account-composition{background:var(--card);border-color:var(--line)}
+:root[data-theme="dark"] .account-composition summary{background:var(--card);color:var(--ink)}
+:root[data-theme="dark"] .account-composition summary span{color:var(--muted)}
+:root[data-theme="dark"] .period-chip,:root[data-theme="dark"] .history-month-control input{background:var(--input);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .composition-empty{color:var(--muted)}

@@ -94,6 +94,11 @@ async function main() {
       await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
       await capture("activity-populated", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await page.locator("#addMovementButton").click();
+      const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
+      await secondFormMovement.locator(".account-input").fill("Visual savings");
+      await secondFormMovement.locator(".partition-type-input").selectOption("digital");
+      await secondFormMovement.locator(".digital-input").fill("25");
       const columns = page.locator("#movementRows");
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
@@ -102,6 +107,13 @@ async function main() {
       await secondColumn.scrollIntoViewIfNeeded();
       await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       await secondColumn.scrollIntoViewIfNeeded();
+      const secondColumnBounds = await secondColumn.boundingBox();
+      const columnViewportBounds = await columns.boundingBox();
+      if (!secondColumnBounds || !columnViewportBounds ||
+          secondColumnBounds.x < columnViewportBounds.x - 1 ||
+          secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
+        throw new Error("The second partition column is not fully visible in the horizontal scroll viewport.");
+      }
       await capture("add-populated-second-column", viewport);
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
@@ -133,6 +145,11 @@ async function main() {
       await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
       await capture("home-populated-dark", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await page.locator("#addMovementButton").click();
+      const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
+      await secondFormMovement.locator(".account-input").fill("Visual savings");
+      await secondFormMovement.locator(".partition-type-input").selectOption("digital");
+      await secondFormMovement.locator(".digital-input").fill("25");
       const columns = page.locator("#movementRows");
       await columns.evaluate(element => { element.scrollLeft = 0; });
       await columns.scrollIntoViewIfNeeded();
@@ -141,6 +158,13 @@ async function main() {
       await secondColumn.scrollIntoViewIfNeeded();
       await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
       await secondColumn.scrollIntoViewIfNeeded();
+      const secondColumnBounds = await secondColumn.boundingBox();
+      const columnViewportBounds = await columns.boundingBox();
+      if (!secondColumnBounds || !columnViewportBounds ||
+          secondColumnBounds.x < columnViewportBounds.x - 1 ||
+          secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
+        throw new Error("The second dark-theme partition column is not fully visible in the horizontal scroll viewport.");
+      }
       await capture("add-populated-dark-second-column", viewport);
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
