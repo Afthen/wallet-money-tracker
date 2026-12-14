@@ -1,5 +1,6 @@
 declare namespace WalletDomain {
   function canonicalPartitionKey(value: unknown): string;
+  function validatePartitionName(value: unknown): { account: string; displayName: string };
   function calculateCashReconciliation(
     expectedCounts: unknown,
     countedCounts: unknown,
