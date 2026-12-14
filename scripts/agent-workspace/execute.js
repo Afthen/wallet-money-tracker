@@ -179,11 +179,12 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
   for (const filePath of allowedPaths) validateFilePath(filePath,{allowGenerated:true});
   let patch = "";
   let changedPaths = [];
-  if (allowedPaths.length) {
-    execFileSync("git", ["add", "-A", "--", ...allowedPaths], {
+  const pathspecs = allowedPaths.map(filePath => ":(literal)" + filePath);
+  if (pathspecs.length) {
+    execFileSync("git", ["add", "-A", "--", ...pathspecs], {
       cwd: workspace, stdio: ["ignore", "pipe", "pipe"]
     });
-    const names = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
+    const names = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--no-ext-diff", "HEAD", "--", ...pathspecs], {
       cwd: workspace, encoding: "utf8", maxBuffer: 1024 * 1024
     });
     changedPaths = names.split("\0").filter(Boolean).sort();
