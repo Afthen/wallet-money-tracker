@@ -403,7 +403,7 @@ test("rejects forbidden agent identity and non-chronological recording timestamp
   assert.ok(result.errors.some(error => error.includes("recordedAt precedes occurredAt")));
 });
 
-test("requires trailers on canonical merge commits after the activation boundary", () => {
+test("requires merge trailers only from the repository audit activation, preserving immutable earlier merges", () => {
   const snapshot = baseSnapshot();
   snapshot.pullRequests[1].state = "closed";
   snapshot.pullRequests[1].mergedAt = "2026-12-14T14:40:03Z";
@@ -411,19 +411,56 @@ test("requires trailers on canonical merge commits after the activation boundary
   snapshot.pullRequests[1].mergeCommit = {
     sha: MERGE_SHA,
     committedAt: "2026-12-14T14:40:02Z",
-    message: [
-      "feat: merge event-aware work",
-      "",
-      "Task-Id: task-381",
-      "Execution-Id: exec-merge-381",
-      "Event-Id: evt-merge-381",
-      "Occurred-At: 2026-12-14T14:40:01Z"
-    ].join("\n")
+    message: "historical merge without commit trailers"
   };
   let result = validateAgentEventSnapshot(snapshot);
   assert.equal(result.ok, true, result.errors.join("\n"));
 
-  snapshot.pullRequests[1].mergeCommit.message = "feat: merge without required metadata";
+  const activationHead = "f".repeat(64);
+  const activationMerge = "a".repeat(64);
+  const trailerActivation = {
+    number: 382,
+    title: "M-11 audit activation",
+    state: "closed",
+    createdAt: "2026-12-14T14:41:00Z",
+    updatedAt: "2026-12-14T14:42:03Z",
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({
+      taskId: "issue-379",
+      executionId: "exec-audit-activation",
+      eventId: "evt-audit-activation",
+      occurredAt: "2026-12-14T14:41:00Z"
+    }),
+    headSha: activationHead,
+    mergedAt: "2026-12-14T14:42:03Z",
+    mergeCommitSha: activationMerge,
+    mergeCommit: {
+      sha: activationMerge,
+      committedAt: "2026-12-14T14:42:02Z",
+      message: [
+        "feat: activate M-11 merge trailer enforcement",
+        "",
+        "Task-Id: issue-379",
+        "Execution-Id: exec-audit-activation-merge",
+        "Event-Id: evt-audit-activation-merge",
+        "Occurred-At: 2026-12-14T14:42:01Z"
+      ].join("\n")
+    },
+    commits: [{
+      sha: activationHead,
+      message: "audit implementation commit",
+      committedAt: "2026-12-14T14:41:30Z",
+      authoredAt: "2026-12-14T14:41:25Z",
+      authorLogin: "owner",
+      committerLogin: "owner",
+      parentShas: [ACTIVATION_HEAD]
+    }]
+  };
+  snapshot.pullRequests.push(trailerActivation);
+  result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+
+  trailerActivation.mergeCommit.message = "feat: merge without required metadata";
   result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers")));
 });
