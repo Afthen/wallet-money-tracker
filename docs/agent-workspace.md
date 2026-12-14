@@ -43,6 +43,8 @@ Supported tasks:
 
 ## Result and patch contract
 
+Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
+
 The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
 
 The artifact contains:
@@ -62,7 +64,7 @@ The hosted job has a six-hour hard timeout. Each command is independently timed 
 - Only committed task definitions are executable. The runner uses npm run with fixed registered scripts, argument arrays, and shell disabled.
 - The runner applies changes only after rejecting unsafe paths and symlink traversal. Governance/workflow files cannot be changed through this request interface.
 - Submitted source code is executed by the selected task. Treat patches as executable, potentially untrusted code; the hosted runner is disposable, but it is not a hostile-code isolation boundary. No secrets or write credentials are supplied, and owner intent must be established outside the issue marker.
-- Dependency installation uses npm ci --ignore-scripts.
+- Locked dependency installation uses npm ci --ignore-scripts. In workspace task mode, the separate UI-tool installer also uses --ignore-scripts; the ordinary UI-quality workflow retains its existing installation semantics.
 - Execution is bounded by a six-hour hosted-job limit, per-command timeouts, 5-MiB logs, and bounded patch/evidence artifacts.
 - Wallet records, browser profiles, financial exports, credentials, and real user data must never enter requests, logs, fixtures, screenshots, or artifacts. Use synthetic data only.
 
