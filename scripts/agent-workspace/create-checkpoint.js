@@ -38,10 +38,24 @@ function createCheckpoint(requestPath, outputDir) {
   if (requestPath && fs.existsSync(requestPath)) request = JSON.parse(fs.readFileSync(requestPath, "utf8"));
   const execution = request && request.execution || result.execution || null;
   const artifacts = [];
-  for (const relative of Array.isArray(result.artifacts) ? result.artifacts : []) {
-    const target = safeFile(outputDir, relative);
-    artifacts.push({ path: relative, ...digestFile(target) });
+  function collect(directory, prefix) {
+    for (const name of fs.readdirSync(directory).sort()) {
+      const relative = prefix ? prefix + "/" + name : name;
+      if (relative === "checkpoint.json" || relative === "SHA256SUMS.json" || relative === "result.json") continue;
+      const target = path.join(directory, name);
+      const stat = fs.lstatSync(target);
+      if (stat.isSymbolicLink()) throw new Error("Checkpoint output inventory contains a symbolic link.");
+      if (stat.isDirectory()) collect(target, relative);
+      else if (stat.isFile()) artifacts.push({ path: relative, ...digestFile(safeFile(outputDir, relative)) });
+      else throw new Error("Checkpoint output inventory contains a non-regular file.");
+    }
   }
+  collect(outputDir, "");
+  const declaredArtifacts = Array.isArray(result.artifacts) ? result.artifacts : [];
+  for (const relative of declaredArtifacts) {
+    if (!artifacts.some(entry => entry.path === relative)) throw new Error("Result declares an artifact missing from the checkpoint inventory: " + relative);
+  }
+  artifacts.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const rejected = result.status === "rejected" || !request;
   const checkpoint = {
     schemaVersion: 1,
