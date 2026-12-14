@@ -7,7 +7,7 @@ const path = require("node:path");
 
 function collectWorkflowSources(directory) {
   return fs.readdirSync(directory, { withFileTypes: true })
-    .filter(entry => entry.isFile() && /\\.ya?ml$/i.test(entry.name))
+    .filter(entry => entry.isFile() && /\.ya?ml$/i.test(entry.name))
     .sort((left, right) => left.name.localeCompare(right.name))
     .map(entry => ({
       file: entry.name,
@@ -30,7 +30,7 @@ function validateActionPins(workflows, entries) {
   }
 
   const observed = new Set();
-  const pattern = /^\\s*uses:\\s*([^\\s#]+)/gm;
+  const pattern = /^\s*uses:\s*([^\s#]+)/gm;
   for (const workflow of workflows) {
     pattern.lastIndex = 0;
     let match;
@@ -41,7 +41,7 @@ function validateActionPins(workflows, entries) {
       if (separator < 1) throw new Error(workflow.file + ": action reference is not pinned: " + reference);
       const action = reference.slice(0, separator);
       const sha = reference.slice(separator + 1);
-      if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+(?:\\/[A-Za-z0-9_.-]+)*$/.test(action) ||
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(action) ||
           !/^[0-9a-f]{40}$/.test(sha)) {
         throw new Error(workflow.file + ": action reference must use a full lowercase 40-character commit SHA: " + reference);
       }
@@ -70,7 +70,7 @@ test("every repository workflow uses only locked immutable action commit referen
 
 test("rejects mutable version tags and abbreviated commit references", () => {
   for (const reference of ["actions/checkout@v4", "actions/checkout@abc123", "actions/checkout@" + "a".repeat(40).toUpperCase()]) {
-    assert.throws(() => validateActionPins([{file:"fixture.yml",content:"steps:\\n  - uses: " + reference + "\\n"}], [
+    assert.throws(() => validateActionPins([{file:"fixture.yml",content:"steps:\n  - uses: " + reference + "\n"}], [
       {action:"actions/checkout",repository:"actions/checkout",releaseTag:"v4",sha:"a".repeat(40),pinnedRef:"actions/checkout@"+"a".repeat(40)}
     ]));
   }
