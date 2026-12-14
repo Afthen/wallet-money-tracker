@@ -29,6 +29,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Initialize bounded artifact directory
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          REQUESTED_SHA: ${{ inputs.commit_sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/agent-workspace-output"
+          node -e 'const fs=require("node:fs"); const p=process.env.RUNNER_TEMP + "/agent-workspace-output/request.json"; fs.writeFileSync(p, JSON.stringify({schemaVersion:1,taskId:process.env.TASK_ID,requestedCommitSha:process.env.REQUESTED_SHA}, null, 2) + "\\n", {flag:"wx"});'
+
       - name: Validate requested commit identifier
         env:
           REQUESTED_SHA: ${{ inputs.commit_sha }}
