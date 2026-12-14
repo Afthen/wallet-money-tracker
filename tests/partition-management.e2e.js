@@ -59,8 +59,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("whole cents"), null, { timeout: 10000 });
     await page.locator("#closeReconcile").click();
     await page.locator("#backToPartitions").click();
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
-
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
@@ -96,8 +94,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
       throw new Error("A hidden partition became visible after reactivation.");
     }
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
-
     await page.locator("#managePartitionsButton").click();
     const reactivatedRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
     await reactivatedRow.locator("[data-partition-type]").selectOption("physical");
