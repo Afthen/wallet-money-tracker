@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const {createEventMetadata} = require("../agent-event-metadata");
 
 function finalize(outputDir, outcomes) {
   const file = path.join(outputDir, "result.json");
@@ -31,8 +32,8 @@ function finalize(outputDir, outcomes) {
     if (result[key] === undefined) result[key] = null;
   }
   if (!result.execution && result.status==="failure") {
-    const crypto=require("node:crypto");
-    result.execution={agentId:process.env.AGENT_ID||"wallet-money-tracker-agent",executionId:"exec-"+crypto.randomUUID(),eventId:"evt-"+crypto.randomUUID(),occurredAt:now,runId:process.env.GITHUB_RUN_ID||null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20};
+    const taskId=result.taskId||process.env.TASK_ID||(process.env.ISSUE_NUMBER?"issue-"+process.env.ISSUE_NUMBER:"workspace-dispatch");
+    result.execution={...createEventMetadata(process.env,taskId),iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20};
   }
   if (!result.runner || typeof result.runner !== "object") {
     result.runner = {os:process.env.RUNNER_OS || "unknown",nodeVersion:process.version};
