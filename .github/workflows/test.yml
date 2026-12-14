@@ -202,6 +202,9 @@ jobs:
         run: npm run validate:agent
       - name: Run regression suite
         run: npm test
+      - name: Run browser end-to-end test
+        if: steps.classify.outputs.browser == 'true'
+        run: npm run test:e2e
       - name: Benchmark canonical ledger representations
         if: steps.classify.outputs.benchmarks == 'true'
         run: npm run benchmark:ledger
@@ -234,9 +237,6 @@ jobs:
         with:
           path: .benchmark-cache
           key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
-      - name: Run browser end-to-end test
-        if: steps.classify.outputs.browser == 'true'
-        run: npm run test:e2e
       - name: Build and validate the Pages artifact
         if: steps.classify.outputs.pages == 'true'
         run: |
