@@ -81,15 +81,6 @@
       "requiresChromium": true,
       "commands": [
         {
-          "id": "install-ui-tools",
-          "argv": [
-            "npm",
-            "run",
-            "ui-quality:install"
-          ],
-          "timeoutSeconds": 600
-        },
-        {
           "id": "deterministic-ui-quality",
           "argv": [
             "npm",
