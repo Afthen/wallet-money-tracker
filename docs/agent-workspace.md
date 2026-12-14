@@ -14,6 +14,10 @@ The connected GitHub interface can create issues even when it does not expose th
 
 Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
 
+## Runner and action versions
+
+The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for repository tasks. Its action control plane uses `actions/checkout@v7.0.1` (including the SHA-256 repository initialization fix), `actions/setup-node@v7.2.0`, `actions/cache@v6.5.0`, and `actions/upload-artifact@v7.0.0`. These releases use the Node 24 action runtime and require Actions Runner 2.327.1 or newer; the hosted runner version is checked by GitHub's runner image.
+
 ## Request contract
 
 The request schema is in schemas/agent-workspace/request.v1.schema.json. Example:
