@@ -33,7 +33,7 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Example
       ]
     }
 
-The task ID selects a committed task definition; it never supplies a command, shell fragment, executable path, or environment variable. Optional file operations support bounded UTF-8 writes and deletions: at most 20 files, 48 KiB per file, and 192 KiB total. Paths are relative and allowlisted. Traversal, symlinks, generated directories, .github, governance contracts, and secrets paths are rejected. Binary files are not accepted.
+The task ID selects a committed task definition; it never supplies a command, shell fragment, executable path, or environment variable. Dispatch issue bodies are capped at 64 KiB. Optional file operations support bounded UTF-8 writes and deletions: at most 20 files, 48 KiB per file, and 192 KiB total. Paths are relative and allowlisted. Traversal, symlinks, generated runtime outputs, .github, governance contracts, and secrets paths are rejected. Generated outputs may enter the returned patch only when the selected trusted task profile explicitly declares them. Binary files are not accepted.
 
 Supported tasks:
 - repository-checks: Node regression and repository-contract validation.
@@ -48,8 +48,8 @@ The result schema is in schemas/agent-workspace/result.v1.schema.json. It record
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
 - result.json: machine-readable outcome, including setup and validation failures.
-- workspace.patch: Git patch for requested paths after task execution.
-- command-NN.log: one log per command, capped at 5 MiB.
+- workspace.patch: Git patch for requested paths plus only the generated outputs explicitly declared by the selected task profile; capped at 2 MiB.
+- command-NN.log: one log per command, capped at 5 MiB; each registered command has a maximum 30-minute timeout.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
 
 The hosted job has a 60-minute hard timeout and runs are serialized per repository to prevent overlapping compute jobs. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
