@@ -97,7 +97,7 @@ async function execute({ taskId, commitSha, profile, cwd, outputDir }) {
     throw new Error(`Checked-out HEAD ${actualSha} does not equal requested commit ${exactSha}.`);
   }
 
-  fs.mkdirSync(outputDir, { recursive: false });
+  fs.mkdirSync(outputDir, { recursive: true });
   const startedAt = new Date().toISOString();
   const commands = [];
   let status = "success";
