@@ -53,10 +53,7 @@ jobs:
         run: npm run ui-quality:install
       - name: Install Chromium
         if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium system dependencies
-        if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+        run: npx playwright install chromium
       - name: Validate HTML, CSS, manifest, and local assets
         run: npm run ui-quality:markup
       - name: Scan WCAG accessibility states
