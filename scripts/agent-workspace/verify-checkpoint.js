@@ -109,7 +109,12 @@ function verifyCheckpoint(requestPath, outputDir) {
       throw new Error("Execution result exceeds its declared output or file budget.");
     }
   } else if (result.status !== "rejected" || checkpoint.status !== "rejected" ||
-      !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution)) {
+      !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution) ||
+      typeof result.execution.agentId!=="string" || typeof result.execution.executionId!=="string" ||
+      typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
+      !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
+      (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId)))) {
     throw new Error("Only a rejected request may lack a normalized request checkpoint, and its event identity must remain bound.");
   }
   if (result.status === "success" && result.checkedOutCommitSha !== result.requestedCommitSha) {
