@@ -73,6 +73,8 @@ test("subprocess environment excludes GitHub and Actions credentials", () => {
   const env = taskEnvironment();
   assert.equal(env.CI, "true");
   assert.equal(env.AGENT_WORKSPACE_TASK, "true");
+  assert.equal(env.npm_config_cache, path.join(process.env.HOME || "/home/runner", ".npm"));
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, path.join(process.env.HOME || "/home/runner", ".cache", "ms-playwright"));
   assert.equal(env.GITHUB_TOKEN, undefined);
   assert.equal(env.ACTIONS_RUNTIME_TOKEN, undefined);
   for (const [key,value] of Object.entries(previous)) {
