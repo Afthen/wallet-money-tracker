@@ -83,15 +83,16 @@ test("normalizes stable agent, execution, and event identities with bounded defa
 test("accepts a later iteration only with a distinct causal parent", () => {
   const value = validateRequest(request({
     requestId: "request-337-iteration-2",
-    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-prior-001" }
+    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-prior-001", parentCheckpointSha256: "c".repeat(64) }
   }), tasks);
   assert.equal(value.execution.iteration, 2);
   assert.equal(value.execution.parentExecutionId, "exec-prior-001");
+  assert.equal(value.execution.parentCheckpointSha256, "c".repeat(64));
   assert.throws(() => validateRequest(request({
     execution: { iteration: 2, maxIterations: 4 }
   }), tasks), /must identify their parent/);
   assert.throws(() => validateRequest(request({
-    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-self" , executionId: "exec-self" }
+    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-self", parentCheckpointSha256: "c".repeat(64), executionId: "exec-self" }
   }), tasks), /cannot be its own parent/);
 });
 test("rejects iteration overflow, malformed identities, and out-of-range budgets", () => {
