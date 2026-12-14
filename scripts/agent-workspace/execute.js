@@ -3,7 +3,6 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const crypto = require("node:crypto");
 const { spawn, execFileSync } = require("node:child_process");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
