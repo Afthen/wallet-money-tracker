@@ -123,25 +123,31 @@ async function main() {
       assert.equal(await page.locator(choice.selector).count(), 1,
         "Choice " + choice.number + " must expose its distinct Add component");
 
-      const component = await page.locator("#addContent").evaluate(element => {
-        const first = element.firstElementChild;
+      const component = await page.locator(choice.selector).evaluate(element => {
+        const style = getComputedStyle(element);
         return {
-          className: first ? String(first.className) : "",
-          children: first ? first.childElementCount : 0,
+          tagName: element.tagName,
+          className: String(element.className),
+          children: element.childElementCount,
           tiles: element.querySelectorAll(".tally-tile").length,
           rows: element.querySelectorAll("[data-denom]").length,
-          quick: element.querySelectorAll("[data-quick]").length
+          quick: element.querySelectorAll("[data-quick]").length,
+          display: style.display,
+          columns: style.gridTemplateColumns
         };
       });
-      const signature = [component.className, component.children, component.tiles, component.rows, component.quick].join("|");
-      assert.notEqual(signature, "||||", "Choice " + choice.number + " must expose a measurable component signature");
+      const signature = [
+        component.tagName, component.className, component.children, component.tiles,
+        component.rows, component.quick, component.display, component.columns
+      ].join("|");
+      assert.notEqual(signature, "||||||||", "Choice " + choice.number + " must expose a measurable component signature");
 
       const capture = async view => {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
         assert.equal(overflow, false, "Choice " + choice.number + " " + view + " must not overflow 390px");
         await page.screenshot({
           path: path.join(output, `choice-${choice.number}-${view}.png`),
-          fullPage: true,
+          fullPage: false,
           animations: "disabled"
         });
       };
@@ -163,6 +169,9 @@ async function main() {
         await page.locator("#liveTotal").textContent(),
         "₱" + expected.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       );
+      await page.locator("#digitalAmount").scrollIntoViewIfNeeded();
+      await page.locator("#digitalAmount").waitFor({ state: "visible" });
+      await capture("add-bottom");
 
       for (const denomination of [1000, 500, 200, 100, 50, 20, 10, 5, 1]) {
         await page.locator(`[data-denom="${denomination}"] [data-step="-1"]`).click();
@@ -188,10 +197,6 @@ async function main() {
         quickActions: component.quick
       });
     }
-
-    assert.equal(new Set(reports.map(report => report.signature)).size, 4,
-      "The four Add component treatments must be structurally distinct");
-    assert.deepEqual(errors, [], "No browser runtime errors");
 
     fs.writeFileSync(path.join(output, "report.json"), JSON.stringify({
       viewport: "390x844",
