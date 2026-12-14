@@ -96,7 +96,7 @@ jobs:
           }
           NODE
       - name: Install dependencies
-        run: bash scripts/ci-install-dependencies.sh
+        run: npm ci
       - name: Verify generated TypeScript runtime
         if: steps.classify.outputs.generated == 'true'
         run: |
