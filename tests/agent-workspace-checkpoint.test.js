@@ -73,7 +73,7 @@ test("normalizes stable agent, execution, and event identities with bounded defa
   assert.equal(value.execution.agentId, "wallet-money-tracker-agent");
   assert.match(value.execution.executionId, /^exec-/);
   assert.match(value.execution.eventId, /^evt-/);
-  assert.match(value.execution.occurredAt, /^\\d{4}-\\d{2}-\\d{2}T.*Z$/);
+  assert.match(value.execution.occurredAt, /^\d{4}-\d{2}-\d{2}T.*Z$/);
   assert.equal(value.execution.runId, null);
   const replay = validateRequest(request(), tasks);
   assert.equal(replay.execution.agentId, value.execution.agentId);
