@@ -59,6 +59,6 @@ test("bounds browser viewport, actions, selectors, timeouts, and screenshot evid
  assert.throws(()=>validateScenario({...browserScenario,actions:[{type:"screenshot",name:"same"},{type:"screenshot",name:"same"}]}));
 });
 test("rejects malformed browser input values and unsupported keyboard keys",()=>{
- for(const action of [{type:"fill",selector:"#description",value:42},{type:"assertText",selector:"#heading",text:null},{type:"press",selector:"#input",key:"Control+Alt+Delete;evil"},{type:"click",selector:"x\\nbody"}])
+ for(const action of [{type:"fill",selector:"#description",value:42},{type:"assertText",selector:"#heading",text:null},{type:"press",selector:"#input",key:"Control+Alt+Delete;evil"},{type:"click",selector:"x\nbody"}])
   assert.throws(()=>validateScenario({...browserScenario,actions:[action]}));
 });
