@@ -654,18 +654,28 @@ async function submitTransaction(event) {
 async function init() {
   try {
     await storageFunctions.openDatabase(transactionDateKey);
-    void storageFunctions.requestPersistentStorage().then(status => {
-      const label = $("storageStatus");
-      const pill = $("storageStatusPill");
-      if (!label || !pill) return;
-      label.textContent = "Stored on this device";
-      pill.setAttribute("aria-label", status.persisted
-        ? "On-device storage protected"
-        : "On-device storage may be cleared");
-      pill.title = status.persisted
-        ? "The browser granted persistent storage. Clearing site data, removing the browser profile, resetting the browser, or losing the device can still erase this wallet."
-        : "The browser did not grant persistent storage, or this feature is unavailable. The wallet remains stored locally, but browser storage may be cleared automatically. Clearing site data, removing the browser profile, resetting the browser, or losing the device can also erase it.";
-    });
+    const storageStatusLabel = $("storageStatus");
+    const storageStatusPill = $("storageStatusPill");
+    if (storageStatusLabel && storageStatusPill) {
+      let storageStatusResolved = false;
+      const pendingStatusTimer = setTimeout(() => {
+        if (storageStatusResolved) return;
+        storageStatusLabel.textContent = "Storage status not confirmed";
+        storageStatusPill.setAttribute("aria-label", "On-device storage status not confirmed");
+        storageStatusPill.title = "The browser has not yet responded to its persistent-storage request. The wallet is still stored locally, but protection from automatic eviction is not confirmed. Clearing site data, removing the browser profile, resetting the browser, or losing the device can erase it.";
+      }, 5000);
+      void storageFunctions.requestPersistentStorage().then(status => {
+        storageStatusResolved = true;
+        clearTimeout(pendingStatusTimer);
+        storageStatusLabel.textContent = "Stored on this device";
+        storageStatusPill.setAttribute("aria-label", status.persisted
+          ? "On-device storage protected"
+          : "On-device storage may be cleared");
+        storageStatusPill.title = status.persisted
+          ? "The browser granted persistent storage. Clearing site data, removing the browser profile, resetting the browser, or losing the device can still erase this wallet."
+          : "The browser did not grant persistent storage, or this feature is unavailable. The wallet remains stored locally, but browser storage may be cleared automatically. Clearing site data, removing the browser profile, resetting the browser, or losing the device can also erase it.";
+      });
+    }
     applyHistoryPeriod("month", false);
     await refreshState();
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
