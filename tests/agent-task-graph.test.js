@@ -465,6 +465,29 @@ test("requires merge trailers only from the repository audit activation, preserv
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers")));
 });
 
+test("correlates a recorded run attempt instead of confusing later reruns", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"runId": 123', '"runId": 123,\\n          "runAttempt": 2');
+  snapshot.workflowRuns[0].runAttempt = 3;
+  snapshot.workflowRuns[0].conclusion = "failure";
+  snapshot.workflowRuns[0].attempts = [{
+    runAttempt: 2,
+    name: "Regression tests",
+    headSha: PR_HEAD,
+    status: "completed",
+    conclusion: "success",
+    createdAt: "2026-12-14T14:31:30Z",
+    updatedAt: "2026-12-14T14:32:00Z",
+    pullRequests: [381]
+  }];
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+
+  snapshot.workflowRuns[0].attempts[0].conclusion = "failure";
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("has a different conclusion")));
+});
+
 test("distinguishes logical check labels from explicit workflow names", () => {
   const snapshot = baseSnapshot();
   snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Regression tests"', '"name": "Post-merge regression tests"');
