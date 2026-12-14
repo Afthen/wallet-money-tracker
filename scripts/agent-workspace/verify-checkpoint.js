@@ -76,7 +76,7 @@ function verifyCheckpoint(requestPath, outputDir) {
       throw new Error("Checkpoint artifact digest mismatch: " + entry.path);
     }
   }
-  if (request) {
+  if (request && request.status !== "rejected") {
     if (!request.execution || request.requestId !== checkpoint.requestId ||
         request.taskId !== checkpoint.taskId || request.commitSha !== checkpoint.requestedCommitSha ||
         JSON.stringify(request.execution) !== JSON.stringify(checkpoint.execution) ||
@@ -108,8 +108,9 @@ function verifyCheckpoint(requestPath, outputDir) {
         (result.changedPaths || []).length > request.execution.fileBudget) {
       throw new Error("Execution result exceeds its declared output or file budget.");
     }
-  } else if (result.status !== "rejected" || checkpoint.status !== "rejected") {
-    throw new Error("Only a rejected request may lack a normalized request checkpoint.");
+  } else if (result.status !== "rejected" || checkpoint.status !== "rejected" ||
+      !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution)) {
+    throw new Error("Only a rejected request may lack a normalized request checkpoint, and its event identity must remain bound.");
   }
   if (result.status === "success" && result.checkedOutCommitSha !== result.requestedCommitSha) {
     throw new Error("Successful result does not match the exact requested source SHA.");
