@@ -55,7 +55,7 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: |
           mkdir -p "$OUTPUT_DIR"
-          printf '%s\n' '{"schemaVersion":1,"status":"not_started","requestId":null,"taskId":null,"executionProfile":null,"requestedCommitSha":null,"checkedOutCommitSha":null,"controllerCommitSha":null,"runner":{"os":"unknown","nodeVersion":"unknown"},"commands":[],"changedPaths":[],"patchFile":null,"artifacts":[],"errors":["request validation or execution did not complete"],"startedAt":"2026-12-14T00:00:00.000Z","finishedAt":null,"durationMs":0,"limitations":["Runner filesystem is ephemeral."]}' > "$OUTPUT_DIR/result.json"
+          node -e 'const fs=require("node:fs");const d=process.env.OUTPUT_DIR;const r={"schemaVersion":1,"status":"not_started","requestId":null,"taskId":null,"executionProfile":null,"requestedCommitSha":null,"checkedOutCommitSha":null,"controllerCommitSha":null,"runner":{"os":"unknown","nodeVersion":"unknown"},"commands":[],"changedPaths":[],"patchFile":null,"artifacts":[],"errors":["request validation or execution did not complete"],"startedAt":null,"finishedAt":null,"durationMs":0,"limitations":["Runner filesystem is ephemeral."]};r.startedAt=new Date().toISOString();fs.writeFileSync(d+"/result.json",JSON.stringify(r,null,2)+"\n");'
           printf '%s\n' '{"schemaVersion":1,"status":"not_started"}' > "$OUTPUT_DIR/request.json"
 
       - name: Check out trusted control plane
