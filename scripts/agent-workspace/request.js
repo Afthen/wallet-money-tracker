@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const MARKER="<!-- agent-workspace:dispatch:v1 -->",SHA=/^[a-f0-9]{40}$/i,ID=/^[a-z0-9][a-z0-9._-]{0,63}$/,TASK=/^[a-z][a-z0-9-]{0,63}$/;
+const MARKER="<!-- agent-workspace:dispatch:v1 -->",SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i,ID=/^[a-z0-9][a-z0-9._-]{0,63}$/,TASK=/^[a-z][a-z0-9-]{0,63}$/;
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
 const FORBIDDEN=new Set(["AGENTS.md","CORE_RULES.md","AGENTS.index.json"]);
@@ -28,7 +28,7 @@ function validateRequest(v,tasks){
  if(typeof v.requestId!=="string"||!ID.test(v.requestId))throw Error("requestId has an invalid format.");
  if(typeof v.taskId!=="string"||!TASK.test(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
- if(typeof v.commitSha!=="string"||!SHA.test(v.commitSha))throw Error("commitSha must be an exact 40-character GitHub SHA.");
+ if(typeof v.commitSha!=="string"||!SHA.test(v.commitSha))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
  const files=v.files===undefined?[]:v.files;
  if(!Array.isArray(files)||files.length>20)throw Error("files must contain at most 20 operations.");
  const seen=new Set();let total=0;
