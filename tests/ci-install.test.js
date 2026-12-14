@@ -132,15 +132,15 @@ test("CI manifest declares the service-worker TypeScript inputs and output", () 
 test("CI and Pages workflows use exact checkout and preserve the Pages manifest allowlist", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
-  assert.ok(regression.includes("actions/checkout@v4"));
+  assert.ok(regression.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
   assert.ok(regression.includes('git checkout --detach "$GITHUB_SHA"'));
   assert.doesNotMatch(regression, /repos\.getContent/);
-  assert.ok(deployment.includes("actions/checkout@v4"));
+  assert.ok(deployment.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
   assert.ok(deployment.includes('git checkout --detach "$GITHUB_SHA"'));
   assert.doesNotMatch(deployment, /repos\.getContent/);
   assert.doesNotMatch(deployment, /actions\/configure-pages@v5/);
-  assert.ok(deployment.includes("actions/upload-pages-artifact@v3"));
-  assert.ok(deployment.includes("actions/deploy-pages@v4"));
+  assert.ok(deployment.includes("actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa"));
+  assert.ok(deployment.includes("actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e"));
   const build = fs.readFileSync(path.join(__dirname, "..", "scripts", "build-pages-site.js"), "utf8");
   assert.match(build, /manifest\.pages/);
   assert.match(build, /manifest\.pages/);
