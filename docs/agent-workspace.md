@@ -29,7 +29,7 @@ The request schema is in schemas/agent-workspace/request.v1.schema.json. Each no
       "executionProfile": "github-hosted-ephemeral",
       "commitSha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "execution": {
-        "agentId": "agent-session-123",
+        "agentId": "wallet-money-tracker-agent",
         "executionId": "exec-iteration-1",
         "eventId": "event-iteration-1",
         "occurredAt": "2026-12-14T11:30:00Z",
