@@ -46,30 +46,32 @@ function validateRequest(v,tasks){
  return {schemaVersion:1,requestId:v.requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:v.commitSha.toLowerCase(),files:normalized};
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
-function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+x).join("\n")+"\n");}
+function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
+function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+String(x).replace(/[\\r\\n]/g," ")).join("\n")+"\n");}
 function main(env=process.env){
  const out=env.AGENT_WORKSPACE_OUTPUT,input=env.AGENT_WORKSPACE_INPUT;if(!out||!input)throw Error("workspace input/output paths are required.");
  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();
  try{
   let raw;
   if(env.GITHUB_EVENT_NAME==="issues"){
-   if(env.ISSUE_USER!==env.REPOSITORY_OWNER)throw Error("issue dispatch is restricted to the repository owner.");
+   assertAuthorizedActor(env.ISSUE_USER,env.REPOSITORY_OWNER);
    if(!String(env.ISSUE_TITLE||"").startsWith("[AGENT WORKSPACE]"))throw Error("dispatch issue title must begin with [AGENT WORKSPACE].");
    raw=parseIssueBody(env.ISSUE_BODY||"");
   }else if(env.GITHUB_EVENT_NAME==="workflow_dispatch"){
+   assertAuthorizedActor(env.DISPATCH_ACTOR,env.REPOSITORY_OWNER);
    raw=env.REQUEST_JSON?JSON.parse(env.REQUEST_JSON):{schemaVersion:1,requestId:"run-"+(env.GITHUB_RUN_ID||"manual"),taskId:env.TASK_ID,executionProfile:env.EXECUTION_PROFILE,commitSha:env.COMMIT_SHA,files:[]};
   }else throw Error("unsupported dispatch event.");
   const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8")),r=validateRequest(raw,tasks);
   writeJson(path.join(input,"request.json"),r);
   writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,commitSha:r.commitSha,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
-  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,commands:[],changedPaths:[],artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
+  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
   outputs({valid:"true",commit_sha:r.commitSha,task_id:r.taskId,requires_chromium:tasks.tasks[r.taskId].requiresChromium?"true":"false"});
  }catch(e){
   const msg=String(e.message||e).slice(0,1000);
   writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"rejected",issueNumber:env.ISSUE_NUMBER||null,error:msg});
-  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"rejected",requestId:null,taskId:null,requestedCommitSha:null,checkedOutCommitSha:null,commands:[],changedPaths:[],artifacts:[],errors:[msg],startedAt:started,finishedAt:new Date().toISOString(),durationMs:0,limitations:["Request rejected before repository checkout."]});
+  writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"rejected",requestId:null,taskId:null,executionProfile:null,requestedCommitSha:null,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[msg],startedAt:started,finishedAt:new Date().toISOString(),durationMs:0,limitations:["Request rejected before repository checkout."]});
   outputs({valid:"false",error:msg});
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,parseIssueBody,validateRequest,main};
+module.exports={MARKER,validateFilePath,parseIssueBody,validateRequest,assertAuthorizedActor,main};
