@@ -51,7 +51,7 @@ The deterministic audit covers issue and pull-request bodies, commits associated
 
 ## Commit correlation
 
-Canonical PR merge commits created after the activation boundary require these trailers:
+Canonical PR merge commits merged after the repository audit activation PR (#382) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
 
 - `Task-Id`
 - `Execution-Id`
@@ -64,7 +64,7 @@ Intermediate commits may be correlated through their containing pull request, pr
 
 ## Workflow-run correlation
 
-The existing `agent-task:v1` integration `checks` array remains the authoritative link to CI evidence. Each `runId` is resolved through GitHub's workflow-run API and checked against the recorded check name, head SHA, conclusion, completion state, source-native run timestamp, and associated pull request where GitHub supplies that relationship.
+The existing `agent-task:v1` integration `checks` array remains the authoritative link to CI evidence. Each `runId` is resolved through GitHub's workflow-run API and checked against the recorded logical check label, head SHA, conclusion, completion state, source-native run timestamp, and associated pull request where GitHub supplies that relationship. A separate optional `workflowName` field can assert the actual GitHub Actions workflow name; logical check labels are not assumed to equal workflow names.
 
 The audit does not create a second execution diary. It validates the existing task integration evidence against the external run identified by `runId`.
 
