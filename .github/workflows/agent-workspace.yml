@@ -137,9 +137,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
-          key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
+          key: agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}
           restore-keys: |
-            agent-workspace-playwright-${{ runner.os }}-
+            agent-workspace-playwright-${{ runner.os }}-chromium-firefox-
 
       - name: Install locked dependencies without package lifecycle scripts
         id: dependencies
