@@ -161,6 +161,14 @@ function copyEvidence(workspace, outputDir, directories) {
     if (!relative || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
       throw new Error("Evidence path escaped the checked-out workspace.");
     }
+    let current = root;
+    for (const segment of directory.split("/")) {
+      current = path.join(current, segment);
+      if (!fs.existsSync(current)) break;
+      if (fs.lstatSync(current).isSymbolicLink()) {
+        throw new Error("Evidence path contains a symbolic link: " + directory);
+      }
+    }
     if (fs.existsSync(source)) walk(source, directory);
   }
   return copied;
@@ -175,10 +183,10 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
     execFileSync("git", ["add", "-A", "--", ...allowedPaths], {
       cwd: workspace, stdio: ["ignore", "pipe", "pipe"]
     });
-    const names = execFileSync("git", ["diff", "--cached", "--name-only", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
+    const names = execFileSync("git", ["diff", "--cached", "--name-only", "-z", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
       cwd: workspace, encoding: "utf8", maxBuffer: 1024 * 1024
     });
-    changedPaths = names.split("\n").filter(Boolean).sort();
+    changedPaths = names.split("\0").filter(Boolean).sort();
     patch = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "HEAD", "--", ...allowedPaths], {
       cwd: workspace, encoding: "utf8", maxBuffer: PATCH_LIMIT_BYTES + 1
     });
@@ -295,7 +303,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
       limitations: [
         "The hosted runner is ephemeral; only uploaded artifacts persist.",
         "Task subprocesses receive no GitHub token, Actions runtime token, or repository write credential.",
-        "Only explicitly requested source paths are returned as a Git patch; task-declared evidence is returned separately."
+        "Only requested source paths and task-declared generated outputs are returned as a Git patch; task-declared evidence is returned separately."
       ]
     });
     fs.writeFileSync(path.join(outputDir, "result.json"), JSON.stringify(result, null, 2) + "\n");
