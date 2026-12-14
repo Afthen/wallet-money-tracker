@@ -66,8 +66,8 @@ function verifyCheckpoint(requestPath, outputDir) {
       JSON.stringify(checkpoint.changedPaths) !== JSON.stringify(result.changedPaths || [])) {
     throw new Error("Checkpoint state differs from the execution result.");
   }
-  if (result.execution) validateEventMetadata(result.execution);
-  if (checkpoint.execution) validateEventMetadata(checkpoint.execution);
+  if (result.execution) validateEventMetadata(result.execution, { requireRunIdField: true });
+  if (checkpoint.execution) validateEventMetadata(checkpoint.execution, { requireRunIdField: true });
   const declared = (result.artifacts || []).slice().sort();
   const checkpointPaths = checkpoint.artifacts.map(entry => entry.path).sort();
   if (!declared.every(relative => checkpointPaths.includes(relative))) throw new Error("Checkpoint omits an artifact declared by the execution result.");
