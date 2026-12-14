@@ -96,7 +96,7 @@ async function main() {
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
       await page.locator("#addMovementButton").click();
       const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
-      await secondFormMovement.locator(".account-input").fill("Visual reserve dark " + viewport.width);
+      await secondFormMovement.locator(".account-input").fill("Visual reserve " + viewport.width);
       await secondFormMovement.locator(".partition-type-input").selectOption("digital");
       await secondFormMovement.locator(".digital-input").fill("25");
       const columns = page.locator("#movementRows");
@@ -147,7 +147,7 @@ async function main() {
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
       await page.locator("#addMovementButton").click();
       const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
-      await secondFormMovement.locator(".account-input").fill("Visual savings");
+      await secondFormMovement.locator(".account-input").fill("Visual reserve dark " + viewport.width);
       await secondFormMovement.locator(".partition-type-input").selectOption("digital");
       await secondFormMovement.locator(".digital-input").fill("25");
       const columns = page.locator("#movementRows");
