@@ -414,7 +414,43 @@ async function main() {
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor();
+    try {
+      await page.waitForFunction(() => {
+        const error = document.querySelector("#formError")?.textContent?.trim() || "";
+        const recent = document.querySelector("#recentTransactions")?.textContent || "";
+        return Boolean(error) || recent.includes("E2E opening balance");
+      }, null, { timeout: 10000 });
+    } catch {
+      const diagnostics = await page.evaluate(() => {
+        const form = document.querySelector("#transactionForm");
+        const movements = [...document.querySelectorAll("#movementRows .movement-card")];
+        return {
+          formError: document.querySelector("#formError")?.textContent || "",
+          formValid: form instanceof HTMLFormElement ? form.checkValidity() : null,
+          invalidFields: form instanceof HTMLFormElement
+            ? [...form.elements].filter(element => element instanceof HTMLElement && "checkValidity" in element && !element.checkValidity()).map(element => ({
+              id: element.id, name: element.getAttribute("name"), type: element.getAttribute("type"),
+              value: "value" in element ? element.value : "", message: "validationMessage" in element ? element.validationMessage : ""
+            }))
+            : [],
+          description: document.querySelector("#descriptionInput")?.value || "",
+          date: document.querySelector("#dateInput")?.value || "",
+          movements: movements.map(card => ({
+            account: card.querySelector(".account-input")?.value || "",
+            type: card.querySelector(".partition-type-input")?.value || "",
+            typeDisabled: card.querySelector(".partition-type-input")?.disabled || false,
+            digital: card.querySelector(".digital-input")?.value || "",
+            cash: [...card.querySelectorAll("[data-denom]")].map(input => ({ denomination: input.dataset.denom, value: input.value }))
+          })),
+          activeScreen: document.querySelector(".screen.active")?.id || "",
+          recent: document.querySelector("#recentTransactions")?.textContent || ""
+        };
+      });
+      throw new Error("Initial Firefox transaction submission did not reach a saved/error state: " + JSON.stringify(diagnostics));
+    }
+    const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
+    if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
+    await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
