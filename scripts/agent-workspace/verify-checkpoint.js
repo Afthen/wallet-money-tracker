@@ -91,7 +91,7 @@ function verifyCheckpoint(requestPath, outputDir) {
     if (!checkpoint.execution || typeof checkpoint.execution.agentId!=="string" ||
         typeof checkpoint.execution.executionId!=="string" || typeof checkpoint.execution.eventId!=="string" ||
         typeof checkpoint.execution.occurredAt!=="string" ||
-        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$/.test(checkpoint.execution.occurredAt) ||
+        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(checkpoint.execution.occurredAt) ||
         !Number.isFinite(Date.parse(checkpoint.execution.occurredAt)) ||
         (checkpoint.execution.runId!==null && (typeof checkpoint.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(checkpoint.execution.runId))) ||
         checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
