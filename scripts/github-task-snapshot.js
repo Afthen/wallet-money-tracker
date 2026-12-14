@@ -1,5 +1,7 @@
 "use strict";
 
+const { parseEventMetadata } = require("./agent-event-metadata");
+
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
 const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
@@ -122,7 +124,7 @@ function normalizeCommitRecord(record) {
   };
 }
 
-async function captureWorkflowRuns(rest, owner, repo, issues) {
+async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
   if (!rest || !rest.actions || typeof rest.actions.getWorkflowRun !== "function") throw new TypeError("A REST Actions client is required to capture workflow runs.");
   const ids = new Set();
   for (const issue of issues) {
@@ -133,6 +135,21 @@ async function captureWorkflowRuns(rest, owner, repo, issues) {
       if (check && Number.isInteger(check.runId) && check.runId > 0) ids.add(check.runId);
     }
   }
+  for (const record of [...issues, ...pullRequests]) {
+    const body = typeof record.body === "string" ? record.body : "";
+    if (body.includes("<!-- agent-event:v1 -->")) {
+      try {
+        const event = parseEventMetadata(body);
+        if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) ids.add(Number(event.runId));
+      } catch {}
+    }
+  }
+  const addRunIdFromMessage = message => {
+    const match = typeof message === "string" ? /^Run-Id:\\s*([0-9]+)\\s*$/im.exec(message) : null;
+    if (match) ids.add(Number(match[1]));
+  };
+  for (const commits of commitsByNumber.values()) for (const commit of commits) addRunIdFromMessage(commit.message);
+  for (const commit of mergeCommitsByNumber.values()) if (commit && !commit.unavailable) addRunIdFromMessage(commit.message);
   const runs = [];
   for (const id of [...ids].sort((a, b) => a - b)) {
     try {
@@ -273,7 +290,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
-  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues) : [];
+  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
