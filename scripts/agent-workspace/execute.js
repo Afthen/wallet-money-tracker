@@ -177,6 +177,15 @@ function copyEvidence(workspace, outputDir, directories) {
   return copied;
 }
 
+function lstatIfPresent(filePath) {
+  try {
+    return fs.lstatSync(filePath);
+  } catch (error) {
+    if (error && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
   const allowedPaths = [...new Set([...requestedPaths, ...outputPaths])];
   for (const filePath of allowedPaths) validateFilePath(filePath,{allowGenerated:true});
@@ -193,8 +202,8 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
     const segments = filePath.split("/");
     for (let index = 0; index < segments.length; index += 1) {
       current = path.join(current, segments[index]);
-      if (!fs.existsSync(current)) break;
-      const stat = fs.lstatSync(current);
+      const stat = lstatIfPresent(current);
+      if (!stat) break;
       if (stat.isSymbolicLink()) throw new Error("Returned patch path contains a symbolic link: " + filePath);
       if (index < segments.length - 1 && !stat.isDirectory()) {
         throw new Error("Returned patch path contains a non-directory parent: " + filePath);
