@@ -9,7 +9,7 @@ const MANIFEST_SCHEMA_VERSION = 1;
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 1024 ||
-      value.startsWith("/") || value.includes("\\\\") || value.includes("\\0")) {
+      value.startsWith("/") || value.includes("\\") || value.includes("\0")) {
     throw new Error("Manifest path must be a bounded relative POSIX path.");
   }
   const parts = value.split("/");
@@ -24,6 +24,10 @@ function digestFile(file) {
   const bytes = fs.readFileSync(file);
   hash.update(bytes);
   return { size: bytes.length, sha256: hash.digest("hex") };
+}
+
+function comparePaths(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function listFiles(root) {
@@ -49,7 +53,7 @@ function listFiles(root) {
     }
   }
   walk(absoluteRoot, "");
-  return found.sort((a, b) => a.path.localeCompare(b.path, "en"));
+  return found.sort((a, b) => comparePaths(a.path, b.path));
 }
 
 function createManifest(root) {
@@ -72,7 +76,7 @@ function writeManifest(root) {
   const manifest = createManifest(absoluteRoot);
   const temporaryPath = path.join(absoluteRoot, "." + MANIFEST_NAME + ".tmp");
   try {
-    fs.writeFileSync(temporaryPath, JSON.stringify(manifest, null, 2) + "\\n", { flag: "w" });
+    fs.writeFileSync(temporaryPath, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
     fs.renameSync(temporaryPath, manifestPath);
   } catch (error) {
     try { fs.rmSync(temporaryPath, { force: true }); } catch {}
@@ -95,7 +99,7 @@ function validateManifest(manifest) {
       throw new Error("Artifact manifest entry has invalid fields.");
     }
     safeRelativePath(entry.path);
-    if (entry.path === MANIFEST_NAME || seen.has(entry.path) || (previous && previous.localeCompare(entry.path, "en") >= 0)) {
+    if (entry.path === MANIFEST_NAME || seen.has(entry.path) || (previous && previous >= entry.path)) {
       throw new Error("Artifact manifest paths must be unique and strictly sorted.");
     }
     if (!Number.isSafeInteger(entry.size) || entry.size < 0 ||
@@ -158,15 +162,15 @@ if (require.main === module) {
     if (!root) throw new Error("Artifact output directory is required.");
     if (mode === "write") {
       const manifest = writeManifest(root);
-      process.stdout.write("Wrote artifact integrity manifest for " + manifest.files.length + " files.\\n");
+      process.stdout.write("Wrote artifact integrity manifest for " + manifest.files.length + " files.\n");
     } else if (mode === "verify") {
       const result = verifyManifest(root);
-      process.stdout.write("Verified " + result.fileCount + " artifact files.\\n");
+      process.stdout.write("Verified " + result.fileCount + " artifact files.\n");
     } else {
       throw new Error("Mode must be write or verify.");
     }
   } catch (error) {
-    process.stderr.write(String(error.message || error) + "\\n");
+    process.stderr.write(String(error.message || error) + "\n");
     process.exitCode = 1;
   }
 }
