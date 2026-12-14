@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
-const { validateFilePath } = require("./request");
+const { validateFilePath, normalizeExecution } = require("./request");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -77,7 +77,7 @@ function killProcessGroup(child, signal) {
   catch { try { child.kill(signal); } catch {} }
 }
 
-function runCommand(command, cwd, logPath) {
+function runCommand(command, cwd, logPath, maxLogBytes = LOG_LIMIT_BYTES) {
   return new Promise(resolve => {
     const output = fs.createWriteStream(logPath, { flags: "wx" });
     const started = Date.now();
@@ -101,10 +101,10 @@ function runCommand(command, cwd, logPath) {
     }, command.timeoutSeconds * 1000);
     const append = chunk => {
       if (overflow) return;
-      const remaining = LOG_LIMIT_BYTES - bytes;
+      const remaining = maxLogBytes - bytes;
       if (chunk.length > remaining) {
         if (remaining > 0) output.write(chunk.subarray(0, remaining));
-        bytes = LOG_LIMIT_BYTES;
+        bytes = maxLogBytes;
         overflow = true;
         killProcessGroup(child, "SIGTERM");
         return;
@@ -283,6 +283,24 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     const requestedCommitSha = validateCommitSha(request.commitSha);
     validateExecutionProfile(request.executionProfile);
     task = loadTask(request.taskId);
+    const execution = request.execution || normalizeExecution(undefined, request.requestId);
+    request.execution = execution;
+    if (!execution || typeof execution.executionId !== "string" || typeof execution.agentId !== "string" ||
+        typeof execution.eventId !== "string" || !Number.isInteger(execution.iteration) ||
+        !Number.isInteger(execution.maxIterations) || execution.iteration < 1 ||
+        execution.iteration > execution.maxIterations || !Number.isInteger(execution.timeBudgetSeconds) ||
+        !Number.isInteger(execution.outputBudgetBytes) || !Number.isInteger(execution.fileBudget)) {
+      throw new Error("Validated request is missing bounded execution identity and iteration metadata.");
+    }
+    const reservedFileCount = new Set([
+      ...(Array.isArray(request.files) ? request.files.map(file => file.path) : []),
+      ...task.outputPaths
+    ]).size;
+    if (reservedFileCount > execution.fileBudget) {
+      throw new Error("Requested changes and registered outputs exceed the declared file budget.");
+    }
+    const deadline = Date.now() + execution.timeBudgetSeconds * 1000;
+    let totalLogBytes = 0;
     checkedOutCommitSha = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
     }).trim().toLowerCase();
@@ -299,7 +317,27 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     for (let index = 0; index < task.commands.length; index += 1) {
       const command = task.commands[index];
       const logFile = "command-" + String(index + 1).padStart(2, "0") + ".log";
-      const outcome = await runCommand(command, workspace, path.join(outputDir, logFile));
+      const remainingMs = deadline - Date.now();
+      const remainingOutputBytes = execution.outputBudgetBytes - totalLogBytes;
+      if (remainingMs <= 0) {
+        errors.push("Execution time budget exhausted before command: " + command.id);
+        break;
+      }
+      if (remainingOutputBytes <= 0) {
+        errors.push("Execution output budget exhausted before command: " + command.id);
+        break;
+      }
+      const boundedCommand = {
+        ...command,
+        timeoutSeconds: Math.min(command.timeoutSeconds, Math.max(1, Math.ceil(remainingMs / 1000)))
+      };
+      const outcome = await runCommand(
+        boundedCommand,
+        workspace,
+        path.join(outputDir, logFile),
+        Math.min(LOG_LIMIT_BYTES, remainingOutputBytes)
+      );
+      totalLogBytes += outcome.logBytes;
       commands.push({
         id: command.id,
         argv: command.argv,
@@ -323,6 +361,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
       requestId: request.requestId,
       taskId: request.taskId,
       executionProfile: request.executionProfile,
+      execution,
       requestedCommitSha: request.commitSha,
       checkedOutCommitSha,
       controllerCommitSha: controllerSha || null,
@@ -351,6 +390,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
       requestId: request && request.requestId || null,
       taskId: request && request.taskId || null,
       executionProfile: request && request.executionProfile || null,
+      execution: request && request.execution || null,
       requestedCommitSha: request && request.commitSha || null,
       checkedOutCommitSha,
       controllerCommitSha: controllerSha || null,

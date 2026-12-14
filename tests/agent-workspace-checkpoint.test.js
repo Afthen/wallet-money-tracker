@@ -1,0 +1,166 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { validateRequest } = require("../scripts/agent-workspace/request");
+const { runCommand } = require("../scripts/agent-workspace/execute");
+const { createCheckpoint } = require("../scripts/agent-workspace/create-checkpoint");
+const { verifyCheckpoint } = require("../scripts/agent-workspace/verify-checkpoint");
+const { writeManifest } = require("../scripts/agent-workspace/artifact-manifest");
+
+const tasks = { tasks: { "repository-checks": {} } };
+const request = overrides => ({
+  schemaVersion: 1,
+  requestId: "request-337-iteration-1",
+  taskId: "repository-checks",
+  executionProfile: "github-hosted-ephemeral",
+  commitSha: "a".repeat(40),
+  files: [],
+  ...overrides
+});
+function temporaryDirectory() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "wallet-workspace-checkpoint-"));
+}
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
+}
+function fixture() {
+  const root = temporaryDirectory();
+  const input = path.join(root, "input");
+  const output = path.join(root, "output");
+  fs.mkdirSync(input);
+  fs.mkdirSync(output);
+  const normalized = validateRequest(request(), tasks);
+  const requestPath = path.join(input, "request.json");
+  writeJson(requestPath, normalized);
+  fs.writeFileSync(path.join(output, "command-01.log"), "all checks passed\n");
+  fs.writeFileSync(path.join(output, "workspace.patch"), "diff --git a/example b/example\n");
+  writeJson(path.join(output, "request.json"), {
+    schemaVersion: 1, status: "accepted", requestId: normalized.requestId,
+    taskId: normalized.taskId, executionProfile: normalized.executionProfile,
+    commitSha: normalized.commitSha, execution: normalized.execution, files: []
+  });
+  const result = {
+    schemaVersion: 1,
+    status: "success",
+    requestId: normalized.requestId,
+    taskId: normalized.taskId,
+    executionProfile: normalized.executionProfile,
+    execution: normalized.execution,
+    requestedCommitSha: normalized.commitSha,
+    checkedOutCommitSha: normalized.commitSha,
+    controllerCommitSha: "b".repeat(40),
+    runner: { os: "linux", nodeVersion: "v22.0.0" },
+    startedAt: "2026-12-14T12:00:00.000Z",
+    finishedAt: "2026-12-14T12:00:02.000Z",
+    durationMs: 2000,
+    commands: [{ id: "node-regression", argv: ["npm", "run", "test"], logFile: "command-01.log", exitCode: 0, logBytes: 17, overflow: false, timedOut: false, durationMs: 1000 }],
+    changedPaths: ["example.js"],
+    patchFile: "workspace.patch",
+    artifacts: ["command-01.log", "workspace.patch"],
+    errors: [],
+    limitations: ["Runner filesystem is ephemeral."]
+  };
+  writeJson(path.join(output, "result.json"), result);
+  return { root, input, output, requestPath, normalized };
+}
+test("normalizes stable agent, execution, and event identities with bounded defaults", () => {
+  const value = validateRequest(request(), tasks);
+  assert.match(value.execution.agentId, /^agent-/);
+  assert.match(value.execution.executionId, /^exec-/);
+  assert.match(value.execution.eventId, /^evt-/);
+  assert.equal(value.execution.iteration, 1);
+  assert.equal(value.execution.maxIterations, 5);
+  assert.equal(value.execution.parentExecutionId, null);
+  assert.equal(value.execution.timeBudgetSeconds, 1800);
+  assert.equal(value.execution.outputBudgetBytes, 5 * 1024 * 1024);
+  assert.equal(value.execution.fileBudget, 20);
+});
+test("accepts a later iteration only with a distinct causal parent", () => {
+  const value = validateRequest(request({
+    requestId: "request-337-iteration-2",
+    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-prior-001", parentCheckpointSha256: "c".repeat(64) }
+  }), tasks);
+  assert.equal(value.execution.iteration, 2);
+  assert.equal(value.execution.parentExecutionId, "exec-prior-001");
+  assert.equal(value.execution.parentCheckpointSha256, "c".repeat(64));
+  assert.throws(() => validateRequest(request({
+    execution: { iteration: 2, maxIterations: 4 }
+  }), tasks), /must identify their parent/);
+  assert.throws(() => validateRequest(request({
+    execution: { iteration: 2, maxIterations: 4, parentExecutionId: "exec-self", parentCheckpointSha256: "c".repeat(64), executionId: "exec-self" }
+  }), tasks), /cannot be its own parent/);
+});
+test("rejects iteration overflow, malformed identities, and out-of-range budgets", () => {
+  assert.throws(() => validateRequest(request({ execution: { iteration: 6, maxIterations: 5 } }), tasks), /maxIterations/);
+  assert.throws(() => validateRequest(request({ execution: { agentId: "Agent With Spaces" } }), tasks), /agentId/);
+  assert.throws(() => validateRequest(request({ execution: { timeBudgetSeconds: 18001 } }), tasks), /timeBudgetSeconds/);
+  assert.throws(() => validateRequest(request({ execution: { outputBudgetBytes: 11 * 1024 * 1024 } }), tasks), /outputBudgetBytes/);
+  assert.throws(() => validateRequest(request({ execution: { fileBudget: 0 } }), tasks), /fileBudget/);
+  assert.throws(() => validateRequest(request({ files: [{ operation: "delete", path: "README.md" }], execution: { fileBudget: 0 } }), tasks), /fileBudget/);
+});
+test("enforces per-command output caps instead of only reporting oversized logs", async () => {
+  const directory = temporaryDirectory();
+  const result = await runCommand({
+    argv: ["node", "-e", "process.stdout.write('x'.repeat(4096))"],
+    timeoutSeconds: 10
+  }, process.cwd(), path.join(directory, "limited.log"), 128);
+  assert.equal(result.overflow, true);
+  assert.equal(result.logBytes, 128);
+  assert.equal(fs.statSync(path.join(directory, "limited.log")).size, 128);
+});
+test("creates and independently verifies a restart-safe success checkpoint", () => {
+  const f = fixture();
+  try {
+    const checkpoint = createCheckpoint(f.requestPath, f.output);
+    assert.equal(checkpoint.status, "success");
+    assert.equal(checkpoint.execution.executionId, f.normalized.execution.executionId);
+    assert.equal(checkpoint.artifacts.length, 3);
+    writeManifest(f.output);
+    const verified = verifyCheckpoint(f.requestPath, f.output);
+    assert.equal(verified.valid, true);
+    assert.equal(verified.checkpointId, checkpoint.checkpointId);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects tampered artifacts and stale manifests", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    writeManifest(f.output);
+    fs.appendFileSync(path.join(f.output, "workspace.patch"), "tampered");
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects output files omitted from the checkpoint", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    fs.writeFileSync(path.join(f.output, "untracked-output.txt"), "not checkpointed");
+    writeManifest(f.output);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /complete manifest inventory/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("checkpoint binds the exact result digest", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    writeManifest(f.output);
+    const resultPath = path.join(f.output, "result.json");
+    const result = JSON.parse(fs.readFileSync(resultPath, "utf8"));
+    result.errors.push("post-checkpoint mutation");
+    writeJson(resultPath, result);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
