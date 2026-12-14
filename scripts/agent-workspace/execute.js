@@ -58,6 +58,7 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
 function taskEnvironment() {
   const env = {
     CI: "true",
+    AGENT_WORKSPACE_TASK: "true",
     FORCE_COLOR: "0",
     PATH: process.env.PATH || "/usr/bin:/bin",
     HOME: process.env.RUNNER_TEMP || "/tmp",
