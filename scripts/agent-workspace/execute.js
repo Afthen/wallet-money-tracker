@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
-const { validateFilePath } = require("./request");
+const { validateFilePath, normalizeExecution } = require("./request");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -104,7 +104,7 @@ function runCommand(command, cwd, logPath, maxLogBytes = LOG_LIMIT_BYTES) {
       const remaining = maxLogBytes - bytes;
       if (chunk.length > remaining) {
         if (remaining > 0) output.write(chunk.subarray(0, remaining));
-        bytes = LOG_LIMIT_BYTES;
+        bytes = maxLogBytes;
         overflow = true;
         killProcessGroup(child, "SIGTERM");
         return;
@@ -283,7 +283,8 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     const requestedCommitSha = validateCommitSha(request.commitSha);
     validateExecutionProfile(request.executionProfile);
     task = loadTask(request.taskId);
-    const execution = request.execution;
+    const execution = request.execution || normalizeExecution(undefined, request.requestId);
+    request.execution = execution;
     if (!execution || typeof execution.executionId !== "string" || typeof execution.agentId !== "string" ||
         typeof execution.eventId !== "string" || !Number.isInteger(execution.iteration) ||
         !Number.isInteger(execution.maxIterations) || execution.iteration < 1 ||
