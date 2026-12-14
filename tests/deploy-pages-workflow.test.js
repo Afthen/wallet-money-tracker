@@ -22,10 +22,9 @@ test("Pages deployment watches every allowlisted build input and published asset
     return match && match[1];
   }).filter(Boolean));
 
-  for (const input of [...manifest.pages.buildInputs, ...manifest.pages.assets]) {
-    const covered = input.startsWith("design/") ? watched.has("design/**") : watched.has(input);
-    assert.ok(covered, "Pages input is not covered by deployment path filter: " + input);
-  }
+  const expected = [...new Set([...manifest.pages.buildInputs, ...manifest.pages.assets])].sort();
+  assert.deepEqual([...watched].sort(), expected, "deployment paths must exactly match the registered build inputs and published assets");
+  for (const input of expected) assert.ok(watched.has(input), "Pages input is not covered: " + input);
   assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
 });
 
