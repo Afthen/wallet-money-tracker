@@ -64,8 +64,11 @@ var WalletReconciliationController;
         accountSelect.innerHTML = controls.accountsHTML;
         if (accountKeys.includes(preselectedAccount))
             accountSelect.value = preselectedAccount;
-        else if (accountKeys.length)
-            accountSelect.value = accountKeys[0];
+        else {
+            const firstAccount = accountKeys[0];
+            if (firstAccount !== undefined)
+                accountSelect.value = firstAccount;
+        }
         getElement("reconcileDenominations").innerHTML = controls.denominationsHTML;
         getElement("reconcileDigitalCount").value = "";
         getElement("reconcileResult").textContent = "Enter the counted balance to compare.";
