@@ -51,6 +51,11 @@ jobs:
         run: npm ci
       - name: Install pinned UI quality tools
         run: npm run ui-quality:install
+      - name: Disable the unreachable Microsoft apt feed for Playwright dependencies
+        run: |
+          while IFS= read -r source; do
+            sudo mv "$source" "$source.disabled"
+          done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
       - name: Install Chromium
         if: steps.browser-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
@@ -63,8 +68,6 @@ jobs:
         run: npm run ui-quality:accessibility
       - name: Check responsive geometry
         run: npm run ui-quality:geometry
-      - name: Capture eight Round 2 dark/light screenshot previews
-        run: npm run ui-quality:prototypes
       - name: Run visual regression
         env:
           UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
@@ -75,7 +78,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: round-2-screenshot-previews-${{ github.run_id }}
-          path: artifacts/ui-quality/round-2-previews/
+          name: ui-quality-reports-${{ github.run_id }}
+          path: |
+            artifacts/ui-quality/**
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 14

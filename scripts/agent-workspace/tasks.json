@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "tasks": {
+    "repository-checks": {
+      "description": "Run the Node regression suite and repository contract validation.",
+      "requiresChromium": false,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "node-regression",
+          "argv": [
+            "npm",
+            "run",
+            "test"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "agent-contract",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent"
+          ],
+          "timeoutSeconds": 120
+        }
+      ],
+      "outputPaths": []
+    },
+    "browser-e2e": {
+      "description": "Run the Chromium browser end-to-end workflow.",
+      "requiresChromium": true,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "browser-e2e",
+          "argv": [
+            "npm",
+            "run",
+            "test:e2e"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "outputPaths": []
+    },
+    "full-verification": {
+      "description": "Run generated-output, strict typing, regression, repository/task graph validation, and browser E2E.",
+      "requiresChromium": true,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "verify-local",
+          "argv": [
+            "npm",
+            "run",
+            "verify:local"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "agent-task-graph",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent-tasks"
+          ],
+          "timeoutSeconds": 180
+        },
+        {
+          "id": "browser-e2e",
+          "argv": [
+            "npm",
+            "run",
+            "test:e2e"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "outputPaths": [
+        "js/domain.js",
+        "js/storage.js",
+        "js/view.js",
+        "js/movement-form.js",
+        "js/ui-controller.js",
+        "js/reconciliation-controller.js",
+        "service-worker.js",
+        "js/transaction-controller.js"
+      ]
+    },
+    "ui-quality": {
+      "description": "Run deterministic markup, accessibility, responsive geometry, real-app visual regression, and Lighthouse quality checks.",
+      "requiresChromium": true,
+      "commands": [
+        {
+          "id": "install-ui-tools",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:install"
+          ],
+          "timeoutSeconds": 600
+        },
+        {
+          "id": "markup",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:markup"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "accessibility",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:accessibility"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "responsive-geometry",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:geometry"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "real-app-visual-regression",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:visual"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "lighthouse",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:lighthouse"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "evidencePaths": [
+        "artifacts/ui-quality"
+      ],
+      "outputPaths": []
+    }
+  }
+}

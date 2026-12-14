@@ -10,14 +10,16 @@ const packages = [
   "pngjs@7.0.0"
 ];
 
-const result = spawnSync("npm", [
+const args = [
   "install",
   "--no-save",
   "--package-lock=false",
   "--no-audit",
   "--no-fund",
+  ...(process.env.AGENT_WORKSPACE_TASK === "true" ? ["--ignore-scripts"] : []),
   ...packages
-], { stdio: "inherit" });
+];
+const result = spawnSync("npm", args, { stdio: "inherit" });
 
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status || 1);

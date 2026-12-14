@@ -182,7 +182,20 @@
       "tests/ui-quality/lighthouse-budgets.json",
       "tests/ui-quality/visual-baseline.json",
       "tests/storage-persistence.test.js",
-      "scripts/ui-quality/prototypes.js"
+      "scripts/ui-quality/prototypes.js",
+      ".github/workflows/agent-workspace.yml",
+      "scripts/agent-workspace/tasks.json",
+      "scripts/agent-workspace/execute.js",
+      "schemas/agent-workspace/result.v1.schema.json",
+      "tests/agent-workspace/execute.test.js",
+      "docs/agent-workspace.md",
+      "scripts/agent-workspace/request.js",
+      "scripts/agent-workspace/prepare.js",
+      "scripts/agent-workspace/finalize.js",
+      "schemas/agent-workspace/request.v1.schema.json",
+      "tests/agent-workspace/request.test.js",
+      "tests/agent-workspace/prepare.test.js",
+      "scripts/agent-workspace/execute-runtime.js"
     ],
     "optionalFiles": [
       "package-lock.json",

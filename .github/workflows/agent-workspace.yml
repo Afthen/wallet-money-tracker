@@ -1,0 +1,242 @@
+name: Agent development workspace
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact 40- or 64-character Git commit SHA
+        required: false
+        type: string
+      task_id:
+        description: Repository-defined task profile
+        required: false
+        type: choice
+        options: [repository-checks, browser-e2e, full-verification, ui-quality]
+      execution_profile:
+        description: Runner backend profile
+        required: false
+        type: choice
+        options: [github-hosted-ephemeral]
+      request_json:
+        description: Optional complete v1 request JSON, including bounded file operations
+        required: false
+        type: string
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: agent-workspace-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  execute:
+    if: >-
+      github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       github.event.action == 'opened' &&
+       github.event.issue.user.login == github.repository_owner &&
+       startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
+       contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
+    name: Execute an isolated, bounded development task
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Configure Git for the repository's SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - name: Initialize durable result fallback
+        id: initialize
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
+        run: |
+          mkdir -p "$OUTPUT_DIR"
+          node -e 'const fs=require("node:fs");const d=process.env.OUTPUT_DIR;const r={"schemaVersion":1,"status":"not_started","requestId":null,"taskId":null,"executionProfile":null,"requestedCommitSha":null,"checkedOutCommitSha":null,"controllerCommitSha":null,"runner":{"os":"unknown","nodeVersion":"unknown"},"commands":[],"changedPaths":[],"patchFile":null,"artifacts":[],"errors":["request validation or execution did not complete"],"startedAt":null,"finishedAt":null,"durationMs":0,"limitations":["Runner filesystem is ephemeral."]};r.startedAt=new Date().toISOString();fs.writeFileSync(d+"/result.json",JSON.stringify(r,null,2)+"\n");'
+          printf '%s\n' '{"schemaVersion":1,"status":"not_started"}' > "$OUTPUT_DIR/request.json"
+
+      - name: Check out trusted control plane
+        id: control_checkout
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: control-plane
+
+      - name: Set up Node.js 22
+        id: node_setup
+        if: steps.control_checkout.outcome == 'success'
+        uses: actions/setup-node@v4
+        continue-on-error: true
+        with:
+          node-version: 22
+
+      - name: Validate and materialize the request
+        id: request
+        if: steps.node_setup.outcome == 'success'
+        env:
+          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+          CONTROLLER_SHA: ${{ github.sha }}
+          DISPATCH_ACTOR: ${{ github.actor }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          REQUEST_JSON: ${{ inputs.request_json }}
+          TASK_ID: ${{ inputs.task_id }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          EXECUTION_PROFILE: ${{ inputs.execution_profile }}
+        run: node control-plane/scripts/agent-workspace/request.js
+
+      - name: Check out the exact requested source commit
+        id: target_checkout
+        if: steps.request.outputs.valid == 'true'
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: ${{ steps.request.outputs.commit_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: workspace
+
+      - name: Apply bounded source changes
+        id: prepare
+        if: steps.target_checkout.outcome == 'success'
+        continue-on-error: true
+        env:
+          AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
+          AGENT_WORKSPACE_DIR: ${{ github.workspace }}/workspace
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+        working-directory: workspace
+        run: node ../control-plane/scripts/agent-workspace/prepare.js
+
+      - name: Restore npm package cache
+        id: npm_cache
+        if: steps.prepare.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: agent-workspace-npm-${{ runner.os }}-node22-${{ hashFiles('workspace/package-lock.json') }}
+          restore-keys: |
+            agent-workspace-npm-${{ runner.os }}-node22-
+
+      - name: Restore Playwright browser cache
+        id: browser_cache
+        if: steps.prepare.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
+          restore-keys: |
+            agent-workspace-playwright-${{ runner.os }}-
+
+      - name: Install locked dependencies without package lifecycle scripts
+        id: dependencies
+        if: steps.prepare.outcome == 'success'
+        continue-on-error: true
+        working-directory: workspace
+        run: npm ci --ignore-scripts
+
+      - name: Disable the unreachable Microsoft apt feed for Playwright dependencies
+        id: apt_sources
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        run: |
+          while IFS= read -r source; do
+            sudo mv "$source" "$source.disabled"
+          done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+
+      - name: Install Chromium for browser tasks
+        id: browser
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        working-directory: workspace
+        run: npx playwright install --with-deps chromium
+
+      - name: Install Chromium system dependencies from cache
+        id: browser_deps
+        if: steps.dependencies.outcome == 'success' && steps.request.outputs.requires_chromium == 'true' && steps.browser_cache.outputs.cache-hit == 'true'
+        continue-on-error: true
+        working-directory: workspace
+        run: npx playwright install-deps chromium
+
+
+      - name: Execute registered task and collect patch/evidence
+        id: execute
+        if: steps.dependencies.outcome == 'success' && (steps.request.outputs.requires_chromium != 'true' || (steps.browser_cache.outputs.cache-hit == 'true' && steps.browser_deps.outcome == 'success') || (steps.browser_cache.outputs.cache-hit != 'true' && steps.browser.outcome == 'success'))
+        continue-on-error: true
+        env:
+          AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
+          AGENT_WORKSPACE_DIR: ${{ github.workspace }}/workspace
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+          CONTROLLER_SHA: ${{ github.sha }}
+          RUNNER_OS: ${{ runner.os }}
+        working-directory: workspace
+        run: node ../control-plane/scripts/agent-workspace/execute.js
+
+      - name: Finalize machine-readable result
+        if: always()
+        env:
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+          STEP_CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
+          STEP_NODE_SETUP: ${{ steps.node_setup.outcome }}
+          STEP_REQUEST: ${{ steps.request.outcome }}
+          STEP_TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
+          STEP_PREPARE: ${{ steps.prepare.outcome }}
+          STEP_DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          STEP_APT_SOURCES: ${{ steps.apt_sources.outcome }}
+          STEP_BROWSER: ${{ steps.browser.outcome }}
+          STEP_BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
+          STEP_EXECUTE: ${{ steps.execute.outcome }}
+        run: |
+          if [ -f control-plane/scripts/agent-workspace/finalize.js ]; then
+            node control-plane/scripts/agent-workspace/finalize.js
+          else
+            node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
+          fi
+
+      - name: Upload request, result, patch, logs and approved evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-workspace-output/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 6
+
+      - name: Fail the run when validation or execution failed
+        if: always()
+        env:
+          REQUEST_VALID: ${{ steps.request.outputs.valid }}
+          CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
+          NODE_SETUP: ${{ steps.node_setup.outcome }}
+          REQUEST_OUTCOME: ${{ steps.request.outcome }}
+          TARGET_CHECKOUT: ${{ steps.target_checkout.outcome }}
+          PREPARE: ${{ steps.prepare.outcome }}
+          DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          APT_SOURCES: ${{ steps.apt_sources.outcome }}
+          BROWSER: ${{ steps.browser.outcome }}
+          BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
+          EXECUTE: ${{ steps.execute.outcome }}
+        run: |
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE"; do
+            if [ "$outcome" = "failure" ]; then
+              echo "::error::The workspace task failed. Inspect the uploaded result artifact."
+              exit 1
+            fi
+          done
+          if [ "$REQUEST_VALID" != "true" ] || [ "$EXECUTE" != "success" ]; then
+            echo "::error::The workspace request was rejected or did not complete."
+            exit 1
+          fi
