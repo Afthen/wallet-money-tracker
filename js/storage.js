@@ -549,14 +549,19 @@ var WalletStorage;
         const request = store.get(account);
         request.onsuccess = () => {
             const current = request.result;
-            if (!current) { failure = new Error("Partition not found."); tx.abort(); return; }
+            if (!current) {
+                failure = new Error("Partition not found.");
+                tx.abort();
+                return;
+            }
             current.isRetired = false;
             store.put(current);
             result = { ...current, isRetired: false };
         };
         request.onerror = () => tx.abort();
         return completion.then(() => {
-            if (!result) throw new Error("Partition reactivation did not complete.");
+            if (!result)
+                throw new Error("Partition reactivation did not complete.");
             return result;
         });
     }
@@ -695,7 +700,8 @@ var WalletStorage;
             const account = WalletDomain.canonicalPartitionKey(entry.account);
             const counts = Array.from({ length: 9 }, (_, index) => Number(entry.counts[index] ?? 0));
             const digitalCents = Math.round(Number(entry.digital ?? 0) * 100);
-            if (digitalCents === 0 && counts.every(count => count === 0)) continue;
+            if (digitalCents === 0 && counts.every(count => count === 0))
+                continue;
             const values = signatures.get(account) || [];
             values.push(counts.join(",") + "|" + digitalCents);
             signatures.set(account, values);
@@ -707,11 +713,15 @@ var WalletStorage;
         const after = movementSignaturesByAccount(next);
         const partitions = tx.objectStore(PARTITIONS);
         for (const [account, signature] of after) {
-            if (!signature || signature === before.get(account)) continue;
+            if (!signature || signature === before.get(account))
+                continue;
             const request = partitions.get(account);
             request.onsuccess = () => {
                 const partition = request.result;
-                if (partition?.isRetired === true) { partition.isRetired = false; partitions.put(partition); }
+                if (partition?.isRetired === true) {
+                    partition.isRetired = false;
+                    partitions.put(partition);
+                }
             };
             request.onerror = () => tx.abort();
         }
@@ -720,11 +730,13 @@ var WalletStorage;
         const partitions = tx.objectStore(PARTITIONS);
         const summaries = tx.objectStore(ACCOUNT_SUMMARIES);
         for (const [account, delta] of deltas) {
-            if (delta.counts.every(count => count === 0) && delta.digitalCents === 0) continue;
+            if (delta.counts.every(count => count === 0) && delta.digitalCents === 0)
+                continue;
             const partitionRequest = partitions.get(account);
             partitionRequest.onsuccess = () => {
                 const partition = partitionRequest.result;
-                if (partition?.isRetired !== true) return;
+                if (partition?.isRetired !== true)
+                    return;
                 const summaryRequest = summaries.get(account);
                 summaryRequest.onsuccess = () => {
                     const summary = summaryRequest.result;
