@@ -32,7 +32,10 @@ async function main() {
   fs.mkdirSync(screenshotDirectory, { recursive: true });
   const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
   const capture = async (name, viewport) => {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const currentViewport = page.viewportSize();
+    if (!currentViewport || currentViewport.width !== viewport.width || currentViewport.height !== viewport.height) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    }
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
     const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
     const pixels = PNG.sync.read(bytes);
@@ -119,6 +122,8 @@ async function main() {
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog[open]").waitFor();
     await capture("cash-reconciliation-dialog", viewports[1]);
+    await page.locator("#closeReconcile").click();
+    await page.locator("#reconcileDialog[open]").waitFor({ state: "detached" });
 
     await page.locator("#themePreference").selectOption("dark");
     for (const viewport of viewports) {
