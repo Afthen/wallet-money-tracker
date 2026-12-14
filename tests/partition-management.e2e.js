@@ -1,7 +1,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { chromium } = require("playwright");
+const { firefox } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
 const types = {
@@ -167,7 +167,7 @@ async function main() {
     });
   });
   await new Promise(resolve => server.listen(4174, "127.0.0.1", resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await firefox.launch({ headless: true });
   try {
     await verifyPartitionManagementFlows(browser, "http://127.0.0.1:4174");
   } finally {
