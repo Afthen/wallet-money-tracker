@@ -47,7 +47,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const afterRejectedMovement = await page.evaluate(() => WalletStorage.getTransactionCount());
     if (afterRejectedMovement !== 1) throw new Error("An incompatible movement changed the ledger.");
 
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
@@ -59,6 +59,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("whole cents"), null, { timeout: 10000 });
     await page.locator("#closeReconcile").click();
     await page.locator("#backToPartitions").click();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
@@ -95,6 +96,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
       throw new Error("A hidden partition became visible after reactivation.");
     }
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     await page.locator("#managePartitionsButton").click();
     const reactivatedRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
@@ -120,7 +122,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("133.00"), null, { timeout: 10000 });
 
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
