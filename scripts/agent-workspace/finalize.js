@@ -55,8 +55,10 @@ if (require.main === module) {
     targetCheckout:env.STEP_TARGET_CHECKOUT,
     prepare:env.STEP_PREPARE,
     dependencies:env.STEP_DEPENDENCIES,
+    aptSources:env.STEP_APT_SOURCES,
     uiTools:env.STEP_UI_TOOLS,
     browser:env.STEP_BROWSER,
+    browserDependencies:env.STEP_BROWSER_DEPS,
     execute:env.STEP_EXECUTE
   });
   process.stdout.write("Final result: " + result.status + "\n");
