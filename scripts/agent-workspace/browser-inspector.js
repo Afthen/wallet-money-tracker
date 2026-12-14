@@ -74,8 +74,9 @@ function validateScenario(scenario) {
     if (action.type === "screenshot" && (typeof action.name !== "string" ||
         !/^[a-z0-9][a-z0-9-]{0,39}$/.test(action.name))) throw new Error("Screenshot name is invalid.");
   }
-  if (scenario.actions.filter(action => action.type === "screenshot").length > MAX_SCREENSHOTS) {
-    throw new Error("Scenario exceeds the five-screenshot limit.");
+  const screenshotNames = scenario.actions.filter(action => action.type === "screenshot").map(action => action.name);
+  if (screenshotNames.length > MAX_SCREENSHOTS) throw new Error("Scenario exceeds the five-screenshot limit.");
+  if (new Set(screenshotNames).size !== screenshotNames.length) throw new Error("Screenshot names must be unique.");
   }
   return scenario;
 }
@@ -95,6 +96,7 @@ async function runInspection(options = {}) {
   const outputDir = path.resolve(options.outputDir || path.join(root, "artifacts", "agent-browser"));
   const startedAt = new Date().toISOString();
   const started = Date.now();
+  const deadline = started + MAX_TOTAL_MS;
   const report = {
     schemaVersion: 1,
     status: "failure",
@@ -150,7 +152,7 @@ async function runInspection(options = {}) {
       popup.close().catch(() => {});
     });
 
-    const deadline = Date.now() + MAX_TOTAL_MS;
+
     for (let index = 0; index < scenario.actions.length; index += 1) {
       if (Date.now() >= deadline) throw new Error("Browser inspection exceeded its 120-second total runtime budget.");
       const action = scenario.actions[index];
