@@ -29,7 +29,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: agent-workspace-${{ github.run_id }}
+  group: agent-workspace-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +44,7 @@ jobs:
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 60
     steps:
       - name: Configure Git for the repository's SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
