@@ -179,6 +179,7 @@
       "scripts/ui-quality/visual.js",
       "scripts/ui-quality/lighthouse.js",
       "tests/ui-quality/quality-contract.test.js",
+      "tests/ui-quality/prototype-removal-contract.test.js",
       "tests/ui-quality/lighthouse-budgets.json",
       "tests/ui-quality/visual-baseline.json",
       "tests/storage-persistence.test.js",

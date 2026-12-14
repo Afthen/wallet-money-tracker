@@ -22,7 +22,7 @@
     "ui-quality:geometry": "node scripts/ui-quality/geometry.js",
     "ui-quality:visual": "node scripts/ui-quality/visual.js",
     "ui-quality:lighthouse": "node scripts/ui-quality/lighthouse.js",
-    "ui-quality": "npm run ui-quality:markup && npm run ui-quality:accessibility && npm run ui-quality:geometry && npm run ui-quality:prototypes && npm run ui-quality:visual && npm run ui-quality:lighthouse",
+    "ui-quality": "npm run ui-quality:markup && npm run ui-quality:accessibility && npm run ui-quality:geometry && npm run ui-quality:visual && npm run ui-quality:lighthouse",
     "ui-quality:prototypes": "node scripts/ui-quality/prototypes.js"
   },
   "engines": {
