@@ -123,7 +123,7 @@ jobs:
         id: npm_cache
         if: steps.prepare.outcome == 'success'
         continue-on-error: true
-        uses: actions/cache@v4
+        uses: actions/cache@v6.5.0
         with:
           path: ~/.npm
           key: agent-workspace-npm-${{ runner.os }}-node22-${{ hashFiles('workspace/package-lock.json') }}
@@ -134,7 +134,7 @@ jobs:
         id: browser_cache
         if: steps.prepare.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
         continue-on-error: true
-        uses: actions/cache@v4
+        uses: actions/cache@v6.5.0
         with:
           path: ~/.cache/ms-playwright
           key: agent-workspace-playwright-${{ runner.os }}-${{ hashFiles('workspace/package-lock.json') }}
