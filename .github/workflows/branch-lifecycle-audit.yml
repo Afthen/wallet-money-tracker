@@ -24,7 +24,7 @@ jobs:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
       - name: Check out exact triggering source and branch history
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request && github.event.pull_request.state == 'open' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.event.pull_request && github.event.pull_request.merged && github.event.pull_request.base.ref || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref_name }}
           fetch-depth: 0
@@ -34,11 +34,11 @@ jobs:
       - name: Fetch all branch refs for local comparisons
         run: git fetch --filter=blob:none --prune origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
       - name: Capture read-only repository inventory and local branch comparisons
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         with:
           script: |
             const fs = require('fs');
