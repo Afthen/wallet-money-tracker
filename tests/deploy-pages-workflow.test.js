@@ -1,0 +1,38 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const workflowPath = ".github/workflows/deploy-pages.yml";
+
+test("Pages deployment watches every allowlisted build input and published asset", () => {
+  const workflow = fs.readFileSync(path.join(root, workflowPath), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
+  const push = workflow.match(/^  push:\n(.*?)(?=^  workflow_dispatch:|^permissions:)/ms);
+  assert.ok(push, "main push trigger must be declared");
+  assert.equal(push[1].includes(workflowPath), false, "workflow-only changes must not trigger deployment");
+  assert.match(push[1], /branches:\s*\[main\]/);
+  const pathsBlock = push[1].match(/^    paths:\n((?:^      - .*\n)+)/ms);
+  assert.ok(pathsBlock, "push trigger must be path-filtered");
+  const watched = new Set(pathsBlock[1].split("\n").map(line => {
+    const match = line.match(/^      - ['"]?([^'"]+)['"]?$/);
+    return match && match[1];
+  }).filter(Boolean));
+
+  const expected = [...new Set([...manifest.pages.buildInputs, ...manifest.pages.assets])].sort();
+  assert.deepEqual([...watched].sort(), expected, "deployment paths must exactly match the registered build inputs and published assets");
+  for (const input of expected) assert.ok(watched.has(input), "Pages input is not covered: " + input);
+  assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
+});
+
+test("Pages upload and deploy use the same per-run-attempt artifact identity", () => {
+  const workflow = fs.readFileSync(path.join(root, workflowPath), "utf8");
+  const identity = "github-pages-\u0024{{ github.run_id }}-\u0024{{ github.run_attempt }}";
+  assert.ok(workflow.includes("name: " + identity), "upload action must use a unique run/attempt name");
+  assert.ok(workflow.includes("artifact_name: " + identity), "deploy action must select that exact artifact");
+  assert.equal((workflow.match(new RegExp("^ {10}name: github-pages-", "gm")) || []).length, 1);
+  assert.equal((workflow.match(/artifact_name: github-pages-/g) || []).length, 1);
+});
