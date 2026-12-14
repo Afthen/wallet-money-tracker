@@ -264,3 +264,26 @@ test("parses unique commit trailers without treating GitHub author accounts as w
   assert.deepEqual(parsed.duplicates, []);
   assert.equal(parsed.values["Task-Id"], "issue-376");
 });
+
+test("resolves non-null event runId to its source workflow run and time window", () => {
+  const snapshot = baseSnapshot();
+  snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
+  snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
+  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+    eventId: "evt-pr-381",
+    occurredAt: "2026-12-14T14:29:50Z",
+    recordedAt: "2026-12-14T14:29:51Z"
+  });
+  snapshot.issues[0].createdAt = "2026-12-14T14:30:05Z";
+  snapshot.issues[0].updatedAt = "2026-12-14T14:30:06Z";
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+    occurredAt: "2026-12-14T14:30:05Z",
+    recordedAt: "2026-12-14T14:30:06Z",
+    runId: "123"
+  }) + "\\n" + taskBlock();
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:00Z";
+  snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.eventRunIdsChecked, 1);
+});
