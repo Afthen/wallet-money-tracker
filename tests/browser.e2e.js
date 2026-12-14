@@ -743,6 +743,14 @@ async function main() {
 
     const offlineContext = await browser.newContext({ serviceWorkers: "allow" });
     const offlinePage = await offlineContext.newPage();
+    await offlinePage.addInitScript(() => {
+      window.__serviceWorkerUpdateCalls = 0;
+      const originalUpdate = ServiceWorkerRegistration.prototype.update;
+      ServiceWorkerRegistration.prototype.update = function (...args) {
+        window.__serviceWorkerUpdateCalls += 1;
+        return Reflect.apply(originalUpdate, this, args);
+      };
+    });
     const offlineErrors = [];
     const offlineConsole = [];
     offlinePage.on("pageerror", error => offlineErrors.push(error.message));
@@ -777,18 +785,17 @@ async function main() {
     }
     const firstInstallNotice = offlinePage.locator("#appUpdateNotice");
     if (await firstInstallNotice.isVisible()) throw new Error("First service-worker installation must not show an update notice.");
+    await offlinePage.waitForFunction(() => window.__serviceWorkerUpdateCalls >= 1, null, { timeout: 10000 });
     const foregroundUpdateChecks = await offlinePage.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       if (!registration) throw new Error("The app did not retain its service-worker registration.");
-      window.__foregroundUpdateChecks = 0;
-      Object.defineProperty(registration, "update", {
-        configurable: true,
-        value: async () => { window.__foregroundUpdateChecks += 1; }
-      });
+      const initialChecks = window.__serviceWorkerUpdateCalls;
+      window.__serviceWorkerUpdateCalls = 0;
       document.dispatchEvent(new Event("visibilitychange"));
-      return window.__foregroundUpdateChecks;
+      return { initialChecks, visibilityState: document.visibilityState };
     });
-    if (foregroundUpdateChecks !== 1) throw new Error("Returning to the foreground must check for service-worker updates.");
+    if (foregroundUpdateChecks.visibilityState !== "visible") throw new Error("The foreground update check requires a visible document.");
+    await offlinePage.waitForFunction(() => window.__serviceWorkerUpdateCalls === 1, null, { timeout: 5000 });
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
     await offlinePage.reload();
     await offlinePage.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 10000 });
