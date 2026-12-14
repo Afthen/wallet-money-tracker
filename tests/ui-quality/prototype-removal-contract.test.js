@@ -29,4 +29,6 @@ test("obsolete prototype runner command and CI source registration are absent", 
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
   assert.equal(packageJson.scripts["ui-quality:prototypes"], undefined);
   assert.equal(manifest.ci.requiredFiles.includes("scripts/ui-quality/prototypes.js"), false);
+  const qualityContract = fs.readFileSync(path.join(root, "tests/ui-quality/quality-contract.test.js"), "utf8");
+  assert.doesNotMatch(qualityContract, /ui-quality:prototypes|scripts\/ui-quality\/prototypes\.js/);
 });
