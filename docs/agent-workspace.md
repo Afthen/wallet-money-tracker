@@ -7,8 +7,8 @@ The workspace is an API-addressable, disposable development computer. A versione
 The connected GitHub interface can create issues even when it does not expose the Actions workflow_dispatch endpoint. A dispatch issue is therefore the API transport:
 
 1. Create an issue titled **[AGENT WORKSPACE] short task description**.
-2. Start its body with the exact marker: <!-- agent-workspace:dispatch:v1 -->
-3. Add one fenced JSON request block.
+2. For an agent-authored issue, begin the body with the required provenance marker `<!-- authored-by:assistant -->`, then place the exact dispatch marker `<!-- agent-workspace:dispatch:v1 -->` on the next line. A manually authored owner request may begin directly with the dispatch marker.
+3. Add one fenced JSON request block immediately after the dispatch marker.
 4. Opening the issue triggers the workflow on the default branch. Only issues opened through the repository owner account with the marker and title prefix are accepted. This account check is not proof of human authorship when connected clients share the owner's GitHub identity; issue dispatch is a compute trigger, not an approval signal. Manual workflow dispatch is also restricted to the repository owner account.
 5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
 
