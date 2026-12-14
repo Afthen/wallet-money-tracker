@@ -122,6 +122,7 @@ jobs:
       - name: Restore npm package cache
         id: npm_cache
         if: steps.prepare.outcome == 'success'
+        continue-on-error: true
         uses: actions/cache@v4
         with:
           path: ~/.npm
@@ -132,6 +133,7 @@ jobs:
       - name: Restore Playwright browser cache
         id: browser_cache
         if: steps.prepare.outcome == 'success' && steps.request.outputs.requires_chromium == 'true'
+        continue-on-error: true
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
