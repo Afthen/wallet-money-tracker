@@ -854,6 +854,7 @@ async function main() {
       throw new Error("New transactions did not default to the most recently used partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
+    await tapAndFill(cashOnlyMovement.locator(".account-input"), "Everyday wallet");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
