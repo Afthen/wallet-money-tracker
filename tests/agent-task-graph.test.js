@@ -1767,3 +1767,20 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
   });
   assert.equal(decision.shouldRun, false);
 });
+
+test("post-CI wrappers restore and save immutable per-PR-head success markers before repeating audit work", () => {
+  const root = path.resolve(__dirname, "..");
+  for (const [file, key] of [
+    [".github/workflows/agent-task-graph-workflow-run.yml", "post-ci-task-graph-v1-"],
+    [".github/workflows/branch-lifecycle-workflow-run.yml", "post-ci-branch-lifecycle-v1-"]
+  ]) {
+    const workflow = fs.readFileSync(path.join(root, file), "utf8");
+    assert.ok(workflow.includes("actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
+    assert.ok(workflow.includes("actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
+    assert.ok(workflow.includes(key));
+    assert.ok(workflow.includes("pulls.get"));
+    assert.ok(workflow.includes("listWorkflowRunsForRepo"));
+    assert.ok(workflow.includes("needs.preflight.outputs.should_run == 'true'"));
+    assert.ok(workflow.includes("needs.audit.result == 'success'"));
+  }
+});

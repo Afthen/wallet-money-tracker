@@ -42,20 +42,19 @@ jobs:
             const pr = await github.rest.pulls.get({
               owner: context.repo.owner, repo: context.repo.repo, pull_number: pullRequestNumber
             });
-            const decision = selectPostCiAudit({
-              sourceRun,
-              pullRequest: pr.data,
-              workflowRuns: [],
-              alreadyCompleted: process.env.AUDIT_ALREADY_COMPLETED === 'true'
-            });
-            if (decision.reason === 'latest-open-pr-head-has-both-successful-ci-runs') {
+            let decision;
+            if (process.env.AUDIT_ALREADY_COMPLETED === 'true') {
+              decision = { shouldRun: false, reason: 'audit-already-completed-for-this-pr-head' };
+            } else if (pr.data.state !== 'open' || pr.data.head?.sha !== sourceRun.head_sha) {
+              decision = { shouldRun: false, reason: 'pull-request-is-closed-or-source-head-is-stale' };
+            } else {
               const response = await github.rest.actions.listWorkflowRunsForRepo({
                 owner: context.repo.owner, repo: context.repo.repo,
                 head_sha: sourceRun.head_sha, event: 'pull_request', per_page: 100
               });
-              Object.assign(decision, selectPostCiAudit({
+              decision = selectPostCiAudit({
                 sourceRun, pullRequest: pr.data, workflowRuns: response.data.workflow_runs
-              }));
+              });
             }
             core.info('Post-CI audit gate: ' + JSON.stringify(decision));
             core.setOutput('should_run', decision.shouldRun ? 'true' : 'false');
