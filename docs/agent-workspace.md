@@ -17,11 +17,11 @@ The connected GitHub interface can create issues even when it does not expose th
 - If request validation or execution fails, edit the existing dispatch issue's **body**. Keep the owner-authored dispatch marker and replace/correct the fenced JSON request. A body edit triggers a workflow evaluation, but the task runs only when the fenced request payload differs from the previous issue body; metadata-only body edits are successful no-ops.
 - Do not create a replacement issue for a corrected request. The issue remains the durable work item, while each actual execution has its own run ID and artifact.
 - Issue dispatches are serialized by issue ID. On an `issues.edited` event, the workflow extracts the raw fenced JSON request from both `github.event.changes.body.from` and the current body. It skips request validation, task execution, checkpoint creation, and artifact upload when those payloads are identical. The initial `issues.opened` event runs normally.
-- Malformed JSON can still be fingerprinted because the raw fenced payload is extracted before JSON parsing. Correcting the JSON changes the payload and triggers a new attempt. To intentionally rerun an unchanged request after a transient failure, change `requestId` to a fresh unique value.
+- Malformed JSON can still be fingerprinted because the raw fenced payload is extracted before JSON parsing. Correcting the JSON changes the payload and triggers a new attempt. To intentionally rerun an unchanged request after a transient failure, change `retryReason` to a new bounded explanation; the controller derives a new request identity from the changed payload.
 - The workflow retains read-only token permissions; it does not attempt to write Actions caches, issue comments, refs, or other durable receipts. Therefore it guarantees per-issue serialization and suppresses metadata-only replays, but cannot guarantee exactly-once execution if GitHub independently redelivers the same request-changing webhook event. Strong cross-delivery deduplication requires a separately approved writable coordination store.
 - Manual `workflow_dispatch` runs bypass issue-edit comparison and retain their unique run-scoped concurrency groups.
 
-Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
+Manual workflow_dispatch remains available in the GitHub UI and accepts the same request JSON. Select the source revision through the separate `commit_sha` workflow input; do not include a source SHA or request ID in the JSON payload.
 
 ## Runner and action versions
 
@@ -29,14 +29,12 @@ The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for reposito
 
 ## Request contract
 
-The request schema is in schemas/agent-workspace/request.v1.schema.json. The caller supplies the task and bounded iteration options. The controller binds taskId and generates executionId, eventId, occurredAt, and the applicable runId. These controller-owned fields are not accepted from request input. Example:
+The request schema is in schemas/agent-workspace/request.v1.schema.json. The caller supplies the task, bounded iteration options, optional `retryReason`, and bounded file operations. Callers must not supply `requestId` or `commitSha`: the controller derives a stable request identity from canonical payload content plus the source SHA, and derives the issue-event source SHA from `GITHUB_SHA`. For `workflow_dispatch`, the source SHA comes from the separate `commit_sha` input (or the default event SHA), never from request JSON. The normalized request and result artifacts contain the controller-generated request ID and derived source SHA. The controller also generates executionId, eventId, occurredAt, and the applicable runId. Example:
 
     {
       "schemaVersion": 1,
-      "requestId": "issue-123",
       "taskId": "full-verification",
       "executionProfile": "github-hosted-ephemeral",
-      "commitSha": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "execution": {
         "iteration": 1,
         "maxIterations": 5,
