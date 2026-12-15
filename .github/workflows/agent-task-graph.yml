@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main]
   workflow_run:
+    workflows: ["Regression tests", "Deterministic UI quality"]
     types: [completed]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
