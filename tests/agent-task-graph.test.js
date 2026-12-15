@@ -1545,8 +1545,8 @@ test("repository-wide audits coalesce duplicate events and isolate immutable cac
   assert.ok(taskGraph.includes("agent-evidence-task-graph-${{ (github.event_name == 'pull_request'"));
   assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{"));
   assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{ (github.event_name == 'pull_request'"));
-  assert.ok(taskGraph.includes("&& 'pr' || 'repo'"));
-  assert.ok(branchLifecycle.includes("&& 'pr' || 'repo'"));
+  assert.ok(taskGraph.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
+  assert.ok(branchLifecycle.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
@@ -1586,7 +1586,9 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(template.includes('workflow_run:'), false);
     assert.ok(template.includes("github.event_name == 'pull_request' && 'pr-direct' || 'repo'"), "direct PR callers must not share the legacy workflow-run concurrency key");
     assert.equal(template.includes('pull_request_target:'), false);
-    const callerContent = readTrusted(item.caller);\n    if (callerContent.includes(item.expectedUses)) assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template after caller migration.');\n    assert.ok(template.includes('contents: read'));
+    const callerContent = readTrusted(item.caller);
+    if (callerContent.includes(item.expectedUses)) assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template after caller migration.');
+    assert.ok(template.includes('contents: read'));
     assert.ok(template.includes('issues: read'));
     assert.ok(template.includes('pull-requests: read'));
     assert.ok(template.includes('actions: read'));
@@ -1608,7 +1610,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
 });
 
 test('canonical branch lifecycle caller is restricted to main pushes and bounded reconciliation', () => {
-  const template = read('.github/audit-caller-templates/branch-lifecycle-audit.yml');
+  const template = readTrusted('.github/audit-caller-templates/branch-lifecycle-audit.yml');
   assert.ok(template.includes('push:\n    branches: [main]'));
   assert.ok(template.includes("cron: '17 */6 * * *'"));
   assert.equal(template.includes("branches: ['**']"), false);
