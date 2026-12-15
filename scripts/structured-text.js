@@ -51,11 +51,21 @@ function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
   return lines.slice(starts[0], ends[0] + 1).join("\n");
 }
 
-function extractFencedCode(markedBlock, language) {
-  const lines = splitLines(markedBlock);
+function extractMarkedContent(block, startMarker, endMarker) {
+  if (typeof block !== "string") return null;
+  const prefix = String(startMarker) + "\n";
+  const suffix = "\n" + String(endMarker);
+  if (!block.startsWith(prefix) || !block.endsWith(suffix) || block.length < prefix.length + suffix.length) return null;
+  return block.slice(prefix.length, block.length - suffix.length);
+}
+
+function extractFencedCode(markedContent, language) {
+  const lines = splitLines(markedContent);
   const matches = [];
   let opening = null;
   let content = [];
+  let fenceCount = 0;
+  let outsideText = false;
   for (const line of lines) {
     if (opening) {
       if (isFenceClosing(line, opening)) {
@@ -69,11 +79,16 @@ function extractFencedCode(markedBlock, language) {
     }
     const candidate = parseFenceOpening(line);
     if (candidate) {
+      fenceCount += 1;
       opening = candidate;
       content = [];
+    } else if (line.trim() !== "") {
+      outsideText = true;
     }
   }
-  if (opening || matches.length !== 1) return { ok: false, reason: opening ? "unclosed code fence" : "expected exactly one fenced " + language + " block" };
+  if (opening || fenceCount !== 1 || matches.length !== 1 || outsideText) {
+    return { ok: false, reason: opening ? "unclosed code fence" : "expected exactly one isolated fenced " + language + " block" };
+  }
   return { ok: true, content: matches[0] };
 }
 
@@ -187,6 +202,7 @@ module.exports = {
   parseFenceOpening,
   isFenceClosing,
   extractTopLevelMarkedBlock,
+  extractMarkedContent,
   extractFencedCode,
   isAsciiDigit,
   isHexSha,
