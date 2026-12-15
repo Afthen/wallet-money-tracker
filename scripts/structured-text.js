@@ -83,8 +83,7 @@ function isAsciiDigit(character) {
 
 function isAsciiHex(character) {
   return isAsciiDigit(character) ||
-    (typeof character === "string" && character.length === 1 &&
-      ((character >= "a" && character <= "f") || (character >= "A" && character <= "F")));
+    (typeof character === "string" && character.length === 1 && character >= "a" && character <= "f");
 }
 
 function isHexSha(value) {
