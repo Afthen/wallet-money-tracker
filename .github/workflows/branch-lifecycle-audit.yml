@@ -55,12 +55,15 @@ jobs:
             const { execFileSync } = require('child_process');
             const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
             const { captureRepositorySnapshot, buildBranchLifecycleSnapshot } = require('./scripts/github-task-snapshot.js');
+            const { serializeEvidenceCache } = require('./scripts/agent-evidence-cache.js');
             const cachePath = '/tmp/agent-evidence-cache.json';
             let evidenceCache = null;
             try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
             const captured = await captureRepositorySnapshot({ graphql: github.graphql, rest: github.rest, owner: context.repo.owner, repo: context.repo.repo, evidenceCache });
             const cacheMetrics = captured.cacheMetrics;
-            fs.writeFileSync(cachePath, JSON.stringify(captured.evidenceCache));
+            const serializedCache = serializeEvidenceCache(captured.evidenceCache);
+            cacheMetrics.cachePrunedEntries = serializedCache.prunedEntries;
+            fs.writeFileSync(cachePath, serializedCache.content);
             delete captured.evidenceCache;
             const repositoryFullName = captured.repositoryFullName;
             const branchLines = execFileSync('git', ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/remotes/origin'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean);
