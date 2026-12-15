@@ -443,6 +443,7 @@ test("branch lifecycle repository events do not cancel an in-flight main reconci
  assert.equal(caller,template);
  assert.ok(caller.includes("cancel-in-progress: false"));
  assert.ok(caller.includes("pull_request:\n    branches: [main]"));
+ assert.ok(caller.includes("types: [opened, synchronize, reopened, edited]"));
 });
 
 test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
