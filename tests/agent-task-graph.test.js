@@ -159,7 +159,16 @@ test("rejects incomplete exact-head checks or unresolved blocking discussion thr
   assert.ok(validateTaskGraph([unresolved],integrationContext([pull(1807,"feature/review",head)])).some(error=>error.includes("zero unresolved blocking discussion threads")));
 });
 
-test("does not require an approval review or reject a changes-requested decision by itself",()=>{\n  const head="b".repeat(40);\n  for (const decision of ["none","review_required","changes_requested"]) {\n    const issue=candidate(1010,1810,"feature/no-human-approval-"+decision,head,{reviewState:{decision,unresolvedThreads:0}});\n    const context=integrationContext([pull(1810,"feature/no-human-approval-"+decision,head)]);\n    assert.deepEqual(validateTaskGraph([issue],context),[]);\n  }\n});\n\ntest("rejects a draft or unmergeable PR marked eligible",()=>{
+test("does not require an approval review or reject a changes-requested decision by itself",()=>{
+  const head="b".repeat(40);
+  for (const decision of ["none","review_required","changes_requested"]) {
+    const issue=candidate(1010,1810,"feature/no-human-approval-"+decision,head,{reviewState:{decision,unresolvedThreads:0}});
+    const context=integrationContext([pull(1810,"feature/no-human-approval-"+decision,head)]);
+    assert.deepEqual(validateTaskGraph([issue],context),[]);
+  }
+});
+
+test("rejects a draft or unmergeable PR marked eligible",()=>{
   const head="b".repeat(40);
   const draft=candidate(1008,1808,"feature/draft",head);
   assert.ok(validateTaskGraph([draft],integrationContext([pull(1808,"feature/draft",head,{draft:true})])).some(error=>error.includes("non-draft, mergeable PR")));
