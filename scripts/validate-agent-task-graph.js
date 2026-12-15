@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { validateAgentEventSnapshot } = require("./agent-event-audit");
-const { extractTopLevelMarkedBlock, extractFencedCode, isHexSha, splitLines } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isHexSha, splitLines } = require("./structured-text");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
@@ -11,7 +11,9 @@ function metadataFromIssue(issue) {
   try { block = extractTopLevelMarkedBlock(body, START, END); }
   catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
   if (block === null) return null;
-  const fenced = extractFencedCode(block, "json");
+  const markedContent = extractMarkedContent(block, START, END);
+  if (markedContent === null) throw new Error("issue #" + issue.number + ": task metadata markers are malformed");
+  const fenced = extractFencedCode(markedContent, "json");
   if (!fenced.ok) throw new Error("issue #" + issue.number + ": metadata must contain exactly one closed fenced JSON block (" + fenced.reason + ")");
   try { return JSON.parse(fenced.content); }
   catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
