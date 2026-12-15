@@ -279,44 +279,71 @@ function release(registryInput, leaseId, fencingToken, options = {}) {
   return { registry: next, released: current };
 }
 
-function takeover(registryInput, oldLeaseId, newRequestInput, options = {}) {
+function takeoverMany(registryInput, oldLeaseClaims, newRequestInput, options = {}) {
   const registry = validateRegistry(registryInput);
   const now = timestamp(options.now || new Date(), "now");
-  const index = registry.activeLeases.findIndex(lease => lease.leaseId === oldLeaseId);
-  if (index < 0) throw new LeaseConflictError("stale_lease", "lease is no longer active.");
-  const oldLease = registry.activeLeases[index];
-  if (Date.parse(oldLease.expiresAt) > Date.parse(now)) {
-    throw new LeaseConflictError("lease_not_expired", "a lease cannot be taken over before its expiry.");
+  if (!Array.isArray(oldLeaseClaims) || oldLeaseClaims.length === 0) {
+    throw new Error("takeover requires at least one verified expired lease claim.");
   }
-  if (options.expectedFencingToken !== oldLease.fencingToken) {
-    throw new LeaseConflictError("stale_fencing_token", "takeover fencing token does not match the expired lease.");
-  }
-  if (options.verifiedRunId !== oldLease.workflowRunId ||
-      options.runStatusVerified !== true ||
-      options.runStatus !== "completed" ||
-      !TERMINAL_RUN_CONCLUSIONS.has(options.runConclusion)) {
-    throw new LeaseConflictError("owner_run_not_terminal", "takeover requires a verified completed workflow run with a terminal conclusion.");
+  const seen = new Set();
+  const previousLeases = [];
+  for (const claim of oldLeaseClaims) {
+    if (!claim || typeof claim !== "object" || typeof claim.leaseId !== "string" ||
+        !Number.isSafeInteger(claim.fencingToken) || seen.has(claim.leaseId)) {
+      throw new Error("takeover claims must contain unique lease IDs and exact fencing tokens.");
+    }
+    seen.add(claim.leaseId);
+    const oldLease = registry.activeLeases.find(lease => lease.leaseId === claim.leaseId);
+    if (!oldLease) throw new LeaseConflictError("stale_lease", "a takeover target is no longer active.");
+    if (Date.parse(oldLease.expiresAt) > Date.parse(now)) {
+      throw new LeaseConflictError("lease_not_expired", "a lease cannot be taken over before its expiry.");
+    }
+    if (claim.fencingToken !== oldLease.fencingToken) {
+      throw new LeaseConflictError("stale_fencing_token", "takeover fencing token does not match the expired lease.");
+    }
+    if (claim.verifiedRunId !== oldLease.workflowRunId ||
+        claim.runStatusVerified !== true ||
+        claim.runStatus !== "completed" ||
+        !TERMINAL_RUN_CONCLUSIONS.has(claim.runConclusion)) {
+      throw new LeaseConflictError("owner_run_not_terminal", "takeover requires a verified completed workflow run with a terminal conclusion.");
+    }
+    previousLeases.push(oldLease);
   }
   const newRequest = normalizeRequest(newRequestInput);
-  if (newRequest.leaseId === oldLease.leaseId) {
+  if (previousLeases.some(oldLease => oldLease.leaseId === newRequest.leaseId)) {
     throw new LeaseConflictError("idempotency_conflict", "takeover must identify a new execution.");
   }
+  const previousIds = new Set(previousLeases.map(lease => lease.leaseId));
   const intermediate = {
     ...registry,
-    activeLeases: registry.activeLeases.filter((lease, itemIndex) => itemIndex !== index),
-    audit: appendAudit(registry, "takeover", oldLease, now, options.eventId)
+    activeLeases: registry.activeLeases.filter(lease => !previousIds.has(lease.leaseId)),
+    audit: registry.audit
   };
+  for (const oldLease of previousLeases) {
+    intermediate.audit = appendAudit(intermediate, "takeover", oldLease, now, options.eventIds?.[oldLease.leaseId]);
+  }
   const result = acquire(intermediate, newRequest, {
     now,
     ttlSeconds: options.ttlSeconds ?? 900,
     eventId: options.newEventId
   });
-  return { registry: result.registry, previousLease: oldLease, lease: result.lease };
+  return { registry: result.registry, previousLeases, lease: result.lease };
+}
+
+function takeover(registryInput, oldLeaseId, newRequestInput, options = {}) {
+  return takeoverMany(registryInput, [{
+    leaseId: oldLeaseId,
+    fencingToken: options.expectedFencingToken,
+    verifiedRunId: options.verifiedRunId,
+    runStatusVerified: options.runStatusVerified,
+    runStatus: options.runStatus,
+    runConclusion: options.runConclusion
+  }], newRequestInput, options);
 }
 
 module.exports = {
   SCHEMA_VERSION, MAX_HISTORY, MIN_TTL_SECONDS, MAX_TTL_SECONDS,
   TERMINAL_RUN_CONCLUSIONS, LeaseConflictError, normalizePaths, normalizeResources,
   normalizeBranch, normalizeRequest, pathsOverlap, leasesOverlap, validateRegistry,
-  createEmptyRegistry, acquire, renew, release, takeover
+  createEmptyRegistry, acquire, renew, release, takeover, takeoverMany
 };

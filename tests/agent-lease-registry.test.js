@@ -205,6 +205,34 @@ test("expired overlapping lease requires verified terminal owner-run status befo
   assert.deepEqual(taken.registry.audit.slice(-2).map(item => item.operation), ["takeover", "acquire"]);
 });
 
+test("one takeover can atomically clear multiple verified expired disjoint leases", () => {
+  const first = acquired(request({ writeSet: ["src/a.js"] }));
+  const second = lease.acquire(first.registry, request({
+    taskId: "issue-102", executionId: "exec-102-a", workflowRunId: "49582727089",
+    writeSet: ["src/b.js"]
+  }), { now: T0 });
+  const nextRequest = request({
+    taskId: "issue-103", executionId: "exec-103-a", workflowRunId: "49582727090",
+    writeSet: ["src/a.js", "src/b.js"]
+  });
+  const taken = lease.takeoverMany(second.registry, [
+    {
+      leaseId: first.lease.leaseId, fencingToken: first.lease.fencingToken,
+      verifiedRunId: first.lease.workflowRunId, runStatusVerified: true,
+      runStatus: "completed", runConclusion: "success"
+    },
+    {
+      leaseId: second.lease.leaseId, fencingToken: second.lease.fencingToken,
+      verifiedRunId: second.lease.workflowRunId, runStatusVerified: true,
+      runStatus: "completed", runConclusion: "cancelled"
+    }
+  ], nextRequest, { now: "2026-12-15T00:16:00.000Z", ttlSeconds: 900 });
+  assert.equal(taken.previousLeases.length, 2);
+  assert.equal(taken.registry.activeLeases.length, 1);
+  assert.equal(taken.lease.fencingToken, 3);
+  assert.deepEqual(taken.registry.audit.slice(-3).map(item => item.operation), ["takeover", "takeover", "acquire"]);
+});
+
 test("takeover cannot occur before expiry", () => {
   const first = acquired();
   assert.throws(
