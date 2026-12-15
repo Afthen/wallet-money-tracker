@@ -721,11 +721,11 @@ function commitRecord(sha, committedAt) {
 }
 
 test("repository GraphQL snapshot captures source-native author and timestamp fields", () => {
-  assert.match(REPOSITORY_QUERY, /createdAt updatedAt author \{ login \}/);
-  assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
-  assert.match(REPOSITORY_QUERY, /comments\(first:100\)/);
-  assert.match(REPOSITORY_QUERY, /reviews\(first:100\)/);
-  assert.match(REPOSITORY_QUERY, /reviewThreads\(first:10\)/);
+  assert.ok(REPOSITORY_QUERY.includes("createdAt updatedAt author { login }"));
+  assert.ok(REPOSITORY_QUERY.includes("mergeCommit { oid }"));
+  assert.ok(REPOSITORY_QUERY.includes("comments(first:100)"));
+  assert.ok(REPOSITORY_QUERY.includes("reviews(first:100)"));
+  assert.ok(REPOSITORY_QUERY.includes("reviewThreads(first:10)"));
 });
 
 test("builds valid root-node-only GraphQL pagination for inline review comments", () => {
@@ -733,9 +733,9 @@ test("builds valid root-node-only GraphQL pagination for inline review comments"
     parentNumber: 2, source: "thread", kind: "pull_request_review_comment",
     threadId: "thread-node-1", cursor: "inline-cursor", page: 1
   }]);
-  assert.match(query, /page0: node\(id:\$threadId0\)/);
-  assert.doesNotMatch(query, /repository\(/);
-  assert.doesNotMatch(query, /\$owner:String!/);
+  assert.ok(query.includes("page0: node(id:$threadId0)"));
+  assert.equal(query.includes("repository("), false);
+  assert.equal(query.includes("$owner:String!"), false);
 });
 
 test("builds repository GraphQL pagination for additional review-thread pages", () => {
@@ -743,8 +743,8 @@ test("builds repository GraphQL pagination for additional review-thread pages", 
     parentNumber: 2, source: "pull_request", kind: "review_thread_page",
     cursor: "thread-cursor", page: 1
   }]);
-  assert.match(query, /repository\(owner:\$owner,name:\$repo\)/);
-  assert.match(query, /reviewThreads\(first:10,after:\$cursor0\)/);
+  assert.ok(query.includes("repository(owner:$owner,name:$repo)"));
+  assert.ok(query.includes("reviewThreads(first:10,after:$cursor0)"));
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
@@ -803,7 +803,7 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
   const calls = [];
   const graphql = async (query, variables) => {
     calls.push({ query, variables });
-    assert.match(query, /object\(oid:\$sha0\)/);
+    assert.ok(query.includes("object(oid:$sha0)"));
     return { repository: { commit0: { checkSuites: { nodes: [{
       status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
       updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
@@ -907,10 +907,10 @@ test("captures paginated conversation comments, submitted reviews, and inline re
   }];
   const graphql = async (query, variables) => {
     graphCalls.push({ query, variables });
-    assert.match(query, /page0: issue\(number:1\)/);
-    assert.match(query, /page1: pullRequest\(number:2\)/);
-    assert.match(query, /page2: pullRequest\(number:2\)/);
-    assert.match(query, /page3: node\(id:\$threadId3\)/);
+    assert.ok(query.includes("page0: issue(number:1)"));
+    assert.ok(query.includes("page1: pullRequest(number:2)"));
+    assert.ok(query.includes("page2: pullRequest(number:2)"));
+    assert.ok(query.includes("page3: node(id:$threadId3)"));
     return {
       repository: {
         page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
@@ -1135,15 +1135,32 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 
 })();
 
-test("task-graph audit uses trusted default-branch validator code and fetches canonical main", () => {
+test("trusted workflow_run source names remain the canonical required PR checks", () => {
+  const regression = fs.readFileSync(path.join(__dirname, "../.github/workflows/test.yml"), "utf8");
+  const uiQuality = fs.readFileSync(path.join(__dirname, "../.github/workflows/ui-quality.yml"), "utf8");
+  assert.ok(regression.includes("name: Regression tests"));
+  assert.ok(regression.includes("pull_request:"));
+  assert.ok(uiQuality.includes("name: Deterministic UI quality"));
+  assert.ok(uiQuality.includes("pull_request:"));
+});
+
+test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes("  pull_request_target:"));
+  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes('  workflow_run:\n    workflows: ["*"]\n    types: [completed]'));
+  assert.ok(workflow.includes('workflows: ["*"]'));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
-  assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
-  assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
-  assert.equal(workflow.includes("ref: ${{ github.sha }}"), false);
+  assert.equal(workflow.includes("name: Fetch exact triggering source after canonical main"), false);
+  assert.equal(workflow.includes("name: Check out exact triggering commit"), false);
+  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+  const validateJob = workflow.slice(workflow.indexOf("  validate:"));
+  assert.ok(validateJob.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes("  detect_merge:"));
+  assert.ok(workflow.includes('"rev-list", "--parents", "-n", "1"'));
+  assert.ok(workflow.includes("fields.length > 2"));
+  assert.ok(workflow.includes("needs.detect_merge.outputs.is_merge != 'true'"));
+  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1209,9 +1226,9 @@ test("decimal and SHA validation use exact character and length rules", () => {
 
 test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.match(workflow, /issue_comment:\s*types:\s*\[created, edited, deleted\]/);
-  assert.match(workflow, /pull_request_review:\s*types:\s*\[submitted, edited, dismissed\]/);
-  assert.match(workflow, /pull_request_review_comment:\s*types:\s*\[created, edited, deleted\]/);
+  assert.ok(workflow.includes("issue_comment:\n    types: [created, edited, deleted]"));
+  assert.ok(workflow.includes("pull_request_review:\n    types: [submitted, edited, dismissed]"));
+  assert.ok(workflow.includes("pull_request_review_comment:\n    types: [created, edited, deleted]"));
   assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
 });
 
@@ -1297,7 +1314,7 @@ test("stops when the retry budget is exhausted and never retries non-rate-limit 
 test("replays only exact-identity GraphQL query responses when resuming a deferred snapshot", async () => {
   const identity = {
     repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD,
-    eventName: "issues", eventIdentity: "run-123:issues"
+    eventName: "issues", eventIdentity: "run-123:issues", subjectSha: OTHER_HEAD
   };
   const nowValue = Date.parse("2026-12-15T00:00:00Z");
   const checkpoint = createQueryCheckpoint(null, identity, { now: () => nowValue });
@@ -1310,6 +1327,8 @@ test("replays only exact-identity GraphQL query responses when resuming a deferr
   const query = "query Snapshot($number:Int!){repository{issue(number:$number){id}}}";
   const initial = await first.graphql(query, { number: 7 });
   assert.equal(initial.repository.count, 1);
+  assert.equal(checkpoint.schemaVersion, 2);
+  assert.equal(checkpoint.subjectSha, identity.subjectSha);
   const serialized = serializeQueryCheckpoint(first.getCheckpoint(false));
   const restoredState = createQueryCheckpoint(JSON.parse(serialized), identity, { now: () => nowValue + 1000 });
   const resumed = createRateAwareGraphql(async () => { throw new Error("exact query response should be replayed"); }, {
@@ -1332,6 +1351,8 @@ test("invalidates completed, stale, or source-mismatched query checkpoints", () 
   assert.equal(Object.keys(completed.entries).length, 0);
   const wrongSource = createQueryCheckpoint({ ...state, sourceSha: OTHER_HEAD }, identity, { now: () => nowValue + 1000 });
   assert.equal(Object.keys(wrongSource.entries).length, 0);
+  const wrongSubject = createQueryCheckpoint({ ...state, subjectSha: HEAD }, identity, { now: () => nowValue + 1000 });
+  assert.equal(Object.keys(wrongSubject.entries).length, 0);
   const stale = createQueryCheckpoint({ ...state, createdAt: new Date(nowValue - 2 * 60 * 60 * 1000).toISOString() }, identity, { now: () => nowValue });
   assert.equal(Object.keys(stale.entries).length, 0);
 });
@@ -1491,16 +1512,23 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   for (const workflow of [taskGraph, branchLifecycle]) {
-    assert.ok(workflow.includes("  pull_request_target:\n"));
+    assert.equal(workflow.includes("  pull_request_target:\n"), false);
     assert.ok(workflow.includes("\n  pull_request:\n"));
-    assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+    assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
     assert.ok(workflow.includes("contents: read"));
     assert.ok(workflow.includes("issues: read"));
     assert.ok(workflow.includes("pull-requests: read"));
     assert.ok(workflow.includes("cancel-in-progress: true"));
-    assert.ok(workflow.includes("agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}"));
+    assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
   }
-  assert.equal(taskGraph.includes("ref: ${{ github.sha }}"), false);
+  assert.ok(taskGraph.includes("sourceSha: validatorSha"));
+  assert.ok(taskGraph.includes("const validatorSha = execFileSync"));
+  assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+  assert.ok(taskGraph.includes('workflows: ["*"]'));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 452"));
+  assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
+  assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
+  assert.equal(taskGraph.includes("workflow_dispatch:"), false);
   assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
@@ -1512,8 +1540,10 @@ test("repository-wide audits coalesce duplicate events and isolate immutable cac
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}"));
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-${{ github.run_id }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-${{ github.run_id }}"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{ (github.event_name == 'pull_request'"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{ (github.event_name == 'pull_request'"));
+  assert.ok(taskGraph.includes("&& 'pr' || 'repo'"));
+  assert.ok(branchLifecycle.includes("&& 'pr' || 'repo'"));
 });

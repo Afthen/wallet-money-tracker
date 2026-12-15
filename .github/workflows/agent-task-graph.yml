@@ -2,11 +2,12 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
+  # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
   pull_request:
     branches: [main]
-  pull_request_target:
-    branches: [main]
+  workflow_run:
+    workflows: ["*"]
+    types: [completed]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -15,7 +16,6 @@ on:
     types: [submitted, edited, dismissed]
   pull_request_review_comment:
     types: [created, edited, deleted]
-  workflow_dispatch:
 permissions:
   contents: read
   issues: read
@@ -23,10 +23,45 @@ permissions:
   actions: read
 
 concurrency:
-  group: agent-task-graph-${{ github.repository }}
+  group: agent-task-graph-${{ github.repository }}-${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}
   cancel-in-progress: true
 jobs:
+  detect_merge:
+    runs-on: ubuntu-24.04
+    outputs:
+      is_merge: ${{ steps.detect.outputs.is_merge }}
+    steps:
+      - name: Configure Git for SHA-256 object format
+        if: github.event_name == 'push'
+        run: git config --global init.defaultObjectFormat sha256
+      - name: Check out exact pushed commit for structural inspection
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - id: detect
+        name: Detect merge commit by Git parent count
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require("node:child_process");
+          const fs = require("node:fs");
+          let isMerge = false;
+          if (process.env.GITHUB_EVENT_NAME === "push") {
+            const sha = process.env.GITHUB_SHA;
+            const record = execFileSync("git", ["rev-list", "--parents", "-n", "1", sha], { encoding: "utf8" }).trim();
+            const fields = record.split(" ");
+            if (fields[0] !== sha) throw new Error("Unable to inspect exact pushed commit parents.");
+            isMerge = fields.length > 2;
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "is_merge=" + String(isMerge) + "\n");
+          NODE
   validate:
+    needs: detect_merge
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
@@ -34,7 +69,7 @@ jobs:
       - name: Check out exact triggering source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}
           fetch-depth: 1
       - name: Fetch canonical main ref
         env:
@@ -49,17 +84,17 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-task-graph-v1-
+            agent-evidence-task-graph-${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            agent-api-checkpoint-v1-${{ github.run_id }}-
+            agent-api-checkpoint-v2-${{ github.run_id }}-
       - name: Capture read-only issue and PR snapshot
         id: capture
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -74,6 +109,7 @@ jobs:
             const checkpointPath = '/tmp/agent-api-checkpoint.json';
             const defaultBranch = context.payload.repository?.default_branch || 'main';
             const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
+            const validatorSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
             let evidenceCache = null;
             let priorCheckpoint = null;
             try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
@@ -81,7 +117,8 @@ jobs:
             const eventObjectId = context.payload.issue?.id || context.payload.pull_request?.id || context.payload.comment?.id || context.payload.review?.id || context.payload.workflow_run?.id || 'none';
             const identity = {
               repositoryFullName: context.repo.owner + '/' + context.repo.repo,
-              sourceSha: context.sha,
+              sourceSha: validatorSha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha,
               targetBranchSha,
               eventName: context.eventName,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
@@ -112,7 +149,7 @@ jobs:
               fs.writeFileSync('/tmp/agent-events.json', JSON.stringify(captured));
               const capturedCommits = captured.pullRequests.reduce((sum, pr) => sum + (pr.commits || []).length, 0);
               const capturedReviews = (captured.comments || []).filter(record => record.kind === 'pull_request_review').length;
-              core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, ' + (captured.comments || []).length + ' conversation/review records (' + capturedReviews + ' submitted reviews), and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. API budget ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
+              core.info('Captured exact-checkout validator/policy at ' + validatorSha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, ' + (captured.comments || []).length + ' conversation/review records (' + capturedReviews + ' submitted reviews), and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. API budget ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
               core.summary.addHeading('API budget and evidence cache');
               core.summary.addCodeBlock(JSON.stringify({
                 identity,
@@ -157,12 +194,12 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save immutable audit evidence cache
         if: steps.capture.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-${{ github.run_id }}
       - name: Validate hierarchy, readiness, write-set ownership, merge queue, and durable event metadata
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json

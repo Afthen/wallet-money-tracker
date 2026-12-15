@@ -18,7 +18,7 @@ test("does not classify a failed main comparison as safe cleanup",()=>{const s=f
 test("fails closed when task metadata parsing fails",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadataError:true});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.deepEqual(r.cleanupCandidates,[]);assert.ok(r.errors.some(x=>x.includes("could not be parsed")));});
 test("queued and blocked tasks using main as a base checkpoint do not claim the default branch",()=>{for(const readiness of ["queued","blocked"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true,readiness);assert.deepEqual(r.errors,[]);}});
 test("active and ready tasks cannot claim the default branch instead of an isolated feature branch",()=>{for(const readiness of ["active","ready"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false,readiness);assert.ok(r.errors.some(x=>x.includes("active or ready task cannot own the default branch")));}});
-test("branch lifecycle workflow propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-audit.yml"),"utf8");assert.match(workflow,/run: set -o pipefail; node scripts\/branch-lifecycle-report\.js .*\| tee \/tmp\/branch-lifecycle-report\.json/);});
+test("branch lifecycle workflow propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-audit.yml"),"utf8");assert.ok(workflow.includes("run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json"));});
 test("multiple queued plan-only tasks do not claim a shared branch",()=>{const s=fixture();for(const number of [8,9])s.issues.push({number,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:number,readiness:"queued",writeSet:[],integration:undefined,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"plan-only"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);});
 test("plan-only is rejected when a task is active or has reserved writes/shared resources",()=>{const s=fixture();s.issues[0].taskMetadata.checkpoint.branch="plan-only";s.issues[0].taskMetadata.readiness="active";s.issues[0].taskMetadata.writeSet=["src/app.js"];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.ok(r.errors.some(x=>x.includes("plan-only checkpoint is only valid")));const shared=fixture();shared.issues[0].taskMetadata.checkpoint.branch="plan-only";shared.issues[0].taskMetadata.readiness="queued";shared.issues[0].taskMetadata.writeSet=[];shared.issues[0].taskMetadata.sharedResources=["lease-registry"];const sharedResult=buildBranchLifecycleReport(shared);assert.equal(sharedResult.ok,false);assert.ok(sharedResult.errors.some(x=>x.includes("shared resources")));});
 test("queued child tasks do not compete with active branch ownership",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness:"queued"}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);assert.deepEqual(r.branches.find(x=>x.name==="feature/task-owned").issueNumbers,[7]);});
@@ -31,9 +31,9 @@ test("reports historical merged and superseded branches without issue links",()=
 test("fails when an active PR has no real issue link",()=>{const s=fixture();s.pullRequests[3].linkedIssueNumbers=[999];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.ok(r.errors.some(x=>x.includes("active PR branch feature/active")));assert.ok(r.traceabilityGaps.some(x=>x.name==="feature/active"));});
 test("passes when an active PR references a real issue",()=>{const s=fixture();s.pullRequests[3].linkedIssueNumbers=[102];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.equal(r.branches.find(x=>x.name==="feature/active").traceabilityGap,false);});
 
-test("closed task traceability does not imply branch preservation when the branch is contained in main",()=>{const s=fixture();s.issues[0].state="closed";s.comparisons.push({branch:"feature/task-owned",status:"behind",aheadBy:0,behindBy:8,changedPathCount:0,sensitivePathWarning:false});const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/task-owned");assert.equal(b.traceabilityGap,false);assert.deepEqual(b.issueNumbers,[7]);assert.equal(b.status,"historical-contained-in-main");assert.equal(b.safeForOwnerCleanup,true);assert.doesNotMatch(b.reason,/preserv/i);});
+test("closed task traceability does not imply branch preservation when the branch is contained in main",()=>{const s=fixture();s.issues[0].state="closed";s.comparisons.push({branch:"feature/task-owned",status:"behind",aheadBy:0,behindBy:8,changedPathCount:0,sensitivePathWarning:false});const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/task-owned");assert.equal(b.traceabilityGap,false);assert.deepEqual(b.issueNumbers,[7]);assert.equal(b.status,"historical-contained-in-main");assert.equal(b.safeForOwnerCleanup,true);assert.equal(b.reason.toLowerCase().includes("preserv"),false);});
 
-test("historical branches with unique commits and sensitive paths require review, not preservation",()=>{const s=fixture();s.issues[0].state="closed";s.comparisons.push({branch:"feature/task-owned",status:"diverged",aheadBy:105,behindBy:228,changedPathCount:10,sensitivePathWarning:true});const b=buildBranchLifecycleReport(s).branches.find(x=>x.name==="feature/task-owned");assert.equal(b.status,"historical-unique-commits");assert.equal(b.safeForOwnerCleanup,false);assert.match(b.reason,/sensitive-path warning/);assert.doesNotMatch(b.reason,/preserv/i);assert.equal(buildBranchLifecycleReport(s).cleanupCandidates.some(item=>item.name==="feature/task-owned"),false);});
+test("historical branches with unique commits and sensitive paths require review, not preservation",()=>{const s=fixture();s.issues[0].state="closed";s.comparisons.push({branch:"feature/task-owned",status:"diverged",aheadBy:105,behindBy:228,changedPathCount:10,sensitivePathWarning:true});const b=buildBranchLifecycleReport(s).branches.find(x=>x.name==="feature/task-owned");assert.equal(b.status,"historical-unique-commits");assert.equal(b.safeForOwnerCleanup,false);assert.ok(b.reason.includes("sensitive-path warning"));assert.equal(b.reason.toLowerCase().includes("preserv"),false);assert.equal(buildBranchLifecycleReport(s).cleanupCandidates.some(item=>item.name==="feature/task-owned"),false);});
 test("closed task metadata cannot satisfy active PR issue-link enforcement",()=>{const s=fixture();s.issues[0].state="closed";s.issues[0].taskMetadata.checkpoint.branch="feature/active";s.pullRequests[3].linkedIssueNumbers=[999];const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/active");assert.equal(b.traceabilityGap,false);assert.deepEqual(b.issueNumbers,[7]);assert.ok(r.errors.some(x=>x.includes("active PR branch feature/active")));});
 
 test("sorts historical traceability gaps deterministically",()=>{const s=fixture();s.pullRequests[0].linkedIssueNumbers=[];s.pullRequests[2].linkedIssueNumbers=[];const r=buildBranchLifecycleReport(s);const names=r.traceabilityGaps.map(x=>x.name);assert.deepEqual(names,[...names].sort());assert.equal(r.summary.traceabilityGapCount,names.length);});
@@ -87,15 +87,25 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- assert.ok(branches.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.ok(branches.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+ assert.ok(branches.includes("push:\n    branches: [main]"));
+ assert.ok(branches.includes("schedule:\n    - cron: '17 */6 * * *'"));
+ assert.equal(branches.includes("branches: ['**']"), false);
  assert.equal(branches.includes("refs/pull/{0}/merge"), false);
  assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
- assert.ok(graph.includes("ref: ${{ github.event.repository.default_branch }}"));
- assert.equal(graph.includes("ref: ${{ github.sha }}"), false);
- assert.match(regression, /ref:.*github\.sha/);
+ assert.ok(graph.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+ assert.ok(graph.includes("ref: ${{ github.sha }}"));
+ const graphValidate = graph.slice(graph.indexOf("  validate:"));
+ assert.ok(graphValidate.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+ assert.ok(regression.includes("ref: ${{ github.sha }}"));
  for(const workflow of [regression,graph,branches]) {
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
+ }
+ for(const workflow of [graph,branches]) {
+  assert.ok(workflow.includes("\n  pull_request:\n"));
+  assert.equal(workflow.includes("pull_request_target:"), false);
+  assert.ok(workflow.includes('workflow_run:\n    workflows: ["*"]\n    types: [completed]'));
  }
 
  for(const [workflow,checkoutRef] of [
@@ -401,7 +411,7 @@ test("fails closed when a tracked PR changed-file connection is incomplete", asy
   ]);
   await assert.rejects(
     captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
-    /Changed-file list exceeds the bounded GraphQL page/
+    error => error.message.includes("Changed-file list exceeds the bounded GraphQL page")
   );
 });
 
@@ -412,7 +422,7 @@ test("fails closed when a tracked PR review-thread connection is incomplete", as
   ]);
   await assert.rejects(
     captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
-    /Review-thread list exceeds the bounded GraphQL page/
+    error => error.message.includes("Review-thread list exceeds the bounded GraphQL page")
   );
 });
 
@@ -422,7 +432,7 @@ test("fails closed when pagination claims another page without a cursor", async 
   ]);
   await assert.rejects(
     captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
-    /issue pagination omitted its end cursor/
+    error => error.message.includes("issue pagination omitted its end cursor")
   );
 });
 
@@ -438,8 +448,17 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 
 test("branch lifecycle audit uses trusted default-branch validator code", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
+  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
+  assert.ok(workflow.includes("github.event.pull_request.number == 452"));
+  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
+  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
+  assert.equal(workflow.includes("workflow_dispatch:"), false);
+  assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+  assert.ok(workflow.includes("sourceSha: validatorSha"));
+  assert.ok(workflow.includes("const validatorSha = execFileSync"));
+  assert.ok(workflow.includes('workflows: ["*"]'));
 });
