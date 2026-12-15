@@ -9,7 +9,7 @@ Prevent concurrent agent executions from mutating overlapping repository resourc
 - Canonical product code remains on `main`.
 - Lease state lives on the dedicated `agent-leases` ref.
 - The state ref contains only `registry.json`; it is not a product-development branch and must never be merged into `main`.
-- The registry is validated against `schemas/agent-lease-registry.v1.schema.json` before every transition.
+- The registry is validated against `schemas/agent-lease-registry.v1.schema.json` and the pure invariants in `scripts/agent-lease-registry.js` before every transition.
 - The registry is versioned JSON, not YAML.
 
 The registry contains a monotonically increasing `sequence` for fencing tokens, a `revision` for every committed state transition, the active lease set, and a bounded audit history.
@@ -37,7 +37,7 @@ Every mutation follows the same optimistic concurrency protocol:
 4. Advance the ref with Git Data REST `updateRef(force:false)`.
 5. If GitHub rejects the update as non-fast-forward, re-read the new head and repeat the entire validation. Never retry the stale commit and never force-update the ref.
 
-The concurrent-writer proof in workflow run [49584283887](https://github.com/Afthen/wallet-money-tracker/actions/runs/49584283887) demonstrated two sibling commits from one expected parent: exactly one non-force update succeeded, the stale sibling received HTTP 422, the ref pointed to the winner, and the temporary probe ref was removed. Artifact: `agent-lease-cas-proof-49584283887-1`.
+The concurrent-writer proof in workflow run [49585285545](https://github.com/Afthen/wallet-money-tracker/actions/runs/49585285545) demonstrated two sibling commits from one expected parent: exactly one non-force update succeeded, the stale sibling received HTTP 422, the ref pointed to the winner, and the temporary probe ref was removed. Artifact: `agent-lease-cas-proof-49585285545-1`.
 
 The first implementation must keep retries bounded and fail closed when the state cannot be read, validated, or safely advanced.
 
@@ -46,7 +46,7 @@ The first implementation must keep retries bounded and fail closed when the stat
 - **Acquire:** reject overlapping active reservations; allow disjoint reservations; assign `sequence + 1` as the fencing token.
 - **Renew:** require the exact lease ID and fencing token; reject expired leases and stale tokens.
 - **Release:** require the exact lease ID and fencing token; remove only that active lease and append an audit event.
-- **Takeover:** expiry alone is insufficient. Verify the owning workflow run by exact run ID and require `status=completed` with a terminal conclusion before removing the expired lease. The new execution receives a strictly higher fencing token.
+- **Takeover:** expiry alone is insufficient. Verify every owning workflow run by exact run ID and require `status=completed` with a terminal conclusion before removing expired leases. Multiple disjoint expired reservations that conflict with one new request are removed in one registry transition. The new execution receives a strictly higher fencing token.
 - **History:** retain a bounded audit trail; never reset the fencing sequence when leases are released or expired.
 
 Initial policy: 15-minute lease TTL, renewed every 5 minutes. The authority workflow must stop renewing when the associated execution job completes. If the watcher is cancelled or cannot verify the owning run, the lease remains until expiry and a later verified takeover; it must not be released optimistically.
