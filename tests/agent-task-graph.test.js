@@ -1090,5 +1090,6 @@ test("runs the task graph audit on issue comments and pull-request review lifecy
   assert.match(workflow, /issue_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
   assert.match(workflow, /pull_request_review:\\s*types:\\s*\\[submitted, edited, dismissed\\]/);
   assert.match(workflow, /pull_request_review_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
+  assert.match(workflow, /group: agent-task-graph-\\$\\{\\{ github\\.event\\.pull_request\\.head\\.sha \\|\\| github\\.event\\.repository\\.default_branch \\}\\}/);
 });
 
