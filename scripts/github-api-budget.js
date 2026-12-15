@@ -342,6 +342,7 @@ function createRateAwareRest(rest, options = {}) {
   if (!rest || !rest.actions) return { rest, metrics: {} };
   const metrics = {
     restCalls: 0,
+    restAttempts: 0,
     restRetries: 0,
     restRemaining: null,
     restResetAt: null,
@@ -372,6 +373,7 @@ function createRateAwareRest(rest, options = {}) {
           { ...options, metrics: retryMetrics }
         );
       } catch (error) {
+        metrics.restAttempts += retryMetrics.attempts || 0;
         metrics.restRetries += retryMetrics.retries || 0;
         metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
         metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
@@ -380,6 +382,7 @@ function createRateAwareRest(rest, options = {}) {
         throw error;
       }
       metrics.restCalls += 1;
+      metrics.restAttempts += retryMetrics.attempts || 0;
       metrics.restRetries += retryMetrics.retries || 0;
       metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
       metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
