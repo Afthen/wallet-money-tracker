@@ -2,6 +2,9 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const leaseRequest = require("../scripts/agent-workspace/lease-request");
 
 function normalized(overrides = {}) {
@@ -13,6 +16,29 @@ function normalized(overrides = {}) {
     ...overrides
   };
 }
+
+test("lease preflight preserves the source-native issue creation timestamp", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "wallet-lease-event-"));
+  const eventPath = path.join(directory, "event.json");
+  fs.writeFileSync(eventPath, JSON.stringify({
+    issue: {
+      created_at: "2026-12-15T00:27:05Z",
+      updated_at: "2026-12-16T02:00:00Z"
+    }
+  }));
+  assert.equal(
+    leaseRequest.executionOccurredAt({ GITHUB_EVENT_NAME: "issues", GITHUB_EVENT_PATH: eventPath }),
+    "2026-12-15T00:27:05Z"
+  );
+  assert.equal(
+    leaseRequest.executionOccurredAt({
+      GITHUB_EVENT_NAME: "issues",
+      GITHUB_EVENT_PATH: eventPath,
+      EXECUTION_OCCURRED_AT: "2026-12-15T00:27:05Z"
+    }),
+    "2026-12-15T00:27:05Z"
+  );
+});
 
 test("issue reservations use issue identity and the declared task write set", () => {
   const result = leaseRequest.leaseReservation(
