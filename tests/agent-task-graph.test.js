@@ -1326,6 +1326,29 @@ test("defers before a new GraphQL query when the remaining budget crosses the sa
   assert.equal(calls, 1);
 });
 
+test("resumes a checkpoint after its recorded rate-limit reset without replaying stale budget state", async () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-789:issues" };
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const firstState = createQueryCheckpoint(null, identity, { now: () => nowValue });
+  const first = createRateAwareGraphql(async () => ({
+    repository: { first: true },
+    rateLimit: { cost: 4, remaining: 0, resetAt: new Date(nowValue + 1000).toISOString() }
+  }), { checkpoint: firstState, identity, now: () => nowValue });
+  await first.graphql("query First{repository{id}}", {});
+  const restored = createQueryCheckpoint(JSON.parse(serializeQueryCheckpoint(first.getCheckpoint(false))), identity, { now: () => nowValue + 2000 });
+  const delays = [];
+  let liveCalls = 0;
+  const resumed = createRateAwareGraphql(async () => {
+    liveCalls += 1;
+    return { repository: { second: true }, rateLimit: { cost: 2, remaining: 998, resetAt: new Date(nowValue + 3600000).toISOString() } };
+  }, { checkpoint: restored, identity, now: () => nowValue + 2000, sleep: async ms => delays.push(ms) });
+  assert.equal((await resumed.graphql("query First{repository{id}}", {})).repository.first, true);
+  assert.equal((await resumed.graphql("query Second{repository{id}}", {})).repository.second, true);
+  assert.equal(liveCalls, 1);
+  assert.deepEqual(delays, [1000]);
+  assert.equal(resumed.metrics.budgetWaits, 1);
+});
+
 test("wraps REST workflow-run calls with the same bounded retry policy", async () => {
   let calls = 0;
   const rest = { actions: { async getWorkflowRun() {
