@@ -1138,7 +1138,7 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes("  pull_request_target:"));
+  assert.ok(workflow.includes("  workflow_run:"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
   assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
@@ -1501,8 +1501,8 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   for (const workflow of [taskGraph, branchLifecycle]) {
-    assert.ok(workflow.includes("  pull_request_target:\n"));
-    assert.equal(workflow.includes("\n  pull_request:\n"), false);
+    assert.equal(workflow.includes("  pull_request_target:\n"), false);
+    assert.ok(workflow.includes("\n  pull_request:\n"));
     assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
     assert.ok(workflow.includes("contents: read"));
     assert.ok(workflow.includes("issues: read"));
