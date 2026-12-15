@@ -241,9 +241,6 @@ function validateResult(result) {
       !isHexSha(typeof result.checkedOutCommitSha === "string" ? result.checkedOutCommitSha.toLowerCase() : result.checkedOutCommitSha) ||
       !result.execution || result.execution.taskId!==result.taskId || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
-      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
-      !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
-      (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId))) ||
       !Number.isFinite(Date.parse(result.startedAt)) ||
       !Number.isFinite(Date.parse(result.finishedAt)) ||
       !Number.isInteger(result.durationMs) || result.durationMs < 0 ||
@@ -258,7 +255,7 @@ function validateResult(result) {
         !Array.isArray(command.argv) || command.argv.length !== 3 ||
         command.argv[0] !== "npm" || command.argv[1] !== "run" ||
         !isScriptIdentifier(command.argv[2]) ||
-        typeof command.logFile !== "string" || !/^command-[0-9]{2}\.log$/.test(command.logFile) ||
+        !isCommandLogFilename(command.logFile) ||
         !Number.isInteger(command.exitCode) ||
         !Number.isInteger(command.logBytes) || command.logBytes < 0 || command.logBytes > LOG_LIMIT_BYTES ||
         !Number.isInteger(command.durationMs) || command.durationMs < 0 ||
@@ -290,9 +287,8 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     task = loadTask(request.taskId);
     const execution = request.execution || normalizeExecution(undefined, request.taskId);
     request.execution = execution;
-    if (!execution || execution.taskId !== request.taskId || typeof execution.executionId !== "string" ||
-        typeof execution.eventId !== "string" || typeof execution.occurredAt !== "string" ||
-        !Number.isFinite(Date.parse(execution.occurredAt)) || !Number.isInteger(execution.iteration) ||
+    validateEventMetadata(execution, { requireRunIdField: true });
+    if (!execution || execution.taskId !== request.taskId || !Number.isInteger(execution.iteration) ||
         !Number.isInteger(execution.maxIterations) || execution.iteration < 1 ||
         execution.iteration > execution.maxIterations || !Number.isInteger(execution.timeBudgetSeconds) ||
         !Number.isInteger(execution.outputBudgetBytes) || !Number.isInteger(execution.fileBudget)) {
