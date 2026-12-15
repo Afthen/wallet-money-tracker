@@ -316,6 +316,69 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   return runs;
 }
 
+async function listAllCommentPages(method, client, args, label) {
+  if (!client || typeof method !== "function") throw new TypeError("A REST client method is required to capture " + label + ".");
+  const records = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const response = await method.call(client, { ...args, per_page: 100, page });
+    const values = response && response.data;
+    if (!Array.isArray(values)) throw new Error(label + " response was incomplete on page " + page + ".");
+    records.push(...values);
+    if (values.length < 100) return records;
+  }
+  throw new Error(label + " exceeded 100 pages; refusing an incomplete snapshot.");
+}
+
+function normalizeCommentEvent(record, kind, parentNumber, timestampField) {
+  const timestamp = record && record[timestampField] ? record[timestampField] : null;
+  return {
+    id: record && Number.isInteger(record.id) ? record.id : null,
+    kind,
+    parentNumber,
+    body: record && typeof record.body === "string" ? record.body : "",
+    createdAt: timestamp,
+    submittedAt: kind === "pull_request_review" ? timestamp : null,
+    authorLogin: record && record.user && record.user.login ? record.user.login : null
+  };
+}
+
+async function captureCommentReviewRecords(rest, owner, repo, issues, pullRequests) {
+  if (!rest || !rest.issues || typeof rest.issues.listComments !== "function" ||
+      !rest.pulls || typeof rest.pulls.listReviews !== "function" ||
+      typeof rest.pulls.listReviewComments !== "function") {
+    throw new TypeError("REST issue-comment, PR-review, and inline-review-comment clients are required for a complete M-11 snapshot.");
+  }
+  const prNumbers = new Set(pullRequests.map(pr => pr.number));
+  const issueNumbers = [...new Set([...issues.map(issue => issue.number), ...prNumbers])].sort((a, b) => a - b);
+  const records = [];
+  for (const issueNumber of issueNumbers) {
+    const values = await listAllCommentPages(
+      rest.issues.listComments, rest.issues,
+      { owner, repo, issue_number: issueNumber },
+      "conversation comments for #" + issueNumber
+    );
+    const kind = prNumbers.has(issueNumber) ? "pull_request_comment" : "issue_comment";
+    records.push(...values.map(value => normalizeCommentEvent(value, kind, issueNumber, "created_at")));
+  }
+  for (const prNumber of [...prNumbers].sort((a, b) => a - b)) {
+    const reviews = await listAllCommentPages(
+      rest.pulls.listReviews, rest.pulls,
+      { owner, repo, pull_number: prNumber },
+      "submitted reviews for PR #" + prNumber
+    );
+    records.push(...reviews.filter(review => review && review.submitted_at)
+      .map(review => normalizeCommentEvent(review, "pull_request_review", prNumber, "submitted_at")));
+    const inlineComments = await listAllCommentPages(
+      rest.pulls.listReviewComments, rest.pulls,
+      { owner, repo, pull_number: prNumber },
+      "inline review comments for PR #" + prNumber
+    );
+    records.push(...inlineComments.map(comment => normalizeCommentEvent(comment, "pull_request_review_comment", prNumber, "created_at")));
+  }
+  records.sort((a, b) => a.parentNumber - b.parentNumber || a.kind.localeCompare(b.kind) || (a.id || 0) - (b.id || 0));
+  return records;
+}
+
 async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required.");
   if (!owner || !repo) throw new TypeError("Repository owner and name are required.");
@@ -486,6 +549,9 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
+  const comments = rest
+    ? await captureCommentReviewRecords(rest, owner, repo, normalizedIssues, pullRequests.map(pr => ({ number: pr.number })))
+    : [];
   const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
@@ -523,6 +589,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     targetBranchSha,
     issues: normalizedIssues,
     pullRequests: normalizedPullRequests,
+    comments,
     workflowRuns,
     rateLimit: summarizeRateLimits(rateLimits),
     trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b),
@@ -614,5 +681,8 @@ module.exports = {
   buildBranchLifecycleSnapshot,
   normalizeCommitRecord,
   listPullRequestCommits,
+  listAllCommentPages,
+  normalizeCommentEvent,
+  captureCommentReviewRecords,
   captureWorkflowRuns
 };
