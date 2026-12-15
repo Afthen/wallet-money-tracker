@@ -255,6 +255,7 @@ module.exports = {
   extractTopLevelMarkedBlock,
   extractMarkedContent,
   extractFencedCode,
+  extractLeadingFencedCode,
   isAsciiDigit,
   isHexSha,
   isSha256Digest,
