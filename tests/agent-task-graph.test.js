@@ -1845,7 +1845,7 @@ test("canonical audit callers retain exact-head trusted PR checks and non-cancel
     assert.ok(caller.includes("branches: [main]"));
     assert.ok(caller.includes("cancel-in-progress: false"));
     assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
-    assert.match(manifest.callers[callerPath].nextSha256, /^[0-9a-f]{64}$/);
+    assert.equal(Object.hasOwn(manifest.callers[callerPath], "nextSha256"), false);
   }
 });
 
