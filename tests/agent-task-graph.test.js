@@ -793,9 +793,9 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
-    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
-    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
+    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
+    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const calls = [];
   const graphql = async (query, variables) => {
