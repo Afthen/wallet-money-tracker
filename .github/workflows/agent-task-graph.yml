@@ -63,7 +63,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452)
+    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452 || github.event.pull_request.number == 462)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
