@@ -1632,7 +1632,7 @@ test("named workflow-run wrappers preserve exact PR head audits without cancelli
     assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
     assert.equal(wrapper.includes('workflows: ["*"]'), false);
     assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
-    assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
+    assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || 'unassociated'"));
     assert.ok(wrapper.includes("cancel-in-progress: false"));
     assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/" + coreName + "@main"));
     assert.equal(wrapper.includes("pull_request_target:"), false);
