@@ -1146,7 +1146,7 @@ test("trusted workflow_run source names remain the canonical required PR checks"
 
 test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
   assert.ok(workflow.includes("  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]"));
   assert.ok(workflow.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
@@ -1155,7 +1155,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   assert.equal(workflow.includes("name: Check out exact triggering commit"), false);
   assert.ok(workflow.includes("ref: ${{ github.sha }}"));
   const validateJob = workflow.slice(workflow.indexOf("  validate:"));
-  assert.ok(validateJob.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+  assert.ok(validateJob.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
   assert.ok(workflow.includes("  detect_merge:"));
   assert.ok(workflow.includes('"rev-list", "--parents", "-n", "1"'));
   assert.ok(workflow.includes("fields.length > 2"));
@@ -1514,7 +1514,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   for (const workflow of [taskGraph, branchLifecycle]) {
     assert.equal(workflow.includes("  pull_request_target:\n"), false);
     assert.ok(workflow.includes("\n  pull_request:\n"));
-    assert.ok(workflow.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+    assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
     assert.ok(workflow.includes("contents: read"));
     assert.ok(workflow.includes("issues: read"));
     assert.ok(workflow.includes("pull-requests: read"));
