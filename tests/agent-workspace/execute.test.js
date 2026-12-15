@@ -417,7 +417,7 @@ test("rejects malformed manifests and unsafe paths independently of the generato
       {...valid,unexpected:true},
       {...valid,files:[{...valid.files[0],path:"../escape"}]},
       {...valid,files:[{...valid.files[0],path:"C:/escape"}]},
-      {...valid,files:[{...valid.files[0],path:"bad\\u0001name"}]},
+      {...valid,files:[{...valid.files[0],path:"bad\u0001name"}]},
       {...valid,files:[valid.files[0],valid.files[0]]},
       {...valid,files:[{...valid.files[0],sha256:"bad"}]}
     ]) {
@@ -571,11 +571,11 @@ test("shared character validators enforce canonical ASCII and POSIX boundaries",
   assert.equal(isSha256Digest("f".repeat(64)), true);
   assert.equal(isSha256Digest("F".repeat(64)), false);
   assert.equal(isPosixRelativePath("artifacts/report.json"), true);
-  for (const value of ["", "/absolute", "../escape", "a//b", "a/./b", "a/../b", "a\\\\b", "a:\\b", "a/\\u0001"]) {
+  for (const value of ["", "/absolute", "../escape", "a//b", "a/./b", "a/../b", "a\\\\b", "a:\\b", "a/\u0001"]) {
     assert.equal(isPosixRelativePath(value), false, JSON.stringify(value));
   }
   assert.equal(hasAsciiControlCharacters("safe text"), false);
-  assert.equal(hasAsciiControlCharacters("bad\\u0007text"), true);
+  assert.equal(hasAsciiControlCharacters("bad\u0007text"), true);
   assert.equal(isLowercaseSlug("screen-2", 40, true), true);
   assert.equal(isLowercaseSlug("bad_name", 40, true), false);
   assert.equal(isPressKey("ArrowLeft"), true);
@@ -598,7 +598,8 @@ test("browser inspector validates scenario names and redacts URLs without regex 
   };
   assert.equal(validateScenario(scenario), scenario);
   assert.throws(() => validateScenario({ ...scenario, name: "bad name" }), /safe name/);
-  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "click", selector: "button\\n" }] }), /bounded selector/);
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "navigate", path: "/%2e%2e/escape" }] }), /same-origin absolute path/);
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "click", selector: "button\n" }] }), /bounded selector/);
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "press", selector: "#submit", key: "Arrow Up" }] }), /key vocabulary/);
   assert.equal(
     safeMessage("failed https://user:secret@example.test/a?token=private#fragment"),
