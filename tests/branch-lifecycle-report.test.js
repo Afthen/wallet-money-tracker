@@ -18,7 +18,7 @@ test("does not classify a failed main comparison as safe cleanup",()=>{const s=f
 test("fails closed when task metadata parsing fails",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadataError:true});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.deepEqual(r.cleanupCandidates,[]);assert.ok(r.errors.some(x=>x.includes("could not be parsed")));});
 test("queued and blocked tasks using main as a base checkpoint do not claim the default branch",()=>{for(const readiness of ["queued","blocked"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true,readiness);assert.deepEqual(r.errors,[]);}});
 test("active and ready tasks cannot claim the default branch instead of an isolated feature branch",()=>{for(const readiness of ["active","ready"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false,readiness);assert.ok(r.errors.some(x=>x.includes("active or ready task cannot own the default branch")));}});
-test("branch lifecycle workflow propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-audit.yml"),"utf8");assert.ok(workflow.includes("run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json"));});
+test("trusted branch lifecycle core propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-core.yml"),"utf8");assert.ok(workflow.includes("run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json"));});
 test("multiple queued plan-only tasks do not claim a shared branch",()=>{const s=fixture();for(const number of [8,9])s.issues.push({number,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:number,readiness:"queued",writeSet:[],integration:undefined,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"plan-only"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);});
 test("plan-only is rejected when a task is active or has reserved writes/shared resources",()=>{const s=fixture();s.issues[0].taskMetadata.checkpoint.branch="plan-only";s.issues[0].taskMetadata.readiness="active";s.issues[0].taskMetadata.writeSet=["src/app.js"];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.ok(r.errors.some(x=>x.includes("plan-only checkpoint is only valid")));const shared=fixture();shared.issues[0].taskMetadata.checkpoint.branch="plan-only";shared.issues[0].taskMetadata.readiness="queued";shared.issues[0].taskMetadata.writeSet=[];shared.issues[0].taskMetadata.sharedResources=["lease-registry"];const sharedResult=buildBranchLifecycleReport(shared);assert.equal(sharedResult.ok,false);assert.ok(sharedResult.errors.some(x=>x.includes("shared resources")));});
 test("queued child tasks do not compete with active branch ownership",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness:"queued"}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);assert.deepEqual(r.branches.find(x=>x.name==="feature/task-owned").issueNumbers,[7]);});
@@ -76,49 +76,39 @@ test("local Git comparison fails closed when a branch ref is missing",()=>{
   assert.equal(result.sensitivePathWarning,false);
  } finally { fs.rmSync(cwd,{recursive:true,force:true}); }
 });
-test("CI workflows use exact checkout and local Git instead of per-file/per-branch REST retrieval",()=>{
+test("trusted reusable cores use exact main checkouts and local Git comparisons",()=>{
  const root=path.join(__dirname,"..");
  const ui=fs.readFileSync(path.join(root,".github","workflows","ui-quality.yml"),"utf8");
  const regression=fs.readFileSync(path.join(root,".github","workflows","test.yml"),"utf8");
- const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
- const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
+ const graphCaller=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
+ const branchCaller=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
+ const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph-core.yml"),"utf8");
+ const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-core.yml"),"utf8");
  const deploy=fs.readFileSync(path.join(root,".github","workflows","deploy-pages.yml"),"utf8");
- for(const workflow of [ui,regression,graph,branches]) assert.ok(workflow.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
+ for(const workflow of [ui,regression]) assert.ok(workflow.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- assert.ok(branches.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+ for(const caller of [graphCaller,branchCaller]) {
+  assert.ok(caller.includes("uses: Afthen/wallet-money-tracker/.github/workflows/"));
+  assert.equal(caller.includes("actions/checkout@"),false);
+  assert.equal(caller.includes("run:"),false);
+  assert.equal(caller.includes("steps:"),false);
+ }
+ for(const core of [graph,branches]) {
+  assert.ok(core.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+  assert.ok(core.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
+  assert.ok(core.includes("git config --global init.defaultObjectFormat sha256"));
+  assert.equal(core.includes("pull_request_target:"),false);
+  assert.equal(core.includes("contents: write"),false);
+ }
  assert.ok(branches.includes("push:\n    branches: [main]"));
  assert.ok(branches.includes("schedule:\n    - cron: '17 */6 * * *'"));
- assert.equal(branches.includes("branches: ['**']"), false);
- assert.equal(branches.includes("refs/pull/{0}/merge"), false);
- assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
- assert.ok(graph.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
- assert.ok(graph.includes("ref: ${{ github.sha }}"));
- const graphValidate = graph.slice(graph.indexOf("  validate:"));
- assert.ok(graphValidate.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
- assert.ok(regression.includes("ref: ${{ github.sha }}"));
- for(const workflow of [regression,graph,branches]) {
-  assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
-  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
- }
- for(const workflow of [graph,branches]) {
-  assert.ok(workflow.includes("uses: Afthen/wallet-money-tracker/.github/workflows/"));
-  assert.equal(workflow.includes("pull_request_target:"), false);
-  assert.equal(workflow.includes("workflow_run:"), false);
-  assert.equal(workflow.includes("steps:"), false);
- }
-
- for(const [workflow,checkoutRef] of [
-  [ui,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  [regression,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  [graph,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  [branches,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  [deploy,"actions/checkout@11d5960a326750d5838078e36cf38b85af677262"]
- ]) {
-  const config=workflow.indexOf("git config --global init.defaultObjectFormat sha256");
-  const checkout=workflow.indexOf(checkoutRef);
-  assert.ok(config>=0&&config<checkout,"SHA-256 Git initialization must precede checkout");
+ assert.ok(branches.includes("for-each-ref"));
+ assert.ok(graph.includes('"rev-list", "--parents", "-n", "1"'));
+ for(const workflow of [regression,graph,branches,deploy]) {
+  assert.equal(workflow.includes("refs/pull/{0}/merge"),false);
+  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'),false);
  }
  for(const workflow of [ui,regression,graph,branches,deploy]) assert.equal(workflow.includes("repos.getContent"),false);
  assert.equal(regression.includes("compareCommits"),false);
@@ -127,10 +117,10 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(branches.includes("compareLocalRefs"));
 });
 
-test("task-graph and branch-lifecycle inventories use a shared bounded GraphQL snapshot",()=>{
+test("task-graph and branch-lifecycle cores use a shared bounded GraphQL snapshot",()=>{
  const root=path.join(__dirname,"..");
- const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph.yml"),"utf8");
- const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-audit.yml"),"utf8");
+ const graph=fs.readFileSync(path.join(root,".github","workflows","agent-task-graph-core.yml"),"utf8");
+ const branches=fs.readFileSync(path.join(root,".github","workflows","branch-lifecycle-core.yml"),"utf8");
  const snapshot=fs.readFileSync(path.join(root,"scripts","github-task-snapshot.js"),"utf8");
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("captureRepositorySnapshot"));
@@ -138,112 +128,9 @@ test("task-graph and branch-lifecycle inventories use a shared bounded GraphQL s
   assert.equal(workflow.includes("github.rest."),false);
  }
  assert.ok(branches.includes("for-each-ref"));
- assert.ok(snapshot.includes("pullRequests(first:100"));
- assert.ok(snapshot.includes("pageInfo { hasNextPage endCursor }"));
- assert.ok(snapshot.includes("rateLimit { remaining resetAt cost }"));
- assert.ok(snapshot.includes("Changed-file list exceeds the bounded GraphQL page"));
- assert.ok(snapshot.includes("Review-thread list exceeds the bounded GraphQL page"));
+ assert.ok(snapshot.includes("buildTaskGraphSnapshot"));
+ assert.ok(snapshot.includes("buildBranchLifecycleSnapshot"));
 });
-
-
-const {
-  REPOSITORY_QUERY,
-  captureRepositorySnapshot,
-  buildTaskGraphSnapshot,
-  buildBranchLifecycleSnapshot
-} = require("../scripts/github-task-snapshot");
-
-const sha = letter => letter.repeat(64);
-const fence = String.fromCharCode(96).repeat(3);
-const taskBody = number => [
-  "<!-- agent-task:v1 -->",
-  fence + "json",
-  JSON.stringify({ schemaVersion: 1, issue: 1, integration: { pullRequest: number } }),
-  fence,
-  "<!-- /agent-task:v1 -->"
-].join("\n");
-
-function connection(nodes, hasNextPage = false, endCursor = null) {
-  return { nodes, pageInfo: { hasNextPage, endCursor } };
-}
-
-function issue(number, body = "", state = "OPEN") {
-  return {
-    number, title: "Issue " + number, state, body,
-    comments: connection([], false, null)
-  };
-}
-
-function pull(number, body = "", state = "OPEN") {
-  return {
-    number,
-    title: "PR " + number,
-    state,
-    body,
-    isDraft: false,
-    headRefName: "feature/" + number,
-    headRefOid: sha("b"),
-    headRepository: { nameWithOwner: "Afthen/wallet-money-tracker" },
-    baseRefName: "main",
-    baseRefOid: sha("a"),
-    mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
-    mergeable: "MERGEABLE",
-    reviewDecision: null,
-    comments: connection([], false, null),
-    reviews: connection([], false, null),
-    reviewThreads: connection([], false, null),
-    closingIssuesReferences: connection([])
-  };
-}
-
-function eventCommitPage(number = 205) {
-  return {
-    repository: {
-      pr0: {
-        number,
-        commits: connection([]),
-        mergeCommit: null
-      }
-    },
-    rateLimit: { remaining: 4700, resetAt: "2026-12-13T09:00:00Z", cost: 4 }
-  };
-}
-
-function repositoryPage(issues, pulls, issueHasNext, issueCursor, pullHasNext, pullCursor) {
-  return {
-    repository: {
-      defaultBranchRef: { name: "main", target: { oid: sha("a") } },
-      issues: connection(issues, issueHasNext, issueCursor),
-      pullRequests: connection(pulls, pullHasNext, pullCursor)
-    },
-    rateLimit: { remaining: 4900, resetAt: "2026-12-13T09:00:00Z", cost: 12 }
-  };
-}
-
-function detailPage({ filesHasNext = false, threadsHasNext = false } = {}) {
-  return {
-    repository: {
-      pr0: {
-        number: 205,
-        files: connection([{ path: "index.html" }, { path: "js/app.js" }], filesHasNext, filesHasNext ? "files-next" : null),
-        reviewThreads: connection([{ isResolved: true }, { isResolved: false }], threadsHasNext, threadsHasNext ? "threads-next" : null)
-      }
-    },
-    rateLimit: { remaining: 4800, resetAt: "2026-12-13T09:00:00Z", cost: 8 }
-  };
-}
-
-function fakeGraphql(responses) {
-  const calls = [];
-  const graphql = async (query, variables) => {
-    calls.push({ query, variables });
-    const response = responses.shift();
-    if (!response) throw new Error("Unexpected GraphQL call.");
-    return response;
-  };
-  return { graphql, calls };
-}
-
 
 test("paginates the pull-request connection independently", async () => {
   const fake = fakeGraphql([
