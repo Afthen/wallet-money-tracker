@@ -5,6 +5,7 @@ on:
     branches:
       - feat/403-atomic-write-set-leases
     paths:
+      - agent-repo.json
       - .github/workflows/agent-lease-authority.yml
       - .github/workflows/agent-workspace.yml
       - scripts/agent-lease-registry.js
