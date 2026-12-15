@@ -51,13 +51,13 @@ The deterministic audit covers issue and pull-request bodies, all source-native 
 
 ## Comment and review correlation
 
-The repository snapshot captures all pages of these source-native REST collections:
+The repository snapshot captures all pages of these source-native GraphQL connections:
 
-- Issue and PR conversation comments: `issues.listComments`, using the issue/PR number as the parent.
-- Submitted pull-request reviews: `pulls.listReviews`, using `submitted_at` as the event time. Pending, unsubmitted reviews are not events and are excluded.
-- Inline pull-request review comments: `pulls.listReviewComments`, using `created_at` as the event time.
+- Issue and PR conversation comments: `Issue.comments` / `PullRequest.comments`, using `createdAt` as the event time.
+- Submitted pull-request reviews: `PullRequest.reviews`, using `submittedAt` as the event time. Pending, unsubmitted reviews are not events and are excluded.
+- Inline pull-request review comments: `PullRequest.reviewThreads.comments`, using `createdAt` as the event time.
 
-Each normalized record retains its numeric GitHub object ID, kind, parent issue/PR number, body, source author login, and source-native timestamp. Every collection is paginated in bounded pages of 100; a malformed response or page-limit exhaustion fails the snapshot instead of silently truncating it. Pre-activation comments and reviews are immutable historical evidence and are not retroactively subjected to the current event schema. For post-activation records, the audit rejects invalid or duplicate source IDs, unknown parent references, missing timestamps, malformed event blocks, missing metadata on assistant-authored records, and event IDs reused across any audited body, commit, comment, or review.
+Each normalized record retains its numeric GitHub database ID, kind, parent issue/PR number, body, source author login, and source-native timestamp. Root and nested connections are paginated in bounded pages of 100, with additional pages batched into bounded GraphQL queries. This avoids a REST request per issue/PR and keeps the audit below the installation's REST rate limit. A malformed response, missing cursor, or page-limit exhaustion fails the snapshot instead of silently truncating it. Pre-activation comments and reviews are immutable historical evidence and are not retroactively subjected to the current event schema. For post-activation records, the audit rejects invalid or duplicate source IDs, unknown parent references, missing timestamps, malformed event blocks, missing metadata on assistant-authored records, and event IDs reused across any audited body, commit, comment, or review.
 
 For a submitted review, `occurredAt` must equal the review's `submitted_at`; for comments and inline review comments, it must equal `created_at`. A later audit or edit time never replaces the source event time.
 
