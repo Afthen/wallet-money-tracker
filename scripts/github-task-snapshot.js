@@ -1,7 +1,11 @@
 "use strict";
 
+const { parseEventMetadata } = require("./agent-event-metadata");
+
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
+const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
+const EVENT_MARKER = "<!-- agent-event:v1 -->";
 const FENCE = String.fromCharCode(96).repeat(3);
 
 const REPOSITORY_QUERY = [
@@ -9,11 +13,11 @@ const REPOSITORY_QUERY = [
   "  repository(owner:$owner,name:$repo) {",
   "    defaultBranchRef { name target { oid } }",
   "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED]) {",
-  "      nodes { number title state body }",
+  "      nodes { number title state body createdAt updatedAt author { login } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeable reviewDecision }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -21,19 +25,37 @@ const REPOSITORY_QUERY = [
   "}"
 ].join("\n");
 
+function extractTopLevelTaskBlock(body) {
+  const lines = body.split(/\r?\n/);
+  const starts = [], ends = [];
+  let fenceChar = null, fenceLength = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
+    if (fence) {
+      const token = fence[1], char = token[0];
+      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
+      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
+      continue;
+    }
+    if (fenceChar !== null) continue;
+    if (lines[index] === TASK_MARKER) starts.push(index);
+    if (lines[index] === TASK_END) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return { found: false };
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) return { found: true, error: true };
+  return { found: true, block: lines.slice(starts[0], ends[0] + 1).join("\n") };
+}
+
 function parseTaskMetadata(body) {
   const text = typeof body === "string" ? body : "";
-  const start = text.indexOf(TASK_MARKER);
-  const end = text.indexOf(TASK_END, start + 1);
-  if (start < 0 && end < 0) return { found: false };
-  if (start < 0 || end < 0) return { found: true, error: true };
-  const block = text.slice(start, end);
-  const jsonStart = block.indexOf(FENCE + "json");
-  const payloadStart = jsonStart >= 0 ? block.indexOf("\n", jsonStart) : -1;
-  const payloadEnd = payloadStart >= 0 ? block.indexOf(FENCE, payloadStart + 1) : -1;
+  const extracted = extractTopLevelTaskBlock(text);
+  if (!extracted.found || extracted.error) return extracted;
+  const jsonStart = extracted.block.indexOf(FENCE + "json");
+  const payloadStart = jsonStart >= 0 ? extracted.block.indexOf("\n", jsonStart) : -1;
+  const payloadEnd = payloadStart >= 0 ? extracted.block.indexOf(FENCE, payloadStart + 1) : -1;
   if (payloadStart < 0 || payloadEnd < 0) return { found: true, error: true };
   try {
-    return { found: true, metadata: JSON.parse(block.slice(payloadStart + 1, payloadEnd).trim()) };
+    return { found: true, metadata: JSON.parse(extracted.block.slice(payloadStart + 1, payloadEnd).trim()) };
   } catch {
     return { found: true, error: true };
   }
@@ -59,7 +81,26 @@ function trackedPullRequestNumbers(issues, pullRequests) {
     if (Number.isInteger(number) && number > 0) numbers.add(number);
   }
   for (const pr of pullRequests) {
-    if (typeof pr.body === "string" && pr.body.includes(TASK_MARKER) && pr.state === "OPEN") numbers.add(pr.number);
+    if (typeof pr.body === "string" && (pr.body.includes(TASK_MARKER) || pr.body.includes(AUTHORED_MARKER) || pr.body.includes(EVENT_MARKER))) numbers.add(pr.number);
+  }
+  return numbers;
+}
+
+function eventTrackedPullRequestNumbers(issues, pullRequests) {
+  const numbers = new Set();
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const number = parsed.metadata && parsed.metadata.integration && parsed.metadata.integration.pullRequest;
+    if (Number.isInteger(number) && number > 0) numbers.add(number);
+  }
+  const activation = pullRequests.find(pr => pr.number === 380);
+  const effectiveAt = activation && activation.mergedAt ? Date.parse(activation.mergedAt) : Number.POSITIVE_INFINITY;
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    const assistantAuthored = body.includes(AUTHORED_MARKER) || body.includes(EVENT_MARKER);
+    const createdAfter = typeof pr.createdAt === "string" && Date.parse(pr.createdAt) > effectiveAt;
+    const mergedAfter = typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > effectiveAt;
+    if (assistantAuthored && (pr.number === 380 || createdAfter || mergedAfter)) numbers.add(pr.number);
   }
   return numbers;
 }
@@ -82,6 +123,25 @@ function buildDetailsQuery(numbers) {
   ].join("\n");
 }
 
+function buildEventCommitsQuery(numbers) {
+  const cursorVariables = numbers.map((_, index) => "$cursor" + index + ":String").join(",");
+  const fields = numbers.map((number, index) => [
+    "    pr" + index + ": pullRequest(number:" + number + ") {",
+    "      number",
+    "      commits(first:100,after:$cursor" + index + ") { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } }",
+    "      mergeCommit { oid message authoredDate committedDate author { user { login } } committer { user { login } } parents(first:2) { nodes { oid } } }",
+    "    }"
+  ].join("\n")).join("\n");
+  return [
+    "query($owner:String!,$repo:String!," + cursorVariables + ") {",
+    "  repository(owner:$owner,name:$repo) {",
+    fields,
+    "  }",
+    "  rateLimit { remaining resetAt cost }",
+    "}"
+  ].join("\n");
+}
+
 function summarizeRateLimits(entries) {
   const valid = entries.filter(item => item && Number.isFinite(item.remaining));
   if (!valid.length) return { remaining: null, resetAt: null, totalCost: null };
@@ -92,7 +152,182 @@ function summarizeRateLimits(entries) {
   };
 }
 
-async function captureRepositorySnapshot({ graphql, owner, repo }) {
+async function listPullRequestCommits(rest, owner, repo, pullNumber) {
+  if (!rest || !rest.pulls || typeof rest.pulls.listCommits !== "function") throw new TypeError("A REST pulls client is required to capture PR commits.");
+  const commits = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const response = await rest.pulls.listCommits({ owner, repo, pull_number: pullNumber, per_page: 100, page });
+    const records = response && response.data;
+    if (!Array.isArray(records)) throw new Error("Commit list for PR #" + pullNumber + " was incomplete.");
+    commits.push(...records.map(normalizeCommitRecord));
+    if (records.length < 100) return commits;
+  }
+  throw new Error("Commit list for PR #" + pullNumber + " exceeded 100 pages.");
+}
+
+function normalizeCommitRecord(record) {
+  const commit = record && record.commit ? record.commit : {};
+  const author = commit.author || {};
+  const committer = commit.committer || {};
+  return {
+    sha: record && record.sha ? record.sha : null,
+    message: typeof commit.message === "string" ? commit.message : "",
+    authorLogin: record && record.author && record.author.login ? record.author.login : null,
+    committerLogin: record && record.committer && record.committer.login ? record.committer.login : null,
+    authoredAt: author.date || null,
+    committedAt: committer.date || null,
+    parentShas: Array.isArray(record && record.parents) ? record.parents.map(parent => parent.sha).filter(Boolean) : []
+  };
+}
+
+async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
+  if (!rest || !rest.actions || typeof rest.actions.listWorkflowRunsForRepo !== "function") {
+    throw new TypeError("A REST Actions client with listWorkflowRunsForRepo is required to capture workflow runs.");
+  }
+  const ids = new Set();
+  const headShaByRunId = new Map();
+  const requestedAttempts = new Map();
+  const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
+  const rememberRun = (runId, headSha) => {
+    if (!Number.isInteger(runId) || runId < 1) return;
+    ids.add(runId);
+    if (typeof headSha === "string" && /^[a-f0-9]{40,64}$/i.test(headSha)) {
+      const existing = headShaByRunId.get(runId);
+      if (!existing || existing === headSha) headShaByRunId.set(runId, headSha);
+    }
+  };
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const metadata = parsed.metadata;
+    const checks = metadata && metadata.integration && metadata.integration.checks;
+    const associatedPr = metadata && metadata.integration
+      ? prByNumber.get(metadata.integration.pullRequest)
+      : null;
+    if (!Array.isArray(checks)) continue;
+    for (const check of checks) {
+      if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
+        if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
+        requestedAttempts.get(check.runId).add(check.runAttempt);
+      }
+    }
+  }
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration
+          ? prByNumber.get(parsed.metadata.integration.pullRequest)
+          : null;
+        rememberRun(Number(event.runId), associatedPr && associatedPr.headSha);
+      }
+    } catch {}
+  }
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) rememberRun(Number(event.runId), pr.headSha);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
+    const match = typeof message === "string" ? /^Run-Id:\s*([0-9]+)\s*$/im.exec(message) : null;
+    if (match) rememberRun(Number(match[1]), headSha);
+  };
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+
+  const runsById = new Map();
+  const headShas = [...new Set(headShaByRunId.values())].sort();
+  for (const headSha of headShas) {
+    let page = 1;
+    while (true) {
+      const response = await rest.actions.listWorkflowRunsForRepo({ owner, repo, head_sha: headSha, per_page: 100, page });
+      const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
+        ? response.data.workflow_runs
+        : null;
+      if (!pageRuns) throw new Error("workflow-run list response was incomplete for head SHA " + headSha);
+      for (const run of pageRuns) {
+        if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
+      }
+      const headRunIds = [...ids].filter(id => headShaByRunId.get(id) === headSha);
+      if (headRunIds.every(id => runsById.has(id)) || pageRuns.length < 100) break;
+      page += 1;
+      if (page > 10) throw new Error("workflow-run inventory for head SHA " + headSha + " exceeded 10 pages");
+    }
+  }
+
+  const runs = [];
+  const earliestKnownRunId = runsById.size ? Math.min(...runsById.keys()) : null;
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    try {
+      let run = runsById.get(id);
+      if (!run && headShaByRunId.has(id)) {
+        runs.push({ id, unavailable: true, error: "workflow run was not present in the repository inventory for recorded head SHA " + headShaByRunId.get(id) });
+        continue;
+      }
+      if (!run && earliestKnownRunId !== null && id < earliestKnownRunId) {
+        runs.push({ id, legacy: true, preActivation: true });
+        continue;
+      }
+      if (!run && typeof rest.actions.getWorkflowRun === "function") {
+        const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
+        run = response && response.data;
+      }
+      if (!run || Number(run.id) !== id) throw new Error("workflow run was not found in the per-head repository inventory");
+      const attempts = [];
+      for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
+        if (typeof rest.actions.getWorkflowRunAttempt !== "function") throw new TypeError("A REST Actions client with getWorkflowRunAttempt is required for explicit runAttempt evidence.");
+        const attemptResponse = await rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: id, attempt_number: attemptNumber });
+        const attempt = attemptResponse && attemptResponse.data;
+        if (!attempt || Number(attempt.id) !== id || Number(attempt.run_attempt) !== attemptNumber) throw new Error("workflow run attempt response did not match requested run ID/attempt");
+        attempts.push({
+          runAttempt: attemptNumber,
+          name: attempt.name || run.name || null,
+          event: attempt.event || run.event || null,
+          headSha: attempt.head_sha || null,
+          status: attempt.status || null,
+          conclusion: attempt.conclusion || null,
+          createdAt: attempt.created_at || null,
+          updatedAt: attempt.updated_at || null,
+          pullRequests: Array.isArray(attempt.pull_requests) ? attempt.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+        });
+      }
+      runs.push({
+        id,
+        name: run.name || null,
+        event: run.event || null,
+        headSha: run.head_sha || null,
+        status: run.status || null,
+        conclusion: run.conclusion || null,
+        createdAt: run.created_at || null,
+        updatedAt: run.updated_at || null,
+        runAttempt: Number.isInteger(run.run_attempt) ? run.run_attempt : null,
+        attempts,
+        workflowId: Number.isInteger(run.workflow_id) ? run.workflow_id : null,
+        actorLogin: run.actor && run.actor.login ? run.actor.login : null,
+        triggeringActorLogin: run.triggering_actor && run.triggering_actor.login ? run.triggering_actor.login : null,
+        pullRequests: Array.isArray(run.pull_requests) ? run.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+      });
+    } catch (error) {
+      runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
+    }
+  }
+  return runs;
+}
+
+async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required.");
   if (!owner || !repo) throw new TypeError("Repository owner and name are required.");
 
@@ -150,6 +385,7 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
   }
 
   const tracked = trackedPullRequestNumbers(issues, pullRequests);
+  const eventTracked = eventTrackedPullRequestNumbers(issues, pullRequests);
   const openTracked = pullRequests.filter(pr => pr.state === "OPEN" && tracked.has(pr.number));
   const detailsByNumber = new Map();
 
@@ -173,13 +409,72 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
     });
   }
 
+  const commitsByNumber = new Map();
+  const mergeCommitsByNumber = new Map();
+  const normalizeGraphqlCommit = commit => normalizeCommitRecord({
+    sha: commit && commit.oid,
+    commit: {
+      message: commit && commit.message,
+      author: { date: commit && commit.authoredDate },
+      committer: { date: commit && commit.committedDate }
+    },
+    author: { login: commit && commit.author && commit.author.user && commit.author.user.login },
+    committer: { login: commit && commit.committer && commit.committer.user && commit.committer.user.login },
+    parents: commit && commit.parents && Array.isArray(commit.parents.nodes)
+      ? commit.parents.nodes.map(parent => ({ sha: parent.oid }))
+      : []
+  });
+  const eventNumbers = [...eventTracked].sort((a, b) => a - b);
+  for (let offset = 0; offset < eventNumbers.length; offset += 10) {
+    let pending = eventNumbers.slice(offset, offset + 10);
+    let cursors = new Map(pending.map(number => [number, null]));
+    const accumulated = new Map(pending.map(number => [number, []]));
+    while (pending.length) {
+      const variables = { owner, repo };
+      pending.forEach((number, index) => { variables["cursor" + index] = cursors.get(number) || null; });
+      const eventData = await graphql(buildEventCommitsQuery(pending), variables);
+      const eventRepository = eventData && eventData.repository;
+      if (!eventRepository) throw new Error("GraphQL event-commit inventory was incomplete.");
+      if (eventData.rateLimit) rateLimits.push(eventData.rateLimit);
+      const nextPending = [];
+      const nextCursors = new Map();
+      pending.forEach((number, index) => {
+        const detail = eventRepository["pr" + index];
+        if (!detail || detail.number !== number) throw new Error("GraphQL event-commit details missing for PR #" + number + ".");
+        const connection = detail.commits;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
+        accumulated.get(number).push(...connection.nodes.map(item => normalizeGraphqlCommit(item && item.commit)));
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("GraphQL commit pagination omitted its end cursor for PR #" + number + ".");
+          nextPending.push(number);
+          nextCursors.set(number, connection.pageInfo.endCursor);
+        } else {
+          commitsByNumber.set(number, accumulated.get(number));
+        }
+        const mergeCommit = detail.mergeCommit;
+        const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
+        if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
+          mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
+        } else {
+          mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete." } : null);
+        }
+      });
+      pending = nextPending;
+      cursors = nextCursors;
+    }
+  }
+
   const normalizedIssues = issues.map(issue => ({
     number: issue.number,
     title: issue.title,
     state: normalizeState(issue.state),
-    body: issue.body || ""
+    body: issue.body || "",
+    createdAt: issue.createdAt || null,
+    updatedAt: issue.updatedAt || null,
+    authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
+  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
@@ -187,6 +482,9 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
       title: pr.title,
       state: normalizeState(pr.state),
       body: pr.body || "",
+      createdAt: pr.createdAt || null,
+      updatedAt: pr.updatedAt || null,
+      authorLogin: pr.author && pr.author.login ? pr.author.login : null,
       draft: pr.isDraft === true,
       mergeable: pr.mergeable === "MERGEABLE",
       headRef: pr.headRefName,
@@ -195,6 +493,10 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
       baseRef: pr.baseRefName,
       baseSha: pr.baseRefOid,
       mergedAt: pr.mergedAt || null,
+      mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,
+      eventTracked: eventTracked.has(pr.number),
+      mergeCommit: mergeCommitsByNumber.has(pr.number) ? mergeCommitsByNumber.get(pr.number) : null,
+      commits: commitsByNumber.get(pr.number) || [],
       reviewDecision: normalizeReviewDecision(pr.reviewDecision),
       changedPaths: details ? details.changedPaths : [],
       changedPathsComplete: Boolean(details),
@@ -208,8 +510,10 @@ async function captureRepositorySnapshot({ graphql, owner, repo }) {
     targetBranchSha,
     issues: normalizedIssues,
     pullRequests: normalizedPullRequests,
+    workflowRuns,
     rateLimit: summarizeRateLimits(rateLimits),
-    trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b)
+    trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b),
+    eventTrackedPullRequestNumbers: [...eventTracked].sort((a, b) => a - b)
   };
 }
 
@@ -291,9 +595,13 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
 module.exports = {
   REPOSITORY_QUERY,
   buildDetailsQuery,
+  buildEventCommitsQuery,
   parseTaskMetadata,
   trackedPullRequestNumbers,
   captureRepositorySnapshot,
   buildTaskGraphSnapshot,
-  buildBranchLifecycleSnapshot
+  buildBranchLifecycleSnapshot,
+  normalizeCommitRecord,
+  listPullRequestCommits,
+  captureWorkflowRuns
 };
