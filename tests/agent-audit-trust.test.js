@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 
-test("pull-request audits use trusted default-branch validators without executing PR code", () => {
+test("PR audits use canonical validator source and read-only permissions", () => {
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   for (const workflow of [taskGraph, branchLifecycle]) {
