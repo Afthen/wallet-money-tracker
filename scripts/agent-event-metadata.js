@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isValidIdentifier } = require("./structured-text");
 
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
@@ -17,18 +17,7 @@ function readDigits(value, start, length) {
   return number;
 }
 
-function isValidId(value) {
-  if (typeof value !== "string" || value.length < 1 || value.length > 64) return false;
-  const first = value[0];
-  if (!((first >= "a" && first <= "z") || (first >= "0" && first <= "9"))) return false;
-  for (let index = 1; index < value.length; index += 1) {
-    const character = value[index];
-    if (!((character >= "a" && character <= "z") ||
-          (character >= "0" && character <= "9") ||
-          character === "." || character === "_" || character === "-")) return false;
-  }
-  return true;
-}
+const isValidId = isValidIdentifier;
 
 function validateUtcTimestamp(value, field = "occurredAt") {
   if (typeof value !== "string" || value.length < 20 ||
@@ -150,6 +139,7 @@ function toCommitTrailers(value) {
 module.exports = {
   eventOccurredAt,
   validateUtcTimestamp,
+  isValidId,
   validateEventMetadata,
   createEventMetadata,
   renderEventMetadata,
