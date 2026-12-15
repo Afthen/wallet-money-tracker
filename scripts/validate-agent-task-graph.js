@@ -234,13 +234,16 @@ function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
   const policyFile = process.argv[3] || path.join(__dirname, "../agent-merge-queue.json");
   const eventFile = process.argv[4] || null;
-  let snapshot, policy, eventSnapshot = null;
+  let snapshot, policy, eventSnapshot = null, remediationManifest = null;
   try {
     snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
     policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
-    if (eventFile) eventSnapshot = JSON.parse(fs.readFileSync(eventFile, "utf8"));
+    if (eventFile) {
+      eventSnapshot = JSON.parse(fs.readFileSync(eventFile, "utf8"));
+      remediationManifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
+    }
   } catch (error) {
-    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot, merge queue policy, or event snapshot: " + error.message] }) + String.fromCharCode(10));
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot, merge queue policy, event snapshot, or commit-trailer remediation manifest: " + error.message] }) + String.fromCharCode(10));
     process.exitCode = 2;
     return;
   }
@@ -251,7 +254,7 @@ function main() {
     targetBranchSha: snapshot.targetBranchSha
   };
   const errors = validateTaskGraph(issues, integrationContext);
-  const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot) : null;
+  const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot, remediationManifest) : null;
   if (eventAudit) errors.push(...eventAudit.errors.map(error => "event audit: " + error));
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
   const queue = buildTaskQueue(issues, integrationContext);
