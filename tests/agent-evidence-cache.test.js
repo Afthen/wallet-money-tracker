@@ -8,7 +8,8 @@ const {
   getCommitInventory,
   putCommitInventory,
   getWorkflowRun,
-  putWorkflowRun
+  putWorkflowRun,
+  serializeEvidenceCache
 } = require("../scripts/agent-evidence-cache");
 
 const REPO = "Afthen/wallet-money-tracker";
@@ -91,6 +92,18 @@ test("event-only completed runs may be reused when no check-attempt assertion is
   assert.equal(putWorkflowRun(cache, run(), [], true), true);
   assert.equal(getWorkflowRun(cache, 123, HEAD, [], true).conclusion, "success");
   assert.equal(getWorkflowRun(cache, 123, HEAD, [], false), null);
+});
+
+test("bounds serialized cache bytes by pruning optional immutable entries", () => {
+  const { cache } = createEvidenceCache(null, REPO);
+  assert.equal(putCommitInventory(cache, 42, HEAD, [commit().message = "x".repeat(5000), commit()], null), false);
+  const valid = commit();
+  valid.message = "x".repeat(5000);
+  assert.equal(putCommitInventory(cache, 42, HEAD, [valid], null), true);
+  const serialized = serializeEvidenceCache(cache, 512);
+  assert.ok(Buffer.byteLength(serialized.content, "utf8") <= 512);
+  assert.equal(serialized.prunedEntries, 1);
+  assert.deepEqual(JSON.parse(serialized.content).commits, []);
 });
 
 test("ignores malformed individual cache entries while retaining valid entries", () => {
