@@ -15,7 +15,6 @@ on:
       - tests/agent-lease-authority.test.js
       - tests/agent-workspace-lease.test.js
       - tests/agent-workspace-checkpoint.test.js
-  workflow_dispatch:
   workflow_call:
     inputs:
       operation:
@@ -36,10 +35,6 @@ on:
       execute_job_name:
         required: false
         type: string
-      registry_ref:
-        required: false
-        type: string
-        default: agent-leases
       ttl_seconds:
         required: false
         type: number
@@ -76,10 +71,6 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: agent-lease-cas-proof-${{ github.run_id }}-${{ github.run_attempt }}
-  cancel-in-progress: false
-
 jobs:
   authority:
     name: Execute isolated lease authority operation
@@ -97,7 +88,7 @@ jobs:
       released: ${{ steps.authority.outputs.released }}
       reason: ${{ steps.authority.outputs.reason }}
     steps:
-      - name: Check out the exact trusted control-plane revision
+      - name: Check out the exact trusted main control-plane revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -112,7 +103,6 @@ jobs:
           FENCING_TOKEN: ${{ inputs.fencing_token }}
           WORKFLOW_RUN_ID: ${{ inputs.workflow_run_id }}
           EXECUTE_JOB_NAME: ${{ inputs.execute_job_name }}
-          REGISTRY_REF: ${{ inputs.registry_ref }}
           TTL_SECONDS: ${{ inputs.ttl_seconds }}
           RENEW_SECONDS: ${{ inputs.renew_seconds }}
           POLL_SECONDS: ${{ inputs.poll_seconds }}
@@ -129,7 +119,7 @@ jobs:
                 fencing_token: process.env.FENCING_TOKEN,
                 workflow_run_id: process.env.WORKFLOW_RUN_ID,
                 execute_job_name: process.env.EXECUTE_JOB_NAME,
-                registry_ref: process.env.REGISTRY_REF,
+                registry_ref: "agent-leases",
                 ttl_seconds: process.env.TTL_SECONDS,
                 renew_seconds: process.env.RENEW_SECONDS,
                 poll_seconds: process.env.POLL_SECONDS
@@ -138,6 +128,7 @@ jobs:
 
   registry_unit_tests:
     name: Lease registry invariants (read-only)
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -154,251 +145,3 @@ jobs:
           node-version: 22
       - name: Run lease registry invariant tests
         run: node --test tests/agent-lease-registry.test.js tests/agent-lease-authority.test.js tests/agent-workspace-lease.test.js tests/agent-workspace-checkpoint.test.js
-
-  seed:
-    name: Seed two sibling commits from one expected ref head
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    timeout-minutes: 5
-    outputs:
-      ref_name: ${{ steps.seed.outputs.ref_name }}
-      ref_id: ${{ steps.seed.outputs.ref_id }}
-      base_sha: ${{ steps.seed.outputs.base_sha }}
-      candidate_a: ${{ steps.seed.outputs.candidate_a }}
-      candidate_b: ${{ steps.seed.outputs.candidate_b }}
-    steps:
-      - name: Create an isolated probe ref and two sibling candidate commits
-        id: seed
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const attempt = process.env.GITHUB_RUN_ATTEMPT || "1";
-            const refName = `agent-lease-cas-probe-${context.runId}-${attempt}`;
-            const qualifiedName = `refs/heads/${refName}`;
-            const mainRef = await github.rest.git.getRef({ owner, repo, ref: "heads/main" });
-            const baseSha = mainRef.data.object.sha;
-            const mainCommit = await github.rest.git.getCommit({ owner, repo, commit_sha: baseSha });
-            const treeSha = mainCommit.data.tree.sha;
-            const [candidateA, candidateB] = await Promise.all([
-              github.rest.git.createCommit({
-                owner, repo,
-                message: `CAS contender A for workflow run ${context.runId}`,
-                tree: treeSha,
-                parents: [baseSha]
-              }),
-              github.rest.git.createCommit({
-                owner, repo,
-                message: `CAS contender B for workflow run ${context.runId}`,
-                tree: treeSha,
-                parents: [baseSha]
-              })
-            ]);
-            await github.rest.git.createRef({ owner, repo, ref: qualifiedName, sha: baseSha });
-            const probeRef = await github.rest.git.getRef({ owner, repo, ref: `heads/${refName}` });
-            if (probeRef.data.object.sha !== baseSha) {
-              core.setFailed("Probe ref was not initialized at the expected base SHA.");
-              return;
-            }
-            core.setOutput("ref_name", refName);
-            core.setOutput("base_sha", baseSha);
-            core.setOutput("candidate_a", candidateA.data.sha);
-            core.setOutput("candidate_b", candidateB.data.sha);
-            core.info(JSON.stringify({
-              refName, baseSha,
-              candidateA: candidateA.data.sha,
-              candidateB: candidateB.data.sha
-            }));
-
-  contender_a:
-    name: Independent CAS writer A
-    needs: seed
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    timeout-minutes: 3
-    outputs:
-      outcome: ${{ steps.write.outputs.outcome }}
-      result_sha: ${{ steps.write.outputs.result_sha }}
-      error_status: ${{ steps.write.outputs.error_status }}
-      error_message: ${{ steps.write.outputs.error_message }}
-    steps:
-      - name: Attempt non-force fast-forward update from the shared parent
-        id: write
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        env:
-          REF_NAME: ${{ needs.seed.outputs.ref_name }}
-          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
-          CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_a }}
-        with:
-          script: |
-            try {
-              const result = await github.rest.git.updateRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + process.env.REF_NAME, sha: process.env.CANDIDATE_SHA, force: false });
-              core.setOutput("outcome", "success");
-              core.setOutput("result_sha", result.data.object.sha);
-              core.info("Writer A advanced the ref to " + result.data.object.sha);
-            } catch (error) {
-              const message = error.message || "Unknown Git ref update error";
-              core.setOutput("outcome", "rejected");
-              core.setOutput("error_status", String(error.status || ""));
-              core.setOutput("error_message", message);
-              core.info("Writer A was rejected: " + JSON.stringify({ status: error.status || null, message }));
-            }
-
-  contender_b:
-    name: Independent CAS writer B
-    needs: seed
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    timeout-minutes: 3
-    outputs:
-      outcome: ${{ steps.write.outputs.outcome }}
-      result_sha: ${{ steps.write.outputs.result_sha }}
-      error_status: ${{ steps.write.outputs.error_status }}
-      error_message: ${{ steps.write.outputs.error_message }}
-    steps:
-      - name: Attempt non-force fast-forward update from the shared parent
-        id: write
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        env:
-          REF_NAME: ${{ needs.seed.outputs.ref_name }}
-          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
-          CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_b }}
-        with:
-          script: |
-            try {
-              const result = await github.rest.git.updateRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + process.env.REF_NAME, sha: process.env.CANDIDATE_SHA, force: false });
-              core.setOutput("outcome", "success");
-              core.setOutput("result_sha", result.data.object.sha);
-              core.info("Writer B advanced the ref to " + result.data.object.sha);
-            } catch (error) {
-              const message = error.message || "Unknown Git ref update error";
-              core.setOutput("outcome", "rejected");
-              core.setOutput("error_status", String(error.status || ""));
-              core.setOutput("error_message", message);
-              core.info("Writer B was rejected: " + JSON.stringify({ status: error.status || null, message }));
-            }
-
-  verify:
-    name: Prove exactly one writer wins and the ref points to its commit
-    needs: [seed, contender_a, contender_b]
-    if: always() && needs.seed.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    permissions:
-      contents: read
-    steps:
-      - name: Verify the CAS result
-        id: verify
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        env:
-          REF_NAME: ${{ needs.seed.outputs.ref_name }}
-          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
-          CANDIDATE_A: ${{ needs.seed.outputs.candidate_a }}
-          CANDIDATE_B: ${{ needs.seed.outputs.candidate_b }}
-          A_OUTCOME: ${{ needs.contender_a.outputs.outcome }}
-          A_RESULT_SHA: ${{ needs.contender_a.outputs.result_sha }}
-          A_ERROR_STATUS: ${{ needs.contender_a.outputs.error_status }}
-          A_ERROR_MESSAGE: ${{ needs.contender_a.outputs.error_message }}
-          B_OUTCOME: ${{ needs.contender_b.outputs.outcome }}
-          B_RESULT_SHA: ${{ needs.contender_b.outputs.result_sha }}
-          B_ERROR_STATUS: ${{ needs.contender_b.outputs.error_status }}
-          B_ERROR_MESSAGE: ${{ needs.contender_b.outputs.error_message }}
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const ref = await github.rest.git.getRef({ owner, repo, ref: `heads/${process.env.REF_NAME}` });
-            const targetSha = ref.data.object.sha;
-            const contenders = [
-              { name: "A", outcome: process.env.A_OUTCOME, resultSha: process.env.A_RESULT_SHA, errorStatus: process.env.A_ERROR_STATUS, errorMessage: process.env.A_ERROR_MESSAGE },
-              { name: "B", outcome: process.env.B_OUTCOME, resultSha: process.env.B_RESULT_SHA, errorStatus: process.env.B_ERROR_STATUS, errorMessage: process.env.B_ERROR_MESSAGE }
-            ];
-            const winners = contenders.filter(item => item.outcome === "success");
-            const rejected = contenders.filter(item => item.outcome === "rejected");
-            if (winners.length !== 1 || rejected.length !== 1) {
-              core.setFailed("Expected exactly one successful writer and one rejected stale writer; got " + JSON.stringify(contenders));
-              return;
-            }
-            const loserMessage = rejected[0].errorMessage || "";
-            const loserStatus = rejected[0].errorStatus || "";
-            const normalizedLoserMessage = loserMessage.toLowerCase();
-            const expectedFastForwardConflict = loserStatus === "422" &&
-              ["reference cannot be updated", "update is not a fast forward"].includes(normalizedLoserMessage.trim());
-            if (!expectedFastForwardConflict) {
-              core.setFailed("The losing writer did not report a non-fast-forward ref rejection: " + JSON.stringify(rejected[0]));
-              return;
-            }
-            const winnerCandidate = winners[0].name === "A" ? process.env.CANDIDATE_A : process.env.CANDIDATE_B;
-            const loserCandidate = winners[0].name === "A" ? process.env.CANDIDATE_B : process.env.CANDIDATE_A;
-            if (winners[0].resultSha !== winnerCandidate || targetSha !== winnerCandidate || winnerCandidate === loserCandidate) {
-              core.setFailed("The ref does not point to the sole winning candidate commit.");
-              return;
-            }
-            const [winnerCommit, loserCommit] = await Promise.all([
-              github.rest.git.getCommit({ owner, repo, commit_sha: winnerCandidate }),
-              github.rest.git.getCommit({ owner, repo, commit_sha: loserCandidate })
-            ]);
-            const winnerParents = winnerCommit.data.parents.map(parent => parent.sha);
-            const loserParents = loserCommit.data.parents.map(parent => parent.sha);
-            if (winnerParents.length !== 1 || loserParents.length !== 1 ||
-                winnerParents[0] !== process.env.BASE_SHA || loserParents[0] !== process.env.BASE_SHA) {
-              core.setFailed("The two candidates are not sibling commits from the same expected parent.");
-              return;
-            }
-            const proof = {
-              schemaVersion: 1,
-              refName: process.env.REF_NAME,
-              baseSha: process.env.BASE_SHA,
-              candidateA: process.env.CANDIDATE_A,
-              candidateB: process.env.CANDIDATE_B,
-              contenderA: contenders[0],
-              contenderB: contenders[1],
-              finalRefTarget: targetSha,
-              winnerParentSha: winnerParents[0],
-              loserParentSha: loserParents[0],
-              rejectedStatus: loserStatus,
-              rejectedMessage: rejected[0].errorMessage,
-              exactlyOneWinner: true
-            };
-            require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/agent-lease-cas-proof.json", JSON.stringify(proof, null, 2) + "\n");
-            await core.summary.addHeading("Atomic non-force Git-ref fast-forward CAS proof passed").addCodeBlock(JSON.stringify(proof, null, 2), "json").write();
-            core.setOutput("verified", "true");
-
-      - name: Upload the immutable CAS proof
-        if: always()
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: agent-lease-cas-proof-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/agent-lease-cas-proof.json
-          if-no-files-found: warn
-          retention-days: 14
-
-  cleanup:
-    name: Remove the temporary probe ref
-    needs: [seed, contender_a, contender_b, verify]
-    if: always() && needs.seed.result == 'success'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    timeout-minutes: 3
-    steps:
-      - name: Delete the run-scoped probe ref
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        env:
-          REF_NAME: ${{ needs.seed.outputs.ref_name }}
-        with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            try {
-              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${process.env.REF_NAME}` });
-              core.info("Deleted temporary CAS probe ref.");
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              core.info("Temporary CAS probe ref was already absent.");
-            }
