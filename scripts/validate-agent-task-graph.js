@@ -1,6 +1,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { validateAgentEventSnapshot } = require("./agent-event-audit");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
@@ -227,12 +228,14 @@ function buildTaskQueue(issues, integrationContext = null) {
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
   const policyFile = process.argv[3] || path.join(__dirname, "../agent-merge-queue.json");
-  let snapshot, policy;
+  const eventFile = process.argv[4] || null;
+  let snapshot, policy, eventSnapshot = null;
   try {
     snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
     policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+    if (eventFile) eventSnapshot = JSON.parse(fs.readFileSync(eventFile, "utf8"));
   } catch (error) {
-    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot or merge queue policy: " + error.message] }) + String.fromCharCode(10));
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot, merge queue policy, or event snapshot: " + error.message] }) + String.fromCharCode(10));
     process.exitCode = 2;
     return;
   }
@@ -243,6 +246,8 @@ function main() {
     targetBranchSha: snapshot.targetBranchSha
   };
   const errors = validateTaskGraph(issues, integrationContext);
+  const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot) : null;
+  if (eventAudit) errors.push(...eventAudit.errors.map(error => "event audit: " + error));
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
   const queue = buildTaskQueue(issues, integrationContext);
   process.stdout.write(JSON.stringify({
@@ -254,6 +259,7 @@ function main() {
     heldGates: queue.heldGates,
     targetBranch: queue.targetBranch,
     targetBranchSha: queue.targetBranchSha,
+    eventAudit,
     errors
   }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
