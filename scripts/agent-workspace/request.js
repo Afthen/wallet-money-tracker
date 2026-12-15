@@ -21,9 +21,10 @@ function parseIssueBody(body){
  let source=body.trimStart();
  if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
  if(!source.startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker, after the agent provenance marker when present.");
- const m=source.match(new RegExp("^"+MARKER+"\\s*\\x60{3}json\\s*([\\s\\S]*?)\\x60{3}"));
- if(!m)throw Error("dispatch issue must contain a fenced JSON request immediately after its marker.");
- return JSON.parse(m[1]);
+ const envelope=source.slice(MARKER.length);
+ const m=envelope.match(/^\\s*(`{3,})json[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n\\1[ \\t]*(?:\\r?\\n|$)/);
+ if(!m)throw Error("dispatch issue must contain one matching fenced JSON request immediately after its marker.");
+ return JSON.parse(m[2]);
 }
 function normalizeExecution(value,taskId,env=process.env){
  const input=value===undefined?{}:value;
