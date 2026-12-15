@@ -217,12 +217,13 @@ function validateWorkflowEvidence(snapshot, errors) {
 }
 
 
-const REMEDIATION_CUTOFF = "2026-12-15T12:01:42Z";
+const REMEDIATION_CUTOFF = "2026-12-15T12:40:11Z";
 const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
   [445, "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c"],
   [454, "c9109498b324d8028cd1785c03bee93e0ab3dd04ba9b54ba584b3483bc42a5a4"],
   [457, "5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380"],
-  [460, "9b243499c3ee97217f91d185082a559ee67b1a3e69a87c09d936c698d4ed4c01"]
+  [460, "9b243499c3ee97217f91d185082a559ee67b1a3e69a87c09d936c698d4ed4c01"],
+  [461, "9044f62839870ba21ddb3fe655cf869d3b6726b5017ee9cbb3a7aace3af02bb0"]
 ]);
 function isValidCommitSha(value) {
   if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
