@@ -85,7 +85,7 @@ jobs:
           PREVIOUS_ISSUE_BODY: ${{ github.event.changes.body.from }}
           ISSUE_ACTION: ${{ github.event.action }}
         run: |
-          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\\nexecute="+String(execute)+"\\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\nexecute="+String(execute)+"\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
 
       - name: Validate and materialize the request
         id: request
