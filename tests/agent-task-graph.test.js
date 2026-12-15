@@ -1399,4 +1399,15 @@ test("wraps REST workflow-run calls with the same bounded retry policy", async (
   assert.equal(calls, 2);
   assert.equal(wrapped.metrics.restRetries, 1);
   assert.equal(wrapped.metrics.restRemaining, 4999);
+
+  let reserveCalls = 0;
+  const reserveClient = createRateAwareRest({ actions: { async getWorkflowRun() {
+    reserveCalls += 1;
+    return { data: { id: 10 }, headers: { "x-ratelimit-remaining": "50", "x-ratelimit-reset": "1797319978" } };
+  } } }, { restReserve: 100 });
+  await reserveClient.rest.actions.getWorkflowRun({});
+  await assert.rejects(reserveClient.rest.actions.getWorkflowRun({}), error =>
+    error instanceof RateLimitDeferredError && error.reason === "rest-budget-reserve"
+  );
+  assert.equal(reserveCalls, 1);
 });
