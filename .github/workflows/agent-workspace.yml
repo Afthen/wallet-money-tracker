@@ -133,7 +133,7 @@ jobs:
       actions: read
     with:
       operation: watch
-      workflow_run_id: ${{ github.run_id }}
+      workflow_run_id: ${{ format('{0}', github.run_id) }}
       lease_id: ${{ needs.lease_acquire.outputs.lease_id }}
       fencing_token: ${{ fromJSON(needs.lease_acquire.outputs.fencing_token) }}
       execute_job_name: Execute an isolated, bounded development task
