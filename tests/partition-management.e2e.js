@@ -12,6 +12,33 @@ const types = {
   ".svg": "image/svg+xml"
 };
 
+async function captureWalletAccountingSnapshot(page) {
+  return page.evaluate(async () => {
+    const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+    const transactions = await WalletStorage.getAllTransactions();
+    const partitions = await WalletStorage.getPartitions();
+    const summaries = await WalletStorage.getAccountSummaries();
+    const derivedAccounts = summaries.map(summary => {
+      const cashCents = summary.counts.reduce((sum, count, index) => sum + count * denominations[index] * 100, 0);
+      return {
+        account: summary.account,
+        cashCents,
+        digitalCents: summary.digitalCents,
+        totalCents: cashCents + summary.digitalCents,
+        transactionCount: summary.transactionCount
+      };
+    });
+    return {
+      transactions,
+      transactionCount: transactions.length,
+      partitions,
+      summaries,
+      derivedAccounts,
+      walletTotalCents: derivedAccounts.reduce((sum, account) => sum + account.totalCents, 0)
+    };
+  });
+}
+
 async function verifyPartitionManagementFlows(browser, baseUrl) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
@@ -54,12 +81,17 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
+    const digitalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     await page.locator("#reconcileDigitalCount").fill("125.50");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱0.01"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.501");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("whole cents"), null, { timeout: 10000 });
+    const digitalAfterReconciliation = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(digitalAfterReconciliation) !== JSON.stringify(digitalBeforeReconciliation)) {
+      throw new Error("Digital reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    }
     await page.locator("#closeReconcile").click();
     await page.locator("#backToPartitions").click();
     await page.locator("#managePartitionsButton").click();
@@ -131,6 +163,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
     }
+    const mixedBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     await page.locator("#reconcileDenominations [data-count-denom]").evaluateAll(inputs => {
       inputs.forEach(input => { input.value = "0"; });
       inputs.forEach(input => input.dispatchEvent(new Event("input", { bubbles: true })));
@@ -141,6 +174,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const text = document.querySelector("#reconcileResult")?.textContent || "";
       return text.includes("Ledger cash") && text.includes("Ledger digital") && (text.match(/Balanced/g) || []).length >= 2;
     }, null, { timeout: 10000 });
+    const mixedAfterReconciliation = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(mixedAfterReconciliation) !== JSON.stringify(mixedBeforeReconciliation)) {
+      throw new Error("Mixed reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    }
 
     const finalState = await page.evaluate(async () => ({
       transactionCount: await WalletStorage.getTransactionCount(),
