@@ -102,7 +102,7 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("\n  pull_request:\n"));
   assert.equal(workflow.includes("pull_request_target:"), false);
-  assert.ok(workflow.includes("workflow_run:\n    types: [completed]"));
+  assert.ok(workflow.includes("workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]"));
  }
 
  for(const [workflow,checkoutRef] of [
