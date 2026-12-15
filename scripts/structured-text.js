@@ -1,0 +1,180 @@
+"use strict";
+
+function splitLines(value) {
+  return String(value ?? "").split("\n").map(line => line.endsWith("\r") ? line.slice(0, -1) : line);
+}
+
+function parseFenceOpening(line) {
+  let index = 0;
+  while (index < line.length && (line[index] === " " || line[index] === "\t")) index += 1;
+  const character = line[index];
+  if (character !== "`" && character !== "~") return null;
+  const start = index;
+  while (index < line.length && line[index] === character) index += 1;
+  const length = index - start;
+  if (length < 3) return null;
+  return { character, length, info: line.slice(index).trim() };
+}
+
+function isFenceClosing(line, opening) {
+  let index = 0;
+  while (index < line.length && (line[index] === " " || line[index] === "\t")) index += 1;
+  const start = index;
+  while (index < line.length && line[index] === opening.character) index += 1;
+  if (index - start < opening.length) return false;
+  while (index < line.length && (line[index] === " " || line[index] === "\t")) index += 1;
+  return index === line.length;
+}
+
+function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
+  const lines = splitLines(body);
+  const starts = [];
+  const ends = [];
+  let fence = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const opening = parseFenceOpening(lines[index]);
+    if (fence) {
+      if (isFenceClosing(lines[index], fence)) fence = null;
+      continue;
+    }
+    if (opening) {
+      fence = opening;
+      continue;
+    }
+    if (lines[index] === startMarker) starts.push(index);
+    if (lines[index] === endMarker) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return null;
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
+    throw new Error("metadata markers are missing, incomplete, or duplicated.");
+  }
+  return lines.slice(starts[0], ends[0] + 1).join("\n");
+}
+
+function extractFencedCode(markedBlock, language) {
+  const lines = splitLines(markedBlock);
+  const matches = [];
+  let opening = null;
+  let content = [];
+  for (const line of lines) {
+    if (opening) {
+      if (isFenceClosing(line, opening)) {
+        if (opening.info.toLowerCase() === String(language).toLowerCase()) matches.push(content.join("\n"));
+        opening = null;
+        content = [];
+      } else {
+        content.push(line);
+      }
+      continue;
+    }
+    const candidate = parseFenceOpening(line);
+    if (candidate) {
+      opening = candidate;
+      content = [];
+    }
+  }
+  if (opening || matches.length !== 1) return { ok: false, reason: opening ? "unclosed code fence" : "expected exactly one fenced " + language + " block" };
+  return { ok: true, content: matches[0] };
+}
+
+function isAsciiDigit(character) {
+  return typeof character === "string" && character.length === 1 && character >= "0" && character <= "9";
+}
+
+function isAsciiHex(character) {
+  return isAsciiDigit(character) ||
+    (typeof character === "string" && character.length === 1 &&
+      ((character >= "a" && character <= "f") || (character >= "A" && character <= "F")));
+}
+
+function isHexSha(value) {
+  if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
+  for (let index = 0; index < value.length; index += 1) if (!isAsciiHex(value[index])) return false;
+  return true;
+}
+
+function isDecimalInteger(value) {
+  if (typeof value !== "string" || value.length === 0) return false;
+  for (let index = 0; index < value.length; index += 1) if (!isAsciiDigit(value[index])) return false;
+  return true;
+}
+
+function parseKeyValueLine(line) {
+  const separator = line.indexOf(":");
+  if (separator <= 0) return null;
+  const key = line.slice(0, separator);
+  for (let index = 0; index < key.length; index += 1) {
+    const character = key[index];
+    const valid = (character >= "A" && character <= "Z") ||
+      (character >= "a" && character <= "z") || character === "-";
+    if (!valid) return null;
+  }
+  return { key, value: line.slice(separator + 1).trim() };
+}
+
+function parseKnownTrailers(message, knownKeys) {
+  const values = {};
+  const duplicates = [];
+  for (const line of splitLines(typeof message === "string" ? message : "")) {
+    const pair = parseKeyValueLine(line);
+    if (!pair || !knownKeys.has(pair.key)) continue;
+    if (Object.hasOwn(values, pair.key)) duplicates.push(pair.key);
+    else values[pair.key] = pair.value;
+  }
+  return { values, duplicates, hasAny: Object.keys(values).length > 0 };
+}
+
+function scanIssueReferences(text) {
+  const references = [];
+  const seen = new Set();
+  const lines = splitLines(typeof text === "string" ? text : "");
+  let fence = null;
+  for (const line of lines) {
+    const opening = parseFenceOpening(line);
+    if (fence) {
+      if (isFenceClosing(line, fence)) fence = null;
+      continue;
+    }
+    if (opening) {
+      fence = opening;
+      continue;
+    }
+    for (let index = 0; index < line.length; index += 1) {
+      if (line[index] !== "#") continue;
+      const previous = index > 0 ? line[index - 1] : "";
+      if (previous && isWordCharacter(previous)) continue;
+      let end = index + 1;
+      while (end < line.length && isAsciiDigit(line[end])) end += 1;
+      if (end === index + 1) continue;
+      const next = end < line.length ? line[end] : "";
+      if (next && isWordCharacter(next)) continue;
+      const number = Number(line.slice(index + 1, end));
+      if (Number.isSafeInteger(number) && number > 0 && !seen.has(number)) {
+        seen.add(number);
+        references.push(number);
+      }
+      index = end - 1;
+    }
+  }
+  return references;
+}
+
+function isWordCharacter(character) {
+  return (character >= "a" && character <= "z") ||
+    (character >= "A" && character <= "Z") ||
+    isAsciiDigit(character) || character === "_";
+}
+
+module.exports = {
+  splitLines,
+  parseFenceOpening,
+  isFenceClosing,
+  extractTopLevelMarkedBlock,
+  extractFencedCode,
+  isAsciiDigit,
+  isHexSha,
+  isDecimalInteger,
+  parseKeyValueLine,
+  parseKnownTrailers,
+  scanIssueReferences
+};
