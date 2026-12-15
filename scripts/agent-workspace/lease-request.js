@@ -55,12 +55,18 @@ function leaseReservation(normalized, taskMetadata, issueNumber, env, taskDefini
   let writeSet;
   if (taskMetadata && Object.hasOwn(taskMetadata, "writeSet")) {
     if (!Array.isArray(taskMetadata.writeSet)) throw new Error("task metadata writeSet must be an array.");
-    writeSet = taskMetadata.writeSet;
+    writeSet = [...new Set([...taskMetadata.writeSet, ...(taskDefinition.outputPaths || [])])];
   } else {
-    writeSet = [...normalized.files.map(file => file.path), ...(taskDefinition.outputPaths || [])];
+    writeSet = [...new Set([...normalized.files.map(file => file.path), ...(taskDefinition.outputPaths || [])])];
   }
-  const sharedResources = taskMetadata?.sharedResources || taskDefinition.sharedResources || [];
-  const requestedPaths = [...normalized.files.map(file => file.path), ...(taskDefinition.outputPaths || [])];
+  const sharedResources = [...new Set([
+    ...(taskMetadata?.sharedResources || []),
+    ...(taskDefinition.sharedResources || [])
+  ])];
+  const requestedPaths = [...new Set([
+    ...normalized.files.map(file => file.path),
+    ...(taskDefinition.outputPaths || [])
+  ])];
   for (const requestedPath of requestedPaths) {
     if (!writeSet.some(reservedPath => pathsOverlap(requestedPath, reservedPath))) {
       throw new Error("workspace request path is outside the task's declared lease writeSet: " + requestedPath);
