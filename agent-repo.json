@@ -183,6 +183,7 @@
       "tests/ui-quality/lighthouse-budgets.json",
       "tests/ui-quality/visual-baseline.json",
       "tests/storage-persistence.test.js",
+      "scripts/ui-quality/prototypes.js",
       ".github/workflows/agent-workspace.yml",
       "scripts/agent-workspace/tasks.json",
       "scripts/agent-workspace/execute.js",
