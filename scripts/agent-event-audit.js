@@ -16,11 +16,11 @@ const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurr
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At"]);
 
 function extractTopLevelEventBlock(body) {
-  const lines = body.split(/\\r?\\n/);
+  const lines = body.split(/\r?\n/);
   const starts = [], ends = [];
   let fenceChar = null, fenceLength = 0;
   for (let index = 0; index < lines.length; index++) {
-    const fence = /^\\s*([`~]{3,})/.exec(lines[index]);
+    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
     if (fence) {
       const token = fence[1], char = token[0];
       if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
@@ -35,7 +35,7 @@ function extractTopLevelEventBlock(body) {
   if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
     throw new Error("event metadata markers are missing, incomplete, or duplicated.");
   }
-  return lines.slice(starts[0], ends[0] + 1).join("\\n");
+  return lines.slice(starts[0], ends[0] + 1).join("\n");
 }
 function isAssistantAuthored(record) {
   const body = typeof record.body === "string" ? record.body : "";
