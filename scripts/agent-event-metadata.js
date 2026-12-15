@@ -4,8 +4,6 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { extractTopLevelMarkedBlock, extractFencedCode } = require("./structured-text");
 
-const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
 
@@ -94,7 +92,7 @@ function validateEventMetadata(value, options = {}) {
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
     throw new Error("runId is required and must have a valid format.");
   }
-  if (value.runId !== undefined && value.runId !== null && (typeof value.runId !== "string" || !ID.test(value.runId))) {
+  if (value.runId !== undefined && value.runId !== null && (typeof value.runId !== "string" || !isValidId(value.runId))) {
     throw new Error("runId has an invalid format.");
   }
   if (value.recordedAt !== undefined) validateUtcTimestamp(value.recordedAt, "recordedAt");
