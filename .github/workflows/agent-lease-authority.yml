@@ -144,7 +144,24 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
-      - name: Parse control-plane workflow YAML
-        run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.parse_file(path) }' .github/workflows/agent-lease-authority.yml .github/workflows/agent-workspace.yml
+      - name: Validate control-plane workflow syntax and authority boundaries
+        run: |
+          ruby -e '
+            require "yaml"
+            authority = YAML.load_file(".github/workflows/agent-lease-authority.yml")
+            workspace = YAML.load_file(".github/workflows/agent-workspace.yml")
+            authority_jobs = authority.fetch("jobs")
+            workspace_jobs = workspace.fetch("jobs")
+            raise "authority workflow must default to read-only" unless authority.fetch("permissions").fetch("contents") == "read"
+            raise "only the isolated authority job may receive writer permission" unless authority_jobs.fetch("authority").fetch("permissions").fetch("contents") == "write"
+            raise "unit tests must remain read-only" unless authority_jobs.fetch("registry_unit_tests").fetch("permissions").fetch("contents") == "read"
+            raise "authority calls must be owner-triggered from main" unless authority_jobs.fetch("authority").fetch("if").include?("refs/heads/main") && authority_jobs.fetch("authority").fetch("if").include?("github.repository_owner")
+            raise "preflight must run read-only" unless workspace_jobs.fetch("lease_preflight").fetch("permissions").fetch("contents") == "read"
+            raise "execution must remain read-only" unless workspace_jobs.fetch("execute").fetch("permissions").fetch("contents") == "read"
+            raise "execution must depend on preflight and acquisition" unless workspace_jobs.fetch("execute").fetch("needs").sort == ["lease_acquire", "lease_preflight"]
+            raise "execution must be gated on successful lease acquisition" unless workspace_jobs.fetch("execute").fetch("if").include?("needs.lease_acquire.outputs.acquired == \'true\'")
+            raise "watcher must use the isolated authority workflow" unless workspace_jobs.fetch("lease_watch").fetch("uses") == "./.github/workflows/agent-lease-authority.yml"
+            raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"
+          '
       - name: Run lease registry invariant tests
         run: node --test tests/agent-lease-registry.test.js tests/agent-lease-authority.test.js tests/agent-workspace-lease.test.js tests/agent-workspace-checkpoint.test.js
