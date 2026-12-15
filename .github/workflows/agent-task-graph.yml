@@ -86,7 +86,8 @@ jobs:
             const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
             const apiClient = createRateAwareGraphql(github.graphql, {
               checkpoint, identity, reserve: 250, maxRetries: 3,
-              maxPrimaryWaitMs: 30000, maxSecondaryWaitMs: 30000
+              maxPrimaryWaitMs: 30000, maxSecondaryWaitMs: 30000,
+              onCheckpoint: value => fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(value))
             });
             const restClient = createRateAwareRest(github.rest, {
               maxRetries: 3, maxSecondaryWaitMs: 30000
