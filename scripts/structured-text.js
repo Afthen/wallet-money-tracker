@@ -164,6 +164,78 @@ function isDecimalInteger(value) {
   return true;
 }
 
+function hasAsciiControlCharacters(value) {
+  if (typeof value !== "string") return true;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+function hasControlCharacters(value) {
+  if (typeof value !== "string") return true;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || (code >= 127 && code <= 159)) return true;
+  }
+  return false;
+}
+
+function isPosixRelativePath(value, maxLength = 1024, options = {}) {
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength ||
+      value[0] === "/" || value.includes("\\") || hasControlCharacters(value) ||
+      (!options.allowColon && value.includes(":"))) return false;
+  let segmentStart = 0;
+  for (let index = 0; index <= value.length; index += 1) {
+    if (index !== value.length && value[index] !== "/") continue;
+    const length = index - segmentStart;
+    if (length === 0 || (length === 1 && value[segmentStart] === ".") ||
+        (length === 2 && value[segmentStart] === "." && value[segmentStart + 1] === ".")) return false;
+    segmentStart = index + 1;
+  }
+  return true;
+}
+
+function isLowercaseSlug(value, maxLength = 40, allowLeadingDigit = true) {
+  if (typeof value !== "string" || value.length < 1 || value.length > maxLength) return false;
+  const first = value[0];
+  const firstValid = (first >= "a" && first <= "z") || (allowLeadingDigit && isAsciiDigit(first));
+  if (!firstValid) return false;
+  for (let index = 1; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") || isAsciiDigit(character) || character === "-")) return false;
+  }
+  return true;
+}
+
+function isScriptIdentifier(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 128 ||
+      value[0] < "a" || value[0] > "z") return false;
+  for (let index = 1; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") || isAsciiDigit(character) ||
+          character === ":" || character === "_" || character === "-")) return false;
+  }
+  return true;
+}
+
+function isPressKey(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 32) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") || (character >= "A" && character <= "Z") ||
+          isAsciiDigit(character) || character === "+" || character === "_" || character === "-")) return false;
+  }
+  return true;
+}
+
+function isCommandLogFilename(value) {
+  if (typeof value !== "string" || value.length !== 14 || !value.startsWith("command-") ||
+      !value.endsWith(".log")) return false;
+  return isAsciiDigit(value[8]) && isAsciiDigit(value[9]);
+}
+
 function parseKeyValueLine(line) {
   const separator = line.indexOf(":");
   if (separator <= 0) return null;
@@ -262,6 +334,13 @@ module.exports = {
   isValidIdentifier,
   isTaskProfileId,
   isDecimalInteger,
+  hasAsciiControlCharacters,
+  hasControlCharacters,
+  isPosixRelativePath,
+  isLowercaseSlug,
+  isScriptIdentifier,
+  isPressKey,
+  isCommandLogFilename,
   parseKeyValueLine,
   parseKnownTrailers,
   scanIssueReferences
