@@ -77,50 +77,19 @@ jobs:
         with:
           node-version: 22
 
-      - name: Fingerprint the exact dispatch request
+      - name: Compare the current dispatch payload with the previous issue revision
         id: dispatch_key
         if: steps.node_setup.outcome == 'success' && github.event_name == 'issues'
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
+          PREVIOUS_ISSUE_BODY: ${{ github.event.changes.body.from }}
+          ISSUE_ACTION: ${{ github.event.action }}
         run: |
-          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {extractIssueRequestText}=require("./control-plane/scripts/agent-workspace/request");let payload;try{payload=extractIssueRequestText(process.env.ISSUE_BODY||"");}catch{payload=process.env.ISSUE_BODY||"";}const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\n");'
-
-      - name: Deduplicate this issue revision (or manual run)
-        id: idempotency
-        if: steps.node_setup.outcome == 'success' && github.event_name == 'issues' && steps.dispatch_key.outcome == 'success'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/agent-workspace-idempotency
-          key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}
-
-      - name: Record this dispatch revision
-        id: record_dispatch
-        if: steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
-        env:
-          IDEMPOTENCY_DIR: ${{ runner.temp }}/agent-workspace-idempotency
-          ISSUE_ID: ${{ github.event.issue.id }}
-          ISSUE_UPDATED_AT: ${{ github.event.issue.updated_at }}
-          RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          mkdir -p "$IDEMPOTENCY_DIR"
-          node -e 'const fs=require("node:fs");const p=process.env.IDEMPOTENCY_DIR+"/dispatch.json";fs.writeFileSync(p,JSON.stringify({issueId:process.env.ISSUE_ID||null,issueUpdatedAt:process.env.ISSUE_UPDATED_AT||null,runId:process.env.RUN_ID,runAttempt:Number(process.env.RUN_ATTEMPT),recordedAt:new Date().toISOString()})+"\n");'
-
-      - name: Commit the dispatch idempotency receipt before execution
-        id: save_dispatch
-        if: steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true' && steps.record_dispatch.outcome == 'success'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ runner.temp }}/agent-workspace-idempotency
-          key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}
-
-      - name: Skip an already processed issue revision
-        if: steps.idempotency.outputs.cache-hit == 'true'
-        run: echo "This exact issue revision has already been processed; no second execution was started."
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\\nexecute="+String(execute)+"\\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
 
       - name: Validate and materialize the request
         id: request
-        if: steps.node_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || (steps.idempotency.outcome == 'success' && steps.record_dispatch.outcome == 'success' && steps.save_dispatch.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'))
+        if: steps.node_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || (steps.dispatch_key.outcome == 'success' && steps.dispatch_key.outputs.execute == 'true'))
         env:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -141,7 +110,7 @@ jobs:
 
       - name: Check out the exact requested source commit
         id: target_checkout
-        if: steps.request.outputs.valid == 'true' && (github.event_name == 'workflow_dispatch' || steps.idempotency.outputs.cache-hit != 'true')
+        if: steps.request.outputs.valid == 'true' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         continue-on-error: true
         with:
@@ -227,7 +196,7 @@ jobs:
         run: node ../control-plane/scripts/agent-workspace/execute.js
 
       - name: Finalize machine-readable result
-        if: always() && (github.event_name == 'workflow_dispatch' || steps.idempotency.outputs.cache-hit != 'true')
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
           STEP_CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
@@ -249,7 +218,7 @@ jobs:
 
       - name: Create durable per-iteration checkpoint
         id: checkpoint
-        if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.idempotency.outputs.cache-hit != 'true')
+        if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -257,21 +226,21 @@ jobs:
 
       - name: Create deterministic artifact integrity manifest
         id: manifest
-        if: always() && steps.control_checkout.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
+        if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/artifact-manifest.js write "$OUTPUT_DIR"
 
       - name: Independently verify checkpoint and artifact integrity
         id: verify_checkpoint
-        if: always() && steps.control_checkout.outcome == 'success' && steps.checkpoint.outcome == 'success' && steps.manifest.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.idempotency.outputs.cache-hit != 'true')
+        if: always() && steps.control_checkout.outcome == 'success' && steps.checkpoint.outcome == 'success' && steps.manifest.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/verify-checkpoint.js
 
       - name: Upload request, result, patch, logs and approved evidence
-        if: always() && steps.idempotency.outputs.cache-hit != 'true'
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
@@ -281,12 +250,9 @@ jobs:
           compression-level: 6
 
       - name: Fail the run when validation or execution failed
-        if: always() && steps.idempotency.outputs.cache-hit != 'true'
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}
-          IDEMPOTENCY: ${{ steps.idempotency.outcome }}
-          RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}
-          SAVE_DISPATCH: ${{ steps.save_dispatch.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
           CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
           NODE_SETUP: ${{ steps.node_setup.outcome }}
@@ -302,7 +268,7 @@ jobs:
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$SAVE_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
