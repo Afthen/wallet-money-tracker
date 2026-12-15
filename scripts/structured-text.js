@@ -173,9 +173,18 @@ function hasAsciiControlCharacters(value) {
   return false;
 }
 
+function hasControlCharacters(value) {
+  if (typeof value !== "string") return true;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code < 32 || (code >= 127 && code <= 159)) return true;
+  }
+  return false;
+}
+
 function isPosixRelativePath(value, maxLength = 1024, options = {}) {
   if (typeof value !== "string" || value.length === 0 || value.length > maxLength ||
-      value[0] === "/" || value.includes("\\") || hasAsciiControlCharacters(value) ||
+      value[0] === "/" || value.includes("\\") || hasControlCharacters(value) ||
       (!options.allowColon && value.includes(":"))) return false;
   let segmentStart = 0;
   for (let index = 0; index <= value.length; index += 1) {
@@ -326,6 +335,7 @@ module.exports = {
   isTaskProfileId,
   isDecimalInteger,
   hasAsciiControlCharacters,
+  hasControlCharacters,
   isPosixRelativePath,
   isLowercaseSlug,
   isScriptIdentifier,
