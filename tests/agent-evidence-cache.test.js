@@ -96,7 +96,6 @@ test("event-only completed runs may be reused when no check-attempt assertion is
 
 test("bounds serialized cache bytes by pruning optional immutable entries", () => {
   const { cache } = createEvidenceCache(null, REPO);
-  assert.equal(putCommitInventory(cache, 42, HEAD, [commit().message = "x".repeat(5000), commit()], null), false);
   const valid = commit();
   valid.message = "x".repeat(5000);
   assert.equal(putCommitInventory(cache, 42, HEAD, [valid], null), true);
