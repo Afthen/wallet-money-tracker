@@ -347,10 +347,13 @@ function normalizeCommentEvent(record, kind, parentNumber, timestampField) {
 }
 
 function buildCommentReviewPageQuery(entries) {
-  const declarations = entries.flatMap((entry, index) => [
-    "$cursor" + index + ":String",
-    ...(entry.source === "thread" ? ["$threadId" + index + ":ID!"] : [])
-  ]).join(",");
+  const declarations = [
+    ...(entries.some(entry => entry.source !== "thread") ? ["$owner:String!", "$repo:String!"] : []),
+    ...entries.flatMap((entry, index) => [
+      "$cursor" + index + ":String",
+      ...(entry.source === "thread" ? ["$threadId" + index + ":ID!"] : [])
+    ])
+  ].join(",");
   const repositoryFields = [];
   const rootFields = [];
   entries.forEach((entry, index) => {
@@ -444,7 +447,7 @@ async function captureCommentReviewRecords(graphql, owner, repo, issues, pullReq
 
   while (pending.length) {
     const batch = pending.splice(0, 20);
-    const variables = { owner, repo };
+    const variables = batch.some(entry => entry.source !== "thread") ? { owner, repo } : {};
     batch.forEach((entry, index) => {
       variables["cursor" + index] = entry.cursor;
       if (entry.source === "thread") variables["threadId" + index] = entry.threadId;
