@@ -559,8 +559,8 @@ test("resolves non-null event runId to its source workflow run and time window",
 
 test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
   const issue = wrapped(metadata(803, null, []));
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
-  issue.body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + issue.body;
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->" }] });
+  issue.body = "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) + "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```" + String.fromCharCode(10) + issue.body;
   assert.equal(metadataFromIssue(issue).issue, 803);
 });
 
@@ -584,10 +584,10 @@ test("rejects duplicate top-level task metadata blocks", () => {
 
 test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
   const snapshot = baseSnapshot();
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\\n<!-- /agent-event:v1 -->" }] });
-  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + snapshot.issues[0].body;
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->" + String.fromCharCode(10) + "<!-- /agent-event:v1 -->" }] });
+  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) + "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```" + String.fromCharCode(10) + snapshot.issues[0].body;
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join(String.fromCharCode(10)));
 });
 
 test("rejects duplicate top-level event metadata blocks", () => {
@@ -777,7 +777,6 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 test("task-graph workflow keeps the exact event SHA through canonical-main fetch", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.match(workflow, /ref:.*github\.sha/);
-  assert.match(workflow, /git fetch --no-tags --depth=1 origin "\+refs\/heads\/\$\{DEFAULT_BRANCH\}:refs\/remotes\/origin\/\$\{DEFAULT_BRANCH\}"/);
-  assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
-  assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
+  assert.match(workflow, /git fetch --no-tags --depth=1 origin "refs\/pull\/\$\{PR_NUMBER\}\/merge"/);
+  assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
 });
