@@ -222,7 +222,7 @@ function isPressKey(value) {
 }
 
 function isCommandLogFilename(value) {
-  if (typeof value !== "string" || value.length !== 15 || !value.startsWith("command-") ||
+  if (typeof value !== "string" || value.length !== 14 || !value.startsWith("command-") ||
       !value.endsWith(".log")) return false;
   return isAsciiDigit(value[8]) && isAsciiDigit(value[9]);
 }
