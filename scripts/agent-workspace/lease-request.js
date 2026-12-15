@@ -5,6 +5,7 @@ const path = require("node:path");
 const workspaceRequest = require("./request");
 const { metadataFromIssue } = require("../validate-agent-task-graph");
 const { normalizeRequest, pathsOverlap } = require("../agent-lease-registry");
+const { eventOccurredAt } = require("../agent-event-metadata");
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -43,7 +44,7 @@ function rawDispatchRequest(env, payload) {
   throw new Error("unsupported workspace dispatch event.");
 }
 
-function leaseReservation(normalized, taskMetadata, issueNumber, env) {
+function leaseReservation(normalized, taskMetadata, issueNumber, env, taskDefinition = {}) {
   const taskId = env.GITHUB_EVENT_NAME === "issues"
     ? "issue-" + String(issueNumber)
     : normalized.taskId;
@@ -56,10 +57,10 @@ function leaseReservation(normalized, taskMetadata, issueNumber, env) {
     if (!Array.isArray(taskMetadata.writeSet)) throw new Error("task metadata writeSet must be an array.");
     writeSet = taskMetadata.writeSet;
   } else {
-    writeSet = normalized.files.map(file => file.path);
+    writeSet = [...normalized.files.map(file => file.path), ...(taskDefinition.outputPaths || [])];
   }
-  const sharedResources = taskMetadata?.sharedResources || [];
-  const requestedPaths = normalized.files.map(file => file.path);
+  const sharedResources = taskMetadata?.sharedResources || taskDefinition.sharedResources || [];
+  const requestedPaths = [...normalized.files.map(file => file.path), ...(taskDefinition.outputPaths || [])];
   for (const requestedPath of requestedPaths) {
     if (!writeSet.some(reservedPath => pathsOverlap(requestedPath, reservedPath))) {
       throw new Error("workspace request path is outside the task's declared lease writeSet: " + requestedPath);
@@ -90,7 +91,7 @@ function main(env = process.env) {
   const attempt = String(env.GITHUB_RUN_ATTEMPT || "1");
   const executionId = env.EXECUTION_ID || "exec-" + runId + "-" + attempt;
   const eventId = env.EVENT_ID || "evt-" + runId + "-" + attempt;
-  const occurredAt = env.EXECUTION_OCCURRED_AT || new Date().toISOString();
+  const occurredAt = env.EXECUTION_OCCURRED_AT || eventOccurredAt(env);
   const normalizedEnv = {
     ...env,
     EXECUTION_ID: executionId,
@@ -105,7 +106,8 @@ function main(env = process.env) {
     const normalized = workspaceRequest.validateRequest(raw, tasks, normalizedEnv);
     const issue = payload.issue || null;
     const taskMetadata = issue ? metadataFromIssue(issue) : null;
-    const reservation = leaseReservation(normalized, taskMetadata, issue?.number, normalizedEnv);
+    const taskDefinition = tasks.tasks[normalized.taskId];
+    const reservation = leaseReservation(normalized, taskMetadata, issue?.number, normalizedEnv, taskDefinition);
     const leaseRequest = reservation.request;
     writeJson(path.join(inputDir, "request.json"), normalized);
     writeJson(path.join(outputDir, "lease-request.json"), leaseRequest || {
