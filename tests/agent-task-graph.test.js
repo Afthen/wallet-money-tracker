@@ -1525,7 +1525,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   assert.ok(taskGraph.includes("const validatorSha = execFileSync"));
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(taskGraph.includes('workflows: ["*"]'));
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 455"));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 457"));
   assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
   assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
   assert.equal(taskGraph.includes("workflow_dispatch:"), false);
