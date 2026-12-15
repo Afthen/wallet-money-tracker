@@ -16,6 +16,8 @@ test("workspace dispatch accepts a corrected body edit but ignores unrelated iss
 test("dispatch executions serialize by issue identity and deduplicate an exact issue revision",()=>{
  assert.ok(workflow.includes("group: agent-workspace-${{ github.event.issue.id || github.run_id }}"));
  assert.ok(workflow.includes("id: idempotency"));
+ assert.ok(workflow.includes("github.event_name == 'issues'"));
+ assert.ok(workflow.includes("github.event_name == 'workflow_dispatch' ||"));
  assert.ok(workflow.includes("uses: actions/cache@"));
  assert.ok(workflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}"));
  assert.ok(workflow.includes("steps.idempotency.outputs.cache-hit != 'true'"));
