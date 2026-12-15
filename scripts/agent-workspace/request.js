@@ -92,6 +92,13 @@ function validateRequest(v,tasks,env=process.env){
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
 function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
 function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+String(x).split("\r").join(" ").split("\n").join(" ")).join("\n")+"\n");}
+function dispatchPayload(body){
+ return extractIssueRequestText(body);
+}
+function shouldExecuteIssueEdit(previousBody,currentBody){
+ try{return dispatchPayload(previousBody)!==dispatchPayload(currentBody);}
+ catch{return true;}
+}
 function main(env=process.env){
  const out=env.AGENT_WORKSPACE_OUTPUT,input=env.AGENT_WORKSPACE_INPUT;if(!out||!input)throw Error("workspace input/output paths are required.");
  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();const fallbackExecution=normalizeExecution(undefined,"rejected",env);
@@ -119,4 +126,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,extractIssueRequestText,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
