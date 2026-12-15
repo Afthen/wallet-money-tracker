@@ -1,0 +1,83 @@
+name: Agent task graph audit after PR checks
+on:
+  workflow_run:
+    workflows: ["Regression tests", "Deterministic UI quality"]
+    types: [completed]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+concurrency:
+  group: task-graph-${{ github.repository }}-workflow-run-${{ github.event.workflow_run.pull_requests[0].number || 'unassociated' }}
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null
+    runs-on: ubuntu-24.04
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+    steps:
+      - name: Check out trusted audit gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Restore successful audit marker for this PR head
+        id: marker
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/post-ci-audit-marker
+          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}-${{ github.sha }}
+      - name: Coalesce stale and duplicate PR CI completions
+        id: gate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          AUDIT_ALREADY_COMPLETED: ${{ steps.marker.outputs.cache-hit }}
+        with:
+          script: |
+            const { selectPostCiAudit } = require('./scripts/audit-workflow-coalescing.js');
+            const sourceRun = context.payload.workflow_run;
+            const pullRequestNumber = sourceRun.pull_requests?.[0]?.number;
+            const pr = await github.rest.pulls.get({
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: pullRequestNumber
+            });
+            let decision;
+            if (process.env.AUDIT_ALREADY_COMPLETED === 'true') {
+              decision = { shouldRun: false, reason: 'audit-already-completed-for-this-pr-head' };
+            } else if (pr.data.state !== 'open' || pr.data.head?.sha !== sourceRun.head_sha) {
+              decision = { shouldRun: false, reason: 'pull-request-is-closed-or-source-head-is-stale' };
+            } else {
+              const response = await github.rest.actions.listWorkflowRunsForRepo({
+                owner: context.repo.owner, repo: context.repo.repo,
+                head_sha: sourceRun.head_sha, event: 'pull_request', per_page: 100
+              });
+              decision = selectPostCiAudit({
+                sourceRun, pullRequest: pr.data, workflowRuns: response.data.workflow_runs
+              });
+            }
+            core.info('Post-CI audit gate: ' + JSON.stringify(decision));
+            core.setOutput('should_run', decision.shouldRun ? 'true' : 'false');
+  audit:
+    needs: preflight
+    if: needs.preflight.outputs.should_run == 'true'
+    uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main
+    with:
+      caller_event_name: workflow_run
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+  mark-complete:
+    needs: [preflight, audit]
+    if: needs.preflight.outputs.should_run == 'true' && needs.audit.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Write successful audit marker
+        run: mkdir -p /tmp/post-ci-audit-marker && printf 'success\n' > /tmp/post-ci-audit-marker/result
+      - name: Save immutable successful audit marker
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/post-ci-audit-marker
+          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}-${{ github.sha }}

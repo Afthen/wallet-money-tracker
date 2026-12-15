@@ -506,6 +506,14 @@ function validateActionPins(workflows, entries) {
       if (separator < 1) throw new Error(workflow.file + ": action reference is not pinned: " + reference);
       const action = reference.slice(0, separator);
       const sha = reference.slice(separator + 1);
+      const canonicalReusableWorkflows = new Set([
+        "Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main",
+        "Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"
+      ]);
+      if (canonicalReusableWorkflows.has(reference)) continue;
+      if (action.includes("/.github/workflows/") && sha === "main") {
+        throw new Error(workflow.file + ": reusable workflow is not an approved canonical core: " + reference);
+      }
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(action) ||
           !/^[0-9a-f]{40}$/.test(sha)) {
         throw new Error(workflow.file + ": action reference must use a full lowercase 40-character commit SHA: " + reference);
@@ -540,6 +548,25 @@ test("detects sequence-style inline uses keys", () => {
     {action:"actions/checkout",repository:"actions/checkout",releaseTag:"v4",sha,pinnedRef:reference}
   ]);
   assert.equal(result.actionReferenceCount, 1);
+});
+
+test("allows only canonical same-repository reusable audit cores pinned to main", () => {
+  const sha = "a".repeat(40);
+  const checkout = "actions/checkout@" + sha;
+  const allowed = [
+    "Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main",
+    "Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"
+  ];
+  const content = "uses: " + checkout + "\nuses: " + allowed.join("\nuses: ") + "\n";
+  const lock = [{ action: "actions/checkout", repository: "actions/checkout", releaseTag: "v4", sha, pinnedRef: checkout }];
+  assert.equal(validateActionPins([{ file: "caller.yml", content }], lock).actionReferenceCount, 1);
+  for (const reference of [
+    "Afthen/other-repo/.github/workflows/agent-task-graph-core.yml@main",
+    "Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@master",
+    "Afthen/wallet-money-tracker/.github/workflows/untrusted.yml@main"
+  ]) {
+    assert.throws(() => validateActionPins([{ file: "caller.yml", content: "uses: " + checkout + "\nuses: " + reference }], lock));
+  }
 });
 
 test("rejects mutable version tags and abbreviated commit references", () => {

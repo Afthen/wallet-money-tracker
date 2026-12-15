@@ -67,7 +67,11 @@ function validateIntegrationQueue(nodes, context) {
       if (!check || typeof check !== "object" || typeof check.name !== "string" || !check.name.trim() ||
           typeof check.headSha !== "string" || !isHexSha(check.headSha) ||
           !["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "pending"].includes(check.conclusion) ||
-          !Number.isInteger(check.runId) || check.runId < 1) errors.push(prefix + "contains malformed check evidence");
+          !Number.isInteger(check.runId) || check.runId < 1 ||
+          (check.runAttempt !== undefined && (!Number.isInteger(check.runAttempt) || check.runAttempt < 1)) ||
+          (check.workflowName !== undefined && (typeof check.workflowName !== "string" || !check.workflowName.trim()))) {
+        errors.push(prefix + "contains malformed check evidence");
+      }
     }
     if (!integration.reviewState || typeof integration.reviewState !== "object" ||
         !["none", "approved", "changes_requested"].includes(integration.reviewState.decision) ||

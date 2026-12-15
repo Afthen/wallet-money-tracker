@@ -131,6 +131,26 @@ test("accepts full SHA-256 repository object identifiers for base, head, and che
   assert.deepEqual(validateTaskGraph([issue],context),[]);
 });
 
+test("accepts optional exact workflow name and run attempt fields in integration check evidence",()=>{
+  const head="b".repeat(64);
+  const issue=candidate(1020,1820,"feature/workflow-attempt",head);
+  const value=metadataFromIssue(issue);
+  value.integration.checks[0].workflowName="Agent task graph audit after PR checks";
+  value.integration.checks[0].runAttempt=2;
+  replaceMetadata(issue,value);
+  const context=integrationContext([pull(1820,"feature/workflow-attempt",head)]);
+  assert.deepEqual(validateTaskGraph([issue],context),[]);
+  const invalid=metadataFromIssue(issue);
+  invalid.integration.checks[0].runAttempt=0;
+  replaceMetadata(issue,invalid);
+  assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
+  const invalidName=metadataFromIssue(issue);
+  invalidName.integration.checks[0].runAttempt=2;
+  invalidName.integration.checks[0].workflowName="  ";
+  replaceMetadata(issue,invalidName);
+  assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
+});
+
 test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
   const head="b".repeat(40);
   const missingCheck=candidate(1006,1806,"feature/checks",head,{checks:[]});
@@ -1135,7 +1155,7 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 
 })();
 
-test("trusted workflow_run source names remain the canonical required PR checks", () => {
+test("Regression and UI quality workflows retain canonical required PR check names", () => {
   const regression = fs.readFileSync(path.join(__dirname, "../.github/workflows/test.yml"), "utf8");
   const uiQuality = fs.readFileSync(path.join(__dirname, "../.github/workflows/ui-quality.yml"), "utf8");
   assert.ok(regression.includes("name: Regression tests"));
@@ -1144,25 +1164,22 @@ test("trusted workflow_run source names remain the canonical required PR checks"
   assert.ok(uiQuality.includes("pull_request:"));
 });
 
-test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes('  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
-  assert.equal(workflow.includes('workflows: ["*"]'), false);
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
-  assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
-  assert.ok(workflow.includes("name: Fetch canonical main ref"));
-  assert.equal(workflow.includes("name: Fetch exact triggering source after canonical main"), false);
-  assert.equal(workflow.includes("name: Check out exact triggering commit"), false);
-  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
-  const validateJob = workflow.slice(workflow.indexOf("  validate:"));
-  assert.ok(validateJob.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes("  detect_merge:"));
-  assert.ok(workflow.includes('"rev-list", "--parents", "-n", "1"'));
-  assert.ok(workflow.includes("fields.length > 2"));
-  assert.ok(workflow.includes("needs.detect_merge.outputs.is_merge != 'true'"));
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
+test("task-graph caller delegates to the trusted reusable core without local execution", () => {
+  const root = path.resolve(__dirname, "..");
+  const caller = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const template = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
+  const core = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph-core.yml"), "utf8");
+  assert.equal(caller, template);
+  assert.ok(caller.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
+  assert.ok(caller.includes("caller_event_name: ${{ github.event_name }}"));
+  assert.equal(caller.includes("workflow_run:"), false);
+  assert.equal(caller.includes("pull_request_target:"), false);
+  assert.equal(caller.includes("steps:"), false);
+  assert.ok(core.includes("  detect_merge:"));
+  assert.ok(core.includes('"rev-list", "--parents", "-n", "1"'));
+  assert.ok(core.includes("fields.length > 2"));
+  assert.ok(core.includes("needs.detect_merge.outputs.is_merge != 'true'"));
+  assert.ok(core.includes("Verify trusted caller workflow definition"));
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1226,15 +1243,15 @@ test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isHexSha("a".repeat(41)), false);
 });
 
-test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
+test("task-graph caller retains issue comments and pull-request review lifecycle triggers", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.ok(workflow.includes("issue_comment:\n    types: [created, edited, deleted]"));
   assert.ok(workflow.includes("pull_request_review:\n    types: [submitted, edited, dismissed]"));
   assert.ok(workflow.includes("pull_request_review_comment:\n    types: [created, edited, deleted]"));
   assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
+  assert.equal(workflow.includes("workflow_run:"), false);
+  assert.ok(workflow.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
 });
-
-
 
 test("classifies primary, secondary, and transient GitHub API failures", () => {
   assert.equal(classifyApiError({ status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1797319978" } }).kind, "primary");
@@ -1582,52 +1599,71 @@ test("does not exempt an unlisted post-activation merge commit",()=>{
 });
 })();
 
-test("PR audits use canonical validator source and read-only permissions", () => {
+test("canonical audit callers exactly match trusted templates and invoke read-only cores", () => {
   const root = path.resolve(__dirname, "..");
-  const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
-  const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  for (const workflow of [taskGraph, branchLifecycle]) {
-    assert.equal(workflow.includes("  pull_request_target:\n"), false);
-    assert.ok(workflow.includes("\n  pull_request:\n"));
-    assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-    assert.ok(workflow.includes("contents: read"));
-    assert.ok(workflow.includes("issues: read"));
-    assert.ok(workflow.includes("pull-requests: read"));
-    assert.ok(workflow.includes("cancel-in-progress: true"));
-    assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [caller, template, core] of [
+    [".github/workflows/agent-task-graph.yml", ".github/audit-caller-templates/agent-task-graph.yml", ".github/workflows/agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-audit.yml", ".github/audit-caller-templates/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
+  ]) {
+    const actual = fs.readFileSync(path.join(root, caller), "utf8");
+    const trustedTemplate = fs.readFileSync(path.join(root, template), "utf8");
+    const coreWorkflow = fs.readFileSync(path.join(root, core), "utf8");
+    const entry = manifest.callers[caller];
+    assert.equal(actual, trustedTemplate);
+    assert.equal(entry.template, template);
+    assert.equal(entry.sha256, crypto.createHash("sha256").update(trustedTemplate).digest("hex"));
+    assert.ok(actual.includes("@main"));
+    for (const permission of ["contents: read", "issues: read", "pull-requests: read", "actions: read"]) assert.ok(actual.includes(permission));
+    assert.equal(actual.includes("workflow_run:"), false);
+    assert.equal(actual.includes("pull_request_target:"), false);
+    assert.equal(actual.includes("steps:"), false);
+    assert.ok(coreWorkflow.includes("  workflow_call:"));
+    assert.ok(coreWorkflow.includes("Verify trusted caller workflow definition"));
+    assert.equal(coreWorkflow.includes("contents: write"), false);
+    assert.ok(coreWorkflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+    assert.ok(coreWorkflow.includes("context.payload.workflow_run?.id"));
+    assert.ok(coreWorkflow.includes("context.payload.workflow_run?.head_sha"));
   }
-  assert.ok(taskGraph.includes("sourceSha: validatorSha"));
-  assert.ok(taskGraph.includes("const validatorSha = execFileSync"));
-  assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
-  assert.equal(taskGraph.includes('workflows: ["*"]'), false);
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 465"));
-  assert.equal(taskGraph.includes("github.event.workflow_run.path"), false);
-  assert.ok(branchLifecycle.includes('workflows: ["*"]'));
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo') }}"));
-  assert.equal(taskGraph.includes("workflow_dispatch:"), false);
-  assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
-  assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
-  assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
 });
 
-test("repository-wide audits coalesce duplicate events and isolate immutable caches", () => {
+test("canonical caller concurrency isolates PRs and coalesces repository events", () => {
   const root = path.resolve(__dirname, "..");
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}"));
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{ (github.event_name == 'pull_request'"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{ (github.event_name == 'pull_request'"));
-  assert.ok(taskGraph.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
-  assert.ok(branchLifecycle.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
+  assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
+  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
+  assert.ok(taskGraph.includes("cancel-in-progress: true"));
+  assert.ok(branchLifecycle.includes("cancel-in-progress: true"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
 const readTrusted = relative => fs.readFileSync(path.join(trustedRoot, relative), "utf8");
 const trustedDigest = value => crypto.createHash("sha256").update(value).digest("hex");
+
+test("named workflow-run wrappers preserve exact PR head audits without cancelling in-flight runs", () => {
+  const root = path.resolve(__dirname, "..");
+  const wrappers = [
+    [".github/workflows/agent-task-graph-workflow-run.yml", "agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-workflow-run.yml", "branch-lifecycle-core.yml"]
+  ];
+  for (const [relative, coreName] of wrappers) {
+    const wrapper = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+    assert.equal(wrapper.includes('workflows: ["*"]'), false);
+    assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
+    assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || 'unassociated'"));
+    assert.ok(wrapper.includes("cancel-in-progress: false"));
+    assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/" + coreName + "@main"));
+    assert.equal(wrapper.includes("pull_request_target:"), false);
+  }
+  for (const relative of [".github/workflows/agent-task-graph-core.yml", ".github/workflows/branch-lifecycle-core.yml"]) {
+    const core = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.equal(core.includes("workflow_run:"), false, relative + " must remain workflow_call-only.");
+    assert.ok(core.includes("context.payload.workflow_run?.head_sha"));
+    assert.ok(core.includes("context.payload.workflow_run?.id"));
+  }
+});
 
 test('trusted reusable audit cores are workflow_call-only and use read-only permissions', () => {
   const cases = [
@@ -1663,7 +1699,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(template.includes("github.event_name == 'pull_request' && github.event.pull_request.number || 'repo'"), "direct PR callers must not share the legacy workflow-run concurrency key");
     assert.equal(template.includes('pull_request_target:'), false);
     const callerContent = readTrusted(item.caller);
-    if (callerContent.includes(item.expectedUses)) assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template after caller migration.');
+    assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template.');
     assert.ok(template.includes('contents: read'));
     assert.ok(template.includes('issues: read'));
     assert.ok(template.includes('pull-requests: read'));
@@ -1674,11 +1710,23 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(core.includes('pull_request_target:'), false);
     assert.equal(core.includes('workflow_run:'), false);
     assert.ok(core.includes('Verify trusted caller workflow definition'));
+    assert.ok(core.includes("if: inputs.caller_event_name == 'pull_request'"));
+    assert.equal(core.includes("if: inputs.caller_event_name == 'pull_request' || inputs.caller_event_name == 'workflow_run'"), false);
+    assert.ok(core.includes("process.env.CALLER_EVENT_NAME !== context.eventName"));
+    assert.ok(core.includes("const { isHexSha } = require('./scripts/structured-text.js')"));
+    assert.ok(core.includes("isHexSha(subjectSha || '')"));
+    assert.ok(core.includes("isHexSha(sourceRun.head_sha || '')"));
+    assert.equal(core.includes("/^[0-9a-f]{40}$/"), false);
+    assert.ok(core.includes("sourceRun?.event !== 'pull_request'"));
+    assert.ok(core.includes("sourceRun.pull_requests?.[0]?.number"));
     assert.ok(core.includes('github.rest.repos.getContent'));
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));
     assert.ok(core.includes('sourceSha: validatorSha'));
-    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.sha'));
+    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'));
+    assert.ok(core.includes('context.payload.workflow_run?.id'));
+    assert.ok(core.includes('context.payload.workflow_run?.head_sha'));
+    assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
     assert.equal(core.includes('contents: write'), false);
@@ -1704,3 +1752,67 @@ test('canonical callers invoke only trusted reusable workflow cores', () => {
   }
 });
 
+
+test("post-CI audit gate allows only latest successful CI runs for the current PR head", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40);
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  const regression = { ...runs[0], pull_requests: [{ number: 466 }] };
+  const ui = { ...runs[1], pull_requests: [{ number: 466 }] };
+  assert.equal(selectPostCiAudit({ sourceRun: regression, pullRequest: pr, workflowRuns: runs }).shouldRun, true);
+  assert.equal(selectPostCiAudit({ sourceRun: ui, pullRequest: pr, workflowRuns: runs }).shouldRun, true);
+  assert.equal(selectPostCiAudit({ sourceRun: ui, pullRequest: pr, workflowRuns: runs, alreadyCompleted: true }).reason, "audit-already-completed-for-this-pr-head");
+});
+
+test("post-CI audit gate rejects stale heads, closed PRs, and unsuccessful latest checks", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40), stale = "b".repeat(40);
+  const source = { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_attempt: 1, pull_requests: [{ number: 466 }] };
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: { ...pr, head: { sha: stale } }, workflowRuns: runs }).reason, "source-head-is-stale");
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: { ...pr, state: "closed" }, workflowRuns: runs }).reason, "pull-request-is-not-open-or-does-not-match");
+  const failedLatest = [...runs, { ...runs[0], id: 11, run_number: 11, conclusion: "failure", updated_at: "2026-12-15T13:02:00Z" }];
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: pr, workflowRuns: failedLatest }).reason, "latest-required-ci-run-did-not-succeed");
+});
+
+test("post-CI audit gate requires the latest run attempt for the selected workflow", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40);
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 2, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  const source = { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_attempt: 1, pull_requests: [{ number: 466 }] };
+  const decision = selectPostCiAudit({
+    sourceRun: source, pullRequest: { number: 466, state: "open", head: { sha: head } }, workflowRuns: runs
+  });
+  assert.equal(decision.shouldRun, false);
+});
+
+test("post-CI wrappers restore and save immutable per-PR-head success markers before repeating audit work", () => {
+  const root = path.resolve(__dirname, "..");
+  for (const [file, key] of [
+    [".github/workflows/agent-task-graph-workflow-run.yml", "post-ci-task-graph-v1-"],
+    [".github/workflows/branch-lifecycle-workflow-run.yml", "post-ci-branch-lifecycle-v1-"]
+  ]) {
+    const workflow = fs.readFileSync(path.join(root, file), "utf8");
+    assert.ok(workflow.includes("actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
+    assert.ok(workflow.includes("actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
+    assert.ok(workflow.includes(key));
+    assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+    assert.equal(workflow.includes("ref: ${{ github.event.repository.default_branch }}"), false);
+    assert.ok(workflow.includes("${{ github.sha }}"));
+    assert.ok(workflow.includes("pulls.get"));
+    assert.ok(workflow.includes("listWorkflowRunsForRepo"));
+    assert.ok(workflow.includes("needs.preflight.outputs.should_run == 'true'"));
+    assert.ok(workflow.includes("needs.audit.result == 'success'"));
+  }
+});
