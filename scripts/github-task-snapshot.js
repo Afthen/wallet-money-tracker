@@ -17,7 +17,7 @@ const REPOSITORY_QUERY = [
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } reviews(first:100) { nodes { databaseId body submittedAt state author { login } } pageInfo { hasNextPage endCursor } } reviewThreads(first:10) { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } reviews(first:100) { nodes { databaseId body submittedAt state author { login } } pageInfo { hasNextPage endCursor } } reviewThreads(first:10) { nodes { id comments(first:10) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -367,7 +367,7 @@ function buildCommentReviewPageQuery(entries) {
       : "pullRequest(number:" + entry.parentNumber + ")";
     if (entry.kind === "review_thread_page") {
       repositoryFields.push("    page" + index + ": " + root + " { reviewThreads(first:10,after:$cursor" + index +
-        ") { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }");
+        ") { nodes { id comments(first:10) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }");
       return;
     }
     const connection = entry.kind === "pull_request_review" ? "reviews" : "comments";
