@@ -338,6 +338,13 @@ test("accepts source-native issue/PR events, intermediate commits, and correlate
   assert.equal(result.workflowRunsChecked, 1);
 });
 
+test("grandfathers workflow evidence created before M-11 activation", () => {
+  const snapshot = baseSnapshot();
+  snapshot.workflowRuns[0] = { id: 123, legacy: true, preActivation: true };
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+});
+
 test("does not retroactively require event metadata for pre-activation records", () => {
   const snapshot = baseSnapshot();
   snapshot.issues.push({
