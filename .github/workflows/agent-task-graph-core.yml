@@ -94,9 +94,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ (inputs.caller_event_name == 'pull_request' || (inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
+            agent-evidence-task-graph-${{ (inputs.caller_event_name == 'pull_request' || (inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -124,14 +124,14 @@ jobs:
             let priorCheckpoint = null;
             try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
             try { priorCheckpoint = JSON.parse(fs.readFileSync(checkpointPath, 'utf8')); } catch {}
-            const eventObjectId = context.payload.issue?.id || context.payload.pull_request?.id || context.payload.comment?.id || context.payload.review?.id || 'none';
+            const eventObjectId = context.payload.issue?.id || context.payload.pull_request?.id || context.payload.comment?.id || context.payload.review?.id || context.payload.workflow_run?.id || 'none';
             const identity = {
               repositoryFullName: context.repo.owner + '/' + context.repo.repo,
               sourceSha: validatorSha,
-              subjectSha: context.payload.pull_request?.head?.sha || context.sha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha,
               targetBranchSha,
               eventName: process.env.CALLER_EVENT_NAME,
-              eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
+              eventIdentity: String(context.runId) + ':' + process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)
             };
             const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
             const apiClient = createRateAwareGraphql(github.graphql, {
@@ -210,6 +210,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ (inputs.caller_event_name == 'pull_request' || (inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-${{ github.run_id }}
       - name: Validate hierarchy, readiness, write-set ownership, merge queue, and durable event metadata
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json
