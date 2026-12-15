@@ -89,7 +89,7 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
  assert.ok(branches.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
  assert.ok(branches.includes("push:\n    branches: [main]"));
- assert.ok(branches.includes("schedule:\n    - cron: '17 * * * *'"));
+ assert.ok(branches.includes("schedule:\n    - cron: '17 */6 * * *'"));
  assert.equal(branches.includes("branches: ['**']"), false);
  assert.equal(branches.includes("refs/pull/{0}/merge"), false);
  assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
