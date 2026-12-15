@@ -49,7 +49,7 @@ The first implementation must keep retries bounded and fail closed when the stat
 - **Takeover:** expiry alone is insufficient. Verify every owning workflow run by exact run ID and require `status=completed` with a terminal conclusion before removing expired leases. Multiple disjoint expired reservations that conflict with one new request are removed in one registry transition. The new execution receives a strictly higher fencing token.
 - **History:** retain a bounded audit trail; never reset the fencing sequence when leases are released or expired.
 
-Initial policy: 15-minute lease TTL, renewed every 5 minutes. The authority workflow must stop renewing when the associated execution job completes. If the watcher is cancelled or cannot verify the owning run, the lease remains until expiry and a later verified takeover; it must not be released optimistically.
+Initial policy: 30-minute lease TTL, renewed every 10 minutes, with execution-job status polled every 5 minutes. This bounds the steady-state polling rate to 12 job-status requests per active lease per hour and reduces CAS renewal writes; the shared API-budget coordinator in #469 remains necessary before scaling concurrency aggressively. The authority workflow must stop renewing when the associated execution job completes. If the watcher is cancelled or cannot verify the owning run, the lease remains until expiry and a later verified takeover; it must not be released optimistically.
 
 ## Workspace execution integration
 
