@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const authority = require("../scripts/agent-lease-authority");
+const registry = require("../scripts/agent-lease-registry");
 
 function fakeGithub() {
   const state = {
@@ -173,6 +174,11 @@ test("reusable workflow defaults match the tested lease authority timing constan
         default: ${authority.DEFAULT_POLL_SECONDS}`
   ));
   assert.ok(workflow.includes("      - main\n"));
+});
+
+test("authority lease TTL remains inside the registry's accepted bounds", () => {
+  assert.ok(authority.DEFAULT_TTL_SECONDS >= registry.MIN_TTL_SECONDS);
+  assert.ok(authority.DEFAULT_TTL_SECONDS <= registry.MAX_TTL_SECONDS);
 });
 
 test("watcher timing defaults are conservative for shared API quota", () => {
