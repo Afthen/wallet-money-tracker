@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const {createEventMetadata,validateEventMetadata,validateUtcTimestamp}=require("../agent-event-metadata");
-const {extractLeadingFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest}=require("../structured-text");
+const {extractLeadingFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest,hasControlCharacters}=require("../structured-text");
 const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->";
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
@@ -63,15 +63,26 @@ function normalizeExecution(value,taskId,env=process.env){
  if(!Number.isInteger(execution.fileBudget)||execution.fileBudget<1||execution.fileBudget>20)throw Error("execution.fileBudget must be 1..20.");
  return execution;
 }
+function canonicalJson(value) {
+ if(Array.isArray(value))return "["+value.map(canonicalJson).join(",")+"]";
+ if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+canonicalJson(value[key])).join(",")+"}";
+ return JSON.stringify(value);
+}
+function deriveRequestId(value,sourceSha) {
+ const canonical=canonicalJson({payload:value,sourceSha:String(sourceSha).toLowerCase()});
+ return "req-"+crypto.createHash("sha256").update(canonical,"utf8").digest("hex").slice(0,32);
+}
 function validateRequest(v,tasks,env=process.env){
  if(!v||typeof v!=="object"||Array.isArray(v))throw Error("request must be a JSON object.");
- const allowed=["schemaVersion","requestId","taskId","executionProfile","commitSha","files","execution"];
+ const allowed=["schemaVersion","taskId","executionProfile","files","execution","retryReason"];
  if(Object.keys(v).some(k=>!allowed.includes(k)))throw Error("request contains an unknown field.");
  if(v.schemaVersion!==1)throw Error("schemaVersion must equal 1.");
- if(typeof v.requestId!=="string"||!isValidIdentifier(v.requestId))throw Error("requestId has an invalid format.");
  if(typeof v.taskId!=="string"||!isTaskProfileId(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
- if(typeof v.commitSha!=="string"||!isHexSha(v.commitSha.toLowerCase()))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
+ if(v.retryReason!==undefined&&(typeof v.retryReason!=="string"||!v.retryReason.trim()||v.retryReason.length>256||hasControlCharacters(v.retryReason)))throw Error("retryReason must be non-empty bounded text without control characters.");
+ const sourceSha=env.GITHUB_EVENT_NAME==="issues"?env.GITHUB_SHA:(env.COMMIT_SHA||env.GITHUB_SHA);
+ if(typeof sourceSha!=="string"||!isHexSha(sourceSha.toLowerCase()))throw Error("source SHA must be derived from the triggering GitHub event or manual dispatch input.");
+ const requestId=deriveRequestId(v,sourceSha);
  const execution=normalizeExecution(v.execution,v.taskId,env);
  const files=v.files===undefined?[]:v.files;
  if(!Array.isArray(files)||files.length>execution.fileBudget)throw Error("files must not exceed the declared execution.fileBudget.");
@@ -87,7 +98,7 @@ function validateRequest(v,tasks,env=process.env){
   total+=size;if(total>192*1024)throw Error("combined file content exceeds 192 KiB.");
   return {operation:"write",path:filePath,content:f.content};
  });
- return {schemaVersion:1,requestId:v.requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:v.commitSha.toLowerCase(),execution,files:normalized};
+ return {schemaVersion:1,requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:sourceSha.toLowerCase(),execution,files:normalized,...(v.retryReason?{retryReason:v.retryReason}:{})};
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
 function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
@@ -110,7 +121,7 @@ function main(env=process.env){
    raw=parseIssueBody(env.ISSUE_BODY||"");
   }else if(env.GITHUB_EVENT_NAME==="workflow_dispatch"){
    assertAuthorizedActor(env.DISPATCH_ACTOR,env.REPOSITORY_OWNER);
-   raw=env.REQUEST_JSON?JSON.parse(env.REQUEST_JSON):{schemaVersion:1,requestId:"run-"+(env.GITHUB_RUN_ID||"manual"),taskId:env.TASK_ID,executionProfile:env.EXECUTION_PROFILE,commitSha:env.COMMIT_SHA,files:[]};
+   raw=env.REQUEST_JSON?JSON.parse(env.REQUEST_JSON):{schemaVersion:1,taskId:env.TASK_ID,executionProfile:env.EXECUTION_PROFILE,files:[]};
   }else throw Error("unsupported dispatch event.");
   const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
   const r=validateRequest(raw,tasks,env);
@@ -126,4 +137,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,canonicalJson,deriveRequestId,validateRequest,assertAuthorizedActor,main};

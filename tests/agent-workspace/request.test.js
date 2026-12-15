@@ -1,8 +1,11 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
-const base={schemaVersion:1,requestId:"issue-123",taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",commitSha:"a".repeat(40),files:[]};
+const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
+const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
+const validate=(value,maybeTasksOrEnv=tasks,env=sourceEnv)=>validateRequest(value,tasks,maybeTasksOrEnv===tasks?env:maybeTasksOrEnv);
+
 
 test("extracts the raw fenced payload independently of JSON validity for stable retry fingerprints",()=>{
  const f=String.fromCharCode(96).repeat(3),raw="{not valid JSON}";
@@ -17,30 +20,43 @@ test("metadata-only issue edits are no-ops while corrected request payloads are 
  const metadataEdit=requestBody+"\n<!-- agent-event:v1 -->\n{\"taskId\":\"issue-123\"}\n<!-- /agent-event:v1 -->";
  assert.equal(dispatchPayload(requestBody),JSON.stringify(base));
  assert.equal(shouldExecuteIssueEdit(requestBody,metadataEdit),false);
- const corrected=MARKER+"\n"+f+"json\n"+JSON.stringify({...base,requestId:"issue-123-retry"})+"\n"+f;
+ const corrected=MARKER+"\n"+f+"json\n"+JSON.stringify({...base,retryReason:"retry after corrected syntax"})+"\n"+f;
  assert.equal(shouldExecuteIssueEdit(requestBody,corrected),true);
  const malformed=MARKER+"\n"+f+"json\n{not valid JSON}\n"+f;
  assert.equal(shouldExecuteIssueEdit(malformed,requestBody),true);
 });
 test("parses only marked fenced issue requests",()=>{const f=String.fromCharCode(96).repeat(3),body=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("ordinary issue"));assert.throws(()=>parseIssueBody(MARKER+"\nnot json"));});
 test("accepts the canonical agent provenance marker before the dispatch marker",()=>{const f=String.fromCharCode(96).repeat(3),body="<!-- authored-by:assistant -->\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("untrusted prefix\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f));});
-test("validates exact fields, registered tasks and commit SHA",()=>{assert.equal(validateRequest(base,tasks).commitSha,"a".repeat(40));assert.equal(validateRequest({...base,commitSha:"B".repeat(64)},tasks).commitSha,"b".repeat(64));assert.throws(()=>validateRequest({...base,command:"rm -rf /"},tasks));assert.throws(()=>validateRequest({...base,taskId:"unknown"},tasks));assert.throws(()=>validateRequest({...base,commitSha:"short"},tasks));assert.throws(()=>validateRequest({...base,commitSha:"b".repeat(63)},tasks));});
+test("request identity is controller-derived from canonical payload and source SHA",()=>{
+ const reordered={files:[],executionProfile:"github-hosted-ephemeral",taskId:"repository-checks",schemaVersion:1};
+ const id=deriveRequestId(base,"a".repeat(40));
+ assert.match(id,/^req-[a-f0-9]{32}$/);
+ assert.equal(id,deriveRequestId(reordered,"a".repeat(40)));
+ assert.notEqual(id,deriveRequestId({...base,retryReason:"retry"},"a".repeat(40)));
+ assert.notEqual(id,deriveRequestId(base,"b".repeat(40)));
+});
+test("validates registered tasks and derives source SHA from the event",()=>{assert.equal(validate(base).commitSha,"a".repeat(40));assert.equal(validate(base,{...sourceEnv,GITHUB_SHA:"B".repeat(64)}).commitSha,"b".repeat(64));assert.equal(validate(base,{GITHUB_EVENT_NAME:"workflow_dispatch",COMMIT_SHA:"c".repeat(40)}).commitSha,"c".repeat(40));assert.throws(()=>validate({...base,command:"rm -rf /"}));assert.throws(()=>validate({...base,taskId:"unknown"}));assert.throws(()=>validate({...base,retryReason:"bad\u0001reason"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"short"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"b".repeat(63)}));});
 test("restricts both dispatch transports to the repository owner",()=>{assert.doesNotThrow(()=>assertAuthorizedActor("Afthen","afthen"));assert.throws(()=>assertAuthorizedActor("contributor","Afthen"));assert.throws(()=>assertAuthorizedActor("Afthen",null));});
 test("rejects traversal, governance/workflow files and generated directories",()=>{for(const p of ["../README.md","/tmp/x","src/../AGENTS.md",".github/workflows/test.yml","AGENTS.md","src/AGENTS.md","CORE_RULES.md","node_modules/x","artifacts/x","unknown/x"])assert.throws(()=>validateFilePath(p));assert.equal(validateFilePath("src/domain.ts"),"src/domain.ts");assert.throws(()=>validateFilePath("service-worker.js"));assert.throws(()=>validateFilePath("js/domain.js"));assert.equal(validateFilePath("js/domain.js",{allowGenerated:true}),"js/domain.js");});
-test("bounds file operations and rejects duplicates or oversized content",()=>{assert.equal(validateRequest({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/b.ts"}]},tasks).files.length,2);assert.throws(()=>validateRequest({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/a.ts"}]},tasks));assert.throws(()=>validateRequest({...base,files:[{operation:"write",path:"src/large.ts",content:"x".repeat(48*1024+1)}]},tasks));});
+test("bounds file operations and rejects duplicates or oversized content",()=>{assert.equal(validate({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/b.ts"}]},tasks).files.length,2);assert.throws(()=>validate({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/a.ts"}]},tasks));assert.throws(()=>validate({...base,files:[{operation:"write",path:"src/large.ts",content:"x".repeat(48*1024+1)}]},tasks));});
 
 test("public request schema allows only caller-controlled execution options",()=>{
  const schema=JSON.parse(fs.readFileSync(path.join(__dirname,"../../schemas/agent-workspace/request.v1.schema.json"),"utf8"));
+ assert.deepEqual(schema.required,["schemaVersion","taskId","executionProfile"]);
+ assert.equal(Object.hasOwn(schema.properties,"requestId"),false);
+ assert.equal(Object.hasOwn(schema.properties,"commitSha"),false);
+ assert.equal(Object.hasOwn(schema.properties,"retryReason"),true);
  const execution=schema.properties.execution;
  assert.equal(execution.additionalProperties,false);
  for(const field of ["agentId","taskId","executionId","eventId","occurredAt","runId"])assert.equal(Object.hasOwn(execution.properties,field),false);
  for(const field of ["iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"])assert.equal(Object.hasOwn(execution.properties,field),true);
 });
 test("request normalizer rejects controller-owned metadata supplied by callers",()=>{
+ for(const field of ["requestId","commitSha"])assert.throws(()=>validate({...base,[field]:"caller-value"}),/unknown field/);
  for(const field of ["taskId","executionId","eventId","occurredAt","runId"]){
-  assert.throws(()=>validateRequest({...base,execution:{[field]:"caller-value"}},tasks),/generated by the controller/);
+  assert.throws(()=>validate({...base,execution:{[field]:"caller-value"}},tasks),/generated by the controller/);
  }
- assert.throws(()=>validateRequest({...base,execution:{agentId:"legacy-agent"}},tasks),/agentId is not part/);
+ assert.throws(()=>validate({...base,execution:{agentId:"legacy-agent"}},tasks),/agentId is not part/);
 });
 
 test("request schema registers the bounded browser-inspection task",()=>{
