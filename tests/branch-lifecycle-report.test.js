@@ -87,13 +87,13 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- assert.ok(branches.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.ok(branches.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
  assert.equal(branches.includes("refs/pull/{0}/merge"), false);
  assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
- assert.ok(graph.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.ok(graph.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
  assert.ok(graph.includes("ref: ${{ github.sha }}"));
  const graphValidate = graph.slice(graph.indexOf("  validate:"));
- assert.ok(graphValidate.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.ok(graphValidate.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
  assert.ok(regression.includes("ref: ${{ github.sha }}"));
  for(const workflow of [regression,graph,branches]) {
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
@@ -102,7 +102,7 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("\n  pull_request:\n"));
   assert.equal(workflow.includes("pull_request_target:"), false);
-  assert.ok(workflow.includes("workflow_run:\n    workflows: [\"Regression tests\", \"Deterministic UI quality\"]"));
+  assert.ok(workflow.includes("workflow_run:\n    types: [completed]"));
  }
 
  for(const [workflow,checkoutRef] of [
@@ -445,11 +445,14 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 
 test("branch lifecycle audit uses trusted default-branch validator code", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
   assert.ok(workflow.includes("github.event.pull_request.number == 452"));
   assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+  assert.ok(workflow.includes("sourceSha: validatorSha"));
+  assert.ok(workflow.includes("const validatorSha = execFileSync"));
+  assert.equal(workflow.includes("workflows: ["), false);
 });
