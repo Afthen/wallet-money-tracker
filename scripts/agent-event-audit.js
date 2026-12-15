@@ -336,7 +336,7 @@ function validateAgentEventSnapshot(snapshot) {
       errors.push(event.source + " references missing workflow run #" + runId);
       continue;
     }
-    if (run.createdAt && Date.parse(event.metadata.occurredAt) < Date.parse(run.createdAt)) errors.push(event.source + " occurredAt predates workflow run #" + runId);
+    if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
     if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
     if (event.record && event.record.number && run.pullRequests && run.pullRequests.length && event.source.startsWith("PR #") && !run.pullRequests.includes(event.record.number)) {
       errors.push(event.source + " runId does not link back to its pull request");
