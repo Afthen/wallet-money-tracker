@@ -1,0 +1,188 @@
+name: Branch lifecycle audit core
+on:
+  workflow_call:
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Configure Git for SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+      - name: Check out exact triggering source and branch history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: Verify trusted caller workflow definition
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const callerPath = '.github/workflows/branch-lifecycle-audit.yml';
+            const manifest = JSON.parse(fs.readFileSync('agent-audit-caller-manifest.json', 'utf8'));
+            const entry = manifest.callers[callerPath];
+            if (!entry) throw new Error('Trusted caller manifest entry is missing.');
+            const template = fs.readFileSync(entry.template, 'utf8');
+            const expected = crypto.createHash('sha256').update(template).digest('hex');
+            if (expected !== entry.sha256) throw new Error('Trusted caller template does not match its manifest hash.');
+            const response = await github.rest.repos.getContent({
+              owner: context.repo.owner, repo: context.repo.repo,
+              path: callerPath, ref: context.payload.pull_request.head.sha
+            });
+            if (Array.isArray(response.data) || !response.data.content) throw new Error('PR caller workflow file was not returned as a file.');
+            const candidate = Buffer.from(response.data.content, 'base64').toString('utf8');
+            const actual = crypto.createHash('sha256').update(candidate).digest('hex');
+            if (actual !== entry.sha256) core.setFailed('PR caller workflow differs from the trusted reusable-workflow template.');
+            else core.info('PR caller matches trusted template SHA-256 ' + actual + '.');
+      - name: Fetch all branch refs for local comparisons
+        run: git fetch --filter=blob:none --prune origin '+refs/heads/*:refs/remotes/origin/*'
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Restore immutable audit evidence cache
+        id: evidence_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-evidence-cache.json
+          key: agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          restore-keys: |
+            agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
+      - name: Restore resumable API checkpoint
+        id: api_checkpoint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-api-checkpoint.json
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            agent-api-checkpoint-v2-${{ github.run_id }}-
+      - name: Capture read-only repository inventory and local branch comparisons
+        id: capture
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
+            const { captureRepositorySnapshot, buildBranchLifecycleSnapshot } = require('./scripts/github-task-snapshot.js');
+            const { serializeEvidenceCache } = require('./scripts/agent-evidence-cache.js');
+            const { createQueryCheckpoint, serializeQueryCheckpoint, createRateAwareGraphql, createRateAwareRest } = require('./scripts/github-api-budget.js');
+            const cachePath = '/tmp/agent-evidence-cache.json';
+            const checkpointPath = '/tmp/agent-api-checkpoint.json';
+            const defaultBranch = context.payload.repository?.default_branch || 'main';
+            const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
+            const validatorSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+            let evidenceCache = null;
+            let priorCheckpoint = null;
+            try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
+            try { priorCheckpoint = JSON.parse(fs.readFileSync(checkpointPath, 'utf8')); } catch {}
+            const eventObjectId = context.payload.issue?.id || context.payload.pull_request?.id || context.payload.comment?.id || context.payload.review?.id || 'none';
+            const identity = {
+              repositoryFullName: context.repo.owner + '/' + context.repo.repo,
+              sourceSha: validatorSha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.sha,
+              targetBranchSha,
+              eventName: context.eventName,
+              eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
+            };
+            const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
+            const apiClient = createRateAwareGraphql(github.graphql, {
+              checkpoint, identity, reserve: 250, maxRetries: 3,
+              maxPrimaryWaitMs: 30000, maxSecondaryWaitMs: 30000,
+              onCheckpoint: value => fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(value))
+            });
+            const restClient = createRateAwareRest(github.rest, {
+              maxRetries: 3, maxSecondaryWaitMs: 30000
+            });
+            fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(false)));
+            try {
+              const captured = await captureRepositorySnapshot({
+                graphql: apiClient.graphql, rest: restClient.rest,
+                owner: context.repo.owner, repo: context.repo.repo, evidenceCache
+              });
+              const cacheMetrics = captured.cacheMetrics;
+              const serializedCache = serializeEvidenceCache(captured.evidenceCache);
+              cacheMetrics.cachePrunedEntries = serializedCache.prunedEntries;
+              fs.writeFileSync(cachePath, serializedCache.content);
+              delete captured.evidenceCache;
+              fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(true)));
+              const repositoryFullName = captured.repositoryFullName;
+              const branchLines = execFileSync('git', ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/remotes/origin'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean);
+              const branches = branchLines.map(line => {
+                const [ref, sha] = line.trim().split(/\s+/);
+                const name = ref.startsWith('origin/') ? ref.slice('origin/'.length) : ref;
+                return { name, sha };
+              }).filter(item => item.name && item.name !== 'HEAD');
+              const sameRepoHeadRefs = new Set(captured.pullRequests.filter(pr => pr.headRepo === repositoryFullName).map(pr => pr.headRef));
+              const comparisons = [];
+              for (const item of branches) {
+                if (item.name === captured.defaultBranch || sameRepoHeadRefs.has(item.name)) continue;
+                const comparison = compareLocalRefs({
+                  baseRef: 'refs/remotes/origin/' + captured.defaultBranch,
+                  headRef: 'refs/remotes/origin/' + item.name
+                });
+                comparisons.push({ branch: item.name, ...comparison });
+              }
+              const snapshot = buildBranchLifecycleSnapshot(captured, { branches, comparisons });
+              fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
+              core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. API budget ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. No repository state mutations.');
+              core.summary.addHeading('API budget and evidence cache');
+              core.summary.addCodeBlock(JSON.stringify({
+                identity,
+                graphql: apiClient.metrics,
+                rest: restClient.metrics,
+                evidenceCache: cacheMetrics,
+                checkpoint: { stage: 'complete', responseCount: Object.keys(apiClient.getCheckpoint(true).entries).length }
+              }, null, 2), 'json');
+            } catch (error) {
+              const deferred = error && error.code === 'RATE_LIMIT_DEFERRED';
+              fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(!deferred)));
+              core.info('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics));
+              const failedCheckpoint = apiClient.getCheckpoint(!deferred);
+              core.summary.addHeading('API budget and resumable checkpoint');
+              core.summary.addCodeBlock(JSON.stringify({
+                identity,
+                graphql: apiClient.metrics,
+                rest: restClient.metrics,
+                checkpoint: {
+                  stage: 'graphql-query-response',
+                  resumable: deferred,
+                  responseCount: Object.keys(failedCheckpoint.entries).length,
+                  reason: error.reason || error.code || 'capture-error',
+                  resetAt: error.resetAt || null
+                }
+              }, null, 2), 'json');
+              if (deferred) {
+                core.summary.addHeading('Branch lifecycle audit deferred by API budget');
+                core.summary.addTable([
+                  [{ data: 'Reason', header: true }, String(error.reason || 'rate-limit')],
+                  [{ data: 'Retry/reset time', header: true }, String(error.resetAt || 'not supplied')],
+                  [{ data: 'Remaining budget', header: true }, String(error.remaining ?? 'unknown')],
+                  [{ data: 'Checkpoint', header: true }, 'Exact repository/source/event identity; completed GraphQL pages replay on rerun']
+                ]);
+                core.setFailed('Branch lifecycle snapshot deferred until ' + (error.resetAt || 'the API budget is available') + '. Rerun this workflow run to resume its exact-source checkpoint. No partial snapshot was validated.');
+                return;
+              }
+              throw error;
+            }
+      - name: Save resumable API checkpoint
+        if: always() && steps.capture.outcome != 'skipped'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-api-checkpoint.json
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save immutable audit evidence cache
+        if: steps.capture.outcome == 'success' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-evidence-cache.json
+          key: agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+      - name: Classify branch ownership and cleanup candidates
+        run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
