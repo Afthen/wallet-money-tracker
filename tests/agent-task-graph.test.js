@@ -1252,7 +1252,7 @@ test("defers primary exhaustion with an exact reset time instead of retrying in 
   const error = { status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse(reset) / 1000) } };
   await assert.rejects(
     withRateAwareRetry(async () => { throw error; }, { now: () => Date.parse("2026-12-15T00:00:00Z"), sleep: async () => { throw new Error("must not sleep"); } }),
-    caught => caught instanceof RateLimitDeferredError && caught.reason === "primary-rate-limit" && caught.resetAt === reset + ".000Z"
+    caught => caught instanceof RateLimitDeferredError && caught.reason === "primary-rate-limit" && caught.resetAt === new Date(reset).toISOString()
   );
 });
 
@@ -1341,7 +1341,7 @@ test("defers before a new GraphQL query when the remaining budget crosses the sa
   const client = createRateAwareGraphql(async () => {
     calls += 1;
     return { repository: { count: calls }, rateLimit: { cost: 3, remaining: 5, resetAt: "2026-12-15T01:00:00Z" } };
-  }, { checkpoint, identity, reserve: 10 });
+  }, { checkpoint, identity, reserve: 10, now: () => Date.parse("2026-12-15T00:00:00Z"), sleep: async () => {} });
   await client.graphql("query First{repository{id}}", {});
   await assert.rejects(client.graphql("query Second{repository{id}}", {}), error =>
     error instanceof RateLimitDeferredError && error.reason === "budget-reserve"
