@@ -800,7 +800,7 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
   const calls = [];
   const graphql = async (query, variables) => {
     calls.push({ query, variables });
-    assert.match(query, /object\\(oid:\\$sha0\\)/);
+    assert.match(query, /object\(oid:\$sha0\)/);
     return { repository: { commit0: { checkSuites: { nodes: [{
       status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
       updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
