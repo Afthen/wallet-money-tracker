@@ -1,10 +1,29 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+require("../agent-lease-registry.contract");
+require("../agent-lease-authority.contract");
+require("../agent-workspace-lease.contract");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
 const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
 const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
 const validate=(value,maybeTasksOrEnv=tasks,env=sourceEnv)=>validateRequest(value,tasks,maybeTasksOrEnv===tasks?env:maybeTasksOrEnv);
+
+function extractWorkflowJob(source,jobName){
+ const jobsStart=source.indexOf("jobs:\n");
+ if(jobsStart<0) throw new Error("workflow jobs section missing");
+ const marker="  "+jobName+":\n";
+ const start=source.indexOf(marker,jobsStart);
+ if(start<0) throw new Error("workflow job missing: "+jobName);
+ let cursor=start+marker.length;
+ while(true){
+  const boundary=source.indexOf("\n  ",cursor);
+  if(boundary<0) return source.slice(start);
+  const next=source[boundary+3];
+  if(next!==" "&&next!=="\t"&&next!=="\n") return source.slice(start,boundary+1);
+  cursor=boundary+1;
+ }
+}
 
 
 test("extracts the raw fenced payload independently of JSON validity for stable retry fingerprints",()=>{
@@ -148,9 +167,21 @@ test("metadata-only edits skip execution artifacts while manual dispatch remains
  assert.ok(workspaceWorkflow.includes("DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}"));
 });
 
-test("read-only workflow permissions remain unchanged",()=>{
+test("task execution remains read-only while isolated authority calls receive writer scope",()=>{
+ const preflightJob=extractWorkflowJob(workspaceWorkflow,"lease_preflight");
+ const acquireJob=extractWorkflowJob(workspaceWorkflow,"lease_acquire");
+ const watcherJob=extractWorkflowJob(workspaceWorkflow,"lease_watch");
+ const executeJob=extractWorkflowJob(workspaceWorkflow,"execute");
  assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
+ assert.ok(preflightJob.includes("permissions:\n      contents: read\n      issues: read"));
+ assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
+ assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read"));
+ assert.ok(watcherJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
+ assert.ok(watcherJob.includes("permissions:\n      contents: write\n      actions: read"));
+ assert.ok(executeJob.includes("permissions:\n      contents: read\n      issues: read"));
+ assert.ok(executeJob.includes("needs: [lease_preflight, lease_acquire]"));
+ assert.ok(executeJob.includes("needs.lease_acquire.outputs.acquired"));
+ assert.ok(!executeJob.includes("contents: write"));
+ assert.ok(!executeJob.includes("issues: write"));
  assert.ok(!workspaceWorkflow.includes("actions: write"));
- assert.ok(!workspaceWorkflow.includes("contents: write"));
- assert.ok(!workspaceWorkflow.includes("issues: write"));
 });
