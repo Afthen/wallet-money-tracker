@@ -298,6 +298,7 @@ test("task graph mapping preserves closed PR merge evidence and tracked changed 
       "pulls-end"
     ),
     detailPage()
+      eventCommitPage()
   ]);
   const captured = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildTaskGraphSnapshot(captured, sha("c"));
@@ -323,6 +324,7 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
       "pulls-end"
     ),
     detailPage()
+      eventCommitPage()
   ]);
   const captured = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildBranchLifecycleSnapshot(captured, {
