@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "callers": {
+    ".github/workflows/agent-task-graph.yml": {
+      "template": ".github/audit-caller-templates/agent-task-graph.yml",
+      "sha256": "1a2f1e3b57a8b1e888cc5a7e2ca9cf5df0a1ef8d90942fb6f8a2521d40f8375e"
+    },
+    ".github/workflows/branch-lifecycle-audit.yml": {
+      "template": ".github/audit-caller-templates/branch-lifecycle-audit.yml",
+      "sha256": "f1faaf1e904431008b3fb7edbbf0dd8cebe99f154691581619478ec90b2f86f7"
+    }
+  }
+}
