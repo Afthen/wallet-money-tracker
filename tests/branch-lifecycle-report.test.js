@@ -239,7 +239,8 @@ test("paginates the pull-request connection independently", async () => {
 test("tracks task-bearing PR nodes even without an issue-level integration pointer", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1)], [pull(205, taskBody(205))], false, "issues-end", false, "pulls-end"),
-    detailPage()
+    detailPage(),
+    eventCommitPage()
   ]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildTaskGraphSnapshot(snapshot);
@@ -277,7 +278,7 @@ test("captures paginated issues and PRs with bounded detail for tracked open can
   assert.equal(snapshot.pullRequests[0].changedPathsComplete, true);
   assert.equal(snapshot.pullRequests[0].unresolvedThreads, 1);
   assert.equal(snapshot.pullRequests[0].reviewDecision, "none");
-  assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.length, 4);
   assert.ok(fake.calls.every(call => call.query.includes("rateLimit")));
   assert.ok(fake.calls[0].query.includes("issues(first:100"));
   assert.ok(fake.calls[0].query.includes("pullRequests(first:100"));
