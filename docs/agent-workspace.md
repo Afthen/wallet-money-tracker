@@ -12,6 +12,15 @@ The connected GitHub interface can create issues even when it does not expose th
 4. Opening the issue triggers the workflow on the default branch. Only issues opened through the repository owner account with the marker and title prefix are accepted. This account check is not proof of human authorship when connected clients share the owner's GitHub identity; issue dispatch is a compute trigger, not an approval signal. Manual workflow dispatch is also restricted to the repository owner account.
 5. Retrieve the run and artifact through GitHub Actions APIs. The issue remains the durable request record.
 
+### Correcting and retrying a dispatch
+
+- If request validation or execution fails, edit the existing dispatch issue's **body**. Keep the owner-authored dispatch marker and replace/correct the fenced JSON request. A body edit triggers a workflow evaluation, but only a change to the fenced JSON request creates a new execution; metadata-only body edits are deduplicated.
+- Do not create a replacement issue for a corrected request. The issue remains the durable work item, while each workflow run is a separate execution attempt with its own run ID and artifact.
+- Issue dispatches are serialized by issue ID. The workflow fingerprints the exact fenced JSON request block and combines its SHA-256 digest with the issue ID for deduplication. Edits to task/event metadata or other surrounding issue text do not create a new execution; correcting the request JSON does.
+- The idempotency receipt contains only issue/run correlation metadata, not request contents. The workflow restores the exact key, writes the receipt, and commits it with the cache-save action **before** request validation or task execution. A cache lookup, receipt creation, or cache-save failure prevents the task from running. This suppresses redelivery even when validation or task execution subsequently fails. Correcting the fenced JSON changes its digest and creates a new retry key. To intentionally rerun an unchanged request after a transient failure—or an interruption after the receipt was committed—change `requestId` to a fresh unique value. GitHub Actions caches are an operational deduplication aid, not a permanent transactional ledger; cache eviction bounds the duplicate-suppression window. A durable cross-retention receipt would require a separately approved writable coordination store.
+- Manual `workflow_dispatch` runs bypass issue-revision cache deduplication and retain their unique run-scoped concurrency groups.
+
+
 Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
 
 ## Runner and action versions
@@ -90,7 +99,7 @@ The artifact contains:
 - command-NN.log: one log per command, capped at 5 MiB; each registered command has a maximum 30-minute timeout.
 - evidence/**: only task-declared evidence directories, capped at 100 files and 40 MiB.
 
-The hosted job has a six-hour hard timeout. Each command is independently timed and killed on timeout; task logs are capped at 5 MiB each, returned patches at 2 MiB, and evidence at 100 files / 40 MiB. npm downloads and Playwright browsers are cached by lockfile identity to reduce repeated runner setup. Every request receives its own concurrency key so a burst of dispatches does not replace an earlier pending request. Before Playwright installs its required system libraries, the workflow temporarily disables only the unreachable Microsoft apt source; Ubuntu's package feeds remain enabled. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
+The hosted job has a six-hour hard timeout. Each command is independently timed and killed on timeout; task logs are capped at 5 MiB each, returned patches at 2 MiB, and evidence at 100 files / 40 MiB. npm downloads and Playwright browsers are cached by lockfile identity to reduce repeated runner setup. Issue-based dispatches share a concurrency group keyed by the durable issue ID, so revisions of one work item cannot execute concurrently; unrelated issues remain independent. Manual runs retain unique run-scoped groups. Before Playwright installs its required system libraries, the workflow temporarily disables only the unreachable Microsoft apt source; Ubuntu's package feeds remain enabled. The workflow uploads the result artifact even when validation, checkout, dependency installation, browser setup, or task execution fails, provided the hosted runner remains available. Artifacts expire after 14 days.
 
 ## Security boundary
 
