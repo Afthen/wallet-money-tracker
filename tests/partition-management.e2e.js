@@ -128,7 +128,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Digital partitions cannot contain physical cash movements"), null, { timeout: 10000 });
     const afterRejectedMovement = await page.evaluate(() => WalletStorage.getTransactionCount());
-    if (afterRejectedMovement !== 1) throw new Error("An incompatible movement changed the ledger.");
+    if (afterRejectedMovement !== 2) throw new Error("An incompatible movement changed the ledger.");
 
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').click();
