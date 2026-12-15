@@ -453,7 +453,7 @@ test("branch lifecycle caller delegates to the trusted reusable core with bounde
   assert.equal(caller.includes("steps:"), false);
   assert.ok(core.includes("Verify trusted caller workflow definition"));
   assert.ok(core.includes("sourceSha: validatorSha"));
-  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(core.includes("context.payload.workflow_run?.id"));
+  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
+  assert.equal(core.includes("context.payload.workflow_run"), false);
   assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
 });
