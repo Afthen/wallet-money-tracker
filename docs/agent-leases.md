@@ -56,7 +56,7 @@ Initial policy: 30-minute lease TTL, renewed every 10 minutes, with execution-jo
 The Level 1 workspace workflow uses a three-stage control path:
 
 1. **Preflight:** on the default branch and for the repository owner only, validate the same bounded workspace request used by execution. Derive the canonical lease from issue task metadata, explicit file operations, registered generated outputs, and shared resources. The preflight exports the exact request digest and execution/event identity.
-2. **Acquire:** when the request reserves paths or shared resources, call the reusable authority workflow and require `acquired=true). The execution job is gated on this result. Read-only requests with no declared outputs or shared resources bypass lease acquisition.
+2. **Acquire:** when the request reserves paths or shared resources, call the reusable authority workflow and require `acquired=true`. The execution job is gated on this result. Read-only requests with no declared outputs or shared resources bypass lease acquisition.
 3. **Execute and watch:** the task job remains read-only. A separate authority watcher starts alongside it, renews the lease while the exact named execution job is active, and releases only after that job completes. If the watcher is interrupted, the lease expires and later takeover still requires authoritative terminal-run verification.
 
 The execution job independently rebuilds the normalized request and compares its request ID, task ID, source SHA, execution ID, event ID, and source-native timestamp against preflight outputs before checking out or modifying the requested source.
