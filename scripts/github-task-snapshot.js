@@ -168,7 +168,7 @@ function normalizeCommitRecord(record) {
   };
 }
 
-async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
+async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
   if (!rest || !rest.actions || typeof rest.actions.listWorkflowRunsForRepo !== "function") {
     throw new TypeError("A REST Actions client with listWorkflowRunsForRepo is required to capture workflow runs.");
   }
@@ -309,6 +309,230 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
         triggeringActorLogin: run.triggering_actor && run.triggering_actor.login ? run.triggering_actor.login : null,
         pullRequests: Array.isArray(run.pull_requests) ? run.pull_requests.map(item => item.number).filter(Number.isInteger) : []
       });
+    } catch (error) {
+      runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
+    }
+  }
+  return runs;
+}
+
+
+
+function buildWorkflowRunsQuery(headShas) {
+  const declarations = headShas.flatMap((_, index) => [
+    "$sha" + index + ":GitObjectID!",
+    "$cursor" + index + ":String"
+  ]).join(",");
+  const fields = headShas.map((_, index) => [
+    "    commit" + index + ": object(oid:$sha" + index + ") {",
+    "      ... on Commit {",
+    "        checkSuites(first:100,after:$cursor" + index + ") {",
+    "          nodes { status conclusion createdAt updatedAt creator { login } workflowRun { databaseId event runAttempt createdAt updatedAt workflow { databaseId name } } }",
+    "          pageInfo { hasNextPage endCursor }",
+    "        }",
+    "      }",
+    "    }"
+  ].join("\n")).join("\n");
+  return [
+    "query($owner:String!,$repo:String!," + declarations + ") {",
+    "  repository(owner:$owner,name:$repo) {",
+    fields,
+    "  }",
+    "  rateLimit { remaining resetAt cost }",
+    "}"
+  ].join("\n");
+}
+
+async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null) {
+  // Compatibility for focused REST-adapter unit tests. Production snapshots use
+  // the GraphQL check-suite index, avoiding one REST inventory request per SHA.
+  if (typeof graphqlOrRest !== "function") {
+    return captureWorkflowRunsRest(graphqlOrRest, owner, repo, issues, pullRequests, commitsByNumber, mergeCommitsByNumber);
+  }
+  const graphql = graphqlOrRest;
+  const ids = new Set();
+  const headShaByRunId = new Map();
+  const requestedAttempts = new Map();
+  const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
+  const rememberRun = (runId, headSha) => {
+    if (!Number.isInteger(runId) || runId < 1) return;
+    ids.add(runId);
+    if (isHexSha(headSha)) {
+      const existing = headShaByRunId.get(runId);
+      if (!existing || existing === headSha) headShaByRunId.set(runId, headSha);
+    }
+  };
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const metadata = parsed.metadata;
+    const checks = metadata && metadata.integration && metadata.integration.checks;
+    const associatedPr = metadata && metadata.integration ? prByNumber.get(metadata.integration.pullRequest) : null;
+    if (!Array.isArray(checks)) continue;
+    for (const check of checks) {
+      if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
+        if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
+        requestedAttempts.get(check.runId).add(check.runAttempt);
+      }
+    }
+  }
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration ? prByNumber.get(parsed.metadata.integration.pullRequest) : null;
+        rememberRun(Number(event.runId), associatedPr && associatedPr.headSha);
+      }
+    } catch {}
+  }
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) rememberRun(Number(event.runId), pr.headRefOid);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
+    const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
+    const runId = trailers.values["Run-Id"];
+    if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
+  };
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+
+  const runsById = new Map();
+  const headShas = [...new Set(headShaByRunId.values())].sort();
+  const prsByHeadSha = new Map();
+  for (const pr of pullRequests) {
+    if (!isHexSha(pr.headRefOid)) continue;
+    if (!prsByHeadSha.has(pr.headRefOid)) prsByHeadSha.set(pr.headRefOid, []);
+    prsByHeadSha.get(pr.headRefOid).push(pr.number);
+  }
+  for (let offset = 0; offset < headShas.length; offset += 10) {
+    let pending = headShas.slice(offset, offset + 10);
+    const cursors = new Map(pending.map(sha => [sha, null]));
+    while (pending.length) {
+      const variables = { owner, repo };
+      pending.forEach((sha, index) => {
+        variables["sha" + index] = sha;
+        variables["cursor" + index] = cursors.get(sha);
+      });
+      const response = await graphql(buildWorkflowRunsQuery(pending), variables);
+      const data = response && response.data ? response.data : response;
+      const repository = data && data.repository;
+      if (!repository) throw new Error("GraphQL workflow check-suite inventory was incomplete.");
+      const nextPending = [];
+      const nextCursors = new Map();
+      pending.forEach((sha, index) => {
+        const commit = repository["commit" + index];
+        const connection = commit && commit.checkSuites;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+          throw new Error("GraphQL check-suite inventory was incomplete for source SHA " + sha + ".");
+        }
+        for (const suite of connection.nodes) {
+          const workflowRun = suite && suite.workflowRun;
+          const id = workflowRun && Number(workflowRun.databaseId);
+          if (!Number.isInteger(id) || id < 1 || !ids.has(id)) continue;
+          const creatorLogin = suite.creator && suite.creator.login ? suite.creator.login : null;
+          runsById.set(id, {
+            id,
+            name: workflowRun.workflow && workflowRun.workflow.name ? workflowRun.workflow.name : null,
+            event: workflowRun.event || null,
+            headSha: sha,
+            status: String(suite.status || "").toLowerCase(),
+            conclusion: suite.conclusion ? String(suite.conclusion).toLowerCase() : null,
+            createdAt: workflowRun.createdAt || suite.createdAt || null,
+            updatedAt: workflowRun.updatedAt || suite.updatedAt || null,
+            runAttempt: Number.isInteger(workflowRun.runAttempt) ? workflowRun.runAttempt : null,
+            attempts: [],
+            workflowId: workflowRun.workflow && Number.isInteger(workflowRun.workflow.databaseId) ? workflowRun.workflow.databaseId : null,
+            actorLogin: creatorLogin,
+            triggeringActorLogin: creatorLogin,
+            pullRequests: prsByHeadSha.get(sha) || []
+          });
+        }
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("GraphQL check-suite pagination omitted its cursor for source SHA " + sha + ".");
+          nextPending.push(sha);
+          nextCursors.set(sha, connection.pageInfo.endCursor);
+        }
+      });
+      pending = nextPending;
+      for (const sha of pending) cursors.set(sha, nextCursors.get(sha));
+    }
+  }
+
+  const runs = [];
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    let run = runsById.get(id);
+    try {
+      if (!run && !headShaByRunId.has(id) && restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRun === "function") {
+        const response = await restFallback.actions.getWorkflowRun({ owner, repo, run_id: id });
+        const record = response && response.data;
+        if (record && Number(record.id) === id) {
+          run = {
+            id,
+            name: record.name || null,
+            event: record.event || null,
+            headSha: record.head_sha || null,
+            status: record.status || null,
+            conclusion: record.conclusion || null,
+            createdAt: record.created_at || null,
+            updatedAt: record.updated_at || null,
+            runAttempt: Number.isInteger(record.run_attempt) ? record.run_attempt : null,
+            attempts: [],
+            workflowId: Number.isInteger(record.workflow_id) ? record.workflow_id : null,
+            actorLogin: record.actor && record.actor.login ? record.actor.login : null,
+            triggeringActorLogin: record.triggering_actor && record.triggering_actor.login ? record.triggering_actor.login : null,
+            pullRequests: Array.isArray(record.pull_requests) ? record.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+          };
+        }
+      }
+      if (!run) {
+        runs.push({ id, unavailable: true, error: headShaByRunId.has(id)
+          ? "workflow run was not present in the GraphQL check-suite inventory for recorded head SHA " + headShaByRunId.get(id)
+          : "workflow run could not be resolved from its source-native ID" });
+        continue;
+      }
+      if (headShaByRunId.has(id) && run.headSha && run.headSha !== headShaByRunId.get(id)) {
+        runs.push({ id, unavailable: true, error: "workflow run head SHA did not match its recorded source SHA" });
+        continue;
+      }
+      for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
+        if (attemptNumber === run.runAttempt) {
+          run.attempts.push({
+            runAttempt: attemptNumber, name: run.name, event: run.event, headSha: run.headSha,
+            status: run.status, conclusion: run.conclusion, createdAt: run.createdAt,
+            updatedAt: run.updatedAt, pullRequests: run.pullRequests
+          });
+        } else if (restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRunAttempt === "function") {
+          const response = await restFallback.actions.getWorkflowRunAttempt({ owner, repo, run_id: id, attempt_number: attemptNumber });
+          const attempt = response && response.data;
+          if (!attempt || Number(attempt.id) !== id || Number(attempt.run_attempt) !== attemptNumber) {
+            throw new Error("workflow run attempt response did not match requested run ID/attempt");
+          }
+          run.attempts.push({
+            runAttempt: attemptNumber, name: attempt.name || run.name, event: attempt.event || run.event,
+            headSha: attempt.head_sha || null, status: attempt.status || null, conclusion: attempt.conclusion || null,
+            createdAt: attempt.created_at || null, updatedAt: attempt.updated_at || null,
+            pullRequests: Array.isArray(attempt.pull_requests) ? attempt.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+          });
+        } else {
+          throw new Error("exact historical workflow run attempt requires the Actions attempt endpoint");
+        }
+      }
+      runs.push(run);
     } catch (error) {
       runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
     }
@@ -667,7 +891,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   })).sort((a, b) => a.number - b.number);
 
   const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
-  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
+  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest);
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
