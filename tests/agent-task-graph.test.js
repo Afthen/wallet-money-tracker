@@ -1135,13 +1135,15 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 
 })();
 
-test("task-graph workflow checks out the immutable triggering SHA and fetches canonical main", () => {
+test("task-graph audit uses trusted default-branch validator code and fetches canonical main", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes("  pull_request_target:"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
   assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
   assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
+  assert.equal(workflow.includes("ref: ${{ github.sha }}"), false);
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1210,7 +1212,7 @@ test("runs the task graph audit on issue comments and pull-request review lifecy
   assert.match(workflow, /issue_comment:\s*types:\s*\[created, edited, deleted\]/);
   assert.match(workflow, /pull_request_review:\s*types:\s*\[submitted, edited, dismissed\]/);
   assert.match(workflow, /pull_request_review_comment:\s*types:\s*\[created, edited, deleted\]/);
-  assert.match(workflow, /group: agent-task-graph-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.repository\.default_branch \}\}/);
+  assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
 });
 
 
