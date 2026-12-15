@@ -59,7 +59,9 @@ jobs:
             let evidenceCache = null;
             try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
             const captured = await captureRepositorySnapshot({ graphql: github.graphql, rest: github.rest, owner: context.repo.owner, repo: context.repo.repo, evidenceCache });
+            const cacheMetrics = captured.cacheMetrics;
             fs.writeFileSync(cachePath, JSON.stringify(captured.evidenceCache));
+            delete captured.evidenceCache;
             const repositoryFullName = captured.repositoryFullName;
             const branchLines = execFileSync('git', ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/remotes/origin'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean);
             const branches = branchLines.map(line => {
@@ -79,7 +81,7 @@ jobs:
             }
             const snapshot = buildBranchLifecycleSnapshot(captured, { branches, comparisons });
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(captured.cacheMetrics) + '. No repository state mutations.');
+            core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. No repository state mutations.');
       - name: Save immutable audit evidence cache
         if: steps.capture.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
