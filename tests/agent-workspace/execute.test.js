@@ -557,7 +557,7 @@ test("allows only canonical same-repository reusable audit cores pinned to main"
     "Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main",
     "Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"
   ];
-  const content = "uses: " + checkout + "\\nuses: " + allowed.join("\\nuses: ") + "\\n";
+  const content = "uses: " + checkout + "\nuses: " + allowed.join("\nuses: ") + "\n";
   const lock = [{ action: "actions/checkout", repository: "actions/checkout", releaseTag: "v4", sha, pinnedRef: checkout }];
   assert.equal(validateActionPins([{ file: "caller.yml", content }], lock).actionReferenceCount, 1);
   for (const reference of [
@@ -565,7 +565,7 @@ test("allows only canonical same-repository reusable audit cores pinned to main"
     "Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@master",
     "Afthen/wallet-money-tracker/.github/workflows/untrusted.yml@main"
   ]) {
-    assert.throws(() => validateActionPins([{ file: "caller.yml", content: "uses: " + checkout + "\\nuses: " + reference }], lock));
+    assert.throws(() => validateActionPins([{ file: "caller.yml", content: "uses: " + checkout + "\nuses: " + reference }], lock));
   }
 });
 
