@@ -89,7 +89,7 @@ jobs:
         id: write
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
-          REF_ID: ${{ needs.seed.outputs.ref_id }}
+          REF_NAME: ${{ needs.seed.outputs.ref_name }}
           BASE_SHA: ${{ needs.seed.outputs.base_sha }}
           CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_a }}
         with:
@@ -122,7 +122,7 @@ jobs:
         id: write
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
-          REF_ID: ${{ needs.seed.outputs.ref_id }}
+          REF_NAME: ${{ needs.seed.outputs.ref_name }}
           BASE_SHA: ${{ needs.seed.outputs.base_sha }}
           CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_b }}
         with:
