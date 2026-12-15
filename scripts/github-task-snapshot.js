@@ -273,6 +273,10 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   for (const id of [...ids].sort((a, b) => a - b)) {
     try {
       let run = runsById.get(id);
+      if (!run && headShaByRunId.has(id)) {
+        runs.push({ id, unavailable: true, error: "workflow run was not present in the repository inventory for recorded head SHA " + headShaByRunId.get(id) });
+        continue;
+      }
       if (!run && earliestKnownRunId !== null && id < earliestKnownRunId) {
         runs.push({ id, legacy: true, preActivation: true });
         continue;
