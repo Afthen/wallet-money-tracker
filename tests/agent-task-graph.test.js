@@ -741,8 +741,8 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   };
   const graphql = async (query, variables = {}) => {
     if (query.includes("pr0: pullRequest(number:2)")) {
-      assert.match(query, /commits\\(first:100,after:\\$cursor0\\)/);
-      assert.match(query, /parents\\(first:2\\)/);
+      assert.match(query, /commits\(first:100,after:\$cursor0\)/);
+      assert.match(query, /parents\(first:2\)/);
       const secondPage = variables.cursor0 === "cursor-1";
       return {
         repository: {
