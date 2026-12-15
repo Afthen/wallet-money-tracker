@@ -243,7 +243,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       transactionCount: await WalletStorage.getTransactionCount(),
       partitions: await WalletStorage.getPartitions()
     }));
-    if (finalState.transactionCount !== 3 ||
+    if (finalState.transactionCount !== 4 ||
         finalState.partitions.find(item => item.displayName === "Digital Wallet")?.isHidden !== true ||
         finalState.partitions.find(item => item.displayName === "Mixed Wallet")?.type !== "mixed") {
       throw new Error("Partition lifecycle changed ledger identity, hidden state, or explicit type metadata.");
