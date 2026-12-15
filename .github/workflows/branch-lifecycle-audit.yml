@@ -13,6 +13,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: branch-lifecycle-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.event.issue.number || github.ref_name }}
@@ -37,7 +38,16 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
+      - name: Restore immutable audit evidence cache
+        id: evidence_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-evidence-cache.json
+          key: agent-evidence-v1-${{ github.run_id }}
+          restore-keys: |
+            agent-evidence-v1-
       - name: Capture read-only repository inventory and local branch comparisons
+        id: capture
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         with:
           script: |
@@ -45,7 +55,11 @@ jobs:
             const { execFileSync } = require('child_process');
             const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
             const { captureRepositorySnapshot, buildBranchLifecycleSnapshot } = require('./scripts/github-task-snapshot.js');
-            const captured = await captureRepositorySnapshot({ graphql: github.graphql, owner: context.repo.owner, repo: context.repo.repo });
+            const cachePath = '/tmp/agent-evidence-cache.json';
+            let evidenceCache = null;
+            try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
+            const captured = await captureRepositorySnapshot({ graphql: github.graphql, rest: github.rest, owner: context.repo.owner, repo: context.repo.repo, evidenceCache });
+            fs.writeFileSync(cachePath, JSON.stringify(captured.evidenceCache));
             const repositoryFullName = captured.repositoryFullName;
             const branchLines = execFileSync('git', ['for-each-ref', '--format=%(refname:short) %(objectname)', 'refs/remotes/origin'], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean);
             const branches = branchLines.map(line => {
@@ -65,6 +79,12 @@ jobs:
             }
             const snapshot = buildBranchLifecycleSnapshot(captured, { branches, comparisons });
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
-            core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. No REST inventory calls or repository state mutations.');
+            core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(captured.cacheMetrics) + '. No repository state mutations.');
+      - name: Save immutable audit evidence cache
+        if: steps.capture.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /tmp/agent-evidence-cache.json
+          key: agent-evidence-v1-${{ github.run_id }}
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
