@@ -162,7 +162,9 @@ function normalizeCommitRecord(record) {
 }
 
 async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
-  if (!rest || !rest.actions || typeof rest.actions.getWorkflowRun !== "function") throw new TypeError("A REST Actions client is required to capture workflow runs.");
+  if (!rest || !rest.actions || typeof rest.actions.listWorkflowRunsForRepo !== "function") {
+    throw new TypeError("A REST Actions client with listWorkflowRunsForRepo is required to capture workflow runs.");
+  }
   const ids = new Set();
   const requestedAttempts = new Map();
   for (const issue of issues) {
@@ -194,12 +196,41 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   };
   for (const commits of commitsByNumber.values()) for (const commit of commits) addRunIdFromMessage(commit.message);
   for (const commit of mergeCommitsByNumber.values()) if (commit && !commit.unavailable) addRunIdFromMessage(commit.message);
+
+  const runsById = new Map();
+  let listError = null;
+  if (ids.size > 0) {
+    try {
+      let page = 1;
+      while (runsById.size < ids.size) {
+        const response = await rest.actions.listWorkflowRunsForRepo({ owner, repo, per_page: 100, page });
+        const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
+          ? response.data.workflow_runs
+          : null;
+        if (!pageRuns) throw new Error("workflow-run list response was incomplete");
+        for (const run of pageRuns) {
+          if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
+        }
+        if (runsById.size >= ids.size || pageRuns.length < 100) break;
+        page += 1;
+        if (page > 100) throw new Error("workflow-run inventory exceeded 100 pages");
+      }
+    } catch (error) {
+      listError = String(error && error.message ? error.message : error);
+    }
+  }
+
   const runs = [];
   for (const id of [...ids].sort((a, b) => a - b)) {
     try {
-      const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
-      const run = response && response.data;
-      if (!run || Number(run.id) !== id) throw new Error("workflow run response did not match requested run ID");
+      let run = runsById.get(id);
+      if (!run && typeof rest.actions.getWorkflowRun === "function") {
+        const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
+        run = response && response.data;
+      }
+      if (!run || Number(run.id) !== id) {
+        throw new Error(listError || "workflow run was not found in the paginated repository inventory");
+      }
       const attempts = [];
       for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
         if (typeof rest.actions.getWorkflowRunAttempt !== "function") throw new TypeError("A REST Actions client with getWorkflowRunAttempt is required for explicit runAttempt evidence.");
