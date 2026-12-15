@@ -179,7 +179,7 @@ jobs:
             const loserStatus = rejected[0].errorStatus || "";
             const normalizedLoserMessage = loserMessage.toLowerCase();
             const expectedFastForwardConflict = loserStatus === "422" &&
-              normalizedLoserMessage.trim() === "reference cannot be updated";
+              ["reference cannot be updated", "update is not a fast forward"].includes(normalizedLoserMessage.trim());
             if (!expectedFastForwardConflict) {
               core.setFailed("The losing writer did not report a non-fast-forward ref rejection: " + JSON.stringify(rejected[0]));
               return;
