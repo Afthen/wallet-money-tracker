@@ -7,6 +7,7 @@ const packages = [
   "html-validate@10.5.0",
   "stylelint@16.16.0",
   "lighthouse@12.8.2",
+  "netmask@2.1.2",
   "pngjs@7.0.0"
 ];
 
