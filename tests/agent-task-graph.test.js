@@ -348,7 +348,7 @@ test("grandfathers workflow evidence created before M-11 activation", () => {
   const snapshot = baseSnapshot();
   snapshot.workflowRuns[0] = { id: 123, legacy: true, preActivation: true };
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
 });
 
 test("does not retroactively require event metadata for pre-activation records", () => {
@@ -645,7 +645,7 @@ test("ignores task-marker text inside fenced workspace dispatch payloads", () =>
 });
 
 test("dispatch-only workspace payload is not task metadata", () => {
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
   const issue = {
     number: 805,
     body: "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) +
@@ -748,7 +748,7 @@ test("builds repository GraphQL pagination for additional review-thread pages", 
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
   const dispatch = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```";
   assert.deepEqual(parseTaskMetadata(dispatch), { found: false });
   const parsed = parseTaskMetadata(dispatch + "\n" + taskBody());
@@ -1489,8 +1489,8 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   for (const workflow of [taskGraph, branchLifecycle]) {
-    assert.ok(workflow.includes("  pull_request_target:\\n"));
-    assert.ok(workflow.includes("\\n  pull_request:\\n"));
+    assert.ok(workflow.includes("  pull_request_target:\n"));
+    assert.ok(workflow.includes("\n  pull_request:\n"));
     assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
     assert.ok(workflow.includes("contents: read"));
     assert.ok(workflow.includes("issues: read"));
