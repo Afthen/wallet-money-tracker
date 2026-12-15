@@ -606,6 +606,7 @@ const assert = require("node:assert/strict");
 const {
   REPOSITORY_QUERY,
   captureRepositorySnapshot,
+  parseTaskMetadata,
   trackedPullRequestNumbers,
   listPullRequestCommits,
   captureWorkflowRuns
@@ -639,6 +640,15 @@ function commitRecord(sha, committedAt) {
 test("repository GraphQL snapshot captures source-native author and timestamp fields", () => {
   assert.match(REPOSITORY_QUERY, /createdAt updatedAt author \{ login \}/);
   assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
+});
+
+test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const dispatch = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```";
+  assert.deepEqual(parseTaskMetadata(dispatch), { found: false });
+  const parsed = parseTaskMetadata(dispatch + "\\n" + taskBody());
+  assert.equal(parsed.found, true);
+  assert.equal(parsed.metadata.integration.pullRequest, 2);
 });
 
 test("tracked PR selection includes assistant-authored merged PRs", () => {
