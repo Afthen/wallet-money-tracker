@@ -1783,6 +1783,8 @@ test("post-CI wrappers restore and save immutable per-PR-head success markers be
     assert.ok(workflow.includes("actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
     assert.ok(workflow.includes("actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"));
     assert.ok(workflow.includes(key));
+    assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+    assert.equal(workflow.includes("ref: ${{ github.event.repository.default_branch }}"), false);
     assert.ok(workflow.includes("${{ github.sha }}"));
     assert.ok(workflow.includes("pulls.get"));
     assert.ok(workflow.includes("listWorkflowRunsForRepo"));
