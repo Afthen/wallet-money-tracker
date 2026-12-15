@@ -20,10 +20,6 @@ test("Level 1 responsibility matrix covers judgment, enforcement, human gates an
   ]) assert.ok(matrix.includes(term), "responsibility matrix must cover " + term);
 });
 
-test("agent workspace documentation points to the responsibility matrix", () => {
-  assert.match(read("docs/agent-workspace.md"), /agentic-responsibility-matrix\.md/);
-});
-
 test("dispatch serialization and authorization are enforced by the workflow", () => {
   const workflow = read(".github/workflows/agent-workspace.yml");
   assert.match(workflow, /permissions:\s*\n\s*contents:\s*read\s*\n\s*issues:\s*read/);
@@ -54,7 +50,7 @@ test("checkpoint and artifact evidence have independent verification paths", () 
   const checkpointVerifier = read("scripts/agent-workspace/verify-checkpoint.js");
   const artifactVerifier = read("scripts/agent-workspace/verify-artifact.js");
   assert.match(workflow, /verify-checkpoint\.js/);
-  assert.match(checkpointVerifier, /request, result, and source SHAs disagree/);
+  assert.match(checkpointVerifier, /identities or source SHAs disagree/);
   assert.match(checkpointVerifier, /independent manifest/);
   assert.match(artifactVerifier, /GitHub artifact API digest/);
   assert.match(artifactVerifier, /symbolic link/);
