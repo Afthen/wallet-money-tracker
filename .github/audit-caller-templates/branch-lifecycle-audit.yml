@@ -22,6 +22,8 @@ concurrency:
 jobs:
   audit:
     uses: Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main
+    with:
+      caller_event_name: ${{ github.event_name }}
     permissions:
       contents: read
       issues: read
