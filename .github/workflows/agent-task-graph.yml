@@ -5,6 +5,9 @@ on:
   # Temporary bridge: PR #455 keeps exact-head checks while trusted reusable audit cores are prepared; child #454 switches callers to those cores and removes this bridge.
   pull_request:
     branches: [main]
+  workflow_run:
+    workflows: ["*"]
+    types: [completed]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -58,7 +61,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 455)
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 455)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
