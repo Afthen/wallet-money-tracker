@@ -74,7 +74,7 @@ test("reuses completed workflow evidence only for exact head SHA and requested a
   const { cache } = createEvidenceCache(null, REPO);
   const record = run();
   assert.equal(putWorkflowRun(cache, record, [1, 2]), true);
-  assert.equal(getWorkflowRun(cache, 123, HEAD, [1]), record.id ? getWorkflowRun(cache, 123, HEAD, [1]).id : null);
+  assert.equal(getWorkflowRun(cache, 123, HEAD, [1]).id, 123);
   assert.equal(getWorkflowRun(cache, 123, HEAD, [3]), null);
   assert.equal(getWorkflowRun(cache, 123, OTHER_HEAD, [1]), null);
 });
