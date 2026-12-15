@@ -2,18 +2,64 @@
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const { extractTopLevelMarkedBlock, extractFencedCode } = require("./structured-text");
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const UTC_RFC3339 = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/;
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
 
+function readDigits(value, start, length) {
+  let number = 0;
+  for (let index = start; index < start + length; index += 1) {
+    const character = value[index];
+    if (character < "0" || character > "9") return null;
+    number = number * 10 + character.charCodeAt(0) - 48;
+  }
+  return number;
+}
+
+function isValidId(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 64) return false;
+  const first = value[0];
+  if (!((first >= "a" && first <= "z") || (first >= "0" && first <= "9"))) return false;
+  for (let index = 1; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") ||
+          (character >= "0" && character <= "9") ||
+          character === "." || character === "_" || character === "-")) return false;
+  }
+  return true;
+}
+
 function validateUtcTimestamp(value, field = "occurredAt") {
-  if (typeof value !== "string" || !UTC_RFC3339.test(value) || !Number.isFinite(Date.parse(value))) {
+  if (typeof value !== "string" || value.length < 20 ||
+      value[4] !== "-" || value[7] !== "-" || value[10] !== "T" ||
+      value[13] !== ":" || value[16] !== ":") {
     throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
   }
-  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(value);
-  const [, year, month, day, hour, minute, second] = parts.map(Number);
+  let suffix = 19;
+  if (value[suffix] === ".") {
+    suffix += 1;
+    const fractionStart = suffix;
+    while (suffix < value.length && value[suffix] >= "0" && value[suffix] <= "9") suffix += 1;
+    const fractionLength = suffix - fractionStart;
+    if (fractionLength < 1 || fractionLength > 9) {
+      throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
+    }
+  }
+  if (suffix !== value.length - 1 || value[suffix] !== "Z" || !Number.isFinite(Date.parse(value))) {
+    throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
+  }
+  const year = readDigits(value, 0, 4);
+  const month = readDigits(value, 5, 2);
+  const day = readDigits(value, 8, 2);
+  const hour = readDigits(value, 11, 2);
+  const minute = readDigits(value, 14, 2);
+  const second = readDigits(value, 17, 2);
+  if ([year, month, day, hour, minute, second].some(part => part === null)) {
+    throw new Error(field + " must be a valid UTC RFC 3339 timestamp ending in Z.");
+  }
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) {
@@ -41,11 +87,11 @@ function validateEventMetadata(value, options = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("event metadata must be an object.");
   if (Object.hasOwn(value, "agentId")) throw new Error("agentId is not part of the event contract; use taskId and executionId.");
   for (const field of ["taskId", "executionId", "eventId"]) {
-    if (typeof value[field] !== "string" || !ID.test(value[field])) throw new Error(field + " has an invalid format.");
+    if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
   validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
-  if (options.requireRunId && (typeof value.runId !== "string" || !ID.test(value.runId))) {
+  if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
     throw new Error("runId is required and must have a valid format.");
   }
   if (value.runId !== undefined && value.runId !== null && (typeof value.runId !== "string" || !ID.test(value.runId))) {
@@ -77,14 +123,13 @@ function renderEventMetadata(value) {
 
 function parseEventMetadata(body) {
   if (typeof body !== "string") throw new Error("event record body must be a string.");
-  const start = body.indexOf(START), end = body.indexOf(END);
-  if (start < 0 || end < start || body.indexOf(START, start + START.length) >= 0 || body.indexOf(END, end + END.length) >= 0) {
-    throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-  }
-  const block = body.slice(start + START.length, end);
-  const match = block.match(/```json\s*([\s\S]*?)```/i);
-  if (!match) throw new Error("event metadata must contain a fenced JSON object.");
-  const value = JSON.parse(match[1]);
+  let block;
+  try { block = extractTopLevelMarkedBlock(body, START, END); }
+  catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
+  if (block === null) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
+  const fenced = extractFencedCode(block, "json");
+  if (!fenced.ok) throw new Error("event metadata must contain exactly one fenced JSON object.");
+  const value = JSON.parse(fenced.content);
   if (value.schemaVersion !== 1) throw new Error("event metadata schemaVersion must equal 1.");
   return validateEventMetadata(value);
 }
