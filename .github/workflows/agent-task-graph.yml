@@ -20,7 +20,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: agent-task-graph-${{ github.event.pull_request.head.sha || github.event.repository.default_branch }}
+  group: agent-task-graph-${{ github.event.pull_request.number || github.event.repository.default_branch }}
   cancel-in-progress: true
 jobs:
   validate:
