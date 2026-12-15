@@ -86,7 +86,7 @@ jobs:
             fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
             core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. No repository state mutations.');
       - name: Save immutable audit evidence cache
-        if: steps.capture.outcome == 'success'
+        if: steps.capture.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
