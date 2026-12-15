@@ -2,6 +2,9 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
+  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
+  pull_request:
+    branches: [main]
   pull_request_target:
     branches: [main]
   issues:
