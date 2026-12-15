@@ -5,7 +5,6 @@ on:
     branches:
       - feat/403-atomic-write-set-leases
     paths:
-      - agent-repo.json
       - .github/workflows/agent-lease-authority.yml
       - .github/workflows/agent-workspace.yml
       - scripts/agent-lease-registry.js
@@ -13,10 +12,11 @@ on:
       - scripts/agent-event-metadata.js
       - scripts/agent-workspace/lease-request.js
       - schemas/agent-lease-registry.v1.schema.json
-      - tests/agent-lease-registry.test.js
-      - tests/agent-lease-authority.test.js
-      - tests/agent-workspace-lease.test.js
       - tests/agent-workspace-checkpoint.test.js
+      - tests/agent-workspace/request.test.js
+      - tests/agent-lease-registry.contract.js
+      - tests/agent-lease-authority.contract.js
+      - tests/agent-workspace-lease.contract.js
   workflow_call:
     inputs:
       operation:
@@ -167,4 +167,4 @@ jobs:
             raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"
           '
       - name: Run lease registry invariant tests
-        run: node --test tests/agent-lease-registry.test.js tests/agent-lease-authority.test.js tests/agent-workspace-lease.test.js tests/agent-workspace-checkpoint.test.js
+        run: node --test tests/agent-workspace/request.test.js tests/agent-workspace-checkpoint.test.js
