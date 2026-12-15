@@ -1622,6 +1622,13 @@ test("binds every remediated PR to its exact source-native event metadata and im
   assert.equal(result.ok,true,result.errors.join("\\n"));
   assert.equal(result.remediationsApplied,5);
 });
+test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
+  const record=manifest().remediations.find(item=>item.pullRequest===477);
+  assert.deepEqual(record.eventMetadata,leaseWorkflowMetadata);
+  assert.equal(record.mergeCommitSha,"f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca");
+  assert.equal(record.source,"pull-request-event-record");
+});
+
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(CUTOFF,"2026-12-15T22:26:03Z");
