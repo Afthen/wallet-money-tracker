@@ -341,6 +341,38 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
   assert.equal(mapped.repositoryFullName, "Afthen/wallet-money-tracker");
 });
 
+test("fails closed when GitHub closing-issue relationship data is incomplete", async () => {
+  const missing = pull(205);
+  delete missing.closingIssuesReferences;
+  const missingSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [missing], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: missingSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("closing-issue relationship data was incomplete")
+  );
+
+  const paginated = pull(205);
+  paginated.closingIssuesReferences = connection([{ number: 1 }], true, "closing-page-2");
+  const paginatedSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [paginated], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: paginatedSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("closing-issue relationships exceed the bounded page")
+  );
+
+  const duplicate = pull(205);
+  duplicate.closingIssuesReferences = connection([{ number: 1 }, { number: 1 }]);
+  const duplicateSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [duplicate], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: duplicateSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("invalid or duplicate issue numbers")
+  );
+});
+
 test("fails closed when a tracked PR changed-file connection is incomplete", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1, taskBody(205))], [pull(205)], false, "issues-end", false, "pulls-end"),
