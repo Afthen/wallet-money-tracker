@@ -549,11 +549,15 @@ test("resolves non-null event runId to its source workflow run and time window",
     recordedAt: "2026-12-14T14:30:06Z",
     runId: "123"
   }) + "\n" + taskBlock();
-  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:00Z";
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:06Z";
   snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
   const result = validateAgentEventSnapshot(snapshot);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.eventRunIdsChecked, 1);
+
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:04Z";
+  const invalid = validateAgentEventSnapshot(snapshot);
+  assert.ok(invalid.errors.some(error => error.includes("occurredAt is later than workflow run #123 start time")));
 });
 
 
