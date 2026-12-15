@@ -1672,6 +1672,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'));
     assert.ok(core.includes('context.payload.workflow_run?.id'));
     assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
+    assert.ok(core.includes("inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'"));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
     assert.equal(core.includes('contents: write'), false);
