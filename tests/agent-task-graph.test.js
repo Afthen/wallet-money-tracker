@@ -742,8 +742,6 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
       rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 }
     };
   };
-  const commit = commitRecord(HEAD, "2026-12-14T14:05:00Z");
-  const mergeCommit = commitRecord(MERGE, "2026-12-14T14:10:00Z");
   const run = {
     id: RUN_ID,
     name: "Regression tests",
