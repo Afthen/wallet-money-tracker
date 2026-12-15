@@ -15,9 +15,33 @@ const TRAILER_EFFECTIVE_PR_NUMBER = 382;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At"]);
 
+function extractTopLevelEventBlock(body) {
+  const lines = body.split(/\\r?\\n/);
+  const starts = [], ends = [];
+  let fenceChar = null, fenceLength = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const fence = /^\\s*([`~]{3,})/.exec(lines[index]);
+    if (fence) {
+      const token = fence[1], char = token[0];
+      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
+      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
+      continue;
+    }
+    if (fenceChar !== null) continue;
+    if (lines[index] === EVENT_START) starts.push(index);
+    if (lines[index] === EVENT_END) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return null;
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
+    throw new Error("event metadata markers are missing, incomplete, or duplicated.");
+  }
+  return lines.slice(starts[0], ends[0] + 1).join("\\n");
+}
 function isAssistantAuthored(record) {
   const body = typeof record.body === "string" ? record.body : "";
-  return body.includes(AUTHORED_MARKER) || body.includes(EVENT_START) || body.includes(EVENT_END);
+  if (body.includes(AUTHORED_MARKER)) return true;
+  try { return extractTopLevelEventBlock(body) !== null; }
+  catch { return true; }
 }
 
 function parseCommitTrailers(message) {
@@ -41,15 +65,20 @@ function registerEventId(metadata, source, seenEventIds, errors) {
 
 function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required) {
   const body = typeof record.body === "string" ? record.body : "";
-  const hasStart = body.includes(EVENT_START);
-  const hasEnd = body.includes(EVENT_END);
-  if (!hasStart && !hasEnd) {
+  let eventBlock;
+  try {
+    eventBlock = extractTopLevelEventBlock(body);
+  } catch (error) {
+    errors.push(source + " has invalid event metadata: " + error.message);
+    return null;
+  }
+  if (eventBlock === null) {
     if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 block");
     return null;
   }
   let metadata;
   try {
-    metadata = parseEventMetadata(body);
+    metadata = parseEventMetadata(eventBlock);
   } catch (error) {
     errors.push(source + " has invalid event metadata: " + error.message);
     return null;
