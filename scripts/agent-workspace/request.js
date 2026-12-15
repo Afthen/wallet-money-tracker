@@ -16,7 +16,7 @@ function validateFilePath(v,options={}) {
  if(p.length===1?!ROOT_FILES.has(p[0]):!ROOT_DIRS.has(p[0]))throw Error("file path is outside the source allowlist.");
  return v;
 }
-function parseIssueBody(body){
+function extractIssueRequestText(body){
  if(typeof body!=="string"||Buffer.byteLength(body,"utf8")>65536)throw Error("dispatch issue body is missing or exceeds 64 KiB.");
  let source=body.trimStart();
  if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
@@ -24,8 +24,9 @@ function parseIssueBody(body){
  const envelope=source.slice(MARKER.length);
  const m=envelope.match(/^\s*(`{3,})json[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*(?:\r?\n|$)/);
  if(!m)throw Error("dispatch issue must contain one matching fenced JSON request immediately after its marker.");
- return JSON.parse(m[2]);
+ return m[2];
 }
+function parseIssueBody(body){return JSON.parse(extractIssueRequestText(body));}
 function normalizeExecution(value,taskId,env=process.env){
  const input=value===undefined?{}:value;
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
@@ -117,4 +118,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,extractIssueRequestText,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
