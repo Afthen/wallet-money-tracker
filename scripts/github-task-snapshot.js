@@ -225,7 +225,6 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
     const runId = trailers.values["Run-Id"];
     if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
-    if (match) rememberRun(Number(match[1]), headSha);
   };
   for (const [number, commits] of commitsByNumber) {
     const pr = prByNumber.get(number);
