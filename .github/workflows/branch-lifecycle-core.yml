@@ -39,12 +39,12 @@ jobs:
             const template = fs.readFileSync(entry.template, 'utf8');
             const expected = crypto.createHash('sha256').update(template).digest('hex');
             if (entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)) {
-  throw new Error('Trusted caller manifest contains an invalid next template hash.');
-}
-const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest);
-if (!isSha256Digest(entry.sha256) || !acceptedHashes.includes(expected)) {
-  throw new Error('Trusted caller template does not match an approved manifest hash.');
-}
+              throw new Error('Trusted caller manifest contains an invalid next template hash.');
+            }
+            const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest);
+            if (!isSha256Digest(entry.sha256) || !acceptedHashes.includes(expected)) {
+              throw new Error('Trusted caller template does not match an approved manifest hash.');
+            }
             const sourcePullRequest = context.payload.pull_request;
             const subjectSha = context.payload.pull_request?.head?.sha;
             if (!sourcePullRequest?.number || !isHexSha(subjectSha || '')) {
