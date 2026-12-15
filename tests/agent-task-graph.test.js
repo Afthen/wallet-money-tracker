@@ -1,5 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const { extractTopLevelMarkedBlock, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isDecimalInteger } = require("../scripts/structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
 const mergePolicy={
   schemaVersion:1,
@@ -890,7 +890,8 @@ test("structured metadata parser ignores marker examples inside fenced code", ()
   ].join("\n");
   const block = extractTopLevelMarkedBlock(body, "<!-- task:start -->", "<!-- task:end -->");
   assert.ok(block);
-  const parsed = extractFencedCode(block, "json");
+  const markedContent = extractMarkedContent(block, "<!-- task:start -->", "<!-- task:end -->");
+  const parsed = extractFencedCode(markedContent, "json");
   assert.equal(parsed.ok, true);
   assert.deepEqual(JSON.parse(parsed.content), { schemaVersion: 1 });
 });
