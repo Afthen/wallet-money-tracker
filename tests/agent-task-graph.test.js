@@ -1447,7 +1447,7 @@ const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const TRAILER_ACTIVATION_SHA = "a".repeat(64);
 const TARGET_MERGE_SHA = "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c";
 const TARGET_HEAD_SHA = "b".repeat(64);
-const CUTOFF = "2026-12-15T08:41:27Z";
+const CUTOFF = "2026-12-15T11:18:21Z";
 const targetMetadata = { taskId:"issue-442", executionId:"exec-api-budget-442-pr-open", eventId:"evt-pr-api-budget-442-open", occurredAt:"2026-12-15T07:57:57Z", runId:null };
 function eventBody(metadata) { return "<!-- authored-by:assistant -->\n" + renderEventMetadata(metadata); }
 function trailerMessage(m) {
@@ -1463,15 +1463,66 @@ function fixture() {
   const trailerMerge={taskId:"issue-437",executionId:"exec-437-merge",eventId:"evt-437-merge",occurredAt:"2026-12-14T14:42:01Z",runId:null};
   const trailer=pr(437,trailerPr,{mergedAt:"2026-12-14T14:42:03Z",mergeCommitSha:"e".repeat(64),committedAt:"2026-12-14T14:42:02Z",mergeMessage:trailerMessage(trailerMerge),headCommittedAt:"2026-12-14T14:41:30Z"});
   const target=pr(445,targetMetadata,{mergedAt:"2026-12-15T08:41:26Z",mergeCommitSha:TARGET_MERGE_SHA,committedAt:"2026-12-15T08:41:26Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T08:00:00Z"});
-  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:TARGET_MERGE_SHA,issues:[],pullRequests:[activation,trailer,target],comments:[],workflowRuns:[]};
+  const rulesSnapshot=pr(454,{taskId:"issue-112",executionId:"exec-m11-core-rules-sync-wallet-454",eventId:"evt-m11-core-rules-sync-wallet-454",occurredAt:"2026-12-15T11:04:00Z",runId:null},{mergedAt:"2026-12-15T11:13:31Z",mergeCommitSha:"c9109498b324d8028cd1785c03bee93e0ab3dd04ba9b54ba584b3483bc42a5a4",committedAt:"2026-12-15T11:13:31Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T11:10:00Z"});
+  const localContract=pr(457,{taskId:"issue-112",executionId:"exec-m11-wallet-local-contract-457",eventId:"evt-m11-wallet-local-contract-457",occurredAt:"2026-12-15T11:15:20Z",runId:null},{mergedAt:"2026-12-15T11:18:21Z",mergeCommitSha:"5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380",committedAt:"2026-12-15T11:18:20Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T11:17:00Z"});
+  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:localContract.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract],comments:[],workflowRuns:[]};
 }
 function manifest(overrides={}) {
-  return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:[{pullRequest:445,mergeCommitSha:TARGET_MERGE_SHA,reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{...targetMetadata}}],...overrides};
+  const records = [
+    {pullRequest:445,mergeCommitSha:TARGET_MERGE_SHA,reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{...targetMetadata}},
+    {pullRequest:454,mergeCommitSha:"c9109498b324d8028cd1785c03bee93e0ab3dd04ba9b54ba584b3483bc42a5a4",reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-112",executionId:"exec-m11-core-rules-sync-wallet-454",eventId:"evt-m11-core-rules-sync-wallet-454",occurredAt:"2026-12-15T11:04:00Z",runId:null}},
+    {pullRequest:457,mergeCommitSha:"5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380",reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-112",executionId:"exec-m11-wallet-local-contract-457",eventId:"evt-m11-wallet-local-contract-457",occurredAt:"2026-12-15T11:15:20Z",runId:null}}
+  ];
+  return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:records,...overrides};
 }
 test("accepts an exact history-preserving remediation bound to the PR event record",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(result.ok,true,result.errors.join("\n"));
-  assert.equal(result.remediationsApplied,1);
+  assert.equal(result.remediationsApplied,3);
+});
+test("binds both newly remediated PRs to their exact source-native event metadata and immutable merge SHAs",()=>{
+  const snapshot=fixture(), value=manifest();
+  const expected=new Map([
+    [454,["c9109498b324d8028cd1785c03bee93e0ab3dd04ba9b54ba584b3483bc42a5a4","evt-m11-core-rules-sync-wallet-454","2026-12-15T11:04:00Z"]],
+    [457,["5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380","evt-m11-wallet-local-contract-457","2026-12-15T11:15:20Z"]]
+  ]);
+  for (const [number,[sha,eventId,occurredAt]] of expected) {
+    const source=snapshot.pullRequests.find(item=>item.number===number);
+    const record=value.remediations.find(item=>item.pullRequest===number);
+    assert.equal(record.mergeCommitSha,sha);
+    assert.equal(record.eventMetadata.eventId,eventId);
+    assert.equal(record.eventMetadata.occurredAt,occurredAt);
+    assert.equal(source.createdAt,occurredAt);
+    assert.equal(source.mergeCommitSha,sha);
+    assert.equal(source.mergeCommit.committedAt<=CUTOFF,true);
+  }
+  const result=validateAgentEventSnapshot(snapshot,value);
+  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.remediationsApplied,3);
+});
+test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
+  const result=validateAgentEventSnapshot(fixture(),manifest());
+  assert.equal(CUTOFF,"2026-12-15T11:18:21Z");
+  assert.equal(result.ok,true,result.errors.join("\\n"));
+});
+test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
+  const value=manifest({cutoffAt:"2026-12-15T11:18:20Z"});
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("code-enforced historical cutoff")));
+});
+test("rejects a changed event identity for either newly remediated PR",()=>{
+  for (const number of [454,457]) {
+    const value=manifest();
+    value.remediations.find(item=>item.pullRequest===number).eventMetadata.eventId="evt-forged";
+    const result=validateAgentEventSnapshot(fixture(),value);
+    assert.ok(result.errors.some(error=>error.includes("PR #"+number+" remediation metadata does not exactly match")));
+  }
+});
+test("rejects an unallowlisted PR even when its metadata matches a real event",()=>{
+  const value=manifest();
+  value.remediations.push({...value.remediations[1],pullRequest:456,mergeCommitSha:"8".repeat(64)});
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("not allowlisted for this exact historical PR and merge SHA")));
 });
 test("rejects a remediation whose merge SHA is not allowlisted",()=>{
   const value=manifest(); value.remediations[0].mergeCommitSha="f".repeat(64);
