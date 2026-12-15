@@ -721,6 +721,7 @@ test("repository GraphQL snapshot captures source-native author and timestamp fi
   assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
   assert.match(REPOSITORY_QUERY, /comments\(first:100\)/);
   assert.match(REPOSITORY_QUERY, /reviews\(first:100\)/);
+  assert.match(REPOSITORY_QUERY, /reviewThreads\(first:100\)/);
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
@@ -766,9 +767,8 @@ test("captures exact workflow run attempts when task evidence declares runAttemp
   }]);
 });
 
-test("captures paginated conversation comments and reviews through GraphQL and inline comments through bounded REST pages", async () => {
+test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
   const graphCalls = [];
-  const restCalls = [];
   const comments = (kind, page) => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
     databaseId: (page - 1) * 100 + index + 1,
     body: kind + " body", createdAt: "2026-12-14T14:30:00Z", author: { login: "owner" }
@@ -779,37 +779,41 @@ test("captures paginated conversation comments and reviews through GraphQL and i
   }));
   const connection = (nodes, cursor) => ({ nodes, pageInfo: { hasNextPage: true, endCursor: cursor } });
   const issues = [{ number: 1, comments: connection(comments("issue", 1), "issue-next") }];
-  const pullRequests = [{ number: 2, comments: connection(comments("pr", 1), "pr-next"), reviews: connection(reviews(1), "review-next") }];
+  const pullRequests = [{
+    number: 2,
+    comments: connection(comments("pr", 1), "pr-next"),
+    reviews: connection(reviews(1), "review-next"),
+    reviewThreads: {
+      nodes: [{ id: "thread-node-1", comments: connection(comments("inline", 1), "inline-next") }],
+      pageInfo: { hasNextPage: false, endCursor: null }
+    }
+  }];
   const graphql = async (query, variables) => {
     graphCalls.push({ query, variables });
     assert.match(query, /page0: issue\(number:1\)/);
     assert.match(query, /page1: pullRequest\(number:2\)/);
     assert.match(query, /page2: pullRequest\(number:2\)/);
+    assert.match(query, /page3: thread\(id:\$threadId3\)/);
     return { repository: {
       page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
       page1: { comments: { nodes: comments("pr", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
-      page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } }
+      page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } },
+      page3: { comments: { nodes: comments("inline", 2), pageInfo: { hasNextPage: false, endCursor: null } } }
     } };
   };
-  const inlinePage = page => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
-    id: (page - 1) * 100 + index + 1, body: "inline body",
-    created_at: "2026-12-14T14:30:00Z", user: { login: "owner" }
-  }));
-  const rest = { pulls: { listReviewComments: async args => {
-    restCalls.push(args.page);
-    return { data: inlinePage(args.page) };
-  } } };
-  const records = await captureCommentReviewRecords(graphql, rest, "owner", "repo", issues, pullRequests);
+  const records = await captureCommentReviewRecords(graphql, "owner", "repo", issues, pullRequests);
   assert.equal(records.length, 404);
   assert.equal(graphCalls.length, 1);
   assert.equal(graphCalls[0].variables.cursor0, "issue-next");
   assert.equal(graphCalls[0].variables.cursor1, "pr-next");
   assert.equal(graphCalls[0].variables.cursor2, "review-next");
-  assert.deepEqual(restCalls, [1, 2]);
+  assert.equal(graphCalls[0].variables.cursor3, "inline-next");
+  assert.equal(graphCalls[0].variables.threadId3, "thread-node-1");
   const submitted = records.find(record => record.kind === "pull_request_review");
   assert.equal(submitted.id, 1);
   assert.equal(submitted.submittedAt, "2026-12-14T14:30:00Z");
   assert.equal(submitted.parentNumber, 2);
+  assert.equal(records.filter(record => record.kind === "pull_request_review_comment").length, 101);
 });
 
 test("captures PR commits, merge commit, author classification, timestamps, and linked workflow runs", async () => {
@@ -856,7 +860,8 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     reviewDecision: "APPROVED",
     closingIssuesReferences: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
     comments: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
-    reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+    reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+    reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   };
   const graphql = async (query, variables = {}) => {
     if (query.includes("pr0: pullRequest(number:2)")) {
