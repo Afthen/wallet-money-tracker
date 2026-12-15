@@ -131,6 +131,26 @@ test("accepts full SHA-256 repository object identifiers for base, head, and che
   assert.deepEqual(validateTaskGraph([issue],context),[]);
 });
 
+test("accepts optional exact workflow name and run attempt fields in integration check evidence",()=>{
+  const head="b".repeat(64);
+  const issue=candidate(1020,1820,"feature/workflow-attempt",head);
+  const value=metadataFromIssue(issue);
+  value.integration.checks[0].workflowName="Agent task graph audit after PR checks";
+  value.integration.checks[0].runAttempt=2;
+  replaceMetadata(issue,value);
+  const context=integrationContext([pull(1820,"feature/workflow-attempt",head)]);
+  assert.deepEqual(validateTaskGraph([issue],context),[]);
+  const invalid=metadataFromIssue(issue);
+  invalid.integration.checks[0].runAttempt=0;
+  replaceMetadata(issue,invalid);
+  assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
+  const invalidName=metadataFromIssue(issue);
+  invalidName.integration.checks[0].runAttempt=2;
+  invalidName.integration.checks[0].workflowName="  ";
+  replaceMetadata(issue,invalidName);
+  assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
+});
+
 test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
   const head="b".repeat(40);
   const missingCheck=candidate(1006,1806,"feature/checks",head,{checks:[]});

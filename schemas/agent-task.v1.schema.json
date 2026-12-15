@@ -203,6 +203,14 @@
               "runId": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "workflowName": {
+                "type": "string",
+                "minLength": 1
+              },
+              "runAttempt": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }
