@@ -176,8 +176,6 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
   const ids = new Set();
   const headShaByRunId = new Map();
   const requestedAttempts = new Map();
-  const checkRunIds = new Set();
-  const metrics = cacheMetrics || { workflowRunHits: 0, workflowRunMisses: 0 };
   const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
   const rememberRun = (runId, headSha) => {
     if (!Number.isInteger(runId) || runId < 1) return;
@@ -197,8 +195,7 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
     if (!Array.isArray(checks)) continue;
     for (const check of checks) {
       if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
-      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headRefOid));
-      checkRunIds.add(check.runId);
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
       if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
         if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
         requestedAttempts.get(check.runId).add(check.runAttempt);
@@ -242,22 +239,7 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
   }
 
   const runsById = new Map();
-  for (const id of ids) {
-    const cached = getWorkflowRun(
-      evidenceCache, id, headShaByRunId.get(id) || null,
-      [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
-    );
-    if (cached) {
-      runsById.set(id, cached);
-      metrics.workflowRunHits = (metrics.workflowRunHits || 0) + 1;
-    } else {
-      metrics.workflowRunMisses = (metrics.workflowRunMisses || 0) + 1;
-    }
-  }
-  const headShas = [...new Set([...ids]
-    .filter(id => !runsById.has(id))
-    .map(id => headShaByRunId.get(id))
-    .filter(isHexSha))].sort();
+  const headShas = [...new Set(headShaByRunId.values())].sort();
   for (const headSha of headShas) {
     let page = 1;
     while (true) {
