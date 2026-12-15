@@ -12,7 +12,7 @@ const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_START = "<!-- agent-event:v1 -->";
 const EVENT_END = "<!-- /agent-event:v1 -->";
 const EFFECTIVE_PR_NUMBER = 380;
-const TRAILER_EFFECTIVE_PR_NUMBER = 400;
+const TRAILER_EFFECTIVE_PR_NUMBER = 437;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
 
