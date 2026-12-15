@@ -96,7 +96,7 @@ jobs:
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           mkdir -p "$IDEMPOTENCY_DIR"
-          node -e 'const fs=require("node:fs");const p=process.env.IDEMPOTENCY_DIR+"/dispatch.json";fs.writeFileSync(p,JSON.stringify({issueId:process.env.ISSUE_ID||null,issueUpdatedAt:process.env.ISSUE_UPDATED_AT||null,runId:process.env.RUN_ID,runAttempt:Number(process.env.RUN_ATTEMPT),recordedAt:new Date().toISOString()})+"\\n");'
+          node -e 'const fs=require("node:fs");const p=process.env.IDEMPOTENCY_DIR+"/dispatch.json";fs.writeFileSync(p,JSON.stringify({issueId:process.env.ISSUE_ID||null,issueUpdatedAt:process.env.ISSUE_UPDATED_AT||null,runId:process.env.RUN_ID,runAttempt:Number(process.env.RUN_ATTEMPT),recordedAt:new Date().toISOString()})+"\n");'
 
       - name: Skip an already processed issue revision
         if: steps.idempotency.outputs.cache-hit == 'true'
