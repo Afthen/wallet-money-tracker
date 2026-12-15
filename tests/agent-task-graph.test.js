@@ -494,7 +494,7 @@ test("distinguishes logical check labels from explicit workflow names", () => {
   let result = validateAgentEventSnapshot(snapshot);
   assert.equal(result.ok, true, result.errors.join("\\n"));
 
-  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\\n          "workflowName": "Wrong workflow",');
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\n          "workflowName": "Wrong workflow",');
   result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error => error.includes("has a different workflow name")));
 });
