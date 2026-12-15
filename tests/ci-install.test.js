@@ -67,7 +67,9 @@ test("CI and Pages workflows use exact checkout and preserve the Pages manifest 
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const deployment = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "deploy-pages.yml"), "utf8");
   assert.ok(regression.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
-  assert.ok(regression.includes('git checkout --detach "$GITHUB_SHA"'));
+  assert.ok(regression.includes("ref: ${{ github.sha }}"));
+  assert.equal(regression.includes("refs/pull/{0}/merge"), false);
+  assert.equal(regression.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(regression.includes("'package-lock.json'"));
   assert.ok(regression.includes("run: npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\\.sh/);
