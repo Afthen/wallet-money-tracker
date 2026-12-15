@@ -228,7 +228,7 @@ const {
   validateAgentEventSnapshot,
   parseCommitTrailers
 } = require("../scripts/agent-event-audit");
-const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+const { renderEventMetadata, validateEventMetadata } = require("../scripts/agent-event-metadata");
 
 const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const ACTIVATION_HEAD = "a".repeat(64);
@@ -362,6 +362,83 @@ test("accepts source-native issue/PR events, intermediate commits, and correlate
   assert.equal(result.commitsChecked, 1);
   assert.equal(result.workflowChecksChecked, 1);
   assert.equal(result.workflowRunsChecked, 1);
+});
+
+test("issue-body edits preserve the source-native creation event timestamp", () => {
+  const snapshot = baseSnapshot();
+  const createdAt = snapshot.issues[0].createdAt;
+  const editedAt = "2026-12-14T14:40:00Z";
+  snapshot.issues[0].updatedAt = editedAt;
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" +
+    eventBlock({ occurredAt: editedAt }) + "\n" + taskBlock();
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error =>
+    error.includes("issue #381 occurredAt does not match its source-native createdAt timestamp")
+  ));
+  assert.notEqual(createdAt, editedAt);
+});
+
+test("event runId accepts null or decimal strings but rejects JSON numbers", () => {
+  const metadata = {
+    taskId: "task-381",
+    executionId: "exec-381",
+    eventId: "evt-run-id-type",
+    occurredAt: "2026-12-14T14:30:00Z",
+    runId: null
+  };
+  assert.equal(validateEventMetadata(metadata), metadata);
+  assert.equal(validateEventMetadata({ ...metadata, runId: "123" }).runId, "123");
+  assert.throws(
+    () => validateEventMetadata({ ...metadata, runId: 123 }),
+    /runId has an invalid format/
+  );
+});
+
+test("a merge commit is a PR event mirror only when every metadata field matches", () => {
+  const metadata = {
+    taskId: "task-381",
+    executionId: "exec-381",
+    eventId: "evt-pr-381",
+    occurredAt: "2026-12-14T14:30:00Z",
+    runId: null,
+    recordedAt: "2026-12-14T14:30:01Z"
+  };
+  const message = [
+    "merge: preserve exact PR event provenance",
+    "",
+    "Task-Id: " + metadata.taskId,
+    "Execution-Id: " + metadata.executionId,
+    "Event-Id: " + metadata.eventId,
+    "Occurred-At: " + metadata.occurredAt,
+    "Recorded-At: " + metadata.recordedAt
+  ].join("\n");
+  const commit = {
+    sha: MERGE_SHA,
+    committedAt: "2026-12-14T14:35:00Z",
+    message
+  };
+  const seen = new Map([[metadata.eventId, { source: "PR #381", metadata }]]);
+  const errors = [];
+  const parsed = require("../scripts/agent-event-audit").validateCommitMetadata(
+    commit, "PR #381 merge commit", seen, errors, true, "PR #381"
+  );
+  assert.deepEqual(errors, []);
+  assert.deepEqual(parsed, metadata);
+
+  const mismatched = {
+    ...commit,
+    message: message.replace("Execution-Id: exec-381", "Execution-Id: exec-other")
+  };
+  const mismatchErrors = [];
+  require("../scripts/agent-event-audit").validateCommitMetadata(
+    mismatched,
+    "PR #381 merge commit",
+    new Map([[metadata.eventId, { source: "PR #381", metadata }]]),
+    mismatchErrors,
+    true,
+    "PR #381"
+  );
+  assert.ok(mismatchErrors.some(error => error.includes("duplicates eventId evt-pr-381")));
 });
 
 test("grandfathers workflow evidence created before M-11 activation", () => {
