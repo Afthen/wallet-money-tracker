@@ -1523,8 +1523,10 @@ test("repository-wide audits coalesce duplicate events and isolate immutable cac
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}"));
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-${{ github.run_id }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-${{ github.run_id }}"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{ (github.event_name == 'pull_request'"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{ (github.event_name == 'pull_request'"));
+  assert.ok(taskGraph.includes("&& 'pr' || 'repo'"));
+  assert.ok(branchLifecycle.includes("&& 'pr' || 'repo'"));
 });
