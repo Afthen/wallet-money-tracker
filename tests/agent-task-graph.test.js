@@ -1413,3 +1413,73 @@ test("wraps REST workflow-run calls with the same bounded retry policy", async (
   );
   assert.equal(reserveCalls, 1);
 });
+
+
+(() => {
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { validateAgentEventSnapshot } = require("../scripts/agent-event-audit");
+const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
+const TRAILER_ACTIVATION_SHA = "a".repeat(64);
+const TARGET_MERGE_SHA = "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c";
+const TARGET_HEAD_SHA = "b".repeat(64);
+const CUTOFF = "2026-12-15T08:41:27Z";
+const targetMetadata = { taskId:"issue-442", executionId:"exec-api-budget-442-pr-open", eventId:"evt-pr-api-budget-442-open", occurredAt:"2026-12-15T07:57:57Z", runId:null };
+function eventBody(metadata) { return "<!-- authored-by:assistant -->\n" + renderEventMetadata(metadata); }
+function trailerMessage(m) {
+  return ["merge: activate commit trailer enforcement", "", "Task-Id: "+m.taskId, "Execution-Id: "+m.executionId, "Event-Id: "+m.eventId, "Occurred-At: "+m.occurredAt].join("\n");
+}
+function pr(number, metadata, values={}) {
+  const createdAt=metadata.occurredAt, headSha=values.headSha || (number===437 ? TRAILER_ACTIVATION_SHA : TARGET_HEAD_SHA);
+  return {number,title:"PR #"+number,state:"closed",createdAt,updatedAt:values.mergedAt||createdAt,authorLogin:"owner",body:eventBody(metadata),headSha,headRef:"feature/"+number,mergedAt:values.mergedAt,mergeCommitSha:values.mergeCommitSha,mergeCommit:{sha:values.mergeCommitSha,committedAt:values.committedAt,message:values.mergeMessage},commits:[{sha:headSha,message:"implementation commit without optional trailers",committedAt:values.headCommittedAt||createdAt,authoredAt:values.headCommittedAt||createdAt,authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}]};
+}
+function fixture() {
+  const activation={number:380,title:"M-11 source event activation",state:"closed",createdAt:"2026-12-14T14:00:54Z",updatedAt:EFFECTIVE_AT,authorLogin:"owner",body:"<!-- authored-by:assistant -->",headSha:"c".repeat(64),mergedAt:EFFECTIVE_AT,mergeCommitSha:"d".repeat(64),mergeCommit:{sha:"d".repeat(64),committedAt:"2026-12-14T14:24:31Z",message:"initial activation"},commits:[]};
+  const trailerPr={taskId:"issue-437",executionId:"exec-437-pr",eventId:"evt-437-pr",occurredAt:"2026-12-14T14:41:00Z",runId:null};
+  const trailerMerge={taskId:"issue-437",executionId:"exec-437-merge",eventId:"evt-437-merge",occurredAt:"2026-12-14T14:42:01Z",runId:null};
+  const trailer=pr(437,trailerPr,{mergedAt:"2026-12-14T14:42:03Z",mergeCommitSha:"e".repeat(64),committedAt:"2026-12-14T14:42:02Z",mergeMessage:trailerMessage(trailerMerge),headCommittedAt:"2026-12-14T14:41:30Z"});
+  const target=pr(445,targetMetadata,{mergedAt:"2026-12-15T08:41:26Z",mergeCommitSha:TARGET_MERGE_SHA,committedAt:"2026-12-15T08:41:26Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T08:00:00Z"});
+  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:TARGET_MERGE_SHA,issues:[],pullRequests:[activation,trailer,target],comments:[],workflowRuns:[]};
+}
+function manifest(overrides={}) {
+  return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:[{pullRequest:445,mergeCommitSha:TARGET_MERGE_SHA,reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{...targetMetadata}}],...overrides};
+}
+test("accepts an exact history-preserving remediation bound to the PR event record",()=>{
+  const result=validateAgentEventSnapshot(fixture(),manifest());
+  assert.equal(result.ok,true,result.errors.join("\n"));
+  assert.equal(result.remediationsApplied,1);
+});
+test("rejects a remediation whose merge SHA is not allowlisted",()=>{
+  const value=manifest(); value.remediations[0].mergeCommitSha="f".repeat(64);
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("not allowlisted for this exact historical PR and merge SHA")));
+});
+test("rejects remediation metadata that differs from the PR event metadata",()=>{
+  const value=manifest(); value.remediations[0].eventMetadata.eventId="evt-forged";
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("does not exactly match")));
+});
+test("rejects duplicate remediation entries for the same PR",()=>{
+  const value=manifest(); value.remediations.push({...value.remediations[0]});
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("duplicates PR #445")));
+});
+test("does not let a remediation excuse partial merge trailers",()=>{
+  const snapshot=fixture(); snapshot.pullRequests[2].mergeCommit.message+="\n\nTask-Id: issue-442";
+  const result=validateAgentEventSnapshot(snapshot,manifest());
+  assert.ok(result.errors.some(error=>error.includes("must not use a missing-trailer remediation")));
+  assert.ok(result.errors.some(error=>error.includes("incomplete commit trailers")));
+});
+test("rejects a changed remediation cutoff",()=>{
+  const value=manifest({cutoffAt:"2026-12-15T08:41:28Z"});
+  const result=validateAgentEventSnapshot(fixture(),value);
+  assert.ok(result.errors.some(error=>error.includes("code-enforced historical cutoff")));
+});
+test("does not exempt an unlisted post-activation merge commit",()=>{
+  const snapshot=fixture();
+  snapshot.pullRequests.push(pr(446,{taskId:"issue-446",executionId:"exec-446-pr",eventId:"evt-446-pr",occurredAt:"2026-12-15T08:42:00Z",runId:null},{mergedAt:"2026-12-15T08:43:00Z",mergeCommitSha:"9".repeat(64),committedAt:"2026-12-15T08:42:59Z",mergeMessage:"unlisted merge without trailers",headCommittedAt:"2026-12-15T08:42:30Z"}));
+  const result=validateAgentEventSnapshot(snapshot,manifest());
+  assert.ok(result.errors.some(error=>error.includes("PR #446 merge commit")&&error.includes("missing required")));
+});
+})();

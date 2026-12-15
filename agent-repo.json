@@ -204,8 +204,7 @@
       "tests/deploy-pages-workflow.test.js",
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
-      "tests/agentic-responsibility-contract.test.js",
-      "tests/agent-event-remediation.test.js"
+      "tests/agentic-responsibility-contract.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
