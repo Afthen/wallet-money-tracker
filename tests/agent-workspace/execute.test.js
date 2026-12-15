@@ -571,6 +571,7 @@ test("shared character validators enforce canonical ASCII and POSIX boundaries",
   assert.equal(isSha256Digest("f".repeat(64)), true);
   assert.equal(isSha256Digest("F".repeat(64)), false);
   assert.equal(isPosixRelativePath("artifacts/report.json"), true);
+  assert.equal(isPosixRelativePath("a/\u0085b"), false);
   for (const value of ["", "/absolute", "../escape", "a//b", "a/./b", "a/../b", "a\\\\b", "a:\\b", "a/\u0001"]) {
     assert.equal(isPosixRelativePath(value), false, JSON.stringify(value));
   }
@@ -601,6 +602,7 @@ test("browser inspector validates scenario names and redacts URLs without regex 
   assert.throws(() => validateScenario({ ...scenario, name: "bad name" }), /safe name/);
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "navigate", path: "/%2e%2e/escape" }] }), /same-origin absolute path/);
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "click", selector: "button\n" }] }), /bounded selector/);
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "click", selector: "button\u0085" }] }), /bounded selector/);
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "press", selector: "#submit", key: "Arrow Up" }] }), /key vocabulary/);
   assert.equal(
     safeMessage("failed https://user:secret@example.test/a?token=private#fragment"),
