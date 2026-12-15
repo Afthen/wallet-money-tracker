@@ -84,7 +84,7 @@ function buildBranchLifecycleReport(snapshot) {
     if (issue.state === "closed") {
       if (!historicalIssuesByBranch.has(branchName)) historicalIssuesByBranch.set(branchName, []);
       historicalIssuesByBranch.get(branchName).push(issue.number);
-    } else {
+    } else if (["active", "ready", "blocked"].includes(metadata.readiness)) {
       if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
       ownersByBranch.get(branchName).push(issue.number);
     }
