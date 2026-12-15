@@ -1504,7 +1504,7 @@ test("binds both newly remediated PRs to their exact source-native event metadat
   }
   const result=validateAgentEventSnapshot(snapshot,value);
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,3);
+  assert.equal(result.remediationsApplied,4);
 });
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
