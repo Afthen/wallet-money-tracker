@@ -185,85 +185,95 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     throw new TypeError("A REST Actions client with listWorkflowRunsForRepo is required to capture workflow runs.");
   }
   const ids = new Set();
+  const headShaByRunId = new Map();
   const requestedAttempts = new Map();
+  const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
+  const rememberRun = (runId, headSha) => {
+    if (!Number.isInteger(runId) || runId < 1) return;
+    ids.add(runId);
+    if (typeof headSha === "string" && /^[a-f0-9]{40,64}$/i.test(headSha)) {
+      const existing = headShaByRunId.get(runId);
+      if (!existing || existing === headSha) headShaByRunId.set(runId, headSha);
+    }
+  };
   for (const issue of issues) {
     const parsed = parseTaskMetadata(issue.body);
-    const checks = parsed.metadata && parsed.metadata.integration && parsed.metadata.integration.checks;
+    const metadata = parsed.metadata;
+    const checks = metadata && metadata.integration && metadata.integration.checks;
+    const associatedPr = metadata && metadata.integration
+      ? prByNumber.get(metadata.integration.pullRequest)
+      : null;
     if (!Array.isArray(checks)) continue;
     for (const check of checks) {
-      if (check && Number.isInteger(check.runId) && check.runId > 0) {
-        ids.add(check.runId);
-        if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
-          if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
-          requestedAttempts.get(check.runId).add(check.runAttempt);
-        }
+      if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
+        if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
+        requestedAttempts.get(check.runId).add(check.runAttempt);
       }
     }
   }
-  for (const record of [...issues, ...pullRequests]) {
-    const body = typeof record.body === "string" ? record.body : "";
-    if (body.includes("<!-- agent-event:v1 -->")) {
-      try {
-        const event = parseEventMetadata(body);
-        if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) ids.add(Number(event.runId));
-      } catch {}
-    }
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration
+          ? prByNumber.get(parsed.metadata.integration.pullRequest)
+          : null;
+        rememberRun(Number(event.runId), associatedPr && associatedPr.headSha);
+      }
+    } catch {}
   }
-  const addRunIdFromMessage = message => {
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) rememberRun(Number(event.runId), pr.headSha);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
     const match = typeof message === "string" ? /^Run-Id:\s*([0-9]+)\s*$/im.exec(message) : null;
-    if (match) ids.add(Number(match[1]));
+    if (match) rememberRun(Number(match[1]), headSha);
   };
-  for (const commits of commitsByNumber.values()) for (const commit of commits) addRunIdFromMessage(commit.message);
-  for (const commit of mergeCommitsByNumber.values()) if (commit && !commit.unavailable) addRunIdFromMessage(commit.message);
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
 
   const runsById = new Map();
-  let listError = null;
-  if (ids.size > 0) {
-    try {
-      const activation = pullRequests.find(pr => pr.number === 380);
-      const startAt = activation && activation.mergedAt ? new Date(activation.mergedAt) : null;
-      const endAt = new Date();
-      const createdWindows = [];
-      if (startAt && Number.isFinite(startAt.getTime())) {
-        const cursor = new Date(startAt);
-        while (cursor <= endAt) {
-          const windowEnd = new Date(Math.min(cursor.getTime() + 60 * 60 * 1000 - 1000, endAt.getTime()));
-          createdWindows.push(cursor.toISOString() + ".." + windowEnd.toISOString());
-          cursor.setTime(cursor.getTime() + 60 * 60 * 1000);
-        }
-      } else {
-        createdWindows.push(null);
+  const headShas = [...new Set(headShaByRunId.values())].sort();
+  for (const headSha of headShas) {
+    let page = 1;
+    while (true) {
+      const response = await rest.actions.listWorkflowRunsForRepo({ owner, repo, head_sha: headSha, per_page: 100, page });
+      const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
+        ? response.data.workflow_runs
+        : null;
+      if (!pageRuns) throw new Error("workflow-run list response was incomplete for head SHA " + headSha);
+      for (const run of pageRuns) {
+        if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
       }
-      for (const createdRange of createdWindows) {
-        let page = 1;
-        while (runsById.size < ids.size) {
-          const args = { owner, repo, per_page: 100, page };
-          if (createdRange) args.created = createdRange;
-          const response = await rest.actions.listWorkflowRunsForRepo(args);
-          const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
-            ? response.data.workflow_runs
-            : null;
-          if (!pageRuns) throw new Error("workflow-run list response was incomplete");
-          for (const run of pageRuns) {
-            if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
-          }
-          if (runsById.size >= ids.size || pageRuns.length < 100) break;
-          page += 1;
-          if (page > 10) throw new Error("daily workflow-run inventory exceeded 10 pages");
-        }
-        if (runsById.size >= ids.size) break;
-      }
-    } catch (error) {
-      listError = String(error && error.message ? error.message : error);
+      const headRunIds = [...ids].filter(id => headShaByRunId.get(id) === headSha);
+      if (headRunIds.every(id => runsById.has(id)) || pageRuns.length < 100) break;
+      page += 1;
+      if (page > 10) throw new Error("workflow-run inventory for head SHA " + headSha + " exceeded 10 pages");
     }
   }
 
   const runs = [];
-  const earliestPostActivationRunId = runsById.size ? Math.min(...runsById.keys()) : null;
+  const earliestKnownRunId = runsById.size ? Math.min(...runsById.keys()) : null;
   for (const id of [...ids].sort((a, b) => a - b)) {
     try {
       let run = runsById.get(id);
-      if (!run && earliestPostActivationRunId !== null && id < earliestPostActivationRunId) {
+      if (!run && earliestKnownRunId !== null && id < earliestKnownRunId) {
         runs.push({ id, legacy: true, preActivation: true });
         continue;
       }
@@ -271,9 +281,7 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
         const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
         run = response && response.data;
       }
-      if (!run || Number(run.id) !== id) {
-        throw new Error(listError || "workflow run was not found in the paginated repository inventory");
-      }
+      if (!run || Number(run.id) !== id) throw new Error("workflow run was not found in the per-head repository inventory");
       const attempts = [];
       for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
         if (typeof rest.actions.getWorkflowRunAttempt !== "function") throw new TypeError("A REST Actions client with getWorkflowRunAttempt is required for explicit runAttempt evidence.");
