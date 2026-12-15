@@ -343,7 +343,7 @@ function buildWorkflowRunsQuery(headShas) {
   ].join("\n");
 }
 
-async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null) {
+async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null, rateLimits = []) {
   // Compatibility for focused REST-adapter unit tests. Production snapshots use
   // the GraphQL check-suite index, avoiding one REST inventory request per SHA.
   if (typeof graphqlOrRest !== "function") {
@@ -432,6 +432,7 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
       const data = response && response.data ? response.data : response;
       const repository = data && data.repository;
       if (!repository) throw new Error("GraphQL workflow check-suite inventory was incomplete.");
+      if (data.rateLimit) rateLimits.push(data.rateLimit);
       const nextPending = [];
       const nextCursors = new Map();
       pending.forEach((sha, index) => {
@@ -891,7 +892,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   })).sort((a, b) => a.number - b.number);
 
   const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
-  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest);
+  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits);
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
