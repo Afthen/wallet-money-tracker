@@ -1678,10 +1678,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));
     assert.ok(core.includes('sourceSha: validatorSha'));
-    const expectedSubject = item.caller === '.github/workflows/agent-task-graph.yml'
-      ? 'subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'
-      : 'subjectSha: context.payload.pull_request?.head?.sha || context.sha';
-    assert.ok(core.includes(expectedSubject));
+    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.sha'));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
     assert.equal(core.includes('contents: write'), false);
