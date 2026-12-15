@@ -17,7 +17,7 @@ const REPOSITORY_QUERY = [
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -358,6 +358,15 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     if (!pullsDone) {
       const connection = repository.pullRequests;
       if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) throw new Error("GraphQL pull-request connection was incomplete.");
+      for (const pr of connection.nodes) {
+        const closing = pr && pr.closingIssuesReferences;
+        if (!closing || !Array.isArray(closing.nodes) || !closing.pageInfo) {
+          throw new Error("GraphQL closing-issue relationship data was incomplete for PR #" + (pr && pr.number) + ".");
+        }
+        if (closing.pageInfo.hasNextPage) {
+          throw new Error("GraphQL closing-issue relationships exceed the bounded page for PR #" + pr.number + "; refusing an incomplete snapshot.");
+        }
+      }
       pullRequests.push(...connection.nodes);
       if (connection.pageInfo.hasNextPage) {
         if (!connection.pageInfo.endCursor) throw new Error("GraphQL pull-request pagination omitted its end cursor.");
@@ -480,7 +489,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
       baseRef: pr.baseRefName,
       baseSha: pr.baseRefOid,
       mergedAt: pr.mergedAt || null,
-      mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,
+      mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,\n      closingIssueNumbers: pr.closingIssuesReferences.nodes.map(issue => issue.number),
       eventTracked: eventTracked.has(pr.number),
       mergeCommit: mergeCommitsByNumber.has(pr.number) ? mergeCommitsByNumber.get(pr.number) : null,
       commits: commitsByNumber.get(pr.number) || [],
@@ -553,7 +562,7 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
   const pullRequests = snapshot.pullRequests.map(pr => {
     const body = pr.body || "";
     const supersededByPrNumbers = scanIssueReferences(body, "superseded by");
-    const linkedIssueNumbers = scanIssueReferences(body).filter(number => validIssueNumbers.has(number));
+    const linkedIssueNumbers = [...new Set([...(pr.closingIssueNumbers || []), ...scanIssueReferences(body).filter(number => validIssueNumbers.has(number))])].sort((a, b) => a - b);
     return {
       number: pr.number,
       state: pr.state,
