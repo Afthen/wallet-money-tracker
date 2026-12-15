@@ -17,7 +17,7 @@ const REPOSITORY_QUERY = [
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid message authoredDate committedDate author { user { login } } committer { user { login } } parents(first:2) { nodes { oid } } } commits(first:20) { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } } mergeable reviewDecision }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -111,6 +111,24 @@ function buildDetailsQuery(numbers) {
     "      number",
     "      files(first:100) { nodes { path } pageInfo { hasNextPage endCursor } }",
     "      reviewThreads(first:100) { nodes { isResolved } pageInfo { hasNextPage endCursor } }",
+    "    }"
+  ].join("\n")).join("\n");
+  return [
+    "query($owner:String!,$repo:String!) {",
+    "  repository(owner:$owner,name:$repo) {",
+    fields,
+    "  }",
+    "  rateLimit { remaining resetAt cost }",
+    "}"
+  ].join("\n");
+}
+
+function buildEventCommitsQuery(numbers) {
+  const fields = numbers.map((number, index) => [
+    "    pr" + index + ": pullRequest(number:" + number + ") {",
+    "      number",
+    "      commits(first:100) { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } }",
+    "      mergeCommit { oid message authoredDate committedDate author { user { login } } committer { user { login } } parents(first:2) { nodes { oid } } }",
     "    }"
   ].join("\n")).join("\n");
   return [
@@ -369,34 +387,36 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
       ? commit.parents.nodes.map(parent => ({ sha: parent.oid }))
       : []
   });
-  for (const number of [...eventTracked].sort((a, b) => a - b)) {
-    const pr = pullRequests.find(item => item.number === number);
-    if (!pr) continue;
-    const commitConnection = pr.commits;
-    if (!commitConnection || !Array.isArray(commitConnection.nodes) || !commitConnection.pageInfo) {
-      throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
-    }
-    const graphCommits = commitConnection.nodes.map(item => normalizeGraphqlCommit(item && item.commit));
-    if (commitConnection.pageInfo.hasNextPage) {
-      if (!rest) throw new Error("PR #" + number + " has more than 20 commits and REST fallback is unavailable.");
-      commitsByNumber.set(number, await listPullRequestCommits(rest, owner, repo, number));
-    } else {
-      commitsByNumber.set(number, graphCommits);
-    }
-    const mergeCommit = pr.mergeCommit;
-    const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
-    if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
-      mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
-    } else if (mergeSha && rest && rest.repos && typeof rest.repos.getCommit === "function") {
-      try {
-        const response = await rest.repos.getCommit({ owner, repo, ref: mergeSha });
-        mergeCommitsByNumber.set(number, normalizeCommitRecord(response && response.data));
-      } catch (error) {
-        mergeCommitsByNumber.set(number, { sha: mergeSha, unavailable: true, error: String(error && error.message ? error.message : error) });
+  const eventNumbers = [...eventTracked].sort((a, b) => a - b);
+  for (let offset = 0; offset < eventNumbers.length; offset += 10) {
+    const chunk = eventNumbers.slice(offset, offset + 10);
+    const eventData = await graphql(buildEventCommitsQuery(chunk), { owner, repo });
+    const eventRepository = eventData && eventData.repository;
+    if (!eventRepository) throw new Error("GraphQL event-commit inventory was incomplete.");
+    if (eventData.rateLimit) rateLimits.push(eventData.rateLimit);
+    chunk.forEach((number, index) => {
+      const detail = eventRepository["pr" + index];
+      if (!detail || detail.number !== number) throw new Error("GraphQL event-commit details missing for PR #" + number + ".");
+      const connection = detail.commits;
+      if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
+      const graphCommits = connection.nodes.map(item => normalizeGraphqlCommit(item && item.commit));
+      if (connection.pageInfo.hasNextPage) {
+        if (!rest) throw new Error("PR #" + number + " has more than 100 commits and REST fallback is unavailable.");
+        commitsByNumber.set(number, listPullRequestCommits(rest, owner, repo, number));
+      } else {
+        commitsByNumber.set(number, graphCommits);
       }
-    } else {
-      mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete and REST fallback was unavailable." } : null);
-    }
+      const mergeCommit = detail.mergeCommit;
+      const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
+      if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
+        mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
+      } else {
+        mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete." } : null);
+      }
+    });
+  }
+  for (const [number, commits] of commitsByNumber) {
+    if (commits && typeof commits.then === "function") commitsByNumber.set(number, await commits);
   }
 
   const normalizedIssues = issues.map(issue => ({
@@ -530,6 +550,7 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
 module.exports = {
   REPOSITORY_QUERY,
   buildDetailsQuery,
+  buildEventCommitsQuery,
   parseTaskMetadata,
   trackedPullRequestNumbers,
   captureRepositorySnapshot,
