@@ -1,7 +1,5 @@
 # Level 1 GitHub Actions workspace
 
-The governing responsibility split is documented in [the Level 1 agent/system responsibility matrix](agentic-responsibility-matrix.md): agents own judgment and creative problem-solving; deterministic infrastructure owns repeatable procedures, bookkeeping, validation and enforcement.
-
 The workspace is an API-addressable, disposable development computer. A versioned request causes a fresh hosted runner to check out an exact source commit (40-character SHA-1 or 64-character SHA-256), apply a bounded source-file patch, run repository-defined commands, and return a patch plus bounded logs and approved evidence. The orchestration layer retrieves the artifact, inspects it, and submits the accepted patch through the normal branch/PR path.
 
 ## API dispatch without a workflow-dispatch endpoint
