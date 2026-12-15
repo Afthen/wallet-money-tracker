@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright");
 const { startDevServer } = require("../dev-server");
-const { hasAsciiControlCharacters, isLowercaseSlug, isPressKey } = require("../structured-text");
+const { hasAsciiControlCharacters, isLowercaseSlug, isPressKey, isPosixRelativePath } = require("../structured-text");
 
 const MAX_SCENARIO_BYTES = 16 * 1024;
 const MAX_ACTIONS = 25;
@@ -64,10 +64,11 @@ function validateScenario(scenario) {
     }
     if (action.type === "navigate") {
       const decodedPath = decodePath(action.path);
+      const relativePath = decodedPath === null ? null : decodedPath.slice(1);
       if (typeof action.path !== "string" || decodedPath === null || !action.path.startsWith("/") ||
-          action.path.startsWith("//") || action.path.includes("\\") ||
-          action.path.includes("?") || action.path.includes("#") ||
-          decodedPath.split("/").some(part => part === "." || part === "..")) {
+          action.path.startsWith("//") || action.path.includes("?") || action.path.includes("#") ||
+          decodedPath.includes("?") || decodedPath.includes("#") ||
+          !(relativePath === "" || isPosixRelativePath(relativePath, 1024))) {
         throw new Error("Navigation must use a same-origin absolute path without traversal, query, or fragment.");
       }
     }
