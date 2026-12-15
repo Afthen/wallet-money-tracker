@@ -481,7 +481,7 @@ test("correlates a recorded run attempt instead of confusing later reruns", () =
     pullRequests: [381]
   }];
   let result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
 
   snapshot.workflowRuns[0].attempts[0].conclusion = "failure";
   result = validateAgentEventSnapshot(snapshot);
@@ -492,9 +492,9 @@ test("distinguishes logical check labels from explicit workflow names", () => {
   const snapshot = baseSnapshot();
   snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Regression tests"', '"name": "Post-merge regression tests"');
   let result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
 
-  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\\n          "workflowName": "Wrong workflow",');
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\n          "workflowName": "Wrong workflow",');
   result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error => error.includes("has a different workflow name")));
 });
@@ -536,39 +536,39 @@ test("resolves non-null event runId to its source workflow run and time window",
   const snapshot = baseSnapshot();
   snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
   snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
-  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\n" + eventBlock({
     eventId: "evt-pr-381",
     occurredAt: "2026-12-14T14:29:50Z",
     recordedAt: "2026-12-14T14:29:51Z"
   });
   snapshot.issues[0].createdAt = "2026-12-14T14:30:05Z";
   snapshot.issues[0].updatedAt = "2026-12-14T14:30:06Z";
-  snapshot.issues[0].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" + eventBlock({
     occurredAt: "2026-12-14T14:30:05Z",
     recordedAt: "2026-12-14T14:30:06Z",
     runId: "123"
-  }) + "\\n" + taskBlock();
+  }) + "\n" + taskBlock();
   snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:00Z";
   snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.eventRunIdsChecked, 1);
 });
 
 
 test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
   const issue = wrapped(metadata(803, null, []));
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
-  issue.body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + issue.body;
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
+  issue.body = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```\n" + issue.body;
   assert.equal(metadataFromIssue(issue).issue, 803);
 });
 
 test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
   const snapshot = baseSnapshot();
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\\n<!-- /agent-event:v1 -->" }] });
-  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + snapshot.issues[0].body;
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\n<!-- /agent-event:v1 -->" }] });
+  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```\n" + snapshot.issues[0].body;
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
 });
 })();
 
