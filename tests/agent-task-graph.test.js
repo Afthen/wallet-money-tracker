@@ -1135,7 +1135,7 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 
 })();
 
-test("trusted workflow_run source names remain the canonical required PR checks", () => {
+test("Regression and UI quality workflows retain canonical required PR check names", () => {
   const regression = fs.readFileSync(path.join(__dirname, "../.github/workflows/test.yml"), "utf8");
   const uiQuality = fs.readFileSync(path.join(__dirname, "../.github/workflows/ui-quality.yml"), "utf8");
   assert.ok(regression.includes("name: Regression tests"));
@@ -1223,12 +1223,14 @@ test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isHexSha("a".repeat(41)), false);
 });
 
-test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
+test("task-graph caller retains issue comments and pull-request review lifecycle triggers", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("issue_comment:\n    types: [created, edited, deleted]"));
-  assert.ok(workflow.includes("pull_request_review:\n    types: [submitted, edited, dismissed]"));
-  assert.ok(workflow.includes("pull_request_review_comment:\n    types: [created, edited, deleted]"));
+  assert.ok(workflow.includes("issue_comment:\\n    types: [created, edited, deleted]"));
+  assert.ok(workflow.includes("pull_request_review:\\n    types: [submitted, edited, dismissed]"));
+  assert.ok(workflow.includes("pull_request_review_comment:\\n    types: [created, edited, deleted]"));
   assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
+  assert.equal(workflow.includes("workflow_run:"), false);
+  assert.ok(workflow.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
 });
 
 
