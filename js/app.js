@@ -1,3 +1,15 @@
+const APPEARANCE_KEY = "wallet-appearance";
+function getAppearancePreference() {
+  try { const preference = localStorage.getItem(APPEARANCE_KEY); return ["system", "light", "dark"].includes(preference) ? preference : "system"; }
+  catch { return "system"; }
+}
+function applyAppearancePreference(preference) {
+  if (typeof document === "undefined") return;
+  const systemDark = preference === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = document.documentElement.dataset.theme === "dark" ? "#151b21" : "#f5f7fb";
+}
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
   : globalThis.WalletDomain;
@@ -450,28 +462,16 @@ function showScreen(screenId) {
 function toast(message, action = null) {
   uiControllerFunctions.toast(message, action);
 }
-let activeMovementIndexes = { movementRows: 0, editMovementRows: 0 };
-function renderMovementTabs(containerId) {
+function renderMovementColumns(containerId) {
   const rows = $(containerId);
-  const tabs = $(containerId === "editMovementRows" ? "editMovementTabs" : "movementTabs");
   const cards = [...rows.querySelectorAll(".movement-card")];
-  const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
-  activeMovementIndexes[containerId] = selected;
   cards.forEach((card, index) => {
     const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
-    card.hidden = index !== selected;
-    card.setAttribute("aria-label", name + " composition");
+    card.hidden = false;
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", name + " partition composition");
+    card.dataset.partitionIndex = String(index);
   });
-  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
-    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
-    const amount = card.querySelector(".movement-value").textContent;
-    return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
-  }).join("");
-  tabs.querySelector(".movement-tab-add").addEventListener("click", () => addMovementRow("", containerId));
-  tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
-    activeMovementIndexes[containerId] = Number(button.dataset.movementIndex);
-    renderMovementTabs(containerId);
-  }));
 }
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
@@ -492,7 +492,7 @@ function syncMovementPartitionType(card) {
   }
 }
 function addMovementRow(account, containerId = "movementRows") {
-  activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
+
   const card = movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
@@ -527,7 +527,7 @@ function updateEntryTotal(containerId = "movementRows") {
     $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet"),
     { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
   );
-  renderMovementTabs(containerId);
+  renderMovementColumns(containerId);
 }
 function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
@@ -545,8 +545,7 @@ async function openTransactionEditor(id) {
   $("editDescription").value = item.description;
   $("editDate").value = item.date;
   $("editMovementRows").innerHTML = "";
-  $("editMovementTabs").innerHTML = "";
-  activeMovementIndexes.editMovementRows = 0;
+
   item.entries.forEach(entry => {
     const card = addMovementRow(entry.displayName || entry.account, "editMovementRows");
     card.querySelector(".digital-input").value = entry.digital;
@@ -554,7 +553,7 @@ async function openTransactionEditor(id) {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
     });
   });
-  activeMovementIndexes.editMovementRows = 0;
+
   updateEntryTotal("editMovementRows");
   $("editError").textContent = "";
   $("editDialog").showModal();
@@ -605,8 +604,7 @@ function applyGuidedTransfer() {
     );
     if (!entries) return;
     $("movementRows").innerHTML = "";
-    $("movementTabs").innerHTML = "";
-    activeMovementIndexes.movementRows = 0;
+
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
       const type = card.querySelector(".partition-type-input");
@@ -618,7 +616,7 @@ function applyGuidedTransfer() {
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
-    activeMovementIndexes.movementRows = 0;
+
     updateEntryTotal();
     if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
     $("guidedTransferPanel").hidden = true;
@@ -653,6 +651,7 @@ async function submitTransaction(event) {
 
 async function init() {
   try {
+    applyAppearancePreference(getAppearancePreference());
     await storageFunctions.openDatabase(transactionDateKey);
     const storageStatusLabel = $("storageStatus");
     const storageStatusPill = $("storageStatusPill");
@@ -687,6 +686,19 @@ async function init() {
       ledgerLimit = 50;
       renderLedger();
     }));
+    $("addMovementButton").addEventListener("click", () => addMovementRow(""));
+    $("editAddMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
+    const appearanceControl = $("themePreference");
+    appearanceControl.value = getAppearancePreference();
+    appearanceControl.addEventListener("change", () => {
+      const preference = appearanceControl.value;
+      applyAppearancePreference(preference);
+      try { localStorage.setItem(APPEARANCE_KEY, preference); } catch {}
+    });
+    const systemColorScheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+    systemColorScheme?.addEventListener?.("change", () => {
+      if (getAppearancePreference() === "system") applyAppearancePreference("system");
+    });
     document.querySelectorAll("[data-history-period]").forEach(button => button.addEventListener("click", () => applyHistoryPeriod(button.dataset.historyPeriod)));
     $("historyMonth").addEventListener("change", event => applyHistoryMonth(event.target.value));
     $("previousHistoryMonth").addEventListener("click", () => shiftHistoryMonth(-1));
