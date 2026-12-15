@@ -90,7 +90,7 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
   assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
  }
  for(const workflow of [regression,graph]) {
-  assert.match(workflow, /ref:.*github\\.sha/);
+  assert.match(workflow, /ref:.*github\.sha/);
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
  }
