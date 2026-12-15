@@ -714,7 +714,20 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     baseRefName: "main",
     baseRefOid: "a".repeat(64),
     mergedAt: "2026-12-14T14:10:00Z",
-    mergeCommit: { oid: MERGE },
+    mergeCommit: {
+      oid: MERGE, message: "merge: correlated work",
+      authoredDate: "2026-12-14T14:10:00Z", committedDate: "2026-12-14T14:10:00Z",
+      author: { user: { login: "owner" } }, committer: { user: { login: "owner" } },
+      parents: { nodes: [{ oid: "a".repeat(64) }, { oid: HEAD }] }
+    },
+    commits: {
+      nodes: [{ commit: {
+        oid: HEAD, message: "feat: correlated work",
+        authoredDate: "2026-12-14T14:05:00Z", committedDate: "2026-12-14T14:05:00Z",
+        author: { user: { login: "owner" } }, committer: { user: { login: "owner" } }
+      } }],
+      pageInfo: { hasNextPage: false, endCursor: null }
+    },
     mergeable: "MERGEABLE",
     reviewDecision: "APPROVED"
   };
@@ -748,8 +761,6 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   };
   const calls = [];
   const rest = {
-    pulls: { listCommits: async args => { calls.push(["commits", args]); return { data: [commit] }; } },
-    repos: { getCommit: async args => { calls.push(["merge", args]); return { data: mergeCommit }; } },
     actions: { listWorkflowRunsForRepo: async args => { calls.push(["runs", args]); return { data: { workflow_runs: [run] } }; } }
   };
   const snapshot = await captureRepositorySnapshot({ graphql, rest, owner: "owner", repo: "repo" });
@@ -764,7 +775,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
   assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
-  assert.deepEqual(calls.map(call => call[0]), ["commits", "merge", "runs"]);
+  assert.deepEqual(calls.map(call => call[0]), ["runs"]);
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
