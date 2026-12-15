@@ -227,7 +227,8 @@
               "enum": [
                 "none",
                 "approved",
-                "changes_requested"
+                "changes_requested",
+                "review_required"
               ]
             },
             "unresolvedThreads": {
