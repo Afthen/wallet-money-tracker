@@ -16,6 +16,19 @@ const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurr
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At"]);
 
 function extractTopLevelEventBlock(body) {
+  // Workspace dispatch JSON may contain literal event-marker strings in file payloads.
+  // The authoritative issue event block is appended after that payload, so select the
+  // final marker pair for dispatch-bearing bodies. Ordinary bodies retain strict
+  // duplicate detection below.
+  if (body.includes("<!-- agent-workspace:dispatch:v1 -->")) {
+    const start = body.lastIndexOf(EVENT_START);
+    const end = body.lastIndexOf(EVENT_END);
+    if (start < 0 && end < 0) return null;
+    if (start < 0 || end < start) {
+      throw new Error("event metadata markers are missing, incomplete, or duplicated.");
+    }
+    return body.slice(start, end + EVENT_END.length);
+  }
   const lines = body.split(/\r?\n/);
   const starts = [], ends = [];
   let fenceChar = null, fenceLength = 0;
