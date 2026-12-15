@@ -1,8 +1,15 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {MARKER,validateFilePath,parseIssueBody,validateRequest,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+const {MARKER,validateFilePath,extractIssueRequestText,parseIssueBody,validateRequest,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
 const base={schemaVersion:1,requestId:"issue-123",taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",commitSha:"a".repeat(40),files:[]};
+
+test("extracts the raw fenced payload independently of JSON validity for stable retry fingerprints",()=>{
+ const f=String.fromCharCode(96).repeat(3),raw="{not valid JSON}";
+ const body=MARKER+"\\n"+f+"json\\n"+raw+"\\n"+f;
+ assert.equal(extractIssueRequestText(body),raw);
+ assert.throws(()=>parseIssueBody(body),SyntaxError);
+});
 test("parses only marked fenced issue requests",()=>{const f=String.fromCharCode(96).repeat(3),body=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("ordinary issue"));assert.throws(()=>parseIssueBody(MARKER+"\nnot json"));});
 test("accepts the canonical agent provenance marker before the dispatch marker",()=>{const f=String.fromCharCode(96).repeat(3),body="<!-- authored-by:assistant -->\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("untrusted prefix\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f));});
 test("validates exact fields, registered tasks and commit SHA",()=>{assert.equal(validateRequest(base,tasks).commitSha,"a".repeat(40));assert.equal(validateRequest({...base,commitSha:"B".repeat(64)},tasks).commitSha,"b".repeat(64));assert.throws(()=>validateRequest({...base,command:"rm -rf /"},tasks));assert.throws(()=>validateRequest({...base,taskId:"unknown"},tasks));assert.throws(()=>validateRequest({...base,commitSha:"short"},tasks));assert.throws(()=>validateRequest({...base,commitSha:"b".repeat(63)},tasks));});
