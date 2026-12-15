@@ -315,6 +315,9 @@ async function runAuthority({ github, core, context, inputs }) {
   const owner = context.repo.owner;
   const repo = context.repo.repo;
   const refName = stateRefName(inputs.registry_ref);
+  if (refName !== DEFAULT_STATE_REF) {
+    throw new Error("operational lease authority is restricted to the agent-leases state ref.");
+  }
   const operation = inputs.operation;
   const workflowRunId = String(inputs.workflow_run_id || context.runId || "");
   if (String(context.runId) !== workflowRunId) {
@@ -365,11 +368,6 @@ async function runAuthority({ github, core, context, inputs }) {
     });
     core.setOutput("released", "true");
     core.setOutput("expires_at", "");
-    return result;
-  }
-  if (operation === "cleanup_test_ref") {
-    const result = await cleanupTestRef(github, owner, repo, refName);
-    core.setOutput("cleaned", "true");
     return result;
   }
   throw new Error("unsupported lease authority operation.");
