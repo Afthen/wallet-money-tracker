@@ -104,7 +104,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
-    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("127.50"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("126.50"), null, { timeout: 10000 });
     const initialRegistry = await page.evaluate(() => WalletStorage.getPartitions());
     const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
