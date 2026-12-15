@@ -1,6 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
+const {createEvidenceCache}=require("../scripts/agent-evidence-cache");
 const mergePolicy={
   schemaVersion:1,
   targetBranch:"main",
@@ -818,6 +819,38 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
   assert.equal(runs[0].event, "issues");
   assert.equal(runs[0].status, "completed");
   assert.equal(runs[0].conclusion, "failure");
+});
+
+test("reuses completed event-only workflow evidence from the immutable cache", async () => {
+  const task = { checkpoint: { base: HEAD } };
+  const event = {
+    schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
+    eventId: "evt-401-cache", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
+  };
+  const body = "<!-- agent-task:v1 -->\n\`\`\`json\n" + JSON.stringify(task) +
+    "\n\`\`\`\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n\`\`\`json\n" +
+    JSON.stringify(event) + "\n\`\`\`\n<!-- /agent-event:v1 -->";
+  const issue = { number: 401, body };
+  const state = createEvidenceCache(null, "owner/repo");
+  let calls = 0;
+  const graphql = async () => {
+    calls += 1;
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
+  const args = [ "owner", "repo", [issue], [], new Map(), new Map(), null, [], state.cache, state.metrics ];
+  const first = await captureWorkflowRuns(graphql, ...args);
+  assert.equal(first[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  const second = await captureWorkflowRuns(async () => { throw new Error("cache hit must not query GraphQL"); }, ...args);
+  assert.equal(second[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  assert.equal(state.metrics.workflowRunHits, 1);
 });
 
 test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
