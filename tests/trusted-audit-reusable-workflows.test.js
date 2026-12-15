@@ -46,7 +46,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(template.includes('actions: read'));
     assert.equal(template.includes('contents: write'), false);
 
-    assert.ok(core.includes('on:\n  workflow_call:'));
+    assert.ok(core.includes('on:\n  workflow_call:\n    inputs:\n      caller_event_name:'));
     assert.equal(core.includes('pull_request_target:'), false);
     assert.equal(core.includes('workflow_run:'), false);
     assert.ok(core.includes('Verify trusted caller workflow definition'));
