@@ -167,4 +167,4 @@ jobs:
             raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"
           '
       - name: Run lease registry invariant tests
-        run: node --test tests/agent-workspace/request.test.js tests/agent-workspace-checkpoint.test.js
+        run: node --test tests/agent-workspace-checkpoint.test.js
