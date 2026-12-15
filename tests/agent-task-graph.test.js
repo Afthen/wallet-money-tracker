@@ -368,6 +368,20 @@ test("requires event metadata on assistant-authored comments created after activ
   assert.ok(result.errors.some(error => error.includes("issue comment #905") && error.includes("no agent-event:v1 block")));
 });
 
+test("grandfathers pre-activation comment metadata without retroactively enforcing the new schema", () => {
+  const snapshot = baseSnapshot();
+  snapshot.comments = [{
+    id: 908, kind: "issue_comment", parentNumber: 381,
+    body: "<!-- authored-by:assistant -->\\n<!-- agent-event:v1 -->\\n\x60\x60\x60json\\n" +
+      JSON.stringify({ schemaVersion: 1, agentId: "legacy-agent" }) +
+      "\\n\x60\x60\x60\\n<!-- /agent-event:v1 -->",
+    createdAt: "2026-12-14T14:20:00Z", authorLogin: "owner"
+  }];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.commentsChecked, 0);
+});
+
 test("rejects duplicate event IDs across issue, comment, and review records", () => {
   const snapshot = baseSnapshot();
   snapshot.comments = [{
