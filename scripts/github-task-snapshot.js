@@ -379,7 +379,7 @@ function buildCommentReviewPageQuery(entries) {
       " } pageInfo { hasNextPage endCursor } } }");
   });
   return [
-    "query($owner:String!,$repo:String!," + declarations + ") {",
+    "query(" + (entries.some(entry => entry.source !== "thread") ? "$owner:String!,$repo:String!," : "") + declarations + ") {",
     ...(repositoryFields.length ? [
       "  repository(owner:$owner,name:$repo) {",
       repositoryFields.join("\n"),
