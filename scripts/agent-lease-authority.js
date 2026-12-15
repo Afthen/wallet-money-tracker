@@ -341,6 +341,7 @@ async function runAuthority({ github, core, context, inputs }) {
       leaseId: result.lease?.leaseId, fencingToken: result.lease?.fencingToken,
       attempts: result.attempts
     }));
+    if (!result.acquired) core.setFailed("lease acquisition rejected: " + (result.reason || "unknown fail-closed reason"));
     return result;
   }
   if (operation === "renew") {
