@@ -420,7 +420,7 @@ test("requires merge trailers only from the repository audit activation, preserv
   const activationHead = "f".repeat(64);
   const activationMerge = "a".repeat(64);
   const trailerActivation = {
-    number: 382,
+    number: 400,
     title: "M-11 audit activation",
     state: "closed",
     createdAt: "2026-12-14T14:41:00Z",
