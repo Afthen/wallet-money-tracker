@@ -11,6 +11,9 @@ const { createCheckpoint } = require("../scripts/agent-workspace/create-checkpoi
 const { verifyCheckpoint } = require("../scripts/agent-workspace/verify-checkpoint");
 const { writeManifest } = require("../scripts/agent-workspace/artifact-manifest");
 const { createEventMetadata, validateEventMetadata, validateUtcTimestamp, renderEventMetadata, parseEventMetadata, toCommitTrailers } = require("../scripts/agent-event-metadata");
+require("./agent-lease-registry.contract");
+require("./agent-lease-authority.contract");
+require("./agent-workspace-lease.contract");
 
 const tasks = { tasks: { "repository-checks": {} } };
 const sourceEnv = { ...process.env, GITHUB_EVENT_NAME: "issues", GITHUB_SHA: "a".repeat(40) };
