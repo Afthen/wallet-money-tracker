@@ -228,7 +228,15 @@ test("registry validation rejects overlapping active leases and fencing sequence
     taskId: "issue-102", executionId: "exec-102-a", writeSet: ["src/b.js"]
   }), { now: T0 });
   const corrupt = structuredClone(second.registry);
-  corrupt.activeLeases[1].writeSet = ["src/a.js"];
+  const overlappingRequest = lease.normalizeRequest({
+    ...corrupt.activeLeases[1],
+    writeSet: ["src/a.js"]
+  });
+  corrupt.activeLeases[1] = {
+    ...corrupt.activeLeases[1],
+    writeSet: overlappingRequest.writeSet,
+    requestDigest: overlappingRequest.requestDigest
+  };
   assert.throws(() => lease.validateRegistry(corrupt), /overlapping active reservations/);
   const regressed = structuredClone(second.registry);
   regressed.sequence = 1;
