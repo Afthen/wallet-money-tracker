@@ -351,29 +351,36 @@ function buildCommentReviewPageQuery(entries) {
     "$cursor" + index + ":String",
     ...(entry.source === "thread" ? ["$threadId" + index + ":ID!"] : [])
   ]).join(",");
-  const fields = entries.map((entry, index) => {
+  const repositoryFields = [];
+  const rootFields = [];
+  entries.forEach((entry, index) => {
+    if (entry.source === "thread") {
+      rootFields.push("  page" + index + ": node(id:$threadId" + index + ") { ... on PullRequestReviewThread { comments(first:100,after:$cursor" + index +
+        ") { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } }");
+      return;
+    }
     const root = entry.source === "issue"
       ? "issue(number:" + entry.parentNumber + ")"
-      : entry.source === "thread"
-        ? "thread(id:$threadId" + index + ")"
-        : "pullRequest(number:" + entry.parentNumber + ")";
+      : "pullRequest(number:" + entry.parentNumber + ")";
     if (entry.kind === "review_thread_page") {
-      return "    page" + index + ": " + root + " { reviewThreads(first:100,after:$cursor" + index +
-        ") { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }";
+      repositoryFields.push("    page" + index + ": " + root + " { reviewThreads(first:100,after:$cursor" + index +
+        ") { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }");
+      return;
     }
     const connection = entry.kind === "pull_request_review" ? "reviews" : "comments";
     const nodes = entry.kind === "pull_request_review"
       ? "databaseId body submittedAt state author { login }"
       : "databaseId body createdAt author { login }";
-    return "    page" + index + ": " + root + " { " + connection +
+    repositoryFields.push("    page" + index + ": " + root + " { " + connection +
       "(first:100,after:$cursor" + index + ") { nodes { " + nodes +
-      " } pageInfo { hasNextPage endCursor } } }";
-  }).join("\n");
+      " } pageInfo { hasNextPage endCursor } } }");
+  });
   return [
     "query($owner:String!,$repo:String!," + declarations + ") {",
     "  repository(owner:$owner,name:$repo) {",
-    fields,
+    repositoryFields.join("\n"),
     "  }",
+    rootFields.join("\n"),
     "  rateLimit { remaining resetAt cost }",
     "}"
   ].join("\n");
@@ -445,7 +452,7 @@ async function captureCommentReviewRecords(graphql, owner, repo, issues, pullReq
     if (!repository) throw new Error("GraphQL comment/review pagination response was incomplete.");
     for (let index = 0; index < batch.length; index += 1) {
       const entry = batch[index];
-      const page = repository["page" + index];
+      const page = entry.source === "thread" ? data["page" + index] : repository["page" + index];
       if (entry.kind === "review_thread_page") {
         const connection = page && page.reviewThreads;
         if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
