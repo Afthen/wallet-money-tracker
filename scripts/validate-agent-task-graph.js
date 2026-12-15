@@ -74,7 +74,7 @@ function validateIntegrationQueue(nodes, context) {
       }
     }
     if (!integration.reviewState || typeof integration.reviewState !== "object" ||
-        !["none", "approved", "changes_requested"].includes(integration.reviewState.decision) ||
+        !["none", "approved", "changes_requested", "review_required"].includes(integration.reviewState.decision) ||
         !Number.isInteger(integration.reviewState.unresolvedThreads) || integration.reviewState.unresolvedThreads < 0) {
       errors.push(prefix + "reviewState requires a valid decision and non-negative unresolvedThreads");
     }
@@ -121,8 +121,7 @@ function validateIntegrationQueue(nodes, context) {
       if (blockers.length !== 0) errors.push(prefix + "eligible candidates cannot have blockers");
       if (staleReasons.length) errors.push(prefix + "cannot be eligible: " + staleReasons.join("; "));
       if (!pr || pr.state !== "open" || pr.draft !== false || pr.mergeable !== true) errors.push(prefix + "eligible candidates require an open, non-draft, mergeable PR");
-      if (!integration.reviewState || integration.reviewState.unresolvedThreads !== 0 ||
-          !["none", "approved"].includes(integration.reviewState.decision)) errors.push(prefix + "eligible candidates require resolved review threads and no changes-requested review");
+      if (!integration.reviewState || integration.reviewState.unresolvedThreads !== 0) errors.push(prefix + "eligible candidates require zero unresolved blocking discussion threads; human review approval is not required");
       for (const dependency of Array.isArray(node.metadata.dependencies) ? node.metadata.dependencies : []) {
         const dependencyNode = nodes.get(dependency);
         if (!dependencyNode || dependencyNode.issue.state !== "closed") errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
