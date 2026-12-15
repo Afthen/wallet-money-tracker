@@ -793,7 +793,7 @@ test("captures paginated conversation comments, submitted reviews, and inline re
     assert.match(query, /page0: issue\(number:1\)/);
     assert.match(query, /page1: pullRequest\(number:2\)/);
     assert.match(query, /page2: pullRequest\(number:2\)/);
-    assert.match(query, /page3: thread\(id:\$threadId3\)/);
+    assert.match(query, /page3: node\(id:\$threadId3\)/);
     return {
       repository: {
         page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
