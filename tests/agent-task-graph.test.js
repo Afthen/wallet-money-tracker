@@ -913,7 +913,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     number: 1,
     title: "Task",
     state: "OPEN",
-    body: taskBody(),
+    body: taskBody(1),
     createdAt: "2026-12-14T14:00:00Z",
     updatedAt: "2026-12-14T14:01:00Z",
     author: { login: "owner" },
@@ -1049,6 +1049,17 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.deepEqual(calls, []);
   assert.ok(graphQueries.some(query => query.includes("checkSuites(first:100,after:$cursor0)") && query.includes("workflowRun { databaseId event runAttempt")));
   assert.ok(buildEventCommitsQuery([2]).includes("commits(first:100,after:$cursor0)"));
+
+  const secondQueries = [];
+  const second = await captureRepositorySnapshot({
+    graphql: async (query, variables) => { secondQueries.push(query); return graphql(query, variables); },
+    rest, owner: "owner", repo: "repo", evidenceCache: snapshot.evidenceCache
+  });
+  assert.equal(second.cacheMetrics.commitHits, 1);
+  assert.equal(second.cacheMetrics.workflowRunHits, 1);
+  assert.equal(second.rateLimit.totalCost, 1);
+  assert.equal(secondQueries.length, 1);
+  assert.ok(secondQueries.every(query => !query.includes("commits(first:100") && !query.includes("checkSuites(")));
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
