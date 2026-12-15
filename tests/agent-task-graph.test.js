@@ -1147,7 +1147,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   const validateJob = workflow.slice(workflow.indexOf("  validate:"));
   assert.ok(validateJob.includes("ref: ${{ github.event.repository.default_branch }}"));
   assert.ok(workflow.includes("  detect_merge:"));
-  assert.ok(workflow.includes("git rev-list --parents -n 1"));
+  assert.ok(workflow.includes('"rev-list", "--parents", "-n", "1"'));
   assert.ok(workflow.includes("fields.length > 2"));
   assert.ok(workflow.includes("needs.detect_merge.outputs.is_merge != 'true'"));
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
