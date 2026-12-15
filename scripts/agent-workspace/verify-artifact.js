@@ -3,9 +3,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { isSha256Digest, isPosixRelativePath } = require("../structured-text");
 
 const MANIFEST_NAME = "SHA256SUMS.json";
-const DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 
 function assertRegularFile(filePath, description) {
   const stat = fs.lstatSync(filePath);
@@ -16,17 +16,11 @@ function assertRegularFile(filePath, description) {
 }
 
 function safeRelativePath(value) {
-  if (typeof value !== "string" || !value || value.length > 1024 ||
-      value.startsWith("/") || value.includes("\\") || value.includes("\0") || value.includes(":") || /[\u0001-\u001f\u007f]/.test(value)) {
-    throw new Error("Manifest path must be a bounded relative POSIX path.");
-  }
-  const parts = value.split("/");
-  if (parts.some(part => !part || part === "." || part === "..")) {
-    throw new Error("Manifest path contains an unsafe segment.");
+  if (!isPosixRelativePath(value, 1024)) {
+    throw new Error("Manifest path must be a bounded relative POSIX path without traversal or control characters.");
   }
   return value;
 }
-
 async function hashFile(filePath) {
   const hash = crypto.createHash("sha256");
   let size = 0;
@@ -84,7 +78,7 @@ function validateManifest(manifest) {
       throw new Error("Manifest paths must be unique and strictly sorted.");
     }
     if (!Number.isSafeInteger(entry.size) || entry.size < 0 ||
-        typeof entry.sha256 !== "string" || !DIGEST_PATTERN.test(entry.sha256)) {
+        !isSha256Digest(entry.sha256)) {
       throw new Error("Manifest entry has an invalid size or SHA-256 digest.");
     }
     seen.add(entry.path);
@@ -96,7 +90,7 @@ function validateManifest(manifest) {
 function normalizeExpectedDigest(value) {
   if (typeof value !== "string") throw new Error("Expected GitHub artifact SHA-256 digest is required.");
   const digest = value.startsWith("sha256:") ? value.slice(7) : value;
-  if (!DIGEST_PATTERN.test(digest)) throw new Error("Expected artifact digest must be sha256:<64 lowercase hex characters>.");
+  if (!isSha256Digest(digest)) throw new Error("Expected artifact digest must be sha256:<64 lowercase hex characters>.");
   return digest;
 }
 
