@@ -85,3 +85,30 @@ test("dispatch parser treats marker-like strings inside request content as opaqu
   "quoted example: <!-- agent-task:v1 -->";
  assert.deepEqual(parseIssueBody(body),request);
 });
+
+
+const workspaceWorkflow=fs.readFileSync(path.join(__dirname,"../../.github/workflows/agent-workspace.yml"),"utf8");
+test("workspace dispatch accepts a corrected body edit but ignores unrelated issue edits",()=>{
+ assert.ok(workspaceWorkflow.includes("types: [opened, edited]"));
+ assert.ok(workspaceWorkflow.includes("github.event.action == 'opened'"));
+ assert.ok(workspaceWorkflow.includes("github.event.action == 'edited' && github.event.changes.body != null"));
+ assert.ok(workspaceWorkflow.includes("github.event.issue.user.login == github.repository_owner"));
+ assert.ok(workspaceWorkflow.includes("startsWith(github.event.issue.title, '[AGENT WORKSPACE]')"));
+});
+
+test("dispatch executions serialize by issue identity and deduplicate an exact issue revision",()=>{
+ assert.ok(workspaceWorkflow.includes("group: agent-workspace-${{ github.event.issue.id || github.run_id }}"));
+ assert.ok(workspaceWorkflow.includes("id: idempotency"));
+ assert.ok(workspaceWorkflow.includes("uses: actions/cache@"));
+ assert.ok(workspaceWorkflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}"));
+ assert.ok(workspaceWorkflow.includes("steps.idempotency.outputs.cache-hit != 'true'"));
+ assert.ok(workspaceWorkflow.includes("This exact issue revision has already been processed"));
+ assert.ok(workspaceWorkflow.includes("cancel-in-progress: false"));
+});
+
+test("cache and dispatch-claim failures prevent task execution",()=>{
+ assert.ok(workspaceWorkflow.includes("steps.idempotency.outcome == 'success'"));
+ assert.ok(workspaceWorkflow.includes("steps.record_dispatch.outcome == 'success'"));
+ assert.ok(workspaceWorkflow.includes("IDEMPOTENCY: ${{ steps.idempotency.outcome }}"));
+ assert.ok(workspaceWorkflow.includes("RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}"));
+});
