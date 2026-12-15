@@ -930,5 +930,6 @@ test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isDecimalInteger("1a"), false);
   assert.equal(isHexSha("a".repeat(40)), true);
   assert.equal(isHexSha("g".repeat(40)), false);
+  assert.equal(isHexSha("A".repeat(40)), false);
   assert.equal(isHexSha("a".repeat(41)), false);
 });
