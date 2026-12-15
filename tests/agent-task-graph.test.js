@@ -1,5 +1,5 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isDecimalInteger } = require("../scripts/structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
 const mergePolicy={
   schemaVersion:1,
@@ -926,6 +926,7 @@ test("commit trailer parser reads the final trailer paragraph and detects duplic
   assert.deepEqual(duplicate.duplicates, ["Run-Id"]);
 });
 
+test("shared identifier validators enforce distinct task and event vocabularies", () => { assert.equal(isValidIdentifier("evt-1"), true); assert.equal(isValidIdentifier("1evt"), true); assert.equal(isValidIdentifier("UPPER"), false); assert.equal(isTaskProfileId("browser-e2e"), true); assert.equal(isTaskProfileId("1browser"), false); assert.equal(isTaskProfileId("browser_e2e"), false); assert.equal(isSha256Digest("a".repeat(64)), true); assert.equal(isSha256Digest("A".repeat(64)), false); assert.equal(isSha256Digest("a".repeat(63)), false); });
 test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isDecimalInteger("0"), true);
   assert.equal(isDecimalInteger("01"), true);
