@@ -1,7 +1,7 @@
 "use strict";
 
 const { parseEventMetadata } = require("./agent-event-metadata");
-const { extractTopLevelMarkedBlock, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences, splitLines } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences } = require("./structured-text");
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
