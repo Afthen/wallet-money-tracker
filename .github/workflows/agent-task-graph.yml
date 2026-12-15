@@ -2,7 +2,7 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  # Temporary bridge: PR #455 keeps exact-head checks while trusted reusable audit cores are prepared; child #454 switches callers to those cores and removes this bridge.
+  # Temporary bridge: PR #455 keeps exact-head checks while trusted reusable audit cores are prepared; child #456 switches callers to those cores and removes this bridge.
   pull_request:
     branches: [main]
   workflow_run:
