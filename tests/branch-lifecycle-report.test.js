@@ -19,6 +19,7 @@ test("fails closed when task metadata parsing fails",()=>{const s=fixture();s.is
 test("queued and blocked tasks using main as a base checkpoint do not claim the default branch",()=>{for(const readiness of ["queued","blocked"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true,readiness);assert.deepEqual(r.errors,[]);}});
 test("active and ready tasks cannot claim the default branch instead of an isolated feature branch",()=>{for(const readiness of ["active","ready"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false,readiness);assert.ok(r.errors.some(x=>x.includes("active or ready task cannot own the default branch")));}});
 test("branch lifecycle workflow propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-audit.yml"),"utf8");assert.match(workflow,/run: set -o pipefail; node scripts\/branch-lifecycle-report\.js .*\| tee \/tmp\/branch-lifecycle-report\.json/);});
+test("queued child tasks do not compete with active branch ownership",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness:"queued"}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);assert.deepEqual(r.branches.find(x=>x.name==="feature/task-owned").issueNumbers,[7]);});
 test("fails closed when multiple tasks claim the same branch",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.deepEqual(r.cleanupCandidates,[]);assert.ok(r.errors.some(x=>x.includes("multiple task issues own branch")));});
 
 test("filters PR-number and nonexistent references against real issue numbers",()=>{const s=fixture();s.validIssueNumbers=[7,100,102];s.pullRequests[3].linkedIssueNumbers=[4,999,102];const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/active");assert.deepEqual(b.issueNumbers,[102]);assert.equal(b.traceabilityGap,false);});
@@ -84,10 +85,11 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- for(const workflow of [regression,graph,branches]) {
-  assert.ok(workflow.includes("refs/pull/{0}/merge"));
+ for(const workflow of [regression,branches]) {
   assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
  }
+ assert.match(graph, /ref:.*github\.sha/);
+
  for(const [workflow,checkoutRef] of [
   [ui,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
   [regression,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],

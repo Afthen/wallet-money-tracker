@@ -33,6 +33,7 @@ test("surfaces disjoint ready candidates in the machine-readable queue",()=>{con
 test("withholds all ready candidates when the graph has a collision",()=>{const queue=buildTaskQueue(fixture("overlap.json"));assert.deepEqual(queue.readyCandidates,[]);assert.ok(queue.deferredCandidates.every(item=>item.reasons.some(reason=>reason.includes("validation failed"))));});
 test("defers ready work until its dependency issue is closed",()=>{const dependent=metadata(901,null,[]);dependent.dependencies=[900];const issue=wrapped(dependent);issue.state="open";const dependency={number:900,state:"open",body:""};const queue=buildTaskQueue([dependency,issue]);assert.deepEqual(queue.readyCandidates,[]);assert.ok(queue.deferredCandidates[0].reasons.some(reason=>reason.includes("dependency #900 is open")));});
 
+test("queued tasks do not claim an open PR branch without integration metadata",()=>{const queued=metadata(912,null,[],["src/task.ts"]);queued.readiness="queued";queued.checkpoint.branch="feature/queued";const context=integrationContext([pull(1912,"feature/queued","b".repeat(40))]);assert.deepEqual(validateTaskGraph([wrapped(queued)],context),[]);});
 test("closed issues release write-set reservations and leave the ready queue",()=>{const closed=wrapped(metadata(910,null,[],["src/owned.ts"]));closed.state="closed";const ready=wrapped(metadata(911,null,[],["src/owned.ts"]));ready.state="open";assert.deepEqual(validateTaskGraph([closed,ready]),[]);assert.deepEqual(buildTaskQueue([closed,ready]).readyCandidates.map(item=>item.issue),[911]);});
 
 test("merges task-bearing PR API records with ordinary issues and excludes ordinary PRs",()=>{const parent=wrapped(metadata(150,null,[155]));const child=wrapped(metadata(155,150,[]));const ordinaryPr={number:156,state:"open",pull_request:{url:"https://api.github.com/repos/example/repo/pulls/156"},body:"ordinary review"};const issueNodes=[parent,ordinaryPr].filter(issue=>!issue.pull_request).map(({number,title,state,body})=>({number,title,state,body}));const pulls=[{number:155,title:"task PR",state:"open",body:child.body},{number:156,title:"ordinary PR",state:"open",body:"ordinary review"}];const taskPullRequestNodes=pulls.filter(pr=>(pr.body||"").includes("<!-- agent-task:v1 -->")).map(({number,title,state,body})=>({number,title,state,body}));const snapshot=[...issueNodes,...taskPullRequestNodes].sort((a,b)=>a.number-b.number);assert.deepEqual(snapshot.map(issue=>issue.number),[150,155]);assert.deepEqual(validateTaskGraph(snapshot),[]);});
@@ -192,4 +193,606 @@ test("models gate acquire and release as explicit state transitions",()=>{
   replaceMetadata(merged,mergedMeta);
   const mergedContext=integrationContext([{...pr,state:"closed",mergedAt:"2026-12-13T00:00:00Z"}]);
   assert.deepEqual(validateTaskGraph([merged],mergedContext),[]);
+});
+
+// M-11 event audit and snapshot tests stay in the repository's already-registered test suite.
+(() => {
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  validateAgentEventSnapshot,
+  parseCommitTrailers
+} = require("../scripts/agent-event-audit");
+const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+
+const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
+const ACTIVATION_HEAD = "a".repeat(64);
+const PR_HEAD = "b".repeat(64);
+const MERGE_SHA = "c".repeat(64);
+
+function eventBlock(overrides = {}) {
+  const metadata = {
+    taskId: "task-381",
+    executionId: "exec-381",
+    eventId: "evt-381",
+    occurredAt: "2026-12-14T14:30:00Z",
+    runId: null,
+    ...overrides
+  };
+  return renderEventMetadata(metadata);
+}
+
+function taskBlock(runId = 123, headSha = PR_HEAD) {
+  const value = {
+    schemaVersion: 1,
+    issue: 381,
+    parent: 376,
+    children: [],
+    dependencies: [],
+    writeSet: ["src/example.js"],
+    readiness: "active",
+    blockers: [],
+    integration: {
+      pullRequest: 381,
+      checks: [{ name: "Regression tests", headSha, conclusion: "success", runId }]
+    }
+  };
+  return "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(value, null, 2) + "\n```\n<!-- /agent-task:v1 -->";
+}
+
+function baseSnapshot(overrides = {}) {
+  const createdAt = "2026-12-14T14:30:00Z";
+  const metadata = {
+    taskId: "task-381",
+    executionId: "exec-381",
+    eventId: "evt-381",
+    occurredAt: createdAt,
+    runId: null,
+    recordedAt: "2026-12-14T14:30:01Z"
+  };
+  const issue = {
+    number: 381,
+    title: "Durable event metadata",
+    state: "open",
+    createdAt,
+    updatedAt: "2026-12-14T14:30:01Z",
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->\n" + eventBlock(metadata) + "\n" + taskBlock()
+  };
+  const activation = {
+    number: 380,
+    title: "Canonical M-11 snapshot",
+    state: "closed",
+    createdAt: "2026-12-14T14:00:54Z",
+    updatedAt: EFFECTIVE_AT,
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->",
+    headSha: ACTIVATION_HEAD,
+    mergedAt: EFFECTIVE_AT,
+    mergeCommitSha: "d".repeat(64),
+    mergeCommit: { sha: "d".repeat(64), committedAt: "2026-12-14T14:24:31Z", message: "activation snapshot merge" },
+    commits: [{
+      sha: ACTIVATION_HEAD,
+      message: "snapshot commit",
+      committedAt: "2026-12-14T14:20:00Z",
+      authoredAt: "2026-12-14T14:20:00Z",
+      parentShas: []
+    }]
+  };
+  const pr = {
+    number: 381,
+    title: "Durable event metadata",
+    state: "open",
+    createdAt,
+    updatedAt: createdAt,
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ ...metadata, eventId: "evt-pr-381" }),
+    headSha: PR_HEAD,
+    mergedAt: null,
+    mergeCommitSha: null,
+    mergeCommit: null,
+    commits: [{
+      sha: PR_HEAD,
+      message: "implementation commit without trailers; correlated by PR",
+      committedAt: "2026-12-14T14:31:00Z",
+      authoredAt: "2026-12-14T14:30:30Z",
+      authorLogin: "owner",
+      committerLogin: "owner",
+      parentShas: [ACTIVATION_HEAD]
+    }]
+  };
+  const run = {
+    id: 123,
+    name: "Regression tests",
+    event: "pull_request",
+    headSha: PR_HEAD,
+    status: "completed",
+    conclusion: "success",
+    createdAt: "2026-12-14T14:31:30Z",
+    updatedAt: "2026-12-14T14:32:00Z",
+    runAttempt: 1,
+    workflowId: 1,
+    actorLogin: "owner",
+    triggeringActorLogin: "owner",
+    pullRequests: [381]
+  };
+  return {
+    repositoryFullName: "owner/repo",
+    defaultBranch: "main",
+    targetBranchSha: PR_HEAD,
+    issues: [issue],
+    pullRequests: [activation, pr],
+    workflowRuns: [run],
+    ...overrides
+  };
+}
+
+test("accepts source-native issue/PR events, intermediate commits, and correlated workflow runs", () => {
+  const result = validateAgentEventSnapshot(baseSnapshot());
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.effectiveAt, EFFECTIVE_AT);
+  assert.equal(result.issuesChecked, 1);
+  assert.equal(result.pullRequestsChecked, 1);
+  assert.equal(result.commitsChecked, 1);
+  assert.equal(result.workflowChecksChecked, 1);
+  assert.equal(result.workflowRunsChecked, 1);
+});
+
+test("does not retroactively require event metadata for pre-activation records", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues.push({
+    number: 379,
+    title: "Historical plan",
+    state: "open",
+    createdAt: "2026-12-14T13:25:00Z",
+    updatedAt: "2026-12-14T13:25:00Z",
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant --> historical issue without an event block"
+  });
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+});
+
+test("requires machine-readable event metadata for assistant-authored records created after activation", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" + taskBlock();
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("issue #381") && error.includes("no agent-event:v1 block")));
+});
+
+test("rejects duplicate event IDs across source records", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues.push({
+    number: 382,
+    title: "Duplicate event",
+    state: "open",
+    createdAt: "2026-12-14T14:33:00Z",
+    updatedAt: "2026-12-14T14:33:00Z",
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({
+      taskId: "task-382",
+      executionId: "exec-382",
+      eventId: "evt-381",
+      occurredAt: "2026-12-14T14:33:00Z"
+    })
+  });
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("duplicates eventId evt-381")));
+});
+
+test("rejects forbidden agent identity and non-chronological recording timestamps", () => {
+  const snapshot = baseSnapshot();
+  const bad = {
+    schemaVersion: 1,
+    taskId: "task-381",
+    executionId: "exec-381",
+    eventId: "evt-381",
+    agentId: "agent-legacy",
+    occurredAt: "2026-12-14T14:30:00Z",
+    runId: null
+  };
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n<!-- agent-event:v1 -->\n```json\n" +
+    JSON.stringify(bad) + "\n```\n<!-- /agent-event:v1 -->\n" + taskBlock();
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("agentId is not part of the event contract")));
+
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" + eventBlock({
+    occurredAt: "2026-12-14T14:30:00Z",
+    recordedAt: "2026-12-14T14:29:59Z"
+  }) + "\n" + taskBlock();
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("recordedAt precedes occurredAt")));
+});
+
+test("requires merge trailers only from the repository audit activation, preserving immutable earlier merges", () => {
+  const snapshot = baseSnapshot();
+  snapshot.pullRequests[1].state = "closed";
+  snapshot.pullRequests[1].mergedAt = "2026-12-14T14:40:03Z";
+  snapshot.pullRequests[1].mergeCommitSha = MERGE_SHA;
+  snapshot.pullRequests[1].mergeCommit = {
+    sha: MERGE_SHA,
+    committedAt: "2026-12-14T14:40:02Z",
+    message: "historical merge without commit trailers"
+  };
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+
+  const activationHead = "f".repeat(64);
+  const activationMerge = "a".repeat(64);
+  const trailerActivation = {
+    number: 400,
+    title: "M-11 audit activation",
+    state: "closed",
+    createdAt: "2026-12-14T14:41:00Z",
+    updatedAt: "2026-12-14T14:42:03Z",
+    authorLogin: "owner",
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({
+      taskId: "issue-379",
+      executionId: "exec-audit-activation",
+      eventId: "evt-audit-activation",
+      occurredAt: "2026-12-14T14:41:00Z"
+    }),
+    headSha: activationHead,
+    mergedAt: "2026-12-14T14:42:03Z",
+    mergeCommitSha: activationMerge,
+    mergeCommit: {
+      sha: activationMerge,
+      committedAt: "2026-12-14T14:42:02Z",
+      message: [
+        "feat: activate M-11 merge trailer enforcement",
+        "",
+        "Task-Id: issue-379",
+        "Execution-Id: exec-audit-activation-merge",
+        "Event-Id: evt-audit-activation-merge",
+        "Occurred-At: 2026-12-14T14:42:01Z"
+      ].join("\n")
+    },
+    commits: [{
+      sha: activationHead,
+      message: "audit implementation commit",
+      committedAt: "2026-12-14T14:41:30Z",
+      authoredAt: "2026-12-14T14:41:25Z",
+      authorLogin: "owner",
+      committerLogin: "owner",
+      parentShas: [ACTIVATION_HEAD]
+    }]
+  };
+  snapshot.pullRequests.push(trailerActivation);
+  result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+
+  trailerActivation.mergeCommit.message = "feat: merge without required metadata";
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers")));
+});
+
+test("correlates a recorded run attempt instead of confusing later reruns", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"runId": 123', '"runId": 123,\n          "runAttempt": 2');
+  snapshot.workflowRuns[0].runAttempt = 3;
+  snapshot.workflowRuns[0].conclusion = "failure";
+  snapshot.workflowRuns[0].attempts = [{
+    runAttempt: 2,
+    name: "Regression tests",
+    headSha: PR_HEAD,
+    status: "completed",
+    conclusion: "success",
+    createdAt: "2026-12-14T14:31:30Z",
+    updatedAt: "2026-12-14T14:32:00Z",
+    pullRequests: [381]
+  }];
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+
+  snapshot.workflowRuns[0].attempts[0].conclusion = "failure";
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("has a different conclusion")));
+});
+
+test("distinguishes logical check labels from explicit workflow names", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Regression tests"', '"name": "Post-merge regression tests"');
+  let result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+
+  snapshot.issues[0].body = snapshot.issues[0].body.replace('"name": "Post-merge regression tests",', '"name": "Post-merge regression tests",\n          "workflowName": "Wrong workflow",');
+  result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("has a different workflow name")));
+});
+
+test("rejects workflow evidence whose external run does not match the recorded head", () => {
+  const snapshot = baseSnapshot();
+  snapshot.workflowRuns[0].headSha = "e".repeat(64);
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("has a different head SHA")));
+});
+
+test("rejects a post-activation commit whose event time is later than its native commit time", () => {
+  const snapshot = baseSnapshot();
+  snapshot.pullRequests[1].commits[0].message = [
+    "feat: malformed commit event",
+    "",
+    "Task-Id: task-381",
+    "Execution-Id: exec-commit-381",
+    "Event-Id: evt-commit-381",
+    "Occurred-At: 2026-12-14T14:32:00Z"
+  ].join("\n");
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("Occurred-At is later than the source-native commit timestamp")));
+});
+
+test("parses unique commit trailers without treating GitHub author accounts as worker identities", () => {
+  const parsed = parseCommitTrailers([
+    "Task-Id: issue-376",
+    "Execution-Id: exec-376",
+    "Event-Id: evt-376",
+    "Occurred-At: 2026-12-14T14:53:16Z"
+  ].join("\n"));
+  assert.equal(parsed.hasAny, true);
+  assert.deepEqual(parsed.duplicates, []);
+  assert.equal(parsed.values["Task-Id"], "issue-376");
+});
+
+test("resolves non-null event runId to its source workflow run and time window", () => {
+  const snapshot = baseSnapshot();
+  snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
+  snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
+  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\n" + eventBlock({
+    eventId: "evt-pr-381",
+    occurredAt: "2026-12-14T14:29:50Z",
+    recordedAt: "2026-12-14T14:29:51Z"
+  });
+  snapshot.issues[0].createdAt = "2026-12-14T14:30:05Z";
+  snapshot.issues[0].updatedAt = "2026-12-14T14:30:06Z";
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" + eventBlock({
+    occurredAt: "2026-12-14T14:30:05Z",
+    recordedAt: "2026-12-14T14:30:06Z",
+    runId: "123"
+  }) + "\n" + taskBlock();
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:06Z";
+  snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.eventRunIdsChecked, 1);
+
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:04Z";
+  const invalid = validateAgentEventSnapshot(snapshot);
+  assert.ok(invalid.errors.some(error => error.includes("occurredAt is later than workflow run #123 start time")));
+});
+
+
+test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
+  const issue = wrapped(metadata(803, null, []));
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->" }] });
+  issue.body = "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) + "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```" + String.fromCharCode(10) + issue.body;
+  assert.equal(metadataFromIssue(issue).issue, 803);
+});
+
+test("dispatch-only workspace payload is not task metadata", () => {
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const issue = {
+    number: 805,
+    body: "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) +
+      "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```"
+  };
+  assert.equal(metadataFromIssue(issue), null);
+});
+
+test("rejects duplicate top-level task metadata blocks", () => {
+  const issue = wrapped(metadata(804, null, []));
+  issue.body += String.fromCharCode(10) + "<!-- agent-task:v1 -->" +
+    String.fromCharCode(10) + "```json" + String.fromCharCode(10) + "{}" +
+    String.fromCharCode(10) + "```" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->";
+  assert.throws(() => metadataFromIssue(issue), /markers are incomplete or duplicated/);
+});
+
+test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
+  const snapshot = baseSnapshot();
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->" + String.fromCharCode(10) + "<!-- /agent-event:v1 -->" }] });
+  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) + "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```" + String.fromCharCode(10) + snapshot.issues[0].body;
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join(String.fromCharCode(10)));
+});
+
+test("rejects duplicate top-level event metadata blocks", () => {
+  const snapshot = baseSnapshot();
+  snapshot.issues[0].body += String.fromCharCode(10) + eventBlock({
+    taskId: "task-duplicate", executionId: "exec-duplicate", eventId: "evt-duplicate"
+  });
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("invalid event metadata") && error.includes("duplicated")));
+});
+})();
+
+(() => {
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  REPOSITORY_QUERY,
+  captureRepositorySnapshot,
+  parseTaskMetadata,
+  trackedPullRequestNumbers,
+  listPullRequestCommits,
+  captureWorkflowRuns
+} = require("../scripts/github-task-snapshot");
+
+const HEAD = "b".repeat(64);
+const MERGE = "c".repeat(64);
+const RUN_ID = 77;
+
+function taskBody(runAttempt) {
+  const check = { name: "Regression tests", headSha: HEAD, conclusion: "success", runId: RUN_ID };
+  if (runAttempt !== undefined) check.runAttempt = runAttempt;
+  const task = { integration: { pullRequest: 2, checks: [check] } };
+  return "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) + "\n```\n<!-- /agent-task:v1 -->";
+}
+
+function commitRecord(sha, committedAt) {
+  return {
+    sha,
+    commit: {
+      message: "feat: correlated work",
+      author: { date: committedAt, name: "Author", email: "author@example.test" },
+      committer: { date: committedAt, name: "Committer", email: "committer@example.test" }
+    },
+    author: { login: "owner" },
+    committer: { login: "owner" },
+    parents: [{ sha: "a".repeat(64) }]
+  };
+}
+
+test("repository GraphQL snapshot captures source-native author and timestamp fields", () => {
+  assert.match(REPOSITORY_QUERY, /createdAt updatedAt author \{ login \}/);
+  assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
+});
+
+test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const dispatch = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```";
+  assert.deepEqual(parseTaskMetadata(dispatch), { found: false });
+  const parsed = parseTaskMetadata(dispatch + "\n" + taskBody());
+  assert.equal(parsed.found, true);
+  assert.equal(parsed.metadata.integration.pullRequest, 2);
+});
+
+test("tracked PR selection includes assistant-authored merged PRs", () => {
+  const issues = [{ body: taskBody() }];
+  const pullRequests = [
+    { number: 2, state: "MERGED", body: "<!-- authored-by:assistant -->" },
+    { number: 3, state: "OPEN", body: "human-authored" }
+  ];
+  assert.deepEqual([...trackedPullRequestNumbers(issues, pullRequests)], [2]);
+});
+
+test("captures exact workflow run attempts when task evidence declares runAttempt", async () => {
+  const issue = { number: 1, body: taskBody(2) };
+  const rest = { actions: {
+    getWorkflowRun: async ({ run_id }) => ({ data: {
+      id: run_id, name: "Regression tests", event: "pull_request", head_sha: HEAD,
+      status: "completed", conclusion: "failure", created_at: "2026-12-14T14:30:00Z",
+      updated_at: "2026-12-14T14:35:00Z", run_attempt: 3, workflow_id: 9, pull_requests: [{ number: 2 }]
+    } }),
+    getWorkflowRunAttempt: async ({ run_id, attempt_number }) => ({ data: {
+      id: run_id, run_attempt: attempt_number, name: "Regression tests", event: "pull_request",
+      head_sha: HEAD, status: "completed", conclusion: "success",
+      created_at: "2026-12-14T14:31:00Z", updated_at: "2026-12-14T14:32:00Z",
+      pull_requests: [{ number: 2 }]
+    } })
+  } };
+  const runs = await captureWorkflowRuns(rest, "owner", "repo", [issue]);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].runAttempt, 3);
+  assert.deepEqual(runs[0].attempts, [{
+    runAttempt: 2, name: "Regression tests", event: "pull_request", headSha: HEAD,
+    status: "completed", conclusion: "success", createdAt: "2026-12-14T14:31:00Z",
+    updatedAt: "2026-12-14T14:32:00Z", pullRequests: [2]
+  }]);
+});
+
+test("captures PR commits, merge commit, author classification, timestamps, and linked workflow runs", async () => {
+  const issue = {
+    number: 1,
+    title: "Task",
+    state: "OPEN",
+    body: taskBody(),
+    createdAt: "2026-12-14T14:00:00Z",
+    updatedAt: "2026-12-14T14:01:00Z",
+    author: { login: "owner" }
+  };
+  const pr = {
+    number: 2,
+    title: "Implementation",
+    state: "MERGED",
+    body: "<!-- authored-by:assistant -->",
+    createdAt: "2026-12-14T14:02:00Z",
+    updatedAt: "2026-12-14T14:10:00Z",
+    author: { login: "owner" },
+    isDraft: false,
+    headRefName: "feature/task",
+    headRefOid: HEAD,
+    headRepository: { nameWithOwner: "owner/repo" },
+    baseRefName: "main",
+    baseRefOid: "a".repeat(64),
+    mergedAt: "2026-12-14T14:10:00Z",
+    mergeCommit: { oid: MERGE },
+    mergeable: "MERGEABLE",
+    reviewDecision: "APPROVED"
+  };
+  const graphql = async query => {
+    assert.match(query, /author \{ login \}/);
+    return {
+      repository: {
+        defaultBranchRef: { name: "main", target: { oid: "a".repeat(64) } },
+        issues: { nodes: [issue], pageInfo: { hasNextPage: false, endCursor: null } },
+        pullRequests: { nodes: [pr], pageInfo: { hasNextPage: false, endCursor: null } }
+      },
+      rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 }
+    };
+  };
+  const commit = commitRecord(HEAD, "2026-12-14T14:05:00Z");
+  const mergeCommit = commitRecord(MERGE, "2026-12-14T14:10:00Z");
+  const run = {
+    id: RUN_ID,
+    name: "Regression tests",
+    event: "pull_request",
+    head_sha: HEAD,
+    status: "completed",
+    conclusion: "success",
+    created_at: "2026-12-14T14:06:00Z",
+    updated_at: "2026-12-14T14:07:00Z",
+    run_attempt: 1,
+    workflow_id: 9,
+    actor: { login: "owner" },
+    triggering_actor: { login: "owner" },
+    pull_requests: [{ number: 2 }]
+  };
+  const calls = [];
+  const rest = {
+    pulls: { listCommits: async args => { calls.push(["commits", args]); return { data: [commit] }; } },
+    repos: { getCommit: async args => { calls.push(["merge", args]); return { data: mergeCommit }; } },
+    actions: { getWorkflowRun: async args => { calls.push(["run", args]); return { data: run }; } }
+  };
+  const snapshot = await captureRepositorySnapshot({ graphql, rest, owner: "owner", repo: "repo" });
+  assert.equal(snapshot.issues[0].createdAt, issue.createdAt);
+  assert.equal(snapshot.issues[0].authorLogin, "owner");
+  assert.equal(snapshot.pullRequests[0].createdAt, pr.createdAt);
+  assert.equal(snapshot.pullRequests[0].authorLogin, "owner");
+  assert.equal(snapshot.pullRequests[0].mergeCommitSha, MERGE);
+  assert.equal(snapshot.pullRequests[0].commits[0].sha, HEAD);
+  assert.equal(snapshot.pullRequests[0].commits[0].committedAt, "2026-12-14T14:05:00Z");
+  assert.equal(snapshot.pullRequests[0].mergeCommit.sha, MERGE);
+  assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
+  assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
+  assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
+  assert.deepEqual(calls.map(call => call[0]), ["commits", "merge", "run"]);
+});
+
+test("paginates PR commit inventories instead of silently truncating at 100", async () => {
+  const calls = [];
+  const rest = {
+    pulls: {
+      listCommits: async args => {
+        calls.push(args.page);
+        const records = Array.from({ length: args.page === 1 ? 100 : 1 }, (_, index) => {
+          const number = (args.page - 1) * 100 + index;
+          return commitRecord(number.toString(16).padStart(64, "0"), "2026-12-14T14:05:00Z");
+        });
+        return { data: records };
+      }
+    }
+  };
+  const commits = await listPullRequestCommits(rest, "owner", "repo", 2);
+  assert.equal(commits.length, 101);
+  assert.deepEqual(calls, [1, 2]);
+});
+
+})();
+
+test("task-graph workflow checks out the immutable triggering SHA and fetches canonical main", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
+  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+  assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
+  assert.ok(workflow.includes("name: Fetch canonical main ref"));
+  assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
+  assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
 });

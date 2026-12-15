@@ -1,15 +1,43 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { validateAgentEventSnapshot } = require("./agent-event-audit");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
+function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
+  const lines = body.split(/\r?\n/);
+  const starts = [], ends = [], fencedStarts = [], fencedEnds = [];
+  let fenceChar = null, fenceLength = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
+    if (fence) {
+      const token = fence[1], char = token[0];
+      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
+      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
+      continue;
+    }
+    if (fenceChar !== null) {
+      if (lines[index] === startMarker) fencedStarts.push(index);
+      if (lines[index] === endMarker) fencedEnds.push(index);
+      continue;
+    }
+    if (lines[index] === startMarker) starts.push(index);
+    if (lines[index] === endMarker) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return null;
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
+    throw new Error("metadata markers are incomplete or duplicated (top-level starts=" + starts.length + ", ends=" + ends.length + "; fenced starts=" + fencedStarts.length + ", ends=" + fencedEnds.length + "; lines=" + lines.length + ")");
+  }
+  return lines.slice(starts[0], ends[0] + 1).join("\n");
+}
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
-  const start = body.indexOf(START), end = body.indexOf(END);
-  if (start < 0 && end < 0) return null;
-  if (start < 0 || end < 0 || end < start || body.indexOf(START, start + START.length) >= 0 || body.indexOf(END, end + END.length) >= 0) throw new Error("issue #" + issue.number + ": task metadata markers are incomplete or duplicated");
-  const block = body.slice(start + START.length, end), fence = String.fromCharCode(96).repeat(3);
-  const match = block.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
+  let block;
+  try { block = extractTopLevelMarkedBlock(body, START, END); }
+  catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
+  if (block === null) return null;
+  const fence = String.fromCharCode(96).repeat(3);
+  const match = block.match(new RegExp(fence + "json\s*([\\s\\S]*?)" + fence, "i"));
   if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
   try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
 }
@@ -131,7 +159,7 @@ function validateIntegrationQueue(nodes, context) {
     }
   }
   for (const [number, node] of nodes) {
-    if (node.issue.state === "closed" || node.metadata.integration || node.issue.isPullRequest === true) continue;
+    if (node.issue.state === "closed" || node.metadata.integration || node.issue.isPullRequest === true || !RESERVING_STATES.has(node.metadata.readiness)) continue;
     const branch = node.metadata.checkpoint && node.metadata.checkpoint.branch;
     if (typeof branch !== "string") continue;
     const matching = [...pullRequests.values()].find(pr => pr.state === "open" && pr.baseRef === policy.targetBranch && pr.headRef === branch);
@@ -227,12 +255,14 @@ function buildTaskQueue(issues, integrationContext = null) {
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
   const policyFile = process.argv[3] || path.join(__dirname, "../agent-merge-queue.json");
-  let snapshot, policy;
+  const eventFile = process.argv[4] || null;
+  let snapshot, policy, eventSnapshot = null;
   try {
     snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
     policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+    if (eventFile) eventSnapshot = JSON.parse(fs.readFileSync(eventFile, "utf8"));
   } catch (error) {
-    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot or merge queue policy: " + error.message] }) + String.fromCharCode(10));
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot, merge queue policy, or event snapshot: " + error.message] }) + String.fromCharCode(10));
     process.exitCode = 2;
     return;
   }
@@ -243,6 +273,8 @@ function main() {
     targetBranchSha: snapshot.targetBranchSha
   };
   const errors = validateTaskGraph(issues, integrationContext);
+  const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot) : null;
+  if (eventAudit) errors.push(...eventAudit.errors.map(error => "event audit: " + error));
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
   const queue = buildTaskQueue(issues, integrationContext);
   process.stdout.write(JSON.stringify({
@@ -254,6 +286,7 @@ function main() {
     heldGates: queue.heldGates,
     targetBranch: queue.targetBranch,
     targetBranchSha: queue.targetBranchSha,
+    eventAudit,
     errors
   }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
