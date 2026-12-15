@@ -103,7 +103,10 @@ function isAsciiHex(character) {
 
 function isHexSha(value) {
   if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
-  for (let index = 0; index < value.length; index += 1) if (!isAsciiHex(value[index])) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (!isAsciiHex(character) && !(character >= "A" && character <= "F")) return false;
+  }
   return true;
 }
 
