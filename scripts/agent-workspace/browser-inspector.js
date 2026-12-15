@@ -5,6 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright");
 const { startDevServer } = require("../dev-server");
+const { hasAsciiControlCharacters, isLowercaseSlug, isPressKey } = require("../structured-text");
 
 const MAX_SCENARIO_BYTES = 16 * 1024;
 const MAX_ACTIONS = 25;
@@ -37,7 +38,7 @@ function validateScenario(scenario) {
   if (!scenario || typeof scenario !== "object" || Array.isArray(scenario) ||
       Object.keys(scenario).some(key => !["schemaVersion", "name", "viewport", "actions"].includes(key)) ||
       scenario.schemaVersion !== 1 || typeof scenario.name !== "string" ||
-      !/^[a-z0-9][a-z0-9-]{0,39}$/.test(scenario.name)) {
+      !isLowercaseSlug(scenario.name, 40, true)) {
     throw new Error("Scenario must be a v1 object with a safe name and no unknown fields.");
   }
   const viewport = scenario.viewport;
@@ -75,11 +76,9 @@ function validateScenario(scenario) {
     if (["fill", "select"].includes(action.type) && !TEXT(action.value)) {
       throw new Error("Fill/select values must be bounded text.");
     }
-    if (action.type === "press" && (typeof action.key !== "string" ||
-        !/^[A-Za-z0-9+_-]{1,32}$/.test(action.key))) throw new Error("Scenario key is outside the supported key vocabulary.");
+    if (action.type === "press" && (!isPressKey(action.key))) throw new Error("Scenario key is outside the supported key vocabulary.");
     if (action.type === "assertText" && !TEXT(action.text)) throw new Error("assertText requires bounded expected text.");
-    if (action.type === "screenshot" && (typeof action.name !== "string" ||
-        !/^[a-z0-9][a-z0-9-]{0,39}$/.test(action.name))) throw new Error("Screenshot name is invalid.");
+    if (action.type === "screenshot" && (!isLowercaseSlug(action.name, 40, true))) throw new Error("Screenshot name is invalid.");
   }
   const screenshotNames = scenario.actions.filter(action => action.type === "screenshot").map(action => action.name);
   if (screenshotNames.length > MAX_SCREENSHOTS) throw new Error("Scenario exceeds the five-screenshot limit.");
@@ -97,10 +96,31 @@ function safeUrl(value, options = {}) {
 }
 
 function safeMessage(value) {
-  const pattern = new RegExp("https?://[^\\s\\\"'<>]+", "g");
-  return String(value).replace(pattern, candidate => safeUrl(candidate)).slice(0, 500);
+  const source = String(value);
+  let output = "";
+  let index = 0;
+  while (index < source.length) {
+    if (!source.startsWith("http://", index) && !source.startsWith("https://", index)) {
+      output += source[index];
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end < source.length) {
+      const character = source[end];
+      if (character.trim() === "" || character === "\"" || character === "'" || character === "<" || character === ">") break;
+      end += 1;
+    }
+    if (end === index) {
+      output += source[index];
+      index += 1;
+    } else {
+      output += safeUrl(source.slice(index, end));
+      index = end;
+    }
+  }
+  return output.slice(0, 500);
 }
-
 function addDiagnostic(report, key, value) {
   const entries = report.diagnostics[key];
   if (entries.length < MAX_DIAGNOSTIC_ENTRIES) entries.push(value);
