@@ -7,6 +7,6 @@ const path = require("node:path");
 
 test("UI quality tool installer pins the published netmask release", () => {
   const installer = fs.readFileSync(path.join(__dirname, "../../scripts/ui-quality/install-tools.js"), "utf8");
-  assert.match(installer, /"netmask@2\\.1\\.2"/);
-  assert.doesNotMatch(installer, /netmask@2\\.1\\.3/);
+  assert.ok(installer.includes("\"netmask@2.1.2\""));
+  assert.equal(installer.includes("netmask@2.1.3"), false);
 });
