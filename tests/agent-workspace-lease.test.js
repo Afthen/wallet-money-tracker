@@ -73,6 +73,19 @@ test("read-only dispatches do not create unnecessary leases", () => {
   assert.equal(result.request, null);
 });
 
+
+test("manual dispatch reserves registered generated outputs even without explicit file operations", () => {
+  const result = leaseRequest.leaseReservation(
+    normalized(),
+    null,
+    null,
+    { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_RUN_ID: "12349", GITHUB_REF_NAME: "main" },
+    { outputPaths: ["js/domain.js", "service-worker.js"] }
+  );
+  assert.equal(result.requiresLease, true);
+  assert.deepEqual(result.request.writeSet, ["js/domain.js", "service-worker.js"]);
+});
+
 test("shared-resource-only tasks still require a lease", () => {
   const result = leaseRequest.leaseReservation(
     normalized(),
