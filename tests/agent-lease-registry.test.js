@@ -176,23 +176,27 @@ test("expired overlapping lease requires verified terminal owner-run status befo
   });
   assert.throws(
     () => lease.takeover(first.registry, first.lease.leaseId, nextRequest, {
-      now: "2026-12-15T00:16:00.000Z", verifiedRunId: first.lease.workflowRunId,
-      runStatusVerified: true, runStatus: "in_progress"
+      now: "2026-12-15T00:16:00.000Z", expectedFencingToken: first.lease.fencingToken,
+      verifiedRunId: first.lease.workflowRunId, runStatusVerified: true,
+      runStatus: "completed", runConclusion: "in_progress"
     }),
     error => error.code === "owner_run_not_terminal"
   );
   assert.throws(
     () => lease.takeover(first.registry, first.lease.leaseId, nextRequest, {
-      now: "2026-12-15T00:16:00.000Z", verifiedRunId: "wrong-run",
-      runStatusVerified: true, runStatus: "completed"
+      now: "2026-12-15T00:16:00.000Z", expectedFencingToken: first.lease.fencingToken,
+      verifiedRunId: "wrong-run", runStatusVerified: true,
+      runStatus: "completed", runConclusion: "success"
     }),
     error => error.code === "owner_run_not_terminal"
   );
   const taken = lease.takeover(first.registry, first.lease.leaseId, nextRequest, {
     now: "2026-12-15T00:16:00.000Z",
+    expectedFencingToken: first.lease.fencingToken,
     verifiedRunId: first.lease.workflowRunId,
     runStatusVerified: true,
     runStatus: "completed",
+    runConclusion: "success",
     ttlSeconds: 900
   });
   assert.equal(taken.registry.activeLeases.length, 1);
@@ -208,9 +212,11 @@ test("takeover cannot occur before expiry", () => {
       taskId: "issue-102", executionId: "exec-102-a", writeSet: ["src/a.js"]
     }), {
       now: "2026-12-15T00:05:00.000Z",
+      expectedFencingToken: first.lease.fencingToken,
       verifiedRunId: first.lease.workflowRunId,
       runStatusVerified: true,
-      runStatus: "completed"
+      runStatus: "completed",
+      runConclusion: "success"
     }),
     error => error.code === "lease_not_expired"
   );

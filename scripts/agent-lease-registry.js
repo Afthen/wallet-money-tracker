@@ -8,7 +8,7 @@ const SCHEMA_VERSION = 1;
 const MAX_HISTORY = 200;
 const MIN_TTL_SECONDS = 60;
 const MAX_TTL_SECONDS = 1800;
-const TERMINAL_RUN_STATUSES = new Set(["completed", "cancelled", "failure", "timed_out", "action_required"]);
+const TERMINAL_RUN_CONCLUSIONS = new Set(["success", "failure", "cancelled", "timed_out", "neutral", "skipped", "startup_failure", "stale"]);
 
 class LeaseConflictError extends Error {
   constructor(code, message, conflicts = []) {
@@ -132,16 +132,23 @@ function validateRegistry(registry) {
       registry.schemaVersion !== SCHEMA_VERSION ||
       !Number.isSafeInteger(registry.revision) || registry.revision < 0 ||
       !Number.isSafeInteger(registry.sequence) || registry.sequence < 0 ||
+      registry.revision < registry.sequence ||
       !Number.isFinite(Date.parse(registry.updatedAt)) ||
       !Array.isArray(registry.activeLeases) || !Array.isArray(registry.audit) ||
       registry.audit.length > MAX_HISTORY) {
     throw new Error("lease registry does not satisfy the v1 state contract.");
   }
   const ids = new Set();
+  const tokens = new Set();
   for (const lease of registry.activeLeases) {
     validateLease(lease);
     if (ids.has(lease.leaseId)) throw new Error("lease registry contains duplicate lease IDs.");
     if (lease.fencingToken > registry.sequence) throw new Error("lease fencing token exceeds the registry sequence.");
+    if (tokens.has(lease.fencingToken)) throw new Error("lease registry contains duplicate active fencing tokens.");
+    if (Date.parse(lease.renewedAt) < Date.parse(lease.acquiredAt) || Date.parse(lease.expiresAt) <= Date.parse(lease.acquiredAt)) {
+      throw new Error("lease timestamps are not monotonic.");
+    }
+    tokens.add(lease.fencingToken);
     ids.add(lease.leaseId);
   }
   for (let i = 0; i < registry.activeLeases.length; i += 1) {
@@ -281,15 +288,25 @@ function takeover(registryInput, oldLeaseId, newRequestInput, options = {}) {
   if (Date.parse(oldLease.expiresAt) > Date.parse(now)) {
     throw new LeaseConflictError("lease_not_expired", "a lease cannot be taken over before its expiry.");
   }
+  if (options.expectedFencingToken !== oldLease.fencingToken) {
+    throw new LeaseConflictError("stale_fencing_token", "takeover fencing token does not match the expired lease.");
+  }
   if (options.verifiedRunId !== oldLease.workflowRunId ||
       options.runStatusVerified !== true ||
-      !TERMINAL_RUN_STATUSES.has(options.runStatus)) {
-    throw new LeaseConflictError("owner_run_not_terminal", "takeover requires verified terminal status for the owning workflow run.");
+      options.runStatus !== "completed" ||
+      !TERMINAL_RUN_CONCLUSIONS.has(options.runConclusion)) {
+    throw new LeaseConflictError("owner_run_not_terminal", "takeover requires a verified completed workflow run with a terminal conclusion.");
   }
-  const intermediate = nextRevision(registry, now);
-  intermediate.activeLeases = registry.activeLeases.filter((lease, itemIndex) => itemIndex !== index);
-  intermediate.audit = appendAudit(registry, "takeover", oldLease, now, options.eventId);
-  const result = acquire(intermediate, newRequestInput, {
+  const newRequest = normalizeRequest(newRequestInput);
+  if (newRequest.leaseId === oldLease.leaseId) {
+    throw new LeaseConflictError("idempotency_conflict", "takeover must identify a new execution.");
+  }
+  const intermediate = {
+    ...registry,
+    activeLeases: registry.activeLeases.filter((lease, itemIndex) => itemIndex !== index),
+    audit: appendAudit(registry, "takeover", oldLease, now, options.eventId)
+  };
+  const result = acquire(intermediate, newRequest, {
     now,
     ttlSeconds: options.ttlSeconds ?? 900,
     eventId: options.newEventId
@@ -299,7 +316,7 @@ function takeover(registryInput, oldLeaseId, newRequestInput, options = {}) {
 
 module.exports = {
   SCHEMA_VERSION, MAX_HISTORY, MIN_TTL_SECONDS, MAX_TTL_SECONDS,
-  TERMINAL_RUN_STATUSES, LeaseConflictError, normalizePaths, normalizeResources,
+  TERMINAL_RUN_CONCLUSIONS, LeaseConflictError, normalizePaths, normalizeResources,
   normalizeBranch, normalizeRequest, pathsOverlap, leasesOverlap, validateRegistry,
   createEmptyRegistry, acquire, renew, release, takeover
 };
