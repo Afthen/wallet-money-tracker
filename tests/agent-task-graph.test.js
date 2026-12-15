@@ -1010,6 +1010,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
   assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
+  assert.equal(snapshot.rateLimit.totalCost, 8);
   assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
   assert.deepEqual(calls, []);
