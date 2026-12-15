@@ -94,8 +94,9 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.equal(graph.includes("ref: ${{ github.sha }}"), false);
  assert.match(regression, /ref:.*github\.sha/);
  for(const workflow of [regression,graph,branches]) {
-  assert.equal(workflow.includes("\n  pull_request:\n"), false);
-  assert.ok(workflow.includes("pull_request_target:\n    types: [opened, synchronize, reopened, edited]"));
+  assert.ok(workflow.includes("\n  pull_request:\n"));
+  assert.equal(workflow.includes("pull_request_target:"), false);
+  assert.ok(workflow.includes("workflow_run:\n    workflows: [\"Regression tests\", \"Deterministic UI quality\"]"));
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
  }
