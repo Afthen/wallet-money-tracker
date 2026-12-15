@@ -15,6 +15,8 @@ const {execute, collectPatch, copyEvidence} = require("../../scripts/agent-works
 const {finalize} = require("../../scripts/agent-workspace/finalize");
 const {MANIFEST_NAME,createManifest,writeManifest,verifyManifest} = require("../../scripts/agent-workspace/artifact-manifest");
 const {verifyArtifact} = require("../../scripts/agent-workspace/verify-artifact");
+const { validateScenario, safeMessage } = require("../../scripts/agent-workspace/browser-inspector");
+const { isHexSha, isSha256Digest, isPosixRelativePath, hasAsciiControlCharacters, isLowercaseSlug, isPressKey, isScriptIdentifier, isCommandLogFilename } = require("../../scripts/structured-text");
 
 function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -561,3 +563,46 @@ test("rejects duplicate, malformed, and unused lock entries", () => {
   assert.throws(() => validateActionPins([{file:"fixture.yml",content:"uses: " + entry.pinnedRef}], [entry,{...entry,action:"actions/setup-node",repository:"actions/setup-node",sha:"b".repeat(40),pinnedRef:"actions/setup-node@"+"b".repeat(40)}]),/Unused/);
 });
 
+
+
+test("shared character validators enforce canonical ASCII and POSIX boundaries", () => {
+  assert.equal(isHexSha("a".repeat(40)), true);
+  assert.equal(isHexSha("g".repeat(40)), false);
+  assert.equal(isSha256Digest("f".repeat(64)), true);
+  assert.equal(isSha256Digest("F".repeat(64)), false);
+  assert.equal(isPosixRelativePath("artifacts/report.json"), true);
+  for (const value of ["", "/absolute", "../escape", "a//b", "a/./b", "a/../b", "a\\\\b", "a:\\b", "a/\\u0001"]) {
+    assert.equal(isPosixRelativePath(value), false, JSON.stringify(value));
+  }
+  assert.equal(hasAsciiControlCharacters("safe text"), false);
+  assert.equal(hasAsciiControlCharacters("bad\\u0007text"), true);
+  assert.equal(isLowercaseSlug("screen-2", 40, true), true);
+  assert.equal(isLowercaseSlug("bad_name", 40, true), false);
+  assert.equal(isPressKey("ArrowLeft"), true);
+  assert.equal(isPressKey("Arrow Left"), false);
+  assert.equal(isScriptIdentifier("ui-quality:install"), true);
+  assert.equal(isScriptIdentifier("UI quality"), false);
+  assert.equal(isCommandLogFilename("command-01.log"), true);
+  assert.equal(isCommandLogFilename("command-1.log"), false);
+});
+
+test("browser inspector validates scenario names and redacts URLs without regex extraction", () => {
+  const scenario = {
+    schemaVersion: 1,
+    name: "smoke-1",
+    viewport: { width: 390, height: 844 },
+    actions: [
+      { type: "press", selector: "#submit", key: "Enter" },
+      { type: "screenshot", name: "after-submit" }
+    ]
+  };
+  assert.equal(validateScenario(scenario), scenario);
+  assert.throws(() => validateScenario({ ...scenario, name: "bad name" }), /safe name/);
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "click", selector: "button\\n" }] }), /bounded selector/);
+  assert.throws(() => validateScenario({ ...scenario, actions: [{ type: "press", selector: "#submit", key: "Arrow Up" }] }), /key vocabulary/);
+  assert.equal(
+    safeMessage("failed https://user:secret@example.test/a?token=private#fragment"),
+    "failed https://example.test/a"
+  );
+  assert.equal(safeMessage("bad URL https://[broken"), "bad URL [invalid-url]");
+});
