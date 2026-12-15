@@ -26,6 +26,12 @@ function extractIssueRequestText(body){
  if(!m)throw Error("dispatch issue must contain one matching fenced JSON request immediately after its marker.");
  return m[2];
 }
+function dispatchPayload(body){
+ try{return extractIssueRequestText(body);}catch{return typeof body==="string"?body:"";}
+}
+function shouldExecuteIssueEdit(previousBody,currentBody){
+ return dispatchPayload(previousBody)!==dispatchPayload(currentBody);
+}
 function parseIssueBody(body){return JSON.parse(extractIssueRequestText(body));}
 function normalizeExecution(value,taskId,env=process.env){
  const input=value===undefined?{}:value;
@@ -118,4 +124,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,extractIssueRequestText,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,validateRequest,assertAuthorizedActor,main};
