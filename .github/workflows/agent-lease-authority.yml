@@ -43,13 +43,13 @@ jobs:
                 owner, repo,
                 message: `CAS contender A for workflow run ${context.runId}`,
                 tree: treeSha,
-                parents: [{ sha: baseSha }]
+                parents: [baseSha]
               }),
               github.rest.git.createCommit({
                 owner, repo,
                 message: `CAS contender B for workflow run ${context.runId}`,
                 tree: treeSha,
-                parents: [{ sha: baseSha }]
+                parents: [baseSha]
               })
             ]);
             await github.rest.git.createRef({ owner, repo, ref: qualifiedName, sha: baseSha });
