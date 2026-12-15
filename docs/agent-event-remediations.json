@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "authorization": "owner-directed-history-preserving-remediation",
-  "cutoffAt": "2026-12-15T12:40:11Z",
+  "cutoffAt": "2026-12-15T22:26:03Z",
   "remediations": [
     {
       "pullRequest": 445,
@@ -65,6 +65,19 @@
         "executionId": "exec-audit-workflow-isolation-459",
         "eventId": "evt-audit-workflow-isolation-pr-open",
         "occurredAt": "2026-12-15T12:09:12Z",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 477,
+      "mergeCommitSha": "f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca",
+      "reason": "GitHub created the merge commit without the required trailers after M-11 activation. Preserve the original commit and bind its provenance to the PR's existing source-native event record; the merge operation omitted the commit trailers.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "taskId": "issue-477",
+        "executionId": "exec-lease-defaults-477-pr-open",
+        "eventId": "evt-lease-defaults-477-pr-opened",
+        "occurredAt": "2026-12-15T22:15:49Z",
         "runId": null
       }
     }
