@@ -7,8 +7,10 @@ on:
     paths:
       - .github/workflows/agent-lease-authority.yml
       - scripts/agent-lease-registry.js
+      - scripts/agent-lease-authority.js
       - schemas/agent-lease-registry.v1.schema.json
       - tests/agent-lease-registry.test.js
+      - tests/agent-lease-authority.test.js
 
 permissions:
   contents: write
@@ -35,7 +37,7 @@ jobs:
         with:
           node-version: 22
       - name: Run lease registry invariant tests
-        run: node --test tests/agent-lease-registry.test.js
+        run: node --test tests/agent-lease-registry.test.js tests/agent-lease-authority.test.js
 
   seed:
     name: Seed two sibling commits from one expected ref head
