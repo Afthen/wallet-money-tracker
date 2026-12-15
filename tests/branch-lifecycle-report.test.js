@@ -334,6 +334,17 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 });
 
 
+test("branch-lifecycle workflow-run wrapper is named, PR-only, and non-cancelling", () => {
+  const wrapper = fs.readFileSync(path.join(__dirname, "..", ".github/workflows/branch-lifecycle-workflow-run.yml"), "utf8");
+  assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+  assert.equal(wrapper.includes('workflows: ["*"]'), false);
+  assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
+  assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"));
+  assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
+  assert.ok(wrapper.includes("cancel-in-progress: false"));
+  assert.equal(wrapper.includes("pull_request_target:"), false);
+});
+
 test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
   const root = path.resolve(__dirname, "..");
   const caller = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
@@ -351,5 +362,7 @@ test("branch lifecycle caller delegates to the trusted reusable core with bounde
   assert.equal(caller.includes("steps:"), false);
   assert.ok(core.includes("Verify trusted caller workflow definition"));
   assert.ok(core.includes("sourceSha: validatorSha"));
-  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
+  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+  assert.ok(core.includes("context.payload.workflow_run?.id"));
+  assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
 });
