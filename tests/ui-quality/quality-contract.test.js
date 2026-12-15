@@ -30,7 +30,6 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
     "scripts/ui-quality/markup.js",
     "scripts/ui-quality/accessibility.js",
     "scripts/ui-quality/geometry.js",
-    "scripts/ui-quality/prototypes.js",
     "scripts/ui-quality/visual.js",
     "scripts/ui-quality/lighthouse.js",
     "tests/ui-quality/quality-contract.test.js",
