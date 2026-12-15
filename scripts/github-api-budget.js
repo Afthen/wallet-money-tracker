@@ -339,6 +339,16 @@ function createRateAwareRest(rest, options = {}) {
   for (const method of ["getWorkflowRun", "getWorkflowRunAttempt"]) {
     if (typeof rest.actions[method] !== "function") continue;
     actions[method] = async (...args) => {
+      const reserve = Number.isFinite(options.restReserve) ? options.restReserve : 100;
+      if (metrics.restRemaining !== null && metrics.restRemaining <= reserve) {
+        metrics.deferred += 1;
+        throw new RateLimitDeferredError({
+          reason: "rest-budget-reserve",
+          resetAt: metrics.restResetAt,
+          remaining: metrics.restRemaining,
+          metrics: cloneJson(metrics)
+        });
+      }
       const retryMetrics = {};
       let response;
       try {
@@ -360,11 +370,11 @@ function createRateAwareRest(rest, options = {}) {
       metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
       metrics.transientErrors += retryMetrics.transientErrors || 0;
       metrics.deferred += retryMetrics.deferred || 0;
-      const headers = response && response.headers || {};
-      if (headers["x-ratelimit-remaining"] !== undefined) {
+      const headers = readHeaders({ headers: response && response.headers });
+      if (headers["x-ratelimit-remaining"] !== undefined && headers["x-ratelimit-remaining"] !== null) {
         metrics.restRemaining = Number(headers["x-ratelimit-remaining"]);
       }
-      if (headers["x-ratelimit-reset"] !== undefined) {
+      if (headers["x-ratelimit-reset"] !== undefined && headers["x-ratelimit-reset"] !== null) {
         metrics.restResetAt = parseResetAt(headers["x-ratelimit-reset"]);
       }
       return response;
