@@ -32,7 +32,7 @@ jobs:
       - name: Check out exact triggering source and branch history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}
+          ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}
           fetch-depth: 0
           filter: blob:none
       - name: Fetch all branch refs for local comparisons
