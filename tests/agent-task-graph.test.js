@@ -1150,7 +1150,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   assert.ok(workflow.includes('  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
   assert.equal(workflow.includes('workflows: ["*"]'), false);
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
+  assert.ok(workflow.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
   assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
@@ -1602,10 +1602,10 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
   assert.equal(taskGraph.includes('workflows: ["*"]'), false);
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 452 || github.event.pull_request.number == 462"));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 452 || github.event.pull_request.number == 462 || github.event.pull_request.number == 464"));
   assert.equal(taskGraph.includes("github.event.workflow_run.path"), false);
   assert.equal(branchLifecycle.includes("workflow_run:"), false);
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}"));
+  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.equal(taskGraph.includes("workflow_dispatch:"), false);
   assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
