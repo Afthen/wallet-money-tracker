@@ -1087,9 +1087,9 @@ test("decimal and SHA validation use exact character and length rules", () => {
 
 test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.match(workflow, /issue_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
-  assert.match(workflow, /pull_request_review:\\s*types:\\s*\\[submitted, edited, dismissed\\]/);
-  assert.match(workflow, /pull_request_review_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
-  assert.match(workflow, /group: agent-task-graph-\\$\\{\\{ github\\.event\\.pull_request\\.head\\.sha \\|\\| github\\.event\\.repository\\.default_branch \\}\\}/);
+  assert.match(workflow, /issue_comment:\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(workflow, /pull_request_review:\s*types:\s*\[submitted, edited, dismissed\]/);
+  assert.match(workflow, /pull_request_review_comment:\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(workflow, /group: agent-task-graph-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.repository\.default_branch \}\}/);
 });
 
