@@ -51,15 +51,27 @@ The first implementation must keep retries bounded and fail closed when the stat
 
 Initial policy: 15-minute lease TTL, renewed every 5 minutes. The authority workflow must stop renewing when the associated execution job completes. If the watcher is cancelled or cannot verify the owning run, the lease remains until expiry and a later verified takeover; it must not be released optimistically.
 
+## Workspace execution integration
+
+The Level 1 workspace workflow uses a three-stage control path:
+
+1. **Preflight:** on the default branch and for the repository owner only, validate the same bounded workspace request used by execution. Derive the canonical lease from issue task metadata, explicit file operations, registered generated outputs, and shared resources. The preflight exports the exact request digest and execution/event identity.
+2. **Acquire:** when the request reserves paths or shared resources, call the reusable authority workflow and require `acquired=true). The execution job is gated on this result. Read-only requests with no declared outputs or shared resources bypass lease acquisition.
+3. **Execute and watch:** the task job remains read-only. A separate authority watcher starts alongside it, renews the lease while the exact named execution job is active, and releases only after that job completes. If the watcher is interrupted, the lease expires and later takeover still requires authoritative terminal-run verification.
+
+The execution job independently rebuilds the normalized request and compares its request ID, task ID, source SHA, execution ID, event ID, and source-native timestamp against preflight outputs before checking out or modifying the requested source.
+
 ## Permission boundary
 
-- Only the dedicated lease-authority workflow jobs receive `contents:write`.
-- The authority job may use `issues:read` and `actions:read` to bind the lease to issue metadata and verify the owning run.
-- Ordinary task execution jobs remain `contents:read`.
-- Task subprocesses receive no GitHub writer token, lease-authority token, or credential-bearing environment.
+- Only the isolated authority job in the reusable lease-authority workflow receives `contents:write` and `actions:read`. The workflow accepts calls only from an owner-triggered `main` workflow and its operational code is hard-bound to the `agent-leases` ref; arbitrary refs and test-ref operations are rejected.
+- The preflight job receives `contents:read` and `issues:read`.
+- The workspace execution job receives `contents:read` and `issues:read`; task subprocesses receive no GitHub token, Actions runtime token, lease-authority token, or credential-bearing environment.
 - No `issues:write`, external credentials, or broad repository administration permissions are required.
 
-The authority workflow must use trusted control-plane code from `main`, not scripts or workflow definitions supplied by the task branch. The task runner receives only non-secret lease metadata needed for checkpoint validation; the fencing token is checked by the control plane, not delegated as a writer credential.
+GitHub's `GITHUB_TOKEN` permission is repository-scoped, not ref-scoped. The `agent-leases` restriction is therefore enforced by trusted control-plane code, fixed workflow inputs, and strict state-ref validation—not by claiming that GitHub issued a token limited to one ref. The reusable workflow checks out the exact caller SHA only after requiring the caller ref to be `main`; task-supplied branches never provide authority code.
+
+
+The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority operation itself has not yet been exercised against a persistent `agent-leases` ref, and the branch still requires reconciliation with current `main` plus end-to-end validation. Do not describe production execution as lease-enforced until those checks pass.
 
 ## Failure behavior
 
