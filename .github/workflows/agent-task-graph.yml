@@ -2,9 +2,6 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
-  pull_request:
-    branches: [main]
   pull_request_target:
     branches: [main]
   issues:
@@ -26,7 +23,42 @@ concurrency:
   group: agent-task-graph-${{ github.repository }}
   cancel-in-progress: true
 jobs:
+  detect_merge:
+    runs-on: ubuntu-24.04
+    outputs:
+      is_merge: ${{ steps.detect.outputs.is_merge }}
+    steps:
+      - name: Configure Git for SHA-256 object format
+        if: github.event_name == 'push'
+        run: git config --global init.defaultObjectFormat sha256
+      - name: Check out exact pushed commit for structural inspection
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - id: detect
+        name: Detect merge commit by Git parent count
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require("node:child_process");
+          const fs = require("node:fs");
+          let isMerge = false;
+          if (process.env.GITHUB_EVENT_NAME === "push") {
+            const sha = process.env.GITHUB_SHA;
+            const record = execFileSync("git", ["rev-list", "--parents", "-n", "1", sha], { encoding: "utf8" }).trim();
+            const fields = record.split(" ");
+            if (fields[0] !== sha || fields.length < 2) throw new Error("Unable to inspect exact pushed commit parents.");
+            isMerge = fields.length > 2;
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "is_merge=" + String(isMerge) + "\\n");
+          NODE
   validate:
+    needs: detect_merge
+    if: github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
@@ -57,9 +89,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            agent-api-checkpoint-v1-${{ github.run_id }}-
+            agent-api-checkpoint-v2-${{ github.run_id }}-
       - name: Capture read-only issue and PR snapshot
         id: capture
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -82,6 +114,7 @@ jobs:
             const identity = {
               repositoryFullName: context.repo.owner + '/' + context.repo.repo,
               sourceSha: context.sha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.sha,
               targetBranchSha,
               eventName: context.eventName,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
@@ -157,7 +190,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save immutable audit evidence cache
         if: steps.capture.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
