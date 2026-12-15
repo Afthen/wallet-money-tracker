@@ -737,7 +737,8 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
       pageInfo: { hasNextPage: false, endCursor: null }
     },
     mergeable: "MERGEABLE",
-    reviewDecision: "APPROVED"
+    reviewDecision: "APPROVED",
+    closingIssuesReferences: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   };
   const graphql = async (query, variables = {}) => {
     if (query.includes("pr0: pullRequest(number:2)")) {
@@ -770,6 +771,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
       };
     }
     assert.ok(query.includes("author { login }"));
+    assert.ok(query.includes("closingIssuesReferences(first:100)"));
     return {
       repository: {
         defaultBranchRef: { name: "main", target: { oid: "a".repeat(64) } },
