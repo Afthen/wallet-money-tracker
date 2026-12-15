@@ -1654,7 +1654,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(template.includes("github.event_name == 'pull_request' && github.event.pull_request.number || 'repo'"), "direct PR callers must not share the legacy workflow-run concurrency key");
     assert.equal(template.includes('pull_request_target:'), false);
     const callerContent = readTrusted(item.caller);
-    if (callerContent.includes(item.expectedUses)) assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template after caller migration.');
+    assert.equal(callerContent, template, item.caller + ' must exactly match the trusted template.');
     assert.ok(template.includes('contents: read'));
     assert.ok(template.includes('issues: read'));
     assert.ok(template.includes('pull-requests: read'));
