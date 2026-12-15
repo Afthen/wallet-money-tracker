@@ -65,20 +65,14 @@ jobs:
           script: |
             const fs = require('fs');
             const crypto = require('crypto');
-            const { isHexSha, isSha256Digest } = require('./scripts/structured-text.js');
+            const { isHexSha } = require('./scripts/structured-text.js');
             const callerPath = '.github/workflows/agent-task-graph.yml';
             const manifest = JSON.parse(fs.readFileSync('agent-audit-caller-manifest.json', 'utf8'));
             const entry = manifest.callers[callerPath];
             if (!entry) throw new Error('Trusted caller manifest entry is missing.');
             const template = fs.readFileSync(entry.template, 'utf8');
             const expected = crypto.createHash('sha256').update(template).digest('hex');
-            if (entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)) {
-              throw new Error('Trusted caller manifest contains an invalid next template hash.');
-            }
-            const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest);
-            if (!isSha256Digest(entry.sha256) || !acceptedHashes.includes(expected)) {
-              throw new Error('Trusted caller template does not match an approved manifest hash.');
-            }
+            if (expected !== entry.sha256) throw new Error('Trusted caller template does not match its manifest hash.');
             const sourcePullRequest = context.payload.pull_request;
             const subjectSha = context.payload.pull_request?.head?.sha;
             if (!sourcePullRequest?.number || !isHexSha(subjectSha || '')) {
@@ -91,7 +85,7 @@ jobs:
             if (Array.isArray(response.data) || !response.data.content) throw new Error('PR caller workflow file was not returned as a file.');
             const candidate = Buffer.from(response.data.content, 'base64').toString('utf8');
             const actual = crypto.createHash('sha256').update(candidate).digest('hex');
-            if (!acceptedHashes.includes(actual)) core.setFailed('PR caller workflow differs from the trusted reusable-workflow template.');
+            if (actual !== entry.sha256) core.setFailed('PR caller workflow differs from the trusted reusable-workflow template.');
             else core.info('PR caller matches trusted template SHA-256 ' + actual + '.');
       - name: Fetch canonical main ref
         env:
