@@ -452,20 +452,22 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 });
 
 
-test("branch lifecycle audit uses trusted default-branch validator code", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-  assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
-  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
-  assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(workflow.includes("github.event.pull_request.number == 465"));
-  assert.ok(workflow.includes('workflows: ["*"]'));
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
-  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
-  assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo') }}"));
-  assert.equal(workflow.includes("workflow_dispatch:"), false);
-  assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(workflow.includes("sourceSha: validatorSha"));
-  assert.ok(workflow.includes("const validatorSha = execFileSync"));
+test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
+  const root = path.resolve(__dirname, "..");
+  const caller = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
+  const template = fs.readFileSync(path.join(root, ".github/audit-caller-templates/branch-lifecycle-audit.yml"), "utf8");
+  const core = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-core.yml"), "utf8");
+  assert.equal(caller, template);
+  assert.ok(caller.includes("uses: Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"));
+  assert.ok(caller.includes("caller_event_name: ${{ github.event_name }}"));
+  assert.ok(caller.includes("push:\n    branches: [main]"));
+  assert.ok(caller.includes("schedule:"));
+  assert.ok(caller.includes("create:"));
+  assert.ok(caller.includes("delete:"));
+  assert.equal(caller.includes("workflow_run:"), false);
+  assert.equal(caller.includes("pull_request_target:"), false);
+  assert.equal(caller.includes("steps:"), false);
+  assert.ok(core.includes("Verify trusted caller workflow definition"));
+  assert.ok(core.includes("sourceSha: validatorSha"));
+  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
 });
