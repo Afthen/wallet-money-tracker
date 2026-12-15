@@ -17,7 +17,7 @@ const REPOSITORY_QUERY = [
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } reviews(first:100) { nodes { databaseId body submittedAt state author { login } } pageInfo { hasNextPage endCursor } } closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } reviews(first:100) { nodes { databaseId body submittedAt state author { login } } pageInfo { hasNextPage endCursor } } reviewThreads(first:100) { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -347,9 +347,20 @@ function normalizeCommentEvent(record, kind, parentNumber, timestampField) {
 }
 
 function buildCommentReviewPageQuery(entries) {
-  const declarations = entries.map((_, index) => "$cursor" + index + ":String").join(",");
+  const declarations = entries.flatMap((entry, index) => [
+    "$cursor" + index + ":String",
+    ...(entry.source === "thread" ? ["$threadId" + index + ":ID!"] : [])
+  ]).join(",");
   const fields = entries.map((entry, index) => {
-    const root = entry.source === "issue" ? "issue(number:" + entry.parentNumber + ")" : "pullRequest(number:" + entry.parentNumber + ")";
+    const root = entry.source === "issue"
+      ? "issue(number:" + entry.parentNumber + ")"
+      : entry.source === "thread"
+        ? "thread(id:$threadId" + index + ")"
+        : "pullRequest(number:" + entry.parentNumber + ")";
+    if (entry.kind === "review_thread_page") {
+      return "    page" + index + ": " + root + " { reviewThreads(first:100,after:$cursor" + index +
+        ") { nodes { id comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }";
+    }
     const connection = entry.kind === "pull_request_review" ? "reviews" : "comments";
     const nodes = entry.kind === "pull_request_review"
       ? "databaseId body submittedAt state author { login }"
@@ -368,11 +379,8 @@ function buildCommentReviewPageQuery(entries) {
   ].join("\n");
 }
 
-async function captureCommentReviewRecords(graphql, rest, owner, repo, issues, pullRequests) {
-  if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required to capture conversation comments and submitted reviews.");
-  if (!rest || !rest.pulls || typeof rest.pulls.listReviewComments !== "function") {
-    throw new TypeError("A REST pulls client with listReviewComments is required to capture inline review comments.");
-  }
+async function captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests) {
+  if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required to capture conversation comments, submitted reviews, and inline review comments.");
   const records = [];
   const pending = [];
   const appendConnection = (parentNumber, source, kind, connection, timestampField) => {
@@ -388,6 +396,22 @@ async function captureCommentReviewRecords(graphql, rest, owner, repo, issues, p
       pending.push({ parentNumber, source, kind, cursor: connection.pageInfo.endCursor, page: 1 });
     }
   };
+  const appendThreadComments = (parentNumber, thread) => {
+    if (!thread || typeof thread.id !== "string" || !thread.comments ||
+        !Array.isArray(thread.comments.nodes) || !thread.comments.pageInfo) {
+      throw new Error("Inline review thread was incomplete for PR #" + parentNumber + ".");
+    }
+    for (const comment of thread.comments.nodes) {
+      records.push(normalizeCommentEvent(comment, "pull_request_review_comment", parentNumber, "createdAt"));
+    }
+    if (thread.comments.pageInfo.hasNextPage) {
+      if (!thread.comments.pageInfo.endCursor) throw new Error("Inline review comment pagination omitted its end cursor for PR #" + parentNumber + ".");
+      pending.push({
+        parentNumber, source: "thread", kind: "pull_request_review_comment",
+        threadId: thread.id, cursor: thread.comments.pageInfo.endCursor, page: 1
+      });
+    }
+  };
 
   for (const issue of issues) {
     appendConnection(issue.number, "issue", "issue_comment", issue.comments, "createdAt");
@@ -395,19 +419,49 @@ async function captureCommentReviewRecords(graphql, rest, owner, repo, issues, p
   for (const pr of pullRequests) {
     appendConnection(pr.number, "pull_request", "pull_request_comment", pr.comments, "createdAt");
     appendConnection(pr.number, "pull_request", "pull_request_review", pr.reviews, "submittedAt");
+    const threads = pr.reviewThreads;
+    if (!threads || !Array.isArray(threads.nodes) || !threads.pageInfo) {
+      throw new Error("Inline review thread connection was incomplete for PR #" + pr.number + ".");
+    }
+    for (const thread of threads.nodes) appendThreadComments(pr.number, thread);
+    if (threads.pageInfo.hasNextPage) {
+      if (!threads.pageInfo.endCursor) throw new Error("Inline review thread pagination omitted its end cursor for PR #" + pr.number + ".");
+      pending.push({
+        parentNumber: pr.number, source: "pull_request", kind: "review_thread_page",
+        cursor: threads.pageInfo.endCursor, page: 1
+      });
+    }
   }
 
   while (pending.length) {
     const batch = pending.splice(0, 20);
     const variables = { owner, repo };
-    batch.forEach((entry, index) => { variables["cursor" + index] = entry.cursor; });
+    batch.forEach((entry, index) => {
+      variables["cursor" + index] = entry.cursor;
+      if (entry.source === "thread") variables["threadId" + index] = entry.threadId;
+    });
     const data = await graphql(buildCommentReviewPageQuery(batch), variables);
     const repository = data && data.repository;
     if (!repository) throw new Error("GraphQL comment/review pagination response was incomplete.");
     for (let index = 0; index < batch.length; index += 1) {
       const entry = batch[index];
       const page = repository["page" + index];
-      const connection = page && page[entry.kind === "pull_request_review" ? "reviews" : "comments"];
+      if (entry.kind === "review_thread_page") {
+        const connection = page && page.reviewThreads;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+          throw new Error("Inline review thread pagination response was incomplete for PR #" + entry.parentNumber + ".");
+        }
+        for (const thread of connection.nodes) appendThreadComments(entry.parentNumber, thread);
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("Inline review thread pagination omitted its next cursor for PR #" + entry.parentNumber + ".");
+          if (entry.page >= 100) throw new Error("Inline review threads exceeded 100 pages for PR #" + entry.parentNumber + ".");
+          pending.push({ ...entry, cursor: connection.pageInfo.endCursor, page: entry.page + 1 });
+        }
+        continue;
+      }
+      const connection = entry.source === "thread"
+        ? page && page.comments
+        : page && page[entry.kind === "pull_request_review" ? "reviews" : "comments"];
       if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
         throw new Error(entry.kind + " pagination response was incomplete for #" + entry.parentNumber + ".");
       }
@@ -420,27 +474,12 @@ async function captureCommentReviewRecords(graphql, rest, owner, repo, issues, p
       }
       if (connection.pageInfo.hasNextPage) {
         if (!connection.pageInfo.endCursor) throw new Error(entry.kind + " pagination omitted its next cursor for #" + entry.parentNumber + ".");
-        if (entry.page >= 100) throw new Error(entry.kind + " exceeded 100 GraphQL pages for #" + entry.parentNumber + ".");
+        if (entry.page >= 100) throw new Error(entry.kind + " exceeded 100 pages for #" + entry.parentNumber + ".");
         pending.push({ ...entry, cursor: connection.pageInfo.endCursor, page: entry.page + 1 });
       }
     }
   }
 
-  const prNumbers = pullRequests.map(pr => pr.number).sort((a, b) => a - b);
-  const inlineGroups = [];
-  for (let offset = 0; offset < prNumbers.length; offset += 2) {
-    const batch = prNumbers.slice(offset, offset + 2);
-    const groups = await Promise.all(batch.map(async prNumber => {
-      const comments = await listAllCommentPages(
-        rest.pulls.listReviewComments, rest.pulls,
-        { owner, repo, pull_number: prNumber },
-        "inline review comments for PR #" + prNumber
-      );
-      return comments.map(comment => normalizeCommentEvent(comment, "pull_request_review_comment", prNumber, "created_at"));
-    }));
-    inlineGroups.push(...groups);
-  }
-  records.push(...inlineGroups.flat());
   records.sort((a, b) => a.parentNumber - b.parentNumber || a.kind.localeCompare(b.kind) || (a.id || 0) - (b.id || 0));
   return records;
 }
@@ -615,9 +654,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
-  const comments = rest
-    ? await captureCommentReviewRecords(graphql, rest, owner, repo, issues, pullRequests)
-    : [];
+  const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
   const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
