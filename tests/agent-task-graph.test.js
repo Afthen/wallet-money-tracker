@@ -1,7 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
-const {createEvidenceCache}=require("../scripts/agent-evidence-cache");
+const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const mergePolicy={
   schemaVersion:1,
   targetBranch:"main",
@@ -819,6 +819,31 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
   assert.equal(runs[0].event, "issues");
   assert.equal(runs[0].status, "completed");
   assert.equal(runs[0].conclusion, "failure");
+});
+
+test("validates repository-scoped immutable evidence cache entries", () => {
+  const repo = "owner/repo";
+  const head = "a".repeat(64);
+  const otherHead = "b".repeat(64);
+  const empty = createEvidenceCache(null, repo);
+  assert.equal(empty.cache.schemaVersion, CACHE_SCHEMA_VERSION);
+  assert.equal(empty.cache.repositoryFullName, repo);
+  assert.equal(createEvidenceCache({ schemaVersion: CACHE_SCHEMA_VERSION, repositoryFullName: "other/repo", commits: [], workflowRuns: [] }, repo).metrics.invalidCache, 1);
+  const commit = { sha: "c".repeat(64), message: "immutable", authoredAt: "2026-12-15T00:00:00Z", committedAt: "2026-12-15T00:00:01Z", parentShas: ["d".repeat(64)] };
+  assert.equal(putCommitInventory(empty.cache, 42, head, [commit], null), true);
+  assert.equal(getCommitInventory(empty.cache, 42, head).commits[0].sha, commit.sha);
+  assert.equal(getCommitInventory(empty.cache, 42, otherHead), null);
+  assert.equal(getCommitInventory(empty.cache, 43, head), null);
+  const run = { id: 123, name: "Regression tests", event: "pull_request", headSha: head, status: "completed", conclusion: "success", createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:05:00Z", runAttempt: 2, attempts: [{ runAttempt: 1, status: "completed", conclusion: "failure" }, { runAttempt: 2, status: "completed", conclusion: "success" }] };
+  assert.equal(putWorkflowRun(empty.cache, run, [1, 2]), true);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [1]).id, 123);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [3]), null);
+  assert.equal(getWorkflowRun(empty.cache, 123, otherHead, [1]), null);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [], false), null);
+  assert.equal(putWorkflowRun(empty.cache, { ...run, status: "in_progress", conclusion: null }, [1, 2]), false);
+  const bounded = serializeEvidenceCache(empty.cache, 512);
+  assert.ok(Buffer.byteLength(bounded.content, "utf8") <= 512);
+  assert.ok(bounded.prunedEntries > 0);
 });
 
 test("reuses completed event-only workflow evidence from the immutable cache", async () => {
