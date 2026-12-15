@@ -250,7 +250,7 @@ function validateResult(result) {
     throw new Error("Execution result does not satisfy the v1 result contract.");
   }
   for (const command of result.commands) {
-    if (!command || typeof command.id !== "string" ||
+    if (!command || !isTaskProfileId(command.id) ||
         !Array.isArray(command.argv) || command.argv.length !== 3 ||
         command.argv[0] !== "npm" || command.argv[1] !== "run" ||
         !isScriptIdentifier(command.argv[2]) ||
