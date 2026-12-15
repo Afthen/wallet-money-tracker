@@ -1217,6 +1217,7 @@ test("runs the task graph audit on issue comments and pull-request review lifecy
 
 test("classifies primary, secondary, and transient GitHub API failures", () => {
   assert.equal(classifyApiError({ status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1797319978" } }).kind, "primary");
+  assert.equal(classifyApiError({ message: "API rate limit already exceeded for site ID installation." }).kind, "primary");
   assert.equal(classifyApiError({ status: 429, message: "Too many requests", headers: { "retry-after": "2" } }).kind, "secondary");
   assert.equal(classifyApiError({ status: 503, message: "Service unavailable" }).kind, "transient");
   assert.equal(classifyApiError({ status: 401, message: "Bad credentials" }).kind, "nonretryable");
