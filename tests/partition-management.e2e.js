@@ -21,8 +21,11 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
   try {
     await page.goto(baseUrl);
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    // #totalBalance can render before async storage hydration and nav handlers finish.
+    // Wait for the initial movement card, which is created only after app initialization.
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#movementRows .account-input").first().fill("Digital Wallet");
+    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
