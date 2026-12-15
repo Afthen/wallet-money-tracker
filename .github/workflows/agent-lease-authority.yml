@@ -45,11 +45,11 @@ on:
       renew_seconds:
         required: false
         type: number
-        default: 3000
+        default: 600
       poll_seconds:
         required: false
         type: number
-        default: 60
+        default: 300
     outputs:
       acquired:
         description: Whether the requested lease was acquired.
