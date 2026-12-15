@@ -5,11 +5,11 @@ const { validateAgentEventSnapshot } = require("./agent-event-audit");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
-  const lines = body.split(/\\r?\\n/);
+  const lines = body.split(/\r?\n/);
   const starts = [], ends = [];
   let fenceChar = null, fenceLength = 0;
   for (let index = 0; index < lines.length; index++) {
-    const fence = /^\\s*([`~]{3,})/.exec(lines[index]);
+    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
     if (fence) {
       const token = fence[1], char = token[0];
       if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
@@ -24,7 +24,7 @@ function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
   if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
     throw new Error("metadata markers are incomplete or duplicated");
   }
-  return lines.slice(starts[0], ends[0] + 1).join("\\n");
+  return lines.slice(starts[0], ends[0] + 1).join("\n");
 }
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
@@ -33,7 +33,7 @@ function metadataFromIssue(issue) {
   catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
   if (block === null) return null;
   const fence = String.fromCharCode(96).repeat(3);
-  const match = block.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
+  const match = block.match(new RegExp(fence + "json\s*([\\s\\S]*?)" + fence, "i"));
   if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
   try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
 }
