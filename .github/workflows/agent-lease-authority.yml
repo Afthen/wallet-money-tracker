@@ -1,0 +1,274 @@
+name: Agent lease authority
+
+on:
+  push:
+    branches:
+      - feat/403-atomic-write-set-leases
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-lease-cas-proof-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Seed two sibling commits from one expected ref head
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ref_name: ${{ steps.seed.outputs.ref_name }}
+      ref_id: ${{ steps.seed.outputs.ref_id }}
+      base_sha: ${{ steps.seed.outputs.base_sha }}
+      candidate_a: ${{ steps.seed.outputs.candidate_a }}
+      candidate_b: ${{ steps.seed.outputs.candidate_b }}
+    steps:
+      - name: Create an isolated probe ref and two sibling candidate commits
+        id: seed
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const attempt = process.env.GITHUB_RUN_ATTEMPT || "1";
+            const refName = `agent-lease-cas-probe-${context.runId}-${attempt}`;
+            const qualifiedName = `refs/heads/${refName}`;
+            const mainRef = await github.rest.git.getRef({ owner, repo, ref: "heads/main" });
+            const baseSha = mainRef.data.object.sha;
+            const mainCommit = await github.rest.git.getCommit({ owner, repo, commit_sha: baseSha });
+            const treeSha = mainCommit.data.tree.sha;
+            const [candidateA, candidateB] = await Promise.all([
+              github.rest.git.createCommit({
+                owner, repo,
+                message: `CAS contender A for workflow run ${context.runId}`,
+                tree: treeSha,
+                parents: [{ sha: baseSha }]
+              }),
+              github.rest.git.createCommit({
+                owner, repo,
+                message: `CAS contender B for workflow run ${context.runId}`,
+                tree: treeSha,
+                parents: [{ sha: baseSha }]
+              })
+            ]);
+            await github.rest.git.createRef({ owner, repo, ref: qualifiedName, sha: baseSha });
+            const query = `query($owner: String!, $repo: String!, $qualifiedName: String!) {
+              repository(owner: $owner, name: $repo) {
+                ref(qualifiedName: $qualifiedName) { id name target { oid } }
+              }
+            }`;
+            const result = await github.graphql(query, { owner, repo, qualifiedName });
+            if (!result.repository?.ref?.id || result.repository.ref.target.oid !== baseSha) {
+              core.setFailed("Probe ref was not initialized at the expected base SHA.");
+              return;
+            }
+            core.setOutput("ref_name", refName);
+            core.setOutput("ref_id", result.repository.ref.id);
+            core.setOutput("base_sha", baseSha);
+            core.setOutput("candidate_a", candidateA.data.sha);
+            core.setOutput("candidate_b", candidateB.data.sha);
+            core.info(JSON.stringify({
+              refName, baseSha,
+              candidateA: candidateA.data.sha,
+              candidateB: candidateB.data.sha
+            }));
+
+  contender_a:
+    name: Independent CAS writer A
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      outcome: ${{ steps.write.outputs.outcome }}
+      result_sha: ${{ steps.write.outputs.result_sha }}
+      error_type: ${{ steps.write.outputs.error_type }}
+      error_message: ${{ steps.write.outputs.error_message }}
+    steps:
+      - name: Attempt updateRef with the shared expected head
+        id: write
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          REF_ID: ${{ needs.seed.outputs.ref_id }}
+          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
+          CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_a }}
+        with:
+          script: |
+            const mutation = `mutation($input: UpdateRefInput!) {
+              updateRef(input: $input) { ref { id name target { oid } } }
+            }`;
+            try {
+              const result = await github.graphql(mutation, {
+                input: {
+                  refId: process.env.REF_ID,
+                  oid: process.env.CANDIDATE_SHA,
+                  expectedHeadOid: process.env.BASE_SHA,
+                  force: false
+                }
+              });
+              core.setOutput("outcome", "success");
+              core.setOutput("result_sha", result.updateRef.ref.target.oid);
+              core.info("Writer A advanced the ref to " + result.updateRef.ref.target.oid);
+            } catch (error) {
+              const errors = Array.isArray(error.errors) ? error.errors : [];
+              const message = errors.map(item => item.message).filter(Boolean).join(" | ") || error.message || "Unknown GraphQL mutation error";
+              const type = errors.map(item => item.type).filter(Boolean).join(",");
+              core.setOutput("outcome", "rejected");
+              core.setOutput("error_type", type);
+              core.setOutput("error_message", message);
+              core.info("Writer A was rejected: " + JSON.stringify({ type, message }));
+            }
+
+  contender_b:
+    name: Independent CAS writer B
+    needs: seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      outcome: ${{ steps.write.outputs.outcome }}
+      result_sha: ${{ steps.write.outputs.result_sha }}
+      error_type: ${{ steps.write.outputs.error_type }}
+      error_message: ${{ steps.write.outputs.error_message }}
+    steps:
+      - name: Attempt updateRef with the shared expected head
+        id: write
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          REF_ID: ${{ needs.seed.outputs.ref_id }}
+          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
+          CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_b }}
+        with:
+          script: |
+            const mutation = `mutation($input: UpdateRefInput!) {
+              updateRef(input: $input) { ref { id name target { oid } } }
+            }`;
+            try {
+              const result = await github.graphql(mutation, {
+                input: {
+                  refId: process.env.REF_ID,
+                  oid: process.env.CANDIDATE_SHA,
+                  expectedHeadOid: process.env.BASE_SHA,
+                  force: false
+                }
+              });
+              core.setOutput("outcome", "success");
+              core.setOutput("result_sha", result.updateRef.ref.target.oid);
+              core.info("Writer B advanced the ref to " + result.updateRef.ref.target.oid);
+            } catch (error) {
+              const errors = Array.isArray(error.errors) ? error.errors : [];
+              const message = errors.map(item => item.message).filter(Boolean).join(" | ") || error.message || "Unknown GraphQL mutation error";
+              const type = errors.map(item => item.type).filter(Boolean).join(",");
+              core.setOutput("outcome", "rejected");
+              core.setOutput("error_type", type);
+              core.setOutput("error_message", message);
+              core.info("Writer B was rejected: " + JSON.stringify({ type, message }));
+            }
+
+  verify:
+    name: Prove exactly one writer wins and the ref points to its commit
+    needs: [seed, contender_a, contender_b]
+    if: always() && needs.seed.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - name: Verify the CAS result
+        id: verify
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          REF_NAME: ${{ needs.seed.outputs.ref_name }}
+          BASE_SHA: ${{ needs.seed.outputs.base_sha }}
+          CANDIDATE_A: ${{ needs.seed.outputs.candidate_a }}
+          CANDIDATE_B: ${{ needs.seed.outputs.candidate_b }}
+          A_OUTCOME: ${{ needs.contender_a.outputs.outcome }}
+          A_RESULT_SHA: ${{ needs.contender_a.outputs.result_sha }}
+          A_ERROR_TYPE: ${{ needs.contender_a.outputs.error_type }}
+          A_ERROR_MESSAGE: ${{ needs.contender_a.outputs.error_message }}
+          B_OUTCOME: ${{ needs.contender_b.outputs.outcome }}
+          B_RESULT_SHA: ${{ needs.contender_b.outputs.result_sha }}
+          B_ERROR_TYPE: ${{ needs.contender_b.outputs.error_type }}
+          B_ERROR_MESSAGE: ${{ needs.contender_b.outputs.error_message }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const query = `query($owner: String!, $repo: String!, $qualifiedName: String!) {
+              repository(owner: $owner, name: $repo) {
+                ref(qualifiedName: $qualifiedName) { target { oid } }
+              }
+            }`;
+            const ref = await github.graphql(query, {
+              owner, repo, qualifiedName: `refs/heads/${process.env.REF_NAME}`
+            });
+            const targetSha = ref.repository?.ref?.target?.oid;
+            const contenders = [
+              { name: "A", outcome: process.env.A_OUTCOME, resultSha: process.env.A_RESULT_SHA, errorType: process.env.A_ERROR_TYPE, errorMessage: process.env.A_ERROR_MESSAGE },
+              { name: "B", outcome: process.env.B_OUTCOME, resultSha: process.env.B_RESULT_SHA, errorType: process.env.B_ERROR_TYPE, errorMessage: process.env.B_ERROR_MESSAGE }
+            ];
+            const winners = contenders.filter(item => item.outcome === "success");
+            const rejected = contenders.filter(item => item.outcome === "rejected");
+            if (winners.length !== 1 || rejected.length !== 1) {
+              core.setFailed("Expected exactly one successful writer and one rejected stale writer; got " + JSON.stringify(contenders));
+              return;
+            }
+            const loserMessage = rejected[0].errorMessage || "";
+            const loserType = rejected[0].errorType || "";
+            if (!loserMessage.toLowerCase().includes("expectedheadoid") &&
+                !loserMessage.toLowerCase().includes("expected head") &&
+                !loserMessage.toLowerCase().includes("expected") &&
+                !loserType.toLowerCase().includes("unprocessable")) {
+              core.setFailed("The losing writer did not report an expected-head CAS conflict: " + JSON.stringify(rejected[0]));
+              return;
+            }
+            if (winners[0].resultSha !== contenders[winners[0].name === "A" ? 0 : 1].resultSha ||
+                targetSha !== winners[0].resultSha) {
+              core.setFailed("The ref does not point to the sole winning candidate commit.");
+              return;
+            }
+            const proof = {
+              schemaVersion: 1,
+              refName: process.env.REF_NAME,
+              baseSha: process.env.BASE_SHA,
+              candidateA: process.env.CANDIDATE_A,
+              candidateB: process.env.CANDIDATE_B,
+              contenderA: contenders[0],
+              contenderB: contenders[1],
+              finalRefTarget: targetSha,
+              exactlyOneWinner: true
+            };
+            require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/agent-lease-cas-proof.json", JSON.stringify(proof, null, 2) + "\n");
+            await core.summary.addHeading("Atomic Git-ref CAS proof passed").addCodeBlock(JSON.stringify(proof, null, 2), "json").write();
+            core.setOutput("verified", "true");
+
+      - name: Upload the immutable CAS proof
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: agent-lease-cas-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agent-lease-cas-proof.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  cleanup:
+    name: Remove the temporary probe ref
+    needs: [seed, contender_a, contender_b, verify]
+    if: always() && needs.seed.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Delete the run-scoped probe ref
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          REF_NAME: ${{ needs.seed.outputs.ref_name }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            try {
+              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${process.env.REF_NAME}` });
+              core.info("Deleted temporary CAS probe ref.");
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.info("Temporary CAS probe ref was already absent.");
+            }
