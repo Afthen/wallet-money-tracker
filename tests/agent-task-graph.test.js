@@ -1633,8 +1633,8 @@ test("canonical caller concurrency isolates PRs and coalesces repository events"
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
-  assert.ok(taskGraph.includes("cancel-in-progress: true"));
-  assert.ok(branchLifecycle.includes("cancel-in-progress: true"));
+  assert.ok(taskGraph.includes("cancel-in-progress: false"));
+  assert.ok(branchLifecycle.includes("cancel-in-progress: false"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
@@ -1693,7 +1693,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(entry.sha256, trustedDigest(template));
     assert.ok(template.includes(item.expectedUses));
     assert.ok(template.includes('caller_event_name: ${{ github.event_name }}'));
-    assert.ok(template.includes('pull_request:'));
+    assert.ok(template.includes('pull_request:\n    branches: [main]'));
     assert.equal(template.includes('steps:'), false);
     assert.equal(template.includes('workflow_run:'), false);
     assert.ok(template.includes("github.event_name == 'pull_request' && github.event.pull_request.number || 'repo'"), "direct PR callers must not share the legacy workflow-run concurrency key");
@@ -1812,7 +1812,7 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
   assert.equal(decision.shouldRun, false);
 });
 
-test("trusted audit cores accept only the current or exact next canonical caller template hash", () => {
+test("trusted reusable cores enforce only the current canonical caller template digest", () => {
   const root = path.resolve(__dirname, "..");
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
   for (const [workflow, core] of [
@@ -1820,15 +1820,15 @@ test("trusted audit cores accept only the current or exact next canonical caller
     [".github/workflows/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
   ]) {
     const entry = manifest.callers[workflow];
-    assert.match(entry.nextSha256, /^[0-9a-f]{64}$/);
+    assert.equal(Object.hasOwn(entry, "nextSha256"), false);
     const source = fs.readFileSync(path.join(root, core), "utf8");
-    assert.ok(source.includes("const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest)"));
-    assert.ok(source.includes("acceptedHashes.includes(actual)"));
-    assert.ok(source.includes("entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)"));
+    assert.ok(source.includes("if (expected !== entry.sha256)"));
+    assert.ok(source.includes("if (actual !== entry.sha256)"));
+    assert.equal(source.includes("nextSha256"), false);
   }
 });
 
-test("canonical audit callers retain PR compatibility until the trusted SHA-256 wrapper fix is on main", () => {
+test("canonical audit callers retain exact-head trusted PR checks and non-cancelling repository reconciliation", () => {
   const root = path.resolve(__dirname, "..");
   const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branch = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
@@ -1840,11 +1840,12 @@ test("canonical audit callers retain PR compatibility until the trusted SHA-256 
     [".github/workflows/branch-lifecycle-audit.yml", branch, branchTemplate]
   ]) {
     assert.equal(caller, template);
-    assert.ok(caller.includes("pull_request:"));
-    assert.ok(caller.includes("push:\n    branches: [main]"));
-    assert.ok(caller.includes("cancel-in-progress: true"));
+    assert.ok(caller.includes("pull_request:\n    branches: [main]"));
+    assert.ok(caller.includes("push:"));
+    assert.ok(caller.includes("branches: [main]"));
+    assert.ok(caller.includes("cancel-in-progress: false"));
     assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
-    assert.match(manifest.callers[callerPath].nextSha256, /^[0-9a-f]{64}$/);
+    assert.equal(Object.hasOwn(manifest.callers[callerPath], "nextSha256"), false);
   }
 });
 
