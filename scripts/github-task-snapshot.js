@@ -351,30 +351,47 @@ async function captureCommentReviewRecords(rest, owner, repo, issues, pullReques
   const prNumbers = new Set(pullRequests.map(pr => pr.number));
   const issueNumbers = [...new Set([...issues.map(issue => issue.number), ...prNumbers])].sort((a, b) => a - b);
   const records = [];
-  for (const issueNumber of issueNumbers) {
+  const captureGroups = async (items, worker, concurrency = 8) => {
+    const results = new Array(items.length);
+    let nextIndex = 0;
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= items.length) return;
+        results[index] = await worker(items[index]);
+      }
+    }));
+    return results;
+  };
+  const conversationGroups = await captureGroups(issueNumbers, async issueNumber => {
     const values = await listAllCommentPages(
       rest.issues.listComments, rest.issues,
       { owner, repo, issue_number: issueNumber },
       "conversation comments for #" + issueNumber
     );
     const kind = prNumbers.has(issueNumber) ? "pull_request_comment" : "issue_comment";
-    records.push(...values.map(value => normalizeCommentEvent(value, kind, issueNumber, "created_at")));
-  }
-  for (const prNumber of [...prNumbers].sort((a, b) => a - b)) {
-    const reviews = await listAllCommentPages(
-      rest.pulls.listReviews, rest.pulls,
-      { owner, repo, pull_number: prNumber },
-      "submitted reviews for PR #" + prNumber
-    );
-    records.push(...reviews.filter(review => review && review.submitted_at)
-      .map(review => normalizeCommentEvent(review, "pull_request_review", prNumber, "submitted_at")));
-    const inlineComments = await listAllCommentPages(
-      rest.pulls.listReviewComments, rest.pulls,
-      { owner, repo, pull_number: prNumber },
-      "inline review comments for PR #" + prNumber
-    );
-    records.push(...inlineComments.map(comment => normalizeCommentEvent(comment, "pull_request_review_comment", prNumber, "created_at")));
-  }
+    return values.map(value => normalizeCommentEvent(value, kind, issueNumber, "created_at"));
+  });
+  records.push(...conversationGroups.flat());
+  const reviewGroups = await captureGroups([...prNumbers].sort((a, b) => a - b), async prNumber => {
+    const [reviews, inlineComments] = await Promise.all([
+      listAllCommentPages(
+        rest.pulls.listReviews, rest.pulls,
+        { owner, repo, pull_number: prNumber },
+        "submitted reviews for PR #" + prNumber
+      ),
+      listAllCommentPages(
+        rest.pulls.listReviewComments, rest.pulls,
+        { owner, repo, pull_number: prNumber },
+        "inline review comments for PR #" + prNumber
+      )
+    ]);
+    const submitted = reviews.filter(review => review && review.submitted_at)
+      .map(review => normalizeCommentEvent(review, "pull_request_review", prNumber, "submitted_at"));
+    const inline = inlineComments.map(comment => normalizeCommentEvent(comment, "pull_request_review_comment", prNumber, "created_at"));
+    return [...submitted, ...inline];
+  });
+  records.push(...reviewGroups.flat());
   records.sort((a, b) => a.parentNumber - b.parentNumber || a.kind.localeCompare(b.kind) || (a.id || 0) - (b.id || 0));
   return records;
 }
