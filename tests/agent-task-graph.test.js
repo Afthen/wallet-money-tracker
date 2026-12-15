@@ -1225,15 +1225,13 @@ test("decimal and SHA validation use exact character and length rules", () => {
 
 test("task-graph caller retains issue comments and pull-request review lifecycle triggers", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("issue_comment:\\n    types: [created, edited, deleted]"));
-  assert.ok(workflow.includes("pull_request_review:\\n    types: [submitted, edited, dismissed]"));
-  assert.ok(workflow.includes("pull_request_review_comment:\\n    types: [created, edited, deleted]"));
+  assert.ok(workflow.includes("issue_comment:\n    types: [created, edited, deleted]"));
+  assert.ok(workflow.includes("pull_request_review:\n    types: [submitted, edited, dismissed]"));
+  assert.ok(workflow.includes("pull_request_review_comment:\n    types: [created, edited, deleted]"));
   assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
   assert.equal(workflow.includes("workflow_run:"), false);
   assert.ok(workflow.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
 });
-
-
 
 test("classifies primary, secondary, and transient GitHub API failures", () => {
   assert.equal(classifyApiError({ status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1797319978" } }).kind, "primary");
@@ -1603,6 +1601,8 @@ test("canonical audit callers exactly match trusted templates and invoke read-on
     assert.ok(coreWorkflow.includes("  workflow_call:"));
     assert.ok(coreWorkflow.includes("Verify trusted caller workflow definition"));
     assert.equal(coreWorkflow.includes("contents: write"), false);
+    assert.ok(coreWorkflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
+    assert.equal(coreWorkflow.includes("context.payload.workflow_run"), false);
   }
 });
 
@@ -1669,10 +1669,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));
     assert.ok(core.includes('sourceSha: validatorSha'));
-    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'));
-    assert.ok(core.includes('context.payload.workflow_run?.id'));
-    assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
-    assert.ok(core.includes("inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'"));
+    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.sha'));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
     assert.equal(core.includes('contents: write'), false);
@@ -1684,17 +1681,6 @@ test('canonical branch lifecycle caller is restricted to main pushes and bounded
   assert.ok(template.includes('push:\n    branches: [main]'));
   assert.ok(template.includes("cron: '17 */6 * * *'"));
   assert.equal(template.includes("branches: ['**']"), false);
-});
-
-test("task-graph workflow-run wrapper is named, PR-only, and non-cancelling", () => {
-  const wrapper = fs.readFileSync(path.join(__dirname, "..", ".github/workflows/agent-task-graph-workflow-run.yml"), "utf8");
-  assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
-  assert.equal(wrapper.includes('workflows: ["*"]'), false);
-  assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
-  assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
-  assert.ok(wrapper.includes("cancel-in-progress: false"));
-  assert.equal(wrapper.includes("pull_request_target:"), false);
 });
 
 test('canonical callers invoke only trusted reusable workflow cores', () => {
