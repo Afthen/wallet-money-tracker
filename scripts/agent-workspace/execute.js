@@ -6,7 +6,7 @@ const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
 const { validateFilePath, normalizeExecution } = require("./request");
 const { validateEventMetadata } = require("../agent-event-metadata");
-const { isTaskProfileId, isHexSha, isScriptIdentifier, isCommandLogFilename } = require("../structured-text");
+const { isTaskProfileId, isHexSha, isScriptIdentifier, isCommandLogFilename, isPosixRelativePath } = require("../structured-text");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
@@ -46,8 +46,7 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
   for (const outputPath of task.outputPaths) validateFilePath(outputPath,{allowGenerated:true});
   if (new Set(task.outputPaths).size !== task.outputPaths.length) throw new Error("Registered task contains duplicate output paths.");
   for (const evidencePath of task.evidencePaths) {
-    if (typeof evidencePath !== "string" || !evidencePath || path.isAbsolute(evidencePath) ||
-        evidencePath.split("/").some(part => !part || part === "." || part === "..")) {
+    if (!isPosixRelativePath(evidencePath, 1024)) {
       throw new Error("Registered task contains an unsafe evidence path.");
     }
   }
