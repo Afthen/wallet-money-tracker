@@ -19,7 +19,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: branch-lifecycle-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.event.issue.number || github.ref_name }}
+  group: branch-lifecycle-${{ github.repository }}
   cancel-in-progress: true
 jobs:
   report:
@@ -44,9 +44,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-v1-
+            agent-evidence-branch-lifecycle-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -173,6 +173,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-v1-${{ github.run_id }}
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
