@@ -3,6 +3,7 @@ const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, sca
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
 const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const {RateLimitDeferredError,classifyApiError,createQueryCheckpoint,serializeQueryCheckpoint,withRateAwareRetry,createRateAwareGraphql,createRateAwareRest}=require("../scripts/github-api-budget");
+const HEAD="a".repeat(64),OTHER_HEAD="b".repeat(64);
 const mergePolicy={
   schemaVersion:1,
   targetBranch:"main",
@@ -1250,7 +1251,7 @@ test("defers primary exhaustion with an exact reset time instead of retrying in 
   const error = { status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse(reset) / 1000) } };
   await assert.rejects(
     withRateAwareRetry(async () => { throw error; }, { now: () => Date.parse("2026-12-15T00:00:00Z"), sleep: async () => { throw new Error("must not sleep"); } }),
-    caught => caught instanceof RateLimitDeferredError && caught.reason === "primary-rate-limit" && caught.resetAt === reset
+    caught => caught instanceof RateLimitDeferredError && caught.reason === "primary-rate-limit" && caught.resetAt === reset + ".000Z"
   );
 });
 
