@@ -250,7 +250,7 @@ jobs:
           compression-level: 6
 
       - name: Fail the run when validation or execution failed
-        if: always() && steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true'
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
