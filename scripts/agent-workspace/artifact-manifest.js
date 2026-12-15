@@ -3,22 +3,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { isSha256Digest, isPosixRelativePath } = require("../structured-text");
 
 const MANIFEST_NAME = "SHA256SUMS.json";
 const MANIFEST_SCHEMA_VERSION = 1;
 
 function safeRelativePath(value) {
-  if (typeof value !== "string" || !value || value.length > 1024 ||
-      value.startsWith("/") || value.includes("\\") || value.includes("\0")) {
-    throw new Error("Manifest path must be a bounded relative POSIX path.");
-  }
-  const parts = value.split("/");
-  if (parts.some(part => !part || part === "." || part === "..")) {
-    throw new Error("Manifest path contains an unsafe segment.");
+  if (!isPosixRelativePath(value, 1024)) {
+    throw new Error("Manifest path must be a bounded relative POSIX path without traversal or control characters.");
   }
   return value;
 }
-
 function digestFile(file) {
   const hash = crypto.createHash("sha256");
   const bytes = fs.readFileSync(file);
@@ -104,7 +99,7 @@ function validateManifest(manifest) {
       throw new Error("Artifact manifest paths must be unique and strictly sorted.");
     }
     if (!Number.isSafeInteger(entry.size) || entry.size < 0 ||
-        typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)) {
+        !isSha256Digest(entry.sha256)) {
       throw new Error("Artifact manifest entry has an invalid size or SHA-256 digest.");
     }
     seen.add(entry.path);
