@@ -1,6 +1,10 @@
 name: Agent task graph audit core
 on:
   workflow_call:
+    inputs:
+      caller_event_name:
+        required: true
+        type: string
 permissions:
   contents: read
   issues: read
@@ -13,10 +17,10 @@ jobs:
       is_merge: ${{ steps.detect.outputs.is_merge }}
     steps:
       - name: Configure Git for SHA-256 object format
-        if: github.event_name == 'push'
+        if: inputs.caller_event_name == 'push'
         run: git config --global init.defaultObjectFormat sha256
       - name: Check out exact pushed commit for structural inspection
-        if: github.event_name == 'push'
+        if: inputs.caller_event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
@@ -24,7 +28,7 @@ jobs:
       - id: detect
         name: Detect merge commit by Git parent count
         env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_NAME: ${{ inputs.caller_event_name }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
           node <<'NODE'
@@ -42,7 +46,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
+    if: inputs.caller_event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
@@ -53,8 +57,10 @@ jobs:
           ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}
           fetch-depth: 1
       - name: Verify trusted caller workflow definition
-        if: github.event_name == 'pull_request'
+        if: inputs.caller_event_name == 'pull_request'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          CALLER_EVENT_NAME: ${{ inputs.caller_event_name }}
         with:
           script: |
             const fs = require('fs');
@@ -88,9 +94,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-task-graph-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
+            agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -124,7 +130,7 @@ jobs:
               sourceSha: validatorSha,
               subjectSha: context.payload.pull_request?.head?.sha || context.sha,
               targetBranchSha,
-              eventName: context.eventName,
+              eventName: process.env.CALLER_EVENT_NAME,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
             };
             const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
@@ -204,6 +210,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-task-graph-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-task-graph-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
       - name: Validate hierarchy, readiness, write-set ownership, merge queue, and durable event metadata
         run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json
