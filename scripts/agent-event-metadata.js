@@ -94,9 +94,9 @@ function validateEventMetadata(value, options = {}) {
 function createEventMetadata(env = process.env, taskId) {
   const metadata = {
     taskId,
-    executionId: "exec-" + crypto.randomUUID(),
-    eventId: "evt-" + crypto.randomUUID(),
-    occurredAt: eventOccurredAt(env),
+    executionId: env.EXECUTION_ID || "exec-" + crypto.randomUUID(),
+    eventId: env.EVENT_ID || "evt-" + crypto.randomUUID(),
+    occurredAt: env.EXECUTION_OCCURRED_AT || eventOccurredAt(env),
     runId: env.GITHUB_RUN_ID || null
   };
   return validateEventMetadata(metadata);

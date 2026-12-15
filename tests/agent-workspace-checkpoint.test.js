@@ -69,6 +69,21 @@ function fixture() {
   writeJson(path.join(output, "result.json"), result);
   return { root, input, output, requestPath, normalized };
 }
+test("uses controller-provided execution identity consistently across jobs", () => {
+  const env = {
+    ...sourceEnv,
+    EXECUTION_ID: "exec-49500000001-1",
+    EVENT_ID: "evt-49500000001-1",
+    EXECUTION_OCCURRED_AT: "2026-12-15T16:00:00.000Z",
+    GITHUB_RUN_ID: "49500000001"
+  };
+  const value = validateRequest(request(), tasks, env);
+  assert.equal(value.execution.executionId, env.EXECUTION_ID);
+  assert.equal(value.execution.eventId, env.EVENT_ID);
+  assert.equal(value.execution.occurredAt, env.EXECUTION_OCCURRED_AT);
+  assert.equal(value.execution.runId, env.GITHUB_RUN_ID);
+});
+
 test("normalizes task, execution, and event identifiers with bounded defaults", () => {
   const value = validate(request(), tasks);
   assert.equal(value.execution.taskId, "repository-checks");
