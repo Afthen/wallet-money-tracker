@@ -23,7 +23,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Verify trusted caller workflow definition
-        if: inputs.caller_event_name == 'pull_request'
+        if: inputs.caller_event_name == 'pull_request' || inputs.caller_event_name == 'workflow_run'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
           CALLER_EVENT_NAME: ${{ inputs.caller_event_name }}
@@ -38,9 +38,18 @@ jobs:
             const template = fs.readFileSync(entry.template, 'utf8');
             const expected = crypto.createHash('sha256').update(template).digest('hex');
             if (expected !== entry.sha256) throw new Error('Trusted caller template does not match its manifest hash.');
+            const sourceRun = context.payload.workflow_run;
+            if (process.env.CALLER_EVENT_NAME === 'workflow_run' && sourceRun?.event !== 'pull_request') {
+              throw new Error('Workflow-run audit source must be a pull-request run.');
+            }
+            const sourcePullRequest = context.payload.pull_request || sourceRun?.pull_requests?.[0];
+            const subjectSha = context.payload.pull_request?.head?.sha || sourceRun?.head_sha;
+            if (!sourcePullRequest?.number || !/^[0-9a-f]{40}$/.test(subjectSha || '')) {
+              throw new Error('Exact source pull-request number and head SHA are required to verify the caller.');
+            }
             const response = await github.rest.repos.getContent({
               owner: context.repo.owner, repo: context.repo.repo,
-              path: callerPath, ref: context.payload.pull_request.head.sha
+              path: callerPath, ref: subjectSha
             });
             if (Array.isArray(response.data) || !response.data.content) throw new Error('PR caller workflow file was not returned as a file.');
             const candidate = Buffer.from(response.data.content, 'base64').toString('utf8');
