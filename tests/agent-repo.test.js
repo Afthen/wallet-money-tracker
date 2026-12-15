@@ -166,3 +166,53 @@ test("canonical CI contract requires the lockfile and has no legacy branch insta
   assert.equal(manifest.ci.optionalFiles.includes("package-lock.json"), false);
   assert.equal(manifest.ci.requiredFiles.includes("scripts/ci-install-dependencies.sh"), false);
 });
+
+
+test("visual baseline candidate validator accepts only the exact declared source lineage", () => {
+  const { validateCandidateRequest, isFullGitSha } = require("../scripts/ui-quality/validate-baseline-candidate");
+  const sourceSha = "a".repeat(40);
+  const prHeadSha = "b".repeat(40);
+  const valid = {
+    request: {
+      schemaVersion: 1,
+      issue: 248,
+      pullRequest: 365,
+      sourceBranch: "ux/248-partition-columns-blue-dark-theme",
+      sourceSha,
+      prHeadSha
+    },
+    branch: "ui-baseline-candidate/248-" + sourceSha.slice(0, 12),
+    sourceSha,
+    prHeadSha,
+    workflowChanges: [".github/workflows/ui-quality.yml"],
+    changedFiles: [".github/ui-baseline-candidate.json"],
+    subject: "ui-baseline-candidate: #248 exact visual capture"
+  };
+
+  assert.deepEqual(validateCandidateRequest(valid), []);
+  assert.equal(isFullGitSha("c".repeat(40)), true);
+  assert.equal(isFullGitSha("C".repeat(40)), false);
+  assert.equal(isFullGitSha("g".repeat(40)), false);
+  assert.equal(isFullGitSha("d".repeat(64)), true);
+
+  const invalidCases = [
+    ["missing request key", input => { delete input.request.sourceBranch; }],
+    ["unexpected request key", input => { input.request.extra = true; }],
+    ["wrong issue", input => { input.request.issue = 999; }],
+    ["wrong PR", input => { input.request.pullRequest = 364; }],
+    ["wrong source branch", input => { input.request.sourceBranch = "main"; }],
+    ["malformed source SHA", input => { input.request.sourceSha = "not-a-sha"; }],
+    ["wrong parent SHA", input => { input.sourceSha = "e".repeat(40); }],
+    ["wrong grandparent SHA", input => { input.prHeadSha = "f".repeat(40); }],
+    ["extra preparation path", input => { input.workflowChanges.push("README.md"); }],
+    ["mismatched candidate branch", input => { input.branch = "ui-baseline-candidate/248-wrong"; }],
+    ["extra candidate commit path", input => { input.changedFiles.push("README.md"); }],
+    ["wrong candidate commit marker", input => { input.subject = "ordinary commit"; }]
+  ];
+
+  for (const [name, mutate] of invalidCases) {
+    const candidate = structuredClone(valid);
+    mutate(candidate);
+    assert.notDeepEqual(validateCandidateRequest(candidate), [], name);
+  }
+});
