@@ -2,6 +2,9 @@ name: Branch lifecycle audit
 on:
   push:
     branches: ['**']
+  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
+  pull_request:
+    types: [opened, synchronize, reopened, edited, closed]
   pull_request_target:
     types: [opened, synchronize, reopened, edited, closed]
   issues:
