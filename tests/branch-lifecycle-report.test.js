@@ -109,7 +109,10 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
 
  assert.ok(graph.includes('workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
  assert.equal(graph.includes('workflows: ["*"]'), false);
- assert.equal(branches.includes("workflow_run:"), false);
+ assert.ok(branches.includes('workflow_run:\n    workflows: ["*"]\n    types: [completed]'));
+ assert.ok(branches.includes("github.event.workflow_run.event == 'pull_request'"));
+ assert.ok(branches.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
+ assert.ok(branches.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
 
  for(const [workflow,checkoutRef] of [
   [ui,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
