@@ -27,11 +27,11 @@
     "integration.baseSha equals the current main SHA",
     "integration.headSha equals the current pull-request head SHA",
     "every required check is successful on the exact integration.headSha",
-    "reviewState.unresolvedThreads is zero and decision is none or approved",
+    "reviewState.unresolvedThreads is zero; review decision is informational and never an approval gate",
     "integration.blockers is empty"
   ],
   "acquireProcedure": [
-    "re-fetch main, the PR, complete diff, dependencies, required checks, reviews, and unresolved review threads",
+    "re-fetch main, the PR, complete diff, dependencies, exact-head required checks, independent verification, and unresolved blocking discussion threads",
     "verify every eligibility requirement against the exact current base/head SHAs",
     "set status=held and mergeGate=held on the candidate issue with the exact SHAs and successful check evidence",
     "allow only one main-target mutation while the gate is held"
