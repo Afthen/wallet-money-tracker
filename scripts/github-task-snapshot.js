@@ -874,7 +874,8 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo, evidenceC
   for (const number of eventNumbers) {
     const pr = pullRequests.find(item => item.number === number);
     const cached = getCommitInventory(evidenceCache, number, pr && pr.headRefOid);
-    if (cached) {
+    const mergeCommitExpected = Boolean(pr && pr.mergedAt && pr.mergeCommit && pr.mergeCommit.oid);
+    if (cached && (!mergeCommitExpected || cached.mergeCommit)) {
       commitsByNumber.set(number, cached.commits);
       mergeCommitsByNumber.set(number, cached.mergeCommit);
       cacheMetrics.commitHits += 1;
@@ -926,6 +927,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo, evidenceC
     const pr = pullRequests.find(item => item.number === number);
     if (!pr || !commitsByNumber.has(number)) continue;
     const mergeCommit = mergeCommitsByNumber.get(number);
+    if (pr.mergedAt && pr.mergeCommit && pr.mergeCommit.oid && (!mergeCommit || mergeCommit.unavailable)) continue;
     putCommitInventory(
       evidenceCache, number, pr.headRefOid, commitsByNumber.get(number),
       mergeCommit && !mergeCommit.unavailable ? mergeCommit : null
