@@ -203,7 +203,8 @@
       "tests/agent-workspace-checkpoint.test.js",
       "tests/deploy-pages-workflow.test.js",
       "scripts/agent-workspace/browser-inspector.js",
-      "scripts/agent-workspace/browser-scenario.json"
+      "scripts/agent-workspace/browser-scenario.json",
+      "tests/agent-workspace/workflow-permissions.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
