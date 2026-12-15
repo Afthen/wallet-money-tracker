@@ -460,5 +460,5 @@ test("branch lifecycle audit uses trusted default-branch validator code", () => 
   assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(workflow.includes("sourceSha: validatorSha"));
   assert.ok(workflow.includes("const validatorSha = execFileSync"));
-  assert.ok(workflow.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+  assert.ok(workflow.includes('workflows: ["*"]'));
 });
