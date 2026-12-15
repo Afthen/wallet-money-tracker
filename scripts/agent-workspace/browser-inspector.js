@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright");
 const { startDevServer } = require("../dev-server");
-const { hasAsciiControlCharacters, isLowercaseSlug, isPressKey, isPosixRelativePath } = require("../structured-text");
+const { hasControlCharacters, isLowercaseSlug, isPressKey, isPosixRelativePath } = require("../structured-text");
 
 const MAX_SCENARIO_BYTES = 16 * 1024;
 const MAX_ACTIONS = 25;
@@ -16,7 +16,7 @@ const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
 const MAX_TRACE_BYTES = 10 * 1024 * 1024;
 const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
 const MAX_DIAGNOSTIC_ENTRIES = 100;
-const SELECTOR = value => typeof value === "string" && value.length > 0 && value.length <= 256 && !hasAsciiControlCharacters(value);
+const SELECTOR = value => typeof value === "string" && value.length > 0 && value.length <= 256 && !hasControlCharacters(value);
 const TEXT = value => typeof value === "string" && value.length <= 500 && !value.includes("\0");
 const ACTION_FIELDS = {
   navigate: ["type", "path", "timeoutMs"],
