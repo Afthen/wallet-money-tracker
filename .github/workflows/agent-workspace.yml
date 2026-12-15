@@ -84,6 +84,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/agent-workspace-idempotency
           key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}
+          save-always: true
 
       - name: Record this dispatch revision
         id: record_dispatch
