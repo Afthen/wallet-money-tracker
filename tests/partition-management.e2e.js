@@ -40,6 +40,12 @@ async function captureWalletAccountingSnapshot(page) {
     const ledgerDerivedAccounts = [...ledgerPositions.values()]
       .map(position => ({ ...position, totalCents: position.cashCents + position.digitalCents }))
       .sort((a, b) => a.account.localeCompare(b.account));
+    const summariesByAccount = new Map(derivedAccounts.map(account => [account.account, account]));
+    const ledgerSummaryConsistent = ledgerDerivedAccounts.every(position => {
+      const summary = summariesByAccount.get(position.account);
+      return Boolean(summary) && summary.cashCents === position.cashCents &&
+        summary.digitalCents === position.digitalCents && summary.totalCents === position.totalCents;
+    });
     return {
       transactions,
       transactionCount: transactions.length,
@@ -47,6 +53,7 @@ async function captureWalletAccountingSnapshot(page) {
       summaries,
       derivedAccounts,
       ledgerDerivedAccounts,
+      ledgerSummaryConsistent,
       walletTotalCents: derivedAccounts.reduce((sum, account) => sum + account.totalCents, 0),
       ledgerDerivedWalletTotalCents: ledgerDerivedAccounts.reduce((sum, account) => sum + account.totalCents, 0)
     };
@@ -96,6 +103,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
     const digitalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
+    if (!digitalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
     await page.locator("#reconcileDigitalCount").fill("125.50");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
@@ -178,6 +186,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
     }
     const mixedBeforeReconciliation = await captureWalletAccountingSnapshot(page);
+    if (!mixedBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Mixed account summaries do not match ledger-derived balances before reconciliation.");
     await page.locator("#reconcileDenominations [data-count-denom]").evaluateAll(inputs => {
       inputs.forEach(input => { input.value = "0"; });
       inputs.forEach(input => input.dispatchEvent(new Event("input", { bubbles: true })));
