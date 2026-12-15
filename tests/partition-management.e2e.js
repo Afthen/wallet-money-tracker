@@ -28,13 +28,27 @@ async function captureWalletAccountingSnapshot(page) {
         transactionCount: summary.transactionCount
       };
     });
+    const ledgerPositions = new Map();
+    transactions.forEach(transaction => transaction.entries.forEach(entry => {
+      const position = ledgerPositions.get(entry.account) || { account: entry.account, cashCents: 0, digitalCents: 0 };
+      (entry.counts || []).forEach((count, index) => {
+        position.cashCents += count * denominations[index] * 100;
+      });
+      position.digitalCents += Math.round(Number(entry.digital || 0) * 100);
+      ledgerPositions.set(entry.account, position);
+    }));
+    const ledgerDerivedAccounts = [...ledgerPositions.values()]
+      .map(position => ({ ...position, totalCents: position.cashCents + position.digitalCents }))
+      .sort((a, b) => a.account.localeCompare(b.account));
     return {
       transactions,
       transactionCount: transactions.length,
       partitions,
       summaries,
       derivedAccounts,
-      walletTotalCents: derivedAccounts.reduce((sum, account) => sum + account.totalCents, 0)
+      ledgerDerivedAccounts,
+      walletTotalCents: derivedAccounts.reduce((sum, account) => sum + account.totalCents, 0),
+      ledgerDerivedWalletTotalCents: ledgerDerivedAccounts.reduce((sum, account) => sum + account.totalCents, 0)
     };
   });
 }
