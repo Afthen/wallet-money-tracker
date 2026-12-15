@@ -326,7 +326,7 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
       false,
       "pulls-end"
     ),
-    detailPage()
+    detailPage(),
       eventCommitPage()
   ]);
   const captured = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
