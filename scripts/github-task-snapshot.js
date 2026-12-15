@@ -372,6 +372,8 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
   const ids = new Set();
   const headShaByRunId = new Map();
   const requestedAttempts = new Map();
+  const checkRunIds = new Set();
+  const metrics = cacheMetrics || { workflowRunHits: 0, workflowRunMisses: 0 };
   const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
   const rememberRun = (runId, headSha) => {
     if (!Number.isInteger(runId) || runId < 1) return;
@@ -389,7 +391,8 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
     if (!Array.isArray(checks)) continue;
     for (const check of checks) {
       if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
-      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headRefOid));
+      checkRunIds.add(check.runId);
       if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
         if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
         requestedAttempts.get(check.runId).add(check.runAttempt);
@@ -433,7 +436,22 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
   }
 
   const runsById = new Map();
-  const headShas = [...new Set(headShaByRunId.values())].sort();
+  for (const id of ids) {
+    const cached = getWorkflowRun(
+      evidenceCache, id, headShaByRunId.get(id) || null,
+      [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
+    );
+    if (cached) {
+      runsById.set(id, cached);
+      metrics.workflowRunHits = (metrics.workflowRunHits || 0) + 1;
+    } else {
+      metrics.workflowRunMisses = (metrics.workflowRunMisses || 0) + 1;
+    }
+  }
+  const headShas = [...new Set([...ids]
+    .filter(id => !runsById.has(id))
+    .map(id => headShaByRunId.get(id))
+    .filter(isHexSha))].sort();
   const prsByHeadSha = new Map();
   for (const pr of pullRequests) {
     if (!isHexSha(pr.headRefOid)) continue;
@@ -558,6 +576,7 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
       putWorkflowRun(
         evidenceCache, run, [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
       );
+      putWorkflowRun(evidenceCache, run, [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id));
       runs.push(run);
     } catch (error) {
       runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
