@@ -51,7 +51,7 @@ The deterministic audit covers issue and pull-request bodies, commits associated
 
 ## Commit correlation
 
-Canonical PR merge commits merged after the repository audit activation PR (#382) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
+Canonical PR merge commits merged after the repository audit activation PR (#400) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
 
 - `Task-Id`
 - `Execution-Id`
