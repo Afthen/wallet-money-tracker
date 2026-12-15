@@ -6,7 +6,7 @@ const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
   const lines = body.split(/\r?\n/);
-  const starts = [], ends = [];
+  const starts = [], ends = [], fencedStarts = [], fencedEnds = [];
   let fenceChar = null, fenceLength = 0;
   for (let index = 0; index < lines.length; index++) {
     const fence = /^\s*([`~]{3,})/.exec(lines[index]);
@@ -16,13 +16,17 @@ function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
       else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
       continue;
     }
-    if (fenceChar !== null) continue;
+    if (fenceChar !== null) {
+      if (lines[index] === startMarker) fencedStarts.push(index);
+      if (lines[index] === endMarker) fencedEnds.push(index);
+      continue;
+    }
     if (lines[index] === startMarker) starts.push(index);
     if (lines[index] === endMarker) ends.push(index);
   }
   if (starts.length === 0 && ends.length === 0) return null;
   if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
-    throw new Error("metadata markers are incomplete or duplicated");
+    throw new Error("metadata markers are incomplete or duplicated (top-level starts=" + starts.length + ", ends=" + ends.length + "; fenced starts=" + fencedStarts.length + ", ends=" + fencedEnds.length + "; lines=" + lines.length + ")");
   }
   return lines.slice(starts[0], ends[0] + 1).join("\n");
 }
