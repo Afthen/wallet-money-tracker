@@ -365,4 +365,5 @@ test("branch lifecycle caller delegates to the trusted reusable core with bounde
   assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(core.includes("context.payload.workflow_run?.id"));
   assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
+  assert.ok(core.includes("inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'"));
 });
