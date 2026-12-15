@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const authority = require("../scripts/agent-lease-authority");
 
 function fakeGithub() {
@@ -145,6 +147,32 @@ test("operational authority rejects every ref except the production agent-leases
     /restricted to the agent-leases state ref/
   );
   assert.equal(state.refs.size, 0);
+});
+
+test("reusable workflow defaults match the tested lease authority timing constants", () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, "../.github/workflows/agent-lease-authority.yml"),
+    "utf8"
+  );
+  assert.ok(workflow.includes(
+    `ttl_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_TTL_SECONDS}`
+  ));
+  assert.ok(workflow.includes(
+    `renew_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_RENEW_SECONDS}`
+  ));
+  assert.ok(workflow.includes(
+    `poll_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_POLL_SECONDS}`
+  ));
+  assert.ok(workflow.includes("      - main\\n"));
 });
 
 test("watcher timing defaults are conservative for shared API quota", () => {
