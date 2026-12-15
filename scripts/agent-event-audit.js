@@ -92,7 +92,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required) 
     return null;
   }
   const parsed = parseCommitTrailers(commit.message);
-  if (/^Agent-Id\s*:/im.test(commit.message || "")) errors.push(source + " contains a forbidden Agent-Id trailer");
+  if (parsed.values["Agent-Id"] !== undefined) errors.push(source + " contains a forbidden Agent-Id trailer");
   if (parsed.duplicates.length) errors.push(source + " contains duplicate commit trailers: " + parsed.duplicates.join(", "));
   if (!parsed.hasAny) {
     if (required) errors.push(source + " is missing required task/execution/event commit trailers");
@@ -275,7 +275,7 @@ function validateAgentEventSnapshot(snapshot) {
       commitsChecked += 1;
       try { validateUtcTimestamp(commit.committedAt, "PR #" + pr.number + " commit committedAt"); }
       catch (error) { errors.push("PR #" + pr.number + " commit " + commit.sha + " has an invalid timestamp: " + error.message); continue; }
-      if (commit.message && /^Agent-Id\s*:/im.test(commit.message)) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
+      if (parseCommitTrailers(commit.message).values["Agent-Id"] !== undefined) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
       const parsed = parseCommitTrailers(commit.message);
       if (parsed.hasAny) {
         const metadata = validateCommitMetadata(commit, "PR #" + pr.number + " commit " + commit.sha, seenEventIds, errors, false);
