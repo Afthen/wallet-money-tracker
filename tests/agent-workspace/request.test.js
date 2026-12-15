@@ -14,7 +14,7 @@ test("extracts the raw fenced payload independently of JSON validity for stable 
 test("metadata-only issue edits are no-ops while corrected request payloads are executable",()=>{
  const f=String.fromCharCode(96).repeat(3);
  const requestBody=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;
- const metadataEdit=requestBody+"\n<!-- agent-event:v1 -->\n{\\"taskId\\":\\"issue-123\\"}\n<!-- /agent-event:v1 -->";
+ const metadataEdit=requestBody+"\n<!-- agent-event:v1 -->\n{\"taskId\":\"issue-123\"}\n<!-- /agent-event:v1 -->";
  assert.equal(dispatchPayload(requestBody),JSON.stringify(base));
  assert.equal(shouldExecuteIssueEdit(requestBody,metadataEdit),false);
  const corrected=MARKER+"\n"+f+"json\n"+JSON.stringify({...base,requestId:"issue-123-retry"})+"\n"+f;
