@@ -18,7 +18,7 @@ permissions:
   pull-requests: read
   actions: read
 concurrency:
-  group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}
+  group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr-direct' || 'repo' }}
   cancel-in-progress: true
 jobs:
   audit:
