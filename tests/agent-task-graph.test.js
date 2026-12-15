@@ -1669,7 +1669,9 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));
     assert.ok(core.includes('sourceSha: validatorSha'));
-    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.sha'));
+    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'));
+    assert.ok(core.includes('context.payload.workflow_run?.id'));
+    assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
     assert.equal(core.includes('contents: write'), false);
@@ -1681,6 +1683,17 @@ test('canonical branch lifecycle caller is restricted to main pushes and bounded
   assert.ok(template.includes('push:\n    branches: [main]'));
   assert.ok(template.includes("cron: '17 */6 * * *'"));
   assert.equal(template.includes("branches: ['**']"), false);
+});
+
+test("task-graph workflow-run wrapper is named, PR-only, and non-cancelling", () => {
+  const wrapper = fs.readFileSync(path.join(__dirname, "..", ".github/workflows/agent-task-graph-workflow-run.yml"), "utf8");
+  assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+  assert.equal(wrapper.includes('workflows: ["*"]'), false);
+  assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
+  assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
+  assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
+  assert.ok(wrapper.includes("cancel-in-progress: false"));
+  assert.equal(wrapper.includes("pull_request_target:"), false);
 });
 
 test('canonical callers invoke only trusted reusable workflow cores', () => {
