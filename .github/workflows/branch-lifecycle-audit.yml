@@ -18,11 +18,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}
+  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
   cancel-in-progress: true
 jobs:
   report:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number == 452 || github.event.pull_request.number == 462
+    if: github.event_name != 'pull_request' || github.event.pull_request.number == 452 || github.event.pull_request.number == 462 || github.event.pull_request.number == 464
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
