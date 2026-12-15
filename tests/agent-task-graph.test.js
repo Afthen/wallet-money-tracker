@@ -688,6 +688,7 @@ const {
   listPullRequestCommits,
   captureWorkflowRuns,
   buildEventCommitsQuery,
+  buildCommentReviewPageQuery,
   captureCommentReviewRecords
 } = require("../scripts/github-task-snapshot");
 
@@ -722,6 +723,25 @@ test("repository GraphQL snapshot captures source-native author and timestamp fi
   assert.match(REPOSITORY_QUERY, /comments\(first:100\)/);
   assert.match(REPOSITORY_QUERY, /reviews\(first:100\)/);
   assert.match(REPOSITORY_QUERY, /reviewThreads\(first:100\)/);
+});
+
+test("builds valid root-node-only GraphQL pagination for inline review comments", () => {
+  const query = buildCommentReviewPageQuery([{
+    parentNumber: 2, source: "thread", kind: "pull_request_review_comment",
+    threadId: "thread-node-1", cursor: "inline-cursor", page: 1
+  }]);
+  assert.match(query, /page0: node\(id:\$threadId0\)/);
+  assert.doesNotMatch(query, /repository\(/);
+  assert.doesNotMatch(query, /\$owner:String!/);
+});
+
+test("builds repository GraphQL pagination for additional review-thread pages", () => {
+  const query = buildCommentReviewPageQuery([{
+    parentNumber: 2, source: "pull_request", kind: "review_thread_page",
+    cursor: "thread-cursor", page: 1
+  }]);
+  assert.match(query, /repository\(owner:\$owner,name:\$repo\)/);
+  assert.match(query, /reviewThreads\(first:100,after:\$cursor0\)/);
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
