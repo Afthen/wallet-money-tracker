@@ -77,13 +77,21 @@ jobs:
         with:
           node-version: 22
 
+      - name: Fingerprint the exact dispatch request
+        id: dispatch_key
+        if: steps.node_setup.outcome == 'success' && github.event_name == 'issues'
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {extractIssueRequestText}=require("./control-plane/scripts/agent-workspace/request");let payload;try{payload=extractIssueRequestText(process.env.ISSUE_BODY||"");}catch{payload=process.env.ISSUE_BODY||"";}const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\\n");'
+
       - name: Deduplicate this issue revision (or manual run)
         id: idempotency
-        if: steps.node_setup.outcome == 'success' && github.event_name == 'issues'
+        if: steps.node_setup.outcome == 'success' && github.event_name == 'issues' && steps.dispatch_key.outcome == 'success'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/agent-workspace-idempotency
-          key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}
+          key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}
           save-always: true
 
       - name: Record this dispatch revision
@@ -268,6 +276,7 @@ jobs:
       - name: Fail the run when validation or execution failed
         if: always() && steps.idempotency.outputs.cache-hit != 'true'
         env:
+          DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}
           IDEMPOTENCY: ${{ steps.idempotency.outcome }}
           RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
@@ -285,7 +294,7 @@ jobs:
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
