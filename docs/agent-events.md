@@ -70,6 +70,9 @@ The audit does not create a second execution diary. It validates the existing ta
 
 ## Structured parsing and relationship evidence
 
+Queued planning tasks may use the explicit checkpoint branch sentinel `plan-only` only when their write set is empty and they have no integration record. This sentinel does not reserve a Git branch and multiple such queued tasks may coexist. Active, ready, or write-reserving tasks must identify a real isolated branch.
+
+
 Task and event records are not extracted from arbitrary prose. The parser requires one unambiguous top-level start/end marker pair, ignores marker-like text inside Markdown code fences, then requires exactly one closed fenced JSON block and passes its contents directly to `JSON.parse`. The resulting object is validated against the versioned task/event contract and the task-graph invariants. Duplicate, reversed, nested-in-example, incomplete, or malformed records fail closed.
 
 Commit metadata is read as exact key/value trailers from the final commit-message paragraph. Only known trailer keys are accepted; duplicate keys are reported rather than silently choosing one. Identifier, decimal run ID, SHA, and timestamp fields are checked with explicit character, length, and calendar rules.
