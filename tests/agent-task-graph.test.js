@@ -767,5 +767,6 @@ test("task-graph workflow keeps the exact event SHA through canonical-main fetch
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.match(workflow, /ref:.*github\.sha/);
   assert.match(workflow, /git fetch --no-tags --depth=1 origin/);
-  assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
+  assert.match(workflow, /git fetch --no-tags --depth=1 origin "refs\/pull\/\$\{PR_NUMBER\}\/merge"/);
+  assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
 });
