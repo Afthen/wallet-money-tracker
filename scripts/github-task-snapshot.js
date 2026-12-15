@@ -222,26 +222,24 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     try {
       let page = 1;
       const activation = pullRequests.find(pr => pr.number === 380);
-      const startDate = activation && activation.mergedAt
-        ? new Date(activation.mergedAt).toISOString().slice(0, 10)
-        : null;
-      const endDate = new Date().toISOString().slice(0, 10);
-      const dateWindows = [];
-      if (startDate) {
-        const cursor = new Date(startDate + "T00:00:00Z");
-        const end = new Date(endDate + "T00:00:00Z");
-        while (cursor <= end) {
-          dateWindows.push(cursor.toISOString().slice(0, 10));
-          cursor.setUTCDate(cursor.getUTCDate() + 1);
+      const startAt = activation && activation.mergedAt ? new Date(activation.mergedAt) : null;
+      const endAt = new Date();
+      const createdWindows = [];
+      if (startAt && Number.isFinite(startAt.getTime())) {
+        const cursor = new Date(startAt);
+        while (cursor <= endAt) {
+          const windowEnd = new Date(Math.min(cursor.getTime() + 60 * 60 * 1000 - 1000, endAt.getTime()));
+          createdWindows.push(cursor.toISOString() + ".." + windowEnd.toISOString());
+          cursor.setTime(cursor.getTime() + 60 * 60 * 1000);
         }
       } else {
-        dateWindows.push(null);
+        createdWindows.push(null);
       }
-      for (const createdDate of dateWindows) {
+      for (const createdRange of createdWindows) {
         let page = 1;
         while (runsById.size < ids.size) {
           const args = { owner, repo, per_page: 100, page };
-          if (createdDate) args.created = createdDate;
+          if (createdRange) args.created = createdRange;
           const response = await rest.actions.listWorkflowRunsForRepo(args);
           const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
             ? response.data.workflow_runs
@@ -262,9 +260,14 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   }
 
   const runs = [];
+  const earliestPostActivationRunId = runsById.size ? Math.min(...runsById.keys()) : null;
   for (const id of [...ids].sort((a, b) => a - b)) {
     try {
       let run = runsById.get(id);
+      if (!run && earliestPostActivationRunId !== null && id < earliestPostActivationRunId) {
+        runs.push({ id, legacy: true, preActivation: true });
+        continue;
+      }
       if (!run && typeof rest.actions.getWorkflowRun === "function") {
         const response = await rest.actions.getWorkflowRun({ owner, repo, run_id: id });
         run = response && response.data;
