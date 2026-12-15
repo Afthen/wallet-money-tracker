@@ -1723,3 +1723,49 @@ test('canonical callers invoke only trusted reusable workflow cores', () => {
   }
 });
 
+
+test("post-CI audit gate coalesces to the later successful workflow for the latest open PR head", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40);
+  const source = {
+    id: 20, name: "Deterministic UI quality", event: "pull_request",
+    head_sha: head, run_attempt: 1, pull_requests: [{ number: 466 }]
+  };
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: pr, workflowRuns: runs }).shouldRun, true);
+  const earlier = { ...source, id: 10, name: "Regression tests" };
+  assert.equal(selectPostCiAudit({ sourceRun: earlier, pullRequest: pr, workflowRuns: runs }).shouldRun, false);
+});
+
+test("post-CI audit gate rejects stale heads, closed PRs, and unsuccessful latest checks", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40), stale = "b".repeat(40);
+  const source = { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_attempt: 1, pull_requests: [{ number: 466 }] };
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: { ...pr, head: { sha: stale } }, workflowRuns: runs }).reason, "source-head-is-stale");
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: { ...pr, state: "closed" }, workflowRuns: runs }).reason, "pull-request-is-not-open-or-does-not-match");
+  const failedLatest = [...runs, { ...runs[0], id: 11, run_number: 11, conclusion: "failure", updated_at: "2026-12-15T13:02:00Z" }];
+  assert.equal(selectPostCiAudit({ sourceRun: source, pullRequest: pr, workflowRuns: failedLatest }).reason, "latest-required-ci-run-did-not-succeed");
+});
+
+test("post-CI audit gate requires the latest run attempt for the selected workflow", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(40);
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:00:00Z" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 2, status: "completed", conclusion: "success", updated_at: "2026-12-15T13:01:00Z" }
+  ];
+  const source = { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_attempt: 1, pull_requests: [{ number: 466 }] };
+  const decision = selectPostCiAudit({
+    sourceRun: source, pullRequest: { number: 466, state: "open", head: { sha: head } }, workflowRuns: runs
+  });
+  assert.equal(decision.shouldRun, false);
+});
