@@ -214,15 +214,18 @@ jobs:
             }
             const loserMessage = rejected[0].errorMessage || "";
             const loserType = rejected[0].errorType || "";
-            if (!loserMessage.toLowerCase().includes("expectedheadoid") &&
-                !loserMessage.toLowerCase().includes("expected head") &&
-                !loserMessage.toLowerCase().includes("expected") &&
-                !loserType.toLowerCase().includes("unprocessable")) {
+            const normalizedLoserMessage = loserMessage.toLowerCase();
+            const expectedHeadConflict =
+              normalizedLoserMessage.includes("expectedheadoid") ||
+              normalizedLoserMessage.includes("expected head") ||
+              (normalizedLoserMessage.includes("expected") && normalizedLoserMessage.includes("oid")) ||
+              loserType.toLowerCase().includes("unprocessable");
+            if (!expectedHeadConflict) {
               core.setFailed("The losing writer did not report an expected-head CAS conflict: " + JSON.stringify(rejected[0]));
               return;
             }
-            if (winners[0].resultSha !== contenders[winners[0].name === "A" ? 0 : 1].resultSha ||
-                targetSha !== winners[0].resultSha) {
+            const winnerCandidate = winners[0].name === "A" ? process.env.CANDIDATE_A : process.env.CANDIDATE_B;
+            if (winners[0].resultSha !== winnerCandidate || targetSha !== winnerCandidate) {
               core.setFailed("The ref does not point to the sole winning candidate commit.");
               return;
             }
