@@ -722,7 +722,7 @@ test("repository GraphQL snapshot captures source-native author and timestamp fi
   assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
   assert.match(REPOSITORY_QUERY, /comments\(first:100\)/);
   assert.match(REPOSITORY_QUERY, /reviews\(first:100\)/);
-  assert.match(REPOSITORY_QUERY, /reviewThreads\(first:100\)/);
+  assert.match(REPOSITORY_QUERY, /reviewThreads\(first:10\)/);
 });
 
 test("builds valid root-node-only GraphQL pagination for inline review comments", () => {
@@ -741,7 +741,7 @@ test("builds repository GraphQL pagination for additional review-thread pages", 
     cursor: "thread-cursor", page: 1
   }]);
   assert.match(query, /repository\(owner:\$owner,name:\$repo\)/);
-  assert.match(query, /reviewThreads\(first:100,after:\$cursor0\)/);
+  assert.match(query, /reviewThreads\(first:10,after:\$cursor0\)/);
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
