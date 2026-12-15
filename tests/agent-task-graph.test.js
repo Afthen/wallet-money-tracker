@@ -1768,6 +1768,21 @@ test("post-CI audit gate allows only latest successful CI runs for the current P
   assert.equal(selectPostCiAudit({ sourceRun: ui, pullRequest: pr, workflowRuns: runs, alreadyCompleted: true }).reason, "audit-already-completed-for-this-pr-head");
 });
 
+test("post-CI audit gate accepts full SHA-256 repository object identifiers", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(64);
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success" }
+  ];
+  const source = { ...runs[1], pull_requests: [{ number: 466 }] };
+  assert.deepEqual(selectPostCiAudit({ sourceRun: source, pullRequest: pr, workflowRuns: runs }), {
+    shouldRun: true,
+    reason: "latest-open-pr-head-has-both-successful-ci-runs"
+  });
+});
+
 test("post-CI audit gate rejects stale heads, closed PRs, and unsuccessful latest checks", () => {
   const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
   const head = "a".repeat(40), stale = "b".repeat(40);
@@ -1795,6 +1810,42 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
     sourceRun: source, pullRequest: { number: 466, state: "open", head: { sha: head } }, workflowRuns: runs
   });
   assert.equal(decision.shouldRun, false);
+});
+
+test("trusted audit cores accept only the current or exact next canonical caller template hash", () => {
+  const root = path.resolve(__dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [workflow, core] of [
+    [".github/workflows/agent-task-graph.yml", ".github/workflows/agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
+  ]) {
+    const entry = manifest.callers[workflow];
+    assert.match(entry.nextSha256, /^[0-9a-f]{64}$/);
+    const source = fs.readFileSync(path.join(root, core), "utf8");
+    assert.ok(source.includes("const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest)"));
+    assert.ok(source.includes("acceptedHashes.includes(actual)"));
+    assert.ok(source.includes("entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)"));
+  }
+});
+
+test("canonical audit callers retain PR compatibility until the trusted SHA-256 wrapper fix is on main", () => {
+  const root = path.resolve(__dirname, "..");
+  const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const branch = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
+  const graphTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
+  const branchTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/branch-lifecycle-audit.yml"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [callerPath, caller, template] of [
+    [".github/workflows/agent-task-graph.yml", graph, graphTemplate],
+    [".github/workflows/branch-lifecycle-audit.yml", branch, branchTemplate]
+  ]) {
+    assert.equal(caller, template);
+    assert.ok(caller.includes("pull_request:"));
+    assert.ok(caller.includes("push:\n    branches: [main]"));
+    assert.ok(caller.includes("cancel-in-progress: true"));
+    assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
+    assert.match(manifest.callers[callerPath].nextSha256, /^[0-9a-f]{64}$/);
+  }
 });
 
 test("post-CI wrappers restore and save immutable per-PR-head success markers before repeating audit work", () => {
