@@ -1,6 +1,10 @@
 name: Branch lifecycle audit core
 on:
   workflow_call:
+    inputs:
+      caller_event_name:
+        required: true
+        type: string
 permissions:
   contents: read
   issues: read
@@ -19,8 +23,10 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Verify trusted caller workflow definition
-        if: github.event_name == 'pull_request'
+        if: inputs.caller_event_name == 'pull_request'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          CALLER_EVENT_NAME: ${{ inputs.caller_event_name }}
         with:
           script: |
             const fs = require('fs');
@@ -52,9 +58,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
+            agent-evidence-branch-lifecycle-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -89,7 +95,7 @@ jobs:
               sourceSha: validatorSha,
               subjectSha: context.payload.pull_request?.head?.sha || context.sha,
               targetBranchSha,
-              eventName: context.eventName,
+              eventName: process.env.CALLER_EVENT_NAME,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
             };
             const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
@@ -183,6 +189,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-branch-lifecycle-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-${{ inputs.caller_event_name == 'pull_request' && 'pr' || 'repo' }}-v1-${{ github.run_id }}
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json
