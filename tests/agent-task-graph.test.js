@@ -555,6 +555,21 @@ test("resolves non-null event runId to its source workflow run and time window",
   assert.equal(result.eventRunIdsChecked, 1);
 });
 
+
+test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
+  const issue = wrapped(metadata(803, null, []));
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  issue.body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + issue.body;
+  assert.equal(metadataFromIssue(issue).issue, 803);
+});
+
+test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
+  const snapshot = baseSnapshot();
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\\n<!-- /agent-event:v1 -->" }] });
+  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + snapshot.issues[0].body;
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+});
 })();
 
 (() => {
