@@ -147,6 +147,12 @@ test("operational authority rejects every ref except the production agent-leases
   assert.equal(state.refs.size, 0);
 });
 
+test("watcher timing defaults are conservative for shared API quota", () => {
+  assert.equal(authority.DEFAULT_TTL_SECONDS, 1800);
+  assert.equal(authority.DEFAULT_RENEW_SECONDS, 600);
+  assert.equal(authority.DEFAULT_POLL_SECONDS, 300);
+});
+
 test("state ref names are restricted to production and numeric test refs", () => {
   assert.equal(authority.stateRefName(undefined), "agent-leases");
   assert.equal(authority.stateRefName("agent-leases-test-12345"), "agent-leases-test-12345");
