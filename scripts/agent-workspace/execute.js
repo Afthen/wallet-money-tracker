@@ -6,18 +6,16 @@ const path = require("node:path");
 const { spawn, execFileSync } = require("node:child_process");
 const { validateFilePath, normalizeExecution } = require("./request");
 const { validateEventMetadata } = require("../agent-event-metadata");
+const { isTaskProfileId, isHexSha, isScriptIdentifier, isCommandLogFilename } = require("../structured-text");
 
 const TASKS_PATH = path.join(__dirname, "tasks.json");
 const LOG_LIMIT_BYTES = 5 * 1024 * 1024;
 const PATCH_LIMIT_BYTES = 2 * 1024 * 1024;
 const EVIDENCE_FILE_LIMIT = 100;
 const EVIDENCE_BYTE_LIMIT = 40 * 1024 * 1024;
-const TASK_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/;
-const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
-const SCRIPT_PATTERN = /^[a-z][a-z0-9:_-]*$/;
 
 function validateCommitSha(value) {
-  if (typeof value !== "string" || !COMMIT_PATTERN.test(value)) {
+  if (typeof value !== "string" || !isHexSha(value.toLowerCase())) {
     throw new Error("commitSha must be an exact 40- or 64-character hexadecimal commit SHA.");
   }
   return value.toLowerCase();
@@ -29,17 +27,17 @@ function validateExecutionProfile(value) {
 }
 
 function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "utf8"))) {
-  if (typeof taskId !== "string" || !TASK_ID_PATTERN.test(taskId)) throw new Error("Invalid task identifier.");
+  if (!isTaskProfileId(taskId)) throw new Error("Invalid task identifier.");
   const task = definitions.tasks && definitions.tasks[taskId];
   if (!task || !Array.isArray(task.commands) || task.commands.length === 0 ||
       typeof task.requiresChromium !== "boolean" || !Array.isArray(task.evidencePaths) || !Array.isArray(task.outputPaths)) {
     throw new Error("Unknown or malformed registered task.");
   }
   for (const command of task.commands) {
-    if (!command || typeof command.id !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(command.id) ||
+    if (!command || !isTaskProfileId(command.id) ||
         !Array.isArray(command.argv) || command.argv.length !== 3 ||
         command.argv[0] !== "npm" || command.argv[1] !== "run" ||
-        typeof command.argv[2] !== "string" || !SCRIPT_PATTERN.test(command.argv[2]) ||
+        !isScriptIdentifier(command.argv[2]) ||
         !Number.isInteger(command.timeoutSeconds) || command.timeoutSeconds < 1 ||
         command.timeoutSeconds > 1800) {
       throw new Error("Registered task contains a command or timeout outside the execution contract.");
@@ -237,10 +235,10 @@ function validateResult(result) {
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
       typeof result.requestId !== "string" || typeof result.taskId !== "string" ||
-      !TASK_ID_PATTERN.test(result.taskId) ||
+      !isTaskProfileId(result.taskId) ||
       result.executionProfile !== "github-hosted-ephemeral" ||
-      !COMMIT_PATTERN.test(result.requestedCommitSha) ||
-      !COMMIT_PATTERN.test(result.checkedOutCommitSha) ||
+      !isHexSha(typeof result.requestedCommitSha === "string" ? result.requestedCommitSha.toLowerCase() : result.requestedCommitSha) ||
+      !isHexSha(typeof result.checkedOutCommitSha === "string" ? result.checkedOutCommitSha.toLowerCase() : result.checkedOutCommitSha) ||
       !result.execution || result.execution.taskId!==result.taskId || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
       !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
@@ -259,7 +257,7 @@ function validateResult(result) {
     if (!command || typeof command.id !== "string" ||
         !Array.isArray(command.argv) || command.argv.length !== 3 ||
         command.argv[0] !== "npm" || command.argv[1] !== "run" ||
-        !SCRIPT_PATTERN.test(command.argv[2]) ||
+        !isScriptIdentifier(command.argv[2]) ||
         typeof command.logFile !== "string" || !/^command-[0-9]{2}\.log$/.test(command.logFile) ||
         !Number.isInteger(command.exitCode) ||
         !Number.isInteger(command.logBytes) || command.logBytes < 0 || command.logBytes > LOG_LIMIT_BYTES ||
