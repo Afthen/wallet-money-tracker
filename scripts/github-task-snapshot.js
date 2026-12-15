@@ -231,11 +231,11 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
   };
   for (const [number, commits] of commitsByNumber) {
     const pr = prByNumber.get(number);
-    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headRefOid);
   }
   for (const [number, commit] of mergeCommitsByNumber) {
     const pr = prByNumber.get(number);
-    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headRefOid);
   }
 
   const runsById = new Map();
