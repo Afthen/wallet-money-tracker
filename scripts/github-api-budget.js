@@ -327,6 +327,13 @@ function createRateAwareGraphql(graphql, options = {}) {
       delete entries[Object.keys(entries)[0]];
       metrics.checkpointPrunedEntries += 1;
     }
+    const boundedCheckpoint = JSON.parse(serializeQueryCheckpoint(getCheckpoint(false)));
+    for (const existingKey of Object.keys(entries)) {
+      if (!Object.prototype.hasOwnProperty.call(boundedCheckpoint.entries, existingKey)) {
+        delete entries[existingKey];
+        metrics.checkpointPrunedEntries += 1;
+      }
+    }
     if (typeof options.onCheckpoint === "function") {
       options.onCheckpoint(getCheckpoint(false));
     }
