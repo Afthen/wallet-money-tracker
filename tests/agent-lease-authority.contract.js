@@ -172,7 +172,7 @@ test("reusable workflow defaults match the tested lease authority timing constan
         type: number
         default: ${authority.DEFAULT_POLL_SECONDS}`
   ));
-  assert.ok(workflow.includes("      - main\\n"));
+  assert.ok(workflow.includes("      - main\n"));
 });
 
 test("watcher timing defaults are conservative for shared API quota", () => {
