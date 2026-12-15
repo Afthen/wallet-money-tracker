@@ -732,19 +732,25 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     mergeable: "MERGEABLE",
     reviewDecision: "APPROVED"
   };
-  const graphql = async query => {
+  const graphql = async (query, variables = {}) => {
     if (query.includes("pr0: pullRequest(number:2)")) {
-      assert.match(query, /commits\\(first:100\\)/);
+      assert.match(query, /commits\\(first:100,after:\\$cursor0\\)/);
       assert.match(query, /parents\\(first:2\\)/);
+      const secondPage = variables.cursor0 === "cursor-1";
       return {
         repository: {
           pr0: {
             number: 2,
-            commits: { nodes: [{ commit: {
-              oid: HEAD, message: "feat: correlated work",
-              authoredDate: "2026-12-14T14:05:00Z", committedDate: "2026-12-14T14:05:00Z",
-              author: { user: { login: "owner" } }, committer: { user: { login: "owner" } }
-            } }], pageInfo: { hasNextPage: false, endCursor: null } },
+            commits: {
+              nodes: [{ commit: {
+                oid: secondPage ? "d".repeat(64) : HEAD,
+                message: secondPage ? "test: second commit page" : "feat: correlated work",
+                authoredDate: secondPage ? "2026-12-14T14:06:00Z" : "2026-12-14T14:05:00Z",
+                committedDate: secondPage ? "2026-12-14T14:06:00Z" : "2026-12-14T14:05:00Z",
+                author: { user: { login: "owner" } }, committer: { user: { login: "owner" } }
+              } }],
+              pageInfo: secondPage ? { hasNextPage: false, endCursor: null } : { hasNextPage: true, endCursor: "cursor-1" }
+            },
             mergeCommit: {
               oid: MERGE, message: "merge: correlated work",
               authoredDate: "2026-12-14T14:10:00Z", committedDate: "2026-12-14T14:10:00Z",
@@ -792,6 +798,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.pullRequests[0].authorLogin, "owner");
   assert.equal(snapshot.pullRequests[0].mergeCommitSha, MERGE);
   assert.equal(snapshot.pullRequests[0].commits[0].sha, HEAD);
+  assert.equal(snapshot.pullRequests[0].commits.length, 2);
   assert.equal(snapshot.pullRequests[0].commits[0].committedAt, "2026-12-14T14:05:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.sha, MERGE);
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
@@ -800,7 +807,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
   assert.deepEqual(calls.map(call => call[0]), ["runs"]);
-  assert.match(buildEventCommitsQuery([2]), /commits\\(first:100\\)/);
+  assert.match(buildEventCommitsQuery([2]), /commits\\(first:100,after:\\$cursor0\\)/);
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
