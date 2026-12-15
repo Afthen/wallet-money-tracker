@@ -170,7 +170,7 @@ function validateTaskGraph(issues, integrationContext = null) {
     if (!["ready", "active", "queued", "blocked"].includes(metadata.readiness)) errors.push("issue #" + issue.number + ": invalid readiness state");
     if (metadata.readiness === "blocked" && (!Array.isArray(metadata.blockers) || metadata.blockers.length === 0)) errors.push("issue #" + issue.number + ": blocked readiness requires at least one blocker");
     if (!metadata.checkpoint || typeof metadata.checkpoint !== "object" || ["state", "branch", "base", "nextAction"].some(key => typeof metadata.checkpoint[key] !== "string" || !metadata.checkpoint[key].trim()) || (typeof metadata.checkpoint?.base === "string" && metadata.checkpoint.base.length < 7)) errors.push("issue #" + issue.number + ": checkpoint requires state, branch, base (at least 7 characters), and nextAction");
-    if (metadata.checkpoint?.branch === "plan-only" && (metadata.readiness !== "queued" || (Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0) || metadata.integration)) errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set or integration record");
+    if (metadata.checkpoint?.branch === "plan-only" && (metadata.readiness !== "queued" || (Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0) || (Array.isArray(metadata.sharedResources) && metadata.sharedResources.length > 0) || metadata.integration)) errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set, shared resources, or integration record");
     nodes.set(issue.number, { issue, metadata });
   }
   for (const [number, node] of nodes) {
