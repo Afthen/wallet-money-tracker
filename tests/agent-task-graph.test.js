@@ -648,9 +648,9 @@ test("repository GraphQL snapshot captures source-native author and timestamp fi
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
   const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
-  const dispatch = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```";
+  const dispatch = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```";
   assert.deepEqual(parseTaskMetadata(dispatch), { found: false });
-  const parsed = parseTaskMetadata(dispatch + "\\n" + taskBody());
+  const parsed = parseTaskMetadata(dispatch + "\n" + taskBody());
   assert.equal(parsed.found, true);
   assert.equal(parsed.metadata.integration.pullRequest, 2);
 });
