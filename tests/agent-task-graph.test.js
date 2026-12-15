@@ -1620,7 +1620,7 @@ test("binds every remediated PR to its exact source-native event metadata and im
   }
   const result=validateAgentEventSnapshot(snapshot,value);
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,5);
+  assert.equal(result.remediationsApplied,6);
 });
 test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
   const record=manifest().remediations.find(item=>item.pullRequest===477);
