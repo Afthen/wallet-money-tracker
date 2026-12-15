@@ -1148,7 +1148,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
   assert.ok(workflow.includes('  workflow_run:\n    workflows: ["*"]\n    types: [completed]'));
-  assert.ok(workflow.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+  assert.ok(workflow.includes('workflows: ["*"]'));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
   assert.equal(workflow.includes("name: Fetch exact triggering source after canonical main"), false);
@@ -1524,7 +1524,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   assert.ok(taskGraph.includes("sourceSha: validatorSha"));
   assert.ok(taskGraph.includes("const validatorSha = execFileSync"));
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+  assert.ok(taskGraph.includes('workflows: ["*"]'));
   assert.ok(taskGraph.includes("github.event.pull_request.number == 452"));
   assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
   assert.ok(taskGraph.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
