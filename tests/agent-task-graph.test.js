@@ -1519,7 +1519,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
     assert.ok(workflow.includes("issues: read"));
     assert.ok(workflow.includes("pull-requests: read"));
     assert.ok(workflow.includes("cancel-in-progress: true"));
-    assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"), "PR and workflow_run audit concurrency groups must not cancel each other.");
+    assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"), "PR and workflow_run audit concurrency groups must not cancel each other.");
     assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
   }
   assert.ok(taskGraph.includes("sourceSha: validatorSha"));
