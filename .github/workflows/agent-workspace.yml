@@ -88,11 +88,10 @@ jobs:
       - name: Deduplicate this issue revision (or manual run)
         id: idempotency
         if: steps.node_setup.outcome == 'success' && github.event_name == 'issues' && steps.dispatch_key.outcome == 'success'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/agent-workspace-idempotency
           key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}
-          save-always: true
 
       - name: Record this dispatch revision
         id: record_dispatch
@@ -107,13 +106,21 @@ jobs:
           mkdir -p "$IDEMPOTENCY_DIR"
           node -e 'const fs=require("node:fs");const p=process.env.IDEMPOTENCY_DIR+"/dispatch.json";fs.writeFileSync(p,JSON.stringify({issueId:process.env.ISSUE_ID||null,issueUpdatedAt:process.env.ISSUE_UPDATED_AT||null,runId:process.env.RUN_ID,runAttempt:Number(process.env.RUN_ATTEMPT),recordedAt:new Date().toISOString()})+"\n");'
 
+      - name: Commit the dispatch idempotency receipt before execution
+        id: save_dispatch
+        if: steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true' && steps.record_dispatch.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/agent-workspace-idempotency
+          key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}
+
       - name: Skip an already processed issue revision
         if: steps.idempotency.outputs.cache-hit == 'true'
         run: echo "This exact issue revision has already been processed; no second execution was started."
 
       - name: Validate and materialize the request
         id: request
-        if: steps.node_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || (steps.idempotency.outcome == 'success' && steps.record_dispatch.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'))
+        if: steps.node_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || (steps.idempotency.outcome == 'success' && steps.record_dispatch.outcome == 'success' && steps.save_dispatch.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'))
         env:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -279,6 +286,7 @@ jobs:
           DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}
           IDEMPOTENCY: ${{ steps.idempotency.outcome }}
           RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}
+          SAVE_DISPATCH: ${{ steps.save_dispatch.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
           CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
           NODE_SETUP: ${{ steps.node_setup.outcome }}
@@ -294,7 +302,7 @@ jobs:
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$SAVE_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
