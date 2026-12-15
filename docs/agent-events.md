@@ -116,3 +116,15 @@ Regular expressions may still be appropriate for simple declarative lexical cons
 ## Enforcement
 
 The Agent task graph workflow captures a read-only snapshot of issues, pull requests, all paginated issue/PR conversation comments, submitted reviews, inline review comments, associated commits, merge commits, and referenced workflow runs. The task graph validator then runs both hierarchy/write-set/merge-queue checks and the M-11 event audit. Missing source records, incomplete pagination, malformed metadata, duplicate event IDs, inconsistent timestamps, unlinked workflow runs, or missing merge trailers fail the deterministic check.
+
+
+## Trusted reusable audit workflows
+
+The trusted audit migration is deliberately two-stage:
+
+1. The reusable workflow cores (`.github/workflows/agent-task-graph-core.yml` and `.github/workflows/branch-lifecycle-core.yml`) are published on canonical `main` with `workflow_call` only. They contain the validator implementation and check out trusted default-branch code.
+2. Thin caller workflows invoke those cores from `Afthen/wallet-money-tracker/.github/workflows/<core>.yml@main`. The caller run remains a `pull_request` workflow run attached to the exact PR head, so the existing Actions-run evidence contract can verify `attempt.headSha === integration.checks[].headSha` without a separate check-run schema or `checks:write`.
+
+The caller templates live under `.github/audit-caller-templates/`; `agent-audit-caller-manifest.json` stores their SHA-256 hashes. A trusted reusable core fetches the caller file at the PR head and rejects it unless its bytes match the canonical template. This prevents PR code from adding executable steps or redirecting the caller to an untrusted workflow. The caller itself has no steps and grants read-only permissions.
+
+The current main-branch workflow_run/temporary-bridge migration remains active until the follow-up caller-switch PR is merged. That PR removes both the migration bridge and the workflow_run fallback after proving the reusable cores on a fresh PR.
