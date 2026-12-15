@@ -192,14 +192,28 @@ jobs:
             const loserStatus = rejected[0].errorStatus || "";
             const normalizedLoserMessage = loserMessage.toLowerCase();
             const expectedFastForwardConflict = loserStatus === "422" &&
-              (normalizedLoserMessage.includes("fast forward") || normalizedLoserMessage.includes("fast-forward"));
+              (normalizedLoserMessage.includes("reference cannot be updated") ||
+               normalizedLoserMessage.includes("fast forward") ||
+               normalizedLoserMessage.includes("fast-forward"));
             if (!expectedFastForwardConflict) {
-              core.setFailed("The losing writer did not report an expected non-fast-forward rejection: " + JSON.stringify(rejected[0]));
+              core.setFailed("The losing writer did not report a non-fast-forward ref rejection: " + JSON.stringify(rejected[0]));
               return;
             }
             const winnerCandidate = winners[0].name === "A" ? process.env.CANDIDATE_A : process.env.CANDIDATE_B;
-            if (winners[0].resultSha !== winnerCandidate || targetSha !== winnerCandidate) {
+            const loserCandidate = winners[0].name === "A" ? process.env.CANDIDATE_B : process.env.CANDIDATE_A;
+            if (winners[0].resultSha !== winnerCandidate || targetSha !== winnerCandidate || winnerCandidate === loserCandidate) {
               core.setFailed("The ref does not point to the sole winning candidate commit.");
+              return;
+            }
+            const [winnerCommit, loserCommit] = await Promise.all([
+              github.rest.git.getCommit({ owner, repo, commit_sha: winnerCandidate }),
+              github.rest.git.getCommit({ owner, repo, commit_sha: loserCandidate })
+            ]);
+            const winnerParents = winnerCommit.data.parents.map(parent => parent.sha);
+            const loserParents = loserCommit.data.parents.map(parent => parent.sha);
+            if (winnerParents.length !== 1 || loserParents.length !== 1 ||
+                winnerParents[0] !== process.env.BASE_SHA || loserParents[0] !== process.env.BASE_SHA) {
+              core.setFailed("The two candidates are not sibling commits from the same expected parent.");
               return;
             }
             const proof = {
@@ -211,6 +225,10 @@ jobs:
               contenderA: contenders[0],
               contenderB: contenders[1],
               finalRefTarget: targetSha,
+              winnerParentSha: winnerParents[0],
+              loserParentSha: loserParents[0],
+              rejectedStatus: loserStatus,
+              rejectedMessage: rejected[0].errorMessage,
               exactlyOneWinner: true
             };
             require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/agent-lease-cas-proof.json", JSON.stringify(proof, null, 2) + "\n");
