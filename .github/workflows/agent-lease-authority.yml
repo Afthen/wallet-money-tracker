@@ -72,7 +72,7 @@ on:
         value: ${{ jobs.authority.outputs.reason }}
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
@@ -82,7 +82,7 @@ concurrency:
 jobs:
   authority:
     name: Execute isolated lease authority operation
-    if: github.event_name == 'workflow_call'
+    if: github.event_name == 'workflow_call' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     permissions:
@@ -156,7 +156,10 @@ jobs:
 
   seed:
     name: Seed two sibling commits from one expected ref head
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 5
     outputs:
       ref_name: ${{ steps.seed.outputs.ref_name }}
@@ -213,6 +216,8 @@ jobs:
     name: Independent CAS writer A
     needs: seed
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 3
     outputs:
       outcome: ${{ steps.write.outputs.outcome }}
@@ -246,6 +251,8 @@ jobs:
     name: Independent CAS writer B
     needs: seed
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 3
     outputs:
       outcome: ${{ steps.write.outputs.outcome }}
@@ -375,6 +382,8 @@ jobs:
     needs: [seed, contender_a, contender_b, verify]
     if: always() && needs.seed.result == 'success'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 3
     steps:
       - name: Delete the run-scoped probe ref
