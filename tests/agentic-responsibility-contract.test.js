@@ -8,7 +8,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
-test("Level 1 responsibility matrix covers judgment, enforcement, human gates and known gaps", () => {
+test("Level 1 responsibility matrix covers judgment, enforcement, human gates and current gaps", () => {
   const matrix = read("docs/agentic-responsibility-matrix.md");
   for (const term of [
     "Agent-owned", "System-owned", "Human-gated", "Hybrid",
@@ -16,8 +16,15 @@ test("Level 1 responsibility matrix covers judgment, enforcement, human gates an
     "Dispatch and retry", "Workspace and execution", "Diagnosis and iteration",
     "Deterministic verification", "Artifact trust", "Write ownership and concurrency",
     "PR and integration", "Lifecycle and recovery",
-    "#416", "#379", "#403", "#329"
+    "#416", "#379", "#403", "#417", "#419", "#426"
   ]) assert.ok(matrix.includes(term), "responsibility matrix must cover " + term);
+
+  assert.match(matrix, /#416[\s\S]*?Implemented and merged/);
+  assert.match(matrix, /#379[\s\S]*?Implemented in/);
+  assert.match(matrix, /#403[\s\S]*?Not implemented/);
+  assert.match(matrix, /#417[\s\S]*?must extend/);
+  assert.doesNotMatch(matrix, /#416[^\n]*\|[^\n]*Owner/);
+  assert.doesNotMatch(matrix, /#379[^\n]*\|[^\n]*Owner/);
 });
 
 test("dispatch serialization and authorization are enforced by the workflow", () => {
