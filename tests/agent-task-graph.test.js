@@ -613,7 +613,8 @@ const {
   parseTaskMetadata,
   trackedPullRequestNumbers,
   listPullRequestCommits,
-  captureWorkflowRuns
+  captureWorkflowRuns,
+  buildEventCommitsQuery
 } = require("../scripts/github-task-snapshot");
 
 const HEAD = "b".repeat(64);
@@ -732,7 +733,30 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     reviewDecision: "APPROVED"
   };
   const graphql = async query => {
-    assert.match(query, /author \{ login \}/);
+    if (query.includes("pr0: pullRequest(number:2)")) {
+      assert.match(query, /commits\\(first:100\\)/);
+      assert.match(query, /parents\\(first:2\\)/);
+      return {
+        repository: {
+          pr0: {
+            number: 2,
+            commits: { nodes: [{ commit: {
+              oid: HEAD, message: "feat: correlated work",
+              authoredDate: "2026-12-14T14:05:00Z", committedDate: "2026-12-14T14:05:00Z",
+              author: { user: { login: "owner" } }, committer: { user: { login: "owner" } }
+            } }], pageInfo: { hasNextPage: false, endCursor: null } },
+            mergeCommit: {
+              oid: MERGE, message: "merge: correlated work",
+              authoredDate: "2026-12-14T14:10:00Z", committedDate: "2026-12-14T14:10:00Z",
+              author: { user: { login: "owner" } }, committer: { user: { login: "owner" } },
+              parents: { nodes: [{ oid: "a".repeat(64) }, { oid: HEAD }] }
+            }
+          }
+        },
+        rateLimit: { remaining: 4800, resetAt: "2026-12-14T15:00:00Z", cost: 5 }
+      };
+    }
+    assert.match(query, /author \\{ login \\}/);
     return {
       repository: {
         defaultBranchRef: { name: "main", target: { oid: "a".repeat(64) } },
@@ -773,7 +797,10 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
   assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
+  assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
+  assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
   assert.deepEqual(calls.map(call => call[0]), ["runs"]);
+  assert.match(buildEventCommitsQuery([2]), /commits\\(first:100\\)/);
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
