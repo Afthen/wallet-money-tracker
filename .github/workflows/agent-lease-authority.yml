@@ -82,10 +82,10 @@ jobs:
     outputs:
       outcome: ${{ steps.write.outputs.outcome }}
       result_sha: ${{ steps.write.outputs.result_sha }}
-      error_type: ${{ steps.write.outputs.error_type }}
+      error_status: ${{ steps.write.outputs.error_status }}
       error_message: ${{ steps.write.outputs.error_message }}
     steps:
-      - name: Attempt updateRef with the shared expected head
+      - name: Attempt non-force fast-forward update from the shared parent
         id: write
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
@@ -94,29 +94,17 @@ jobs:
           CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_a }}
         with:
           script: |
-            const mutation = `mutation($input: UpdateRefInput!) {
-              updateRef(input: $input) { ref { id name target { oid } } }
-            }`;
             try {
-              const result = await github.graphql(mutation, {
-                input: {
-                  refId: process.env.REF_ID,
-                  oid: process.env.CANDIDATE_SHA,
-                  expectedHeadOid: process.env.BASE_SHA,
-                  force: false
-                }
-              });
+              const result = await github.rest.git.updateRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + process.env.REF_NAME, sha: process.env.CANDIDATE_SHA, force: false });
               core.setOutput("outcome", "success");
-              core.setOutput("result_sha", result.updateRef.ref.target.oid);
-              core.info("Writer A advanced the ref to " + result.updateRef.ref.target.oid);
+              core.setOutput("result_sha", result.data.object.sha);
+              core.info("Writer A advanced the ref to " + result.data.object.sha);
             } catch (error) {
-              const errors = Array.isArray(error.errors) ? error.errors : [];
-              const message = errors.map(item => item.message).filter(Boolean).join(" | ") || error.message || "Unknown GraphQL mutation error";
-              const type = errors.map(item => item.type).filter(Boolean).join(",");
+              const message = error.message || "Unknown Git ref update error";
               core.setOutput("outcome", "rejected");
-              core.setOutput("error_type", type);
+              core.setOutput("error_status", String(error.status || ""));
               core.setOutput("error_message", message);
-              core.info("Writer A was rejected: " + JSON.stringify({ type, message }));
+              core.info("Writer A was rejected: " + JSON.stringify({ status: error.status || null, message }));
             }
 
   contender_b:
@@ -127,10 +115,10 @@ jobs:
     outputs:
       outcome: ${{ steps.write.outputs.outcome }}
       result_sha: ${{ steps.write.outputs.result_sha }}
-      error_type: ${{ steps.write.outputs.error_type }}
+      error_status: ${{ steps.write.outputs.error_status }}
       error_message: ${{ steps.write.outputs.error_message }}
     steps:
-      - name: Attempt updateRef with the shared expected head
+      - name: Attempt non-force fast-forward update from the shared parent
         id: write
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
@@ -139,29 +127,17 @@ jobs:
           CANDIDATE_SHA: ${{ needs.seed.outputs.candidate_b }}
         with:
           script: |
-            const mutation = `mutation($input: UpdateRefInput!) {
-              updateRef(input: $input) { ref { id name target { oid } } }
-            }`;
             try {
-              const result = await github.graphql(mutation, {
-                input: {
-                  refId: process.env.REF_ID,
-                  oid: process.env.CANDIDATE_SHA,
-                  expectedHeadOid: process.env.BASE_SHA,
-                  force: false
-                }
-              });
+              const result = await github.rest.git.updateRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + process.env.REF_NAME, sha: process.env.CANDIDATE_SHA, force: false });
               core.setOutput("outcome", "success");
-              core.setOutput("result_sha", result.updateRef.ref.target.oid);
-              core.info("Writer B advanced the ref to " + result.updateRef.ref.target.oid);
+              core.setOutput("result_sha", result.data.object.sha);
+              core.info("Writer B advanced the ref to " + result.data.object.sha);
             } catch (error) {
-              const errors = Array.isArray(error.errors) ? error.errors : [];
-              const message = errors.map(item => item.message).filter(Boolean).join(" | ") || error.message || "Unknown GraphQL mutation error";
-              const type = errors.map(item => item.type).filter(Boolean).join(",");
+              const message = error.message || "Unknown Git ref update error";
               core.setOutput("outcome", "rejected");
-              core.setOutput("error_type", type);
+              core.setOutput("error_status", String(error.status || ""));
               core.setOutput("error_message", message);
-              core.info("Writer B was rejected: " + JSON.stringify({ type, message }));
+              core.info("Writer B was rejected: " + JSON.stringify({ status: error.status || null, message }));
             }
 
   verify:
@@ -183,11 +159,11 @@ jobs:
           CANDIDATE_B: ${{ needs.seed.outputs.candidate_b }}
           A_OUTCOME: ${{ needs.contender_a.outputs.outcome }}
           A_RESULT_SHA: ${{ needs.contender_a.outputs.result_sha }}
-          A_ERROR_TYPE: ${{ needs.contender_a.outputs.error_type }}
+          A_ERROR_STATUS: ${{ needs.contender_a.outputs.error_status }}
           A_ERROR_MESSAGE: ${{ needs.contender_a.outputs.error_message }}
           B_OUTCOME: ${{ needs.contender_b.outputs.outcome }}
           B_RESULT_SHA: ${{ needs.contender_b.outputs.result_sha }}
-          B_ERROR_TYPE: ${{ needs.contender_b.outputs.error_type }}
+          B_ERROR_STATUS: ${{ needs.contender_b.outputs.error_status }}
           B_ERROR_MESSAGE: ${{ needs.contender_b.outputs.error_message }}
         with:
           script: |
@@ -203,8 +179,8 @@ jobs:
             });
             const targetSha = ref.repository?.ref?.target?.oid;
             const contenders = [
-              { name: "A", outcome: process.env.A_OUTCOME, resultSha: process.env.A_RESULT_SHA, errorType: process.env.A_ERROR_TYPE, errorMessage: process.env.A_ERROR_MESSAGE },
-              { name: "B", outcome: process.env.B_OUTCOME, resultSha: process.env.B_RESULT_SHA, errorType: process.env.B_ERROR_TYPE, errorMessage: process.env.B_ERROR_MESSAGE }
+              { name: "A", outcome: process.env.A_OUTCOME, resultSha: process.env.A_RESULT_SHA, errorStatus: process.env.A_ERROR_STATUS, errorMessage: process.env.A_ERROR_MESSAGE },
+              { name: "B", outcome: process.env.B_OUTCOME, resultSha: process.env.B_RESULT_SHA, errorStatus: process.env.B_ERROR_STATUS, errorMessage: process.env.B_ERROR_MESSAGE }
             ];
             const winners = contenders.filter(item => item.outcome === "success");
             const rejected = contenders.filter(item => item.outcome === "rejected");
@@ -213,15 +189,12 @@ jobs:
               return;
             }
             const loserMessage = rejected[0].errorMessage || "";
-            const loserType = rejected[0].errorType || "";
+            const loserStatus = rejected[0].errorStatus || "";
             const normalizedLoserMessage = loserMessage.toLowerCase();
-            const expectedHeadConflict =
-              normalizedLoserMessage.includes("expectedheadoid") ||
-              normalizedLoserMessage.includes("expected head") ||
-              (normalizedLoserMessage.includes("expected") && normalizedLoserMessage.includes("oid")) ||
-              loserType.toLowerCase().includes("unprocessable");
-            if (!expectedHeadConflict) {
-              core.setFailed("The losing writer did not report an expected-head CAS conflict: " + JSON.stringify(rejected[0]));
+            const expectedFastForwardConflict = loserStatus === "422" &&
+              (normalizedLoserMessage.includes("fast forward") || normalizedLoserMessage.includes("fast-forward"));
+            if (!expectedFastForwardConflict) {
+              core.setFailed("The losing writer did not report an expected non-fast-forward rejection: " + JSON.stringify(rejected[0]));
               return;
             }
             const winnerCandidate = winners[0].name === "A" ? process.env.CANDIDATE_A : process.env.CANDIDATE_B;
@@ -241,7 +214,7 @@ jobs:
               exactlyOneWinner: true
             };
             require("node:fs").writeFileSync(process.env.RUNNER_TEMP + "/agent-lease-cas-proof.json", JSON.stringify(proof, null, 2) + "\n");
-            await core.summary.addHeading("Atomic Git-ref CAS proof passed").addCodeBlock(JSON.stringify(proof, null, 2), "json").write();
+            await core.summary.addHeading("Atomic non-force Git-ref fast-forward CAS proof passed").addCodeBlock(JSON.stringify(proof, null, 2), "json").write();
             core.setOutput("verified", "true");
 
       - name: Upload the immutable CAS proof
