@@ -1144,25 +1144,22 @@ test("trusted workflow_run source names remain the canonical required PR checks"
   assert.ok(uiQuality.includes("pull_request:"));
 });
 
-test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes('  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
-  assert.equal(workflow.includes('workflows: ["*"]'), false);
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
-  assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
-  assert.ok(workflow.includes("name: Fetch canonical main ref"));
-  assert.equal(workflow.includes("name: Fetch exact triggering source after canonical main"), false);
-  assert.equal(workflow.includes("name: Check out exact triggering commit"), false);
-  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
-  const validateJob = workflow.slice(workflow.indexOf("  validate:"));
-  assert.ok(validateJob.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-  assert.ok(workflow.includes("  detect_merge:"));
-  assert.ok(workflow.includes('"rev-list", "--parents", "-n", "1"'));
-  assert.ok(workflow.includes("fields.length > 2"));
-  assert.ok(workflow.includes("needs.detect_merge.outputs.is_merge != 'true'"));
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
+test("task-graph caller delegates to the trusted reusable core without local execution", () => {
+  const root = path.resolve(__dirname, "..");
+  const caller = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const template = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
+  const core = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph-core.yml"), "utf8");
+  assert.equal(caller, template);
+  assert.ok(caller.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
+  assert.ok(caller.includes("caller_event_name: ${{ github.event_name }}"));
+  assert.equal(caller.includes("workflow_run:"), false);
+  assert.equal(caller.includes("pull_request_target:"), false);
+  assert.equal(caller.includes("steps:"), false);
+  assert.ok(core.includes("  detect_merge:"));
+  assert.ok(core.includes('"rev-list", "--parents", "-n", "1"'));
+  assert.ok(core.includes("fields.length > 2"));
+  assert.ok(core.includes("needs.detect_merge.outputs.is_merge != 'true'"));
+  assert.ok(core.includes("Verify trusted caller workflow definition"));
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1582,47 +1579,39 @@ test("does not exempt an unlisted post-activation merge commit",()=>{
 });
 })();
 
-test("PR audits use canonical validator source and read-only permissions", () => {
+test("canonical audit callers exactly match trusted templates and invoke read-only cores", () => {
   const root = path.resolve(__dirname, "..");
-  const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
-  const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  for (const workflow of [taskGraph, branchLifecycle]) {
-    assert.equal(workflow.includes("  pull_request_target:\n"), false);
-    assert.ok(workflow.includes("\n  pull_request:\n"));
-    assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
-    assert.ok(workflow.includes("contents: read"));
-    assert.ok(workflow.includes("issues: read"));
-    assert.ok(workflow.includes("pull-requests: read"));
-    assert.ok(workflow.includes("cancel-in-progress: true"));
-    assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [caller, template, core] of [
+    [".github/workflows/agent-task-graph.yml", ".github/audit-caller-templates/agent-task-graph.yml", ".github/workflows/agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-audit.yml", ".github/audit-caller-templates/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
+  ]) {
+    const actual = fs.readFileSync(path.join(root, caller), "utf8");
+    const trustedTemplate = fs.readFileSync(path.join(root, template), "utf8");
+    const coreWorkflow = fs.readFileSync(path.join(root, core), "utf8");
+    const entry = manifest.callers[caller];
+    assert.equal(actual, trustedTemplate);
+    assert.equal(entry.template, template);
+    assert.equal(entry.sha256, crypto.createHash("sha256").update(trustedTemplate).digest("hex"));
+    assert.ok(actual.includes("@main"));
+    for (const permission of ["contents: read", "issues: read", "pull-requests: read", "actions: read"]) assert.ok(actual.includes(permission));
+    assert.equal(actual.includes("workflow_run:"), false);
+    assert.equal(actual.includes("pull_request_target:"), false);
+    assert.equal(actual.includes("steps:"), false);
+    assert.ok(coreWorkflow.includes("  workflow_call:"));
+    assert.ok(coreWorkflow.includes("Verify trusted caller workflow definition"));
+    assert.equal(coreWorkflow.includes("contents: write"), false);
   }
-  assert.ok(taskGraph.includes("sourceSha: validatorSha"));
-  assert.ok(taskGraph.includes("const validatorSha = execFileSync"));
-  assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
-  assert.equal(taskGraph.includes('workflows: ["*"]'), false);
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 465"));
-  assert.equal(taskGraph.includes("github.event.workflow_run.path"), false);
-  assert.ok(branchLifecycle.includes('workflows: ["*"]'));
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo') }}"));
-  assert.equal(taskGraph.includes("workflow_dispatch:"), false);
-  assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
-  assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
-  assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
 });
 
-test("repository-wide audits coalesce duplicate events and isolate immutable caches", () => {
+test("canonical caller concurrency isolates PRs and coalesces repository events", () => {
   const root = path.resolve(__dirname, "..");
   const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}"));
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{"));
-  assert.ok(taskGraph.includes("agent-evidence-task-graph-${{ (github.event_name == 'pull_request'"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{"));
-  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-${{ (github.event_name == 'pull_request'"));
-  assert.ok(taskGraph.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
-  assert.ok(branchLifecycle.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
+  assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
+  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
+  assert.ok(taskGraph.includes("cancel-in-progress: true"));
+  assert.ok(branchLifecycle.includes("cancel-in-progress: true"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
