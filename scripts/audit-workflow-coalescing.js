@@ -1,5 +1,7 @@
 "use strict";
 
+const { isHexSha } = require("./structured-text");
+
 const REQUIRED_CI_WORKFLOWS = Object.freeze([
   "Regression tests",
   "Deterministic UI quality"
@@ -29,7 +31,7 @@ function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyComple
   if (!pullRequest || pullRequest.number !== pullRequestNumber || pullRequest.state !== "open") {
     return { shouldRun: false, reason: "pull-request-is-not-open-or-does-not-match" };
   }
-  if (!/^[0-9a-f]{40}$/.test(sourceRun.head_sha || "") || pullRequest.head?.sha !== sourceRun.head_sha) {
+  if (!isHexSha(sourceRun.head_sha || "") || pullRequest.head?.sha !== sourceRun.head_sha) {
     return { shouldRun: false, reason: "source-head-is-stale" };
   }
   const latestRuns = REQUIRED_CI_WORKFLOWS.map(name => selectLatestRun(workflowRuns || [], name, sourceRun.head_sha));

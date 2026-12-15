@@ -1768,6 +1768,21 @@ test("post-CI audit gate allows only latest successful CI runs for the current P
   assert.equal(selectPostCiAudit({ sourceRun: ui, pullRequest: pr, workflowRuns: runs, alreadyCompleted: true }).reason, "audit-already-completed-for-this-pr-head");
 });
 
+test("post-CI audit gate accepts full SHA-256 repository object identifiers", () => {
+  const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
+  const head = "a".repeat(64);
+  const pr = { number: 466, state: "open", head: { sha: head } };
+  const runs = [
+    { id: 10, name: "Regression tests", event: "pull_request", head_sha: head, run_number: 10, run_attempt: 1, status: "completed", conclusion: "success" },
+    { id: 20, name: "Deterministic UI quality", event: "pull_request", head_sha: head, run_number: 20, run_attempt: 1, status: "completed", conclusion: "success" }
+  ];
+  const source = { ...runs[1], pull_requests: [{ number: 466 }] };
+  assert.deepEqual(selectPostCiAudit({ sourceRun: source, pullRequest: pr, workflowRuns: runs }), {
+    shouldRun: true,
+    reason: "latest-open-pr-head-has-both-successful-ci-runs"
+  });
+});
+
 test("post-CI audit gate rejects stale heads, closed PRs, and unsuccessful latest checks", () => {
   const { selectPostCiAudit } = require("../scripts/audit-workflow-coalescing");
   const head = "a".repeat(40), stale = "b".repeat(40);
@@ -1795,6 +1810,25 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
     sourceRun: source, pullRequest: { number: 466, state: "open", head: { sha: head } }, workflowRuns: runs
   });
   assert.equal(decision.shouldRun, false);
+});
+
+test("canonical audit callers delegate PR validation exclusively to post-CI workflow-run wrappers", () => {
+  const root = path.resolve(__dirname, "..");
+  const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const branch = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
+  const graphTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
+  const branchTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/branch-lifecycle-audit.yml"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [callerPath, caller, template] of [
+    [".github/workflows/agent-task-graph.yml", graph, graphTemplate],
+    [".github/workflows/branch-lifecycle-audit.yml", branch, branchTemplate]
+  ]) {
+    assert.equal(caller, template);
+    assert.equal(caller.includes("pull_request:"), false);
+    assert.ok(caller.includes("push:\n    branches: [main]"));
+    assert.ok(caller.includes("cancel-in-progress: false"));
+    assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
+  }
 });
 
 test("post-CI wrappers restore and save immutable per-PR-head success markers before repeating audit work", () => {
