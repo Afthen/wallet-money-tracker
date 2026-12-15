@@ -369,8 +369,8 @@ test("issue-body edits preserve the source-native creation event timestamp", () 
   const createdAt = snapshot.issues[0].createdAt;
   const editedAt = "2026-12-14T14:40:00Z";
   snapshot.issues[0].updatedAt = editedAt;
-  snapshot.issues[0].body = "<!-- authored-by:assistant -->\\n" +
-    eventBlock({ occurredAt: editedAt }) + "\\n" + taskBlock();
+  snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" +
+    eventBlock({ occurredAt: editedAt }) + "\n" + taskBlock();
   const result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error =>
     error.includes("issue #381 occurredAt does not match its source-native createdAt timestamp")
@@ -411,7 +411,7 @@ test("a merge commit is a PR event mirror only when every metadata field matches
     "Event-Id: " + metadata.eventId,
     "Occurred-At: " + metadata.occurredAt,
     "Recorded-At: " + metadata.recordedAt
-  ].join("\\n");
+  ].join("\n");
   const commit = {
     sha: MERGE_SHA,
     committedAt: "2026-12-14T14:35:00Z",
