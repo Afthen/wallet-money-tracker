@@ -1,0 +1,73 @@
+# Durable work and execution event contract
+
+## Repository activation boundary
+
+The wallet-money-tracker repository began enforcing the canonical M-11 event contract when the CORE_RULES snapshot PR #380 merged. The source-native GitHub `merged_at` value is **2026-12-14T14:24:32Z**. The activation PR and its snapshot commit are the transition itself; the audit does not retroactively require metadata on records created before this boundary.
+
+The audit derives this timestamp from PR #380 on every run. If that source record is missing or no longer reports a merge timestamp and merge commit, validation fails closed rather than guessing.
+
+## Durable identifiers
+
+- `taskId` identifies the durable work item. It remains stable when execution is retried, resumed, or transferred.
+- `executionId` identifies one bounded execution attempt. A later attempt gets a fresh value. Multiple events produced by the same attempt may share it.
+- `eventId` identifies one event and must be globally unique across audited records.
+- `runId` identifies the applicable external GitHub Actions run. It is `null` when the event did not originate from a workflow run.
+- `agentId` is forbidden. No persistent worker identity is generated, accepted, or used for task ownership or concurrency control.
+
+Example issue/PR event block:
+
+````text
+<!-- agent-event:v1 -->
+```json
+{
+  "schemaVersion": 1,
+  "taskId": "issue-376",
+  "executionId": "exec-m11-376-example",
+  "eventId": "evt-m11-376-example",
+  "occurredAt": "2026-12-14T14:53:16.442Z",
+  "runId": null
+}
+```
+<!-- /agent-event:v1 -->
+````
+
+## Source-authoritative time
+
+`occurredAt` is copied from the source event, not inferred from the time an audit later reads the record:
+
+- Issue and pull-request creation events use GitHub `created_at`.
+- Commit events use the commit's native committer timestamp.
+- Workflow-run events use the workflow run's `created_at`.
+
+When metadata is added after the source event and the delay matters, `recordedAt` may preserve the later recording time. It must not precede `occurredAt`. Do not replace the original event time with the later edit time.
+
+All timestamps must be valid UTC RFC 3339 values ending in `Z`. Offset timestamps and local-time strings are rejected.
+
+## Provenance and actor fields
+
+The audit uses the explicit `<!-- authored-by:assistant -->` marker to classify assistant-authored issues and pull requests. GitHub author and workflow actor logins are retained as source evidence, but are not treated as stable worker identities and are not used to infer whether a person or execution produced work.
+
+The deterministic audit covers issue and pull-request bodies, commits associated with assistant-marked pull requests, and workflow runs referenced by task integration check records. It does not infer authorship from account names.
+
+## Commit correlation
+
+Canonical PR merge commits merged after the repository audit activation PR (#382) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
+
+- `Task-Id`
+- `Execution-Id`
+- `Event-Id`
+- `Occurred-At`
+
+`Run-Id` and `Recorded-At` are included when applicable. Trailer values use the same identifier and UTC timestamp validation as issue/PR event blocks.
+
+Intermediate commits may be correlated through their containing pull request, provided the snapshot retains the PR-to-commit link and each commit's source-native author/committer timestamps. If an intermediate commit includes any M-11 trailer, the full required trailer set must be valid; partial or duplicate sets fail.
+
+## Workflow-run correlation
+
+The existing `agent-task:v1` integration `checks` array remains the authoritative link to CI evidence. Each `runId` is resolved through GitHub's workflow-run API and checked against the recorded logical check label, head SHA, conclusion, completion state, source-native run timestamp, and associated pull request where GitHub supplies that relationship. When a workflow run has been rerun, `runAttempt` identifies the exact attempt; the snapshot fetches and validates that attempt rather than confusing the latest run conclusion with an earlier successful attempt. A separate optional `workflowName` field can assert the actual GitHub Actions workflow name; logical check labels are not assumed to equal workflow names.
+
+The audit does not create a second execution diary. It validates the existing task integration evidence against the external run identified by `runId`.
+
+## Enforcement
+
+The Agent task graph workflow captures a read-only snapshot of issues, pull requests, associated commits, merge commits, and referenced workflow runs. The task graph validator then runs both hierarchy/write-set/merge-queue checks and the M-11 event audit. Missing source records, incomplete pagination, malformed metadata, duplicate event IDs, inconsistent timestamps, unlinked workflow runs, or missing merge trailers fail the deterministic check.
