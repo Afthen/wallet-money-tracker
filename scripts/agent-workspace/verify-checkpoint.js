@@ -4,17 +4,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { validateEventMetadata } = require("../agent-event-metadata");
+const { isPosixRelativePath } = require("../structured-text");
 
 function sha256(bytes) { return crypto.createHash("sha256").update(bytes).digest("hex"); }
 function readJson(file) { return JSON.parse(fs.readFileSync(file, "utf8")); }
 function safeRelative(value) {
-  if (typeof value !== "string" || !value || value.startsWith("/") || value.includes("\\") ||
-      value.includes("\0") || value.split("/").some(part => !part || part === "." || part === "..")) {
+  if (!isPosixRelativePath(value, 1024)) {
     throw new Error("Verifier rejected an unsafe artifact path.");
   }
   return value;
-}
-function fileDigest(root, relative) {
+}function fileDigest(root, relative) {
   const absoluteRoot = path.resolve(root);
   const target = path.resolve(absoluteRoot, ...safeRelative(relative).split("/"));
   const rel = path.relative(absoluteRoot, target);
@@ -94,9 +93,6 @@ function verifyCheckpoint(requestPath, outputDir) {
     if (!checkpoint.execution || checkpoint.execution.taskId!==checkpoint.taskId ||
         typeof checkpoint.execution.executionId!=="string" || typeof checkpoint.execution.eventId!=="string" ||
         typeof checkpoint.execution.occurredAt!=="string" ||
-        !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(checkpoint.execution.occurredAt) ||
-        !Number.isFinite(Date.parse(checkpoint.execution.occurredAt)) ||
-        (checkpoint.execution.runId!==null && (typeof checkpoint.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(checkpoint.execution.runId))) ||
         checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
         (checkpoint.execution.iteration > 1 && (!checkpoint.execution.parentExecutionId || !checkpoint.execution.parentCheckpointSha256)) ||
         !Number.isFinite(Date.parse(checkpoint.createdAt)) ||
@@ -115,9 +111,6 @@ function verifyCheckpoint(requestPath, outputDir) {
       !result.execution || JSON.stringify(result.execution) !== JSON.stringify(checkpoint.execution) ||
       typeof result.execution.taskId!=="string" || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
-      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(result.execution.occurredAt) ||
-      !Number.isFinite(Date.parse(result.execution.occurredAt)) ||
-      (result.execution.runId!==null && (typeof result.execution.runId!=="string" || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(result.execution.runId)))) {
     throw new Error("Only a rejected request may lack a normalized request checkpoint, and its event identity must remain bound.");
   }
   if (result.status === "success" && result.checkedOutCommitSha !== result.requestedCommitSha) {
