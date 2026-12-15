@@ -387,6 +387,15 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     if (data.rateLimit) rateLimits.push(data.rateLimit);
   }
 
+  const knownIssueNumbers = new Set(issues.map(issue => issue.number));
+  for (const pr of pullRequests) {
+    for (const issue of pr.closingIssuesReferences.nodes) {
+      if (!knownIssueNumbers.has(issue.number)) {
+        throw new Error("GraphQL closing-issue relationship for PR #" + pr.number + " references issue #" + issue.number + " outside the complete repository issue snapshot.");
+      }
+    }
+  }
+
   const tracked = trackedPullRequestNumbers(issues, pullRequests);
   const eventTracked = eventTrackedPullRequestNumbers(issues, pullRequests);
   const openTracked = pullRequests.filter(pr => pr.state === "OPEN" && tracked.has(pr.number));
@@ -497,7 +506,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
       baseSha: pr.baseRefOid,
       mergedAt: pr.mergedAt || null,
       mergeCommitSha: pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null,
-      closingIssueNumbers: pr.closingIssuesReferences.nodes.map(issue => issue.number),
+      closingIssueNumbers: pr.closingIssuesReferences.nodes.map(issue => issue.number).sort((a, b) => a - b),
       eventTracked: eventTracked.has(pr.number),
       mergeCommit: mergeCommitsByNumber.has(pr.number) ? mergeCommitsByNumber.get(pr.number) : null,
       commits: commitsByNumber.get(pr.number) || [],
