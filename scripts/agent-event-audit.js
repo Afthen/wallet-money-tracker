@@ -356,13 +356,16 @@ function validateAgentEventSnapshot(snapshot) {
       continue;
     }
     const createdAfterActivation = Date.parse(item.createdAt) > Date.parse(effectiveAt);
+    // Pre-activation comment/review records are immutable historical evidence.
+    // Do not retroactively impose the current event schema on legacy blocks.
+    if (!createdAfterActivation) continue;
     const metadata = validateEventBody(
       item,
       source + " #" + item.id + " on #" + item.parentNumber,
       effectiveAt,
       seenEventIds,
       errors,
-      authored && createdAfterActivation,
+      authored,
       timestampLabel
     );
     if (metadata) {
