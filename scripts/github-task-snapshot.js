@@ -366,6 +366,11 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
         if (closing.pageInfo.hasNextPage) {
           throw new Error("GraphQL closing-issue relationships exceed the bounded page for PR #" + pr.number + "; refusing an incomplete snapshot.");
         }
+        const closingNumbers = closing.nodes.map(issue => issue && issue.number);
+        if (closingNumbers.some(number => !Number.isInteger(number) || number < 1) ||
+            new Set(closingNumbers).size !== closingNumbers.length) {
+          throw new Error("GraphQL closing-issue relationships contain invalid or duplicate issue numbers for PR #" + pr.number + ".");
+        }
       }
       pullRequests.push(...connection.nodes);
       if (connection.pageInfo.hasNextPage) {
