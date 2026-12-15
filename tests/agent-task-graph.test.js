@@ -1150,6 +1150,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   assert.ok(workflow.includes("git rev-list --parents -n 1"));
   assert.ok(workflow.includes("fields.length > 2"));
   assert.ok(workflow.includes("needs.detect_merge.outputs.is_merge != 'true'"));
+  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1510,7 +1511,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
     assert.ok(workflow.includes("cancel-in-progress: true"));
     assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
   }
-  assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
+  assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
