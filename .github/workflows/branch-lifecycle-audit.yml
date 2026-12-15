@@ -4,7 +4,7 @@ on:
     branches: [main]
   schedule:
     - cron: '17 */6 * * *'
-  # Temporary bridge: PR #453 keeps exact-head checks while trusted reusable audit cores are prepared; child #454 switches callers to those cores and removes this bridge.
+  # Temporary bridge: PR #455 keeps exact-head checks while trusted reusable audit cores are prepared; child #454 switches callers to those cores and removes this bridge.
   pull_request:
     types: [opened, synchronize, reopened, edited]
   workflow_run:
@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   report:
-    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'pull_request' || github.event.pull_request.number == 453)
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'pull_request' || github.event.pull_request.number == 455)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
