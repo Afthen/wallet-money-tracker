@@ -787,6 +787,39 @@ test("captures exact workflow run attempts when task evidence declares runAttemp
   }]);
 });
 
+test("correlates workspace event run IDs from controller-owned source checkpoints without REST inventory", async () => {
+  const task = { checkpoint: { base: HEAD } };
+  const event = {
+    schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
+    eventId: "evt-401", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
+  };
+  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
+    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
+    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
+  const issue = { number: 401, body };
+  const calls = [];
+  const graphql = async (query, variables) => {
+    calls.push({ query, variables });
+    assert.match(query, /object\\(oid:\\$sha0\\)/);
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
+  const runs = await captureWorkflowRuns(graphql, "owner", "repo", [issue]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].variables.sha0, HEAD);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, RUN_ID);
+  assert.equal(runs[0].headSha, HEAD);
+  assert.equal(runs[0].event, "issues");
+  assert.equal(runs[0].status, "completed");
+  assert.equal(runs[0].conclusion, "failure");
+});
+
 test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
   const graphCalls = [];
   const comments = (kind, page) => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
