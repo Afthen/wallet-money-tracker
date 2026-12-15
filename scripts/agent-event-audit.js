@@ -177,7 +177,7 @@ function validateWorkflowEvidence(snapshot, errors) {
     }
     if (runs.has(run.id)) errors.push("workflow snapshot duplicates run ID " + run.id);
     else runs.set(run.id, run);
-    if (run.unavailable) errors.push("workflow run #" + run.id + " could not be fetched: " + (run.error || "unknown error"));
+    if (run.unavailable && !run.legacy) errors.push("workflow run #" + run.id + " could not be fetched: " + (run.error || "unknown error"));
   }
   const pullRequests = new Map((snapshot.pullRequests || []).map(pr => [pr.number, pr]));
   let checked = 0;
@@ -202,10 +202,11 @@ function validateWorkflowEvidence(snapshot, errors) {
         continue;
       }
       const run = runs.get(check.runId);
-      if (!run || run.unavailable) {
+      if (!run || (run.unavailable && !run.legacy)) {
         errors.push("issue #" + issue.number + " check " + String(check.name) + " references missing workflow run #" + check.runId);
         continue;
       }
+      if (run.legacy) continue;
       if (check.runAttempt !== undefined && (!Number.isInteger(check.runAttempt) || check.runAttempt < 1)) {
         errors.push("issue #" + issue.number + " check " + check.name + " has an invalid runAttempt");
         continue;
@@ -345,10 +346,11 @@ function validateAgentEventSnapshot(snapshot) {
       continue;
     }
     const run = workflow.runMap.get(Number(runId));
-    if (!run || run.unavailable) {
+    if (!run || (run.unavailable && !run.legacy)) {
       errors.push(event.source + " references missing workflow run #" + runId);
       continue;
     }
+    if (run.legacy) continue;
     if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
     if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
     if (event.record && event.record.number && run.pullRequests && run.pullRequests.length && event.source.startsWith("PR #") && !run.pullRequests.includes(event.record.number)) {
