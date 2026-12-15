@@ -1601,8 +1601,9 @@ test("canonical audit callers exactly match trusted templates and invoke read-on
     assert.ok(coreWorkflow.includes("  workflow_call:"));
     assert.ok(coreWorkflow.includes("Verify trusted caller workflow definition"));
     assert.equal(coreWorkflow.includes("contents: write"), false);
-    assert.ok(coreWorkflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
-    assert.equal(coreWorkflow.includes("context.payload.workflow_run"), false);
+    assert.ok(coreWorkflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+    assert.ok(coreWorkflow.includes("context.payload.workflow_run?.id"));
+    assert.ok(coreWorkflow.includes("context.payload.workflow_run?.head_sha"));
   }
 });
 
@@ -1620,20 +1621,27 @@ const trustedRoot = path.join(__dirname, "..");
 const readTrusted = relative => fs.readFileSync(path.join(trustedRoot, relative), "utf8");
 const trustedDigest = value => crypto.createHash("sha256").update(value).digest("hex");
 
-test("canonical reusable audit cores are the only PR audit execution path", () => {
+test("named workflow-run wrappers preserve exact PR head audits without cancelling in-flight runs", () => {
   const root = path.resolve(__dirname, "..");
-  for (const pathName of [
-    ".github/workflows/agent-task-graph-workflow-run.yml",
-    ".github/workflows/branch-lifecycle-workflow-run.yml"
-  ]) {
-    assert.equal(fs.existsSync(path.join(root, pathName)), false, pathName + " must not restore workflow-run fan-out.");
+  const wrappers = [
+    [".github/workflows/agent-task-graph-workflow-run.yml", "agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-workflow-run.yml", "branch-lifecycle-core.yml"]
+  ];
+  for (const [relative, coreName] of wrappers) {
+    const wrapper = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
+    assert.equal(wrapper.includes('workflows: ["*"]'), false);
+    assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
+    assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
+    assert.ok(wrapper.includes("cancel-in-progress: false"));
+    assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/" + coreName + "@main"));
+    assert.equal(wrapper.includes("pull_request_target:"), false);
   }
-  for (const pathName of [
-    ".github/workflows/agent-task-graph-core.yml",
-    ".github/workflows/branch-lifecycle-core.yml"
-  ]) {
-    const core = fs.readFileSync(path.join(root, pathName), "utf8");
-    assert.equal(core.includes("workflow_run"), false, pathName + " must not retain workflow-run event branches.");
+  for (const relative of [".github/workflows/agent-task-graph-core.yml", ".github/workflows/branch-lifecycle-core.yml"]) {
+    const core = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.equal(core.includes("workflow_run:"), false, relative + " must remain workflow_call-only.");
+    assert.ok(core.includes("context.payload.workflow_run?.head_sha"));
+    assert.ok(core.includes("context.payload.workflow_run?.id"));
   }
 });
 
@@ -1686,8 +1694,9 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));
     assert.ok(core.includes('sourceSha: validatorSha'));
-    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.sha'));
-    assert.equal(core.includes('context.payload.workflow_run'), false);
+    assert.ok(core.includes('subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha'));
+    assert.ok(core.includes('context.payload.workflow_run?.id'));
+    assert.ok(core.includes('context.payload.workflow_run?.head_sha'));
     assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
