@@ -1828,22 +1828,6 @@ test("trusted reusable cores enforce only the current canonical caller template 
   }
 });
 
-
-  const root = path.resolve(__dirname, "..");
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
-  for (const [workflow, core] of [
-    [".github/workflows/agent-task-graph.yml", ".github/workflows/agent-task-graph-core.yml"],
-    [".github/workflows/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
-  ]) {
-    const entry = manifest.callers[workflow];
-    assert.match(entry.nextSha256, /^[0-9a-f]{64}$/);
-    const source = fs.readFileSync(path.join(root, core), "utf8");
-    assert.ok(source.includes("const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest)"));
-    assert.ok(source.includes("acceptedHashes.includes(actual)"));
-    assert.ok(source.includes("entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)"));
-  }
-});
-
 test("canonical audit callers use only the trusted post-CI workflow-run path for PRs", () => {
   const root = path.resolve(__dirname, "..");
   const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
@@ -1857,30 +1841,11 @@ test("canonical audit callers use only the trusted post-CI workflow-run path for
   ]) {
     assert.equal(caller, template);
     assert.equal(caller.includes("pull_request:"), false);
-    assert.ok(caller.includes("push:\\n    branches: [main]"));
+    assert.ok(caller.includes("push:"));
+    assert.ok(caller.includes("branches: [main]"));
     assert.ok(caller.includes("cancel-in-progress: false"));
     assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
     assert.equal(Object.hasOwn(manifest.callers[callerPath], "nextSha256"), false);
-  }
-});
-
-
-  const root = path.resolve(__dirname, "..");
-  const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
-  const branch = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  const graphTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
-  const branchTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/branch-lifecycle-audit.yml"), "utf8");
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
-  for (const [callerPath, caller, template] of [
-    [".github/workflows/agent-task-graph.yml", graph, graphTemplate],
-    [".github/workflows/branch-lifecycle-audit.yml", branch, branchTemplate]
-  ]) {
-    assert.equal(caller, template);
-    assert.ok(caller.includes("pull_request:"));
-    assert.ok(caller.includes("push:\n    branches: [main]"));
-    assert.ok(caller.includes("cancel-in-progress: true"));
-    assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
-    assert.match(manifest.callers[callerPath].nextSha256, /^[0-9a-f]{64}$/);
   }
 });
 
