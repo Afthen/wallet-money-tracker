@@ -226,7 +226,7 @@ jobs:
 
       - name: Create deterministic artifact integrity manifest
         id: manifest
-        if: always() && steps.control_checkout.outcome == 'success' && steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true'
+        if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/artifact-manifest.js write "$OUTPUT_DIR"
@@ -240,7 +240,7 @@ jobs:
         run: node control-plane/scripts/agent-workspace/verify-checkpoint.js
 
       - name: Upload request, result, patch, logs and approved evidence
-        if: always() && steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true'
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
