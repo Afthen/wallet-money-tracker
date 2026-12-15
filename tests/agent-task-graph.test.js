@@ -584,7 +584,12 @@ test("rejects duplicate top-level task metadata blocks", () => {
 
 test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
   const snapshot = baseSnapshot();
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\n<!-- /agent-event:v1 -->" }] });
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-event:v1 -->\\n<!-- /agent-event:v1 -->" }] });
+  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\\n```json\\n" + payload + "\\n```\\n" + snapshot.issues[0].body;
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+});
+
 test("rejects duplicate top-level event metadata blocks", () => {
   const snapshot = baseSnapshot();
   snapshot.issues[0].body += String.fromCharCode(10) + eventBlock({
@@ -592,11 +597,6 @@ test("rejects duplicate top-level event metadata blocks", () => {
   });
   const result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error => error.includes("invalid event metadata") && error.includes("duplicated")));
-});
-
-  snapshot.issues[0].body = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```\n" + snapshot.issues[0].body;
-  const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\n"));
 });
 })();
 
