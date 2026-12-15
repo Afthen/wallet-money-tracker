@@ -107,6 +107,36 @@ function isHexSha(value) {
   return true;
 }
 
+function isValidIdentifier(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 64) return false;
+  const first = value[0];
+  if (!((first >= "a" && first <= "z") || (first >= "0" && first <= "9"))) return false;
+  for (let index = 1; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") ||
+          (character >= "0" && character <= "9") ||
+          character === "." || character === "_" || character === "-")) return false;
+  }
+  return true;
+}
+
+function isTaskProfileId(value) {
+  if (typeof value !== "string" || value.length < 1 || value.length > 64) return false;
+  if (value[0] < "a" || value[0] > "z") return false;
+  for (let index = 1; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= "a" && character <= "z") ||
+          (character >= "0" && character <= "9") || character === "-")) return false;
+  }
+  return true;
+}
+
+function isSha256Digest(value) {
+  if (typeof value !== "string" || value.length !== 64) return false;
+  for (let index = 0; index < value.length; index += 1) if (!isAsciiHex(value[index])) return false;
+  return true;
+}
+
 function isDecimalInteger(value) {
   if (typeof value !== "string" || value.length === 0) return false;
   for (let index = 0; index < value.length; index += 1) if (!isAsciiDigit(value[index])) return false;
@@ -206,6 +236,9 @@ module.exports = {
   extractFencedCode,
   isAsciiDigit,
   isHexSha,
+  isSha256Digest,
+  isValidIdentifier,
+  isTaskProfileId,
   isDecimalInteger,
   parseKeyValueLine,
   parseKnownTrailers,
