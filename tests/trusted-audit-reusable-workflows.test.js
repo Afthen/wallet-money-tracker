@@ -35,6 +35,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(entry.template, item.template);
     assert.equal(entry.sha256, digest(template));
     assert.ok(template.includes(item.expectedUses));
+    assert.ok(template.includes('caller_event_name: ${{ github.event_name }}'));
     assert.ok(template.includes('pull_request:'));
     assert.equal(template.includes('steps:'), false);
     assert.equal(template.includes('workflow_run:'), false);
