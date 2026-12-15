@@ -45,13 +45,25 @@ All timestamps must be valid UTC RFC 3339 values ending in `Z`. Offset timestamp
 
 ## Provenance and actor fields
 
-The audit uses the explicit `<!-- authored-by:assistant -->` marker to classify assistant-authored issues and pull requests. GitHub author and workflow actor logins are retained as source evidence, but are not treated as stable worker identities and are not used to infer whether a person or execution produced work.
+The audit uses the explicit `<!-- authored-by:assistant -->` marker to classify assistant-authored issues, pull requests, issue comments, PR conversation comments, submitted PR reviews, and inline review comments. GitHub author and workflow actor logins are retained as source evidence, but are not treated as stable worker identities and are not used to infer whether a person or execution produced work.
 
-The deterministic audit covers issue and pull-request bodies, commits associated with assistant-marked pull requests, and workflow runs referenced by task integration check records. It does not infer authorship from account names.
+The deterministic audit covers issue and pull-request bodies, all source-native comment/review objects on repository issues and pull requests, commits associated with assistant-marked pull requests, and workflow runs referenced by task integration check records. It does not infer authorship from account names.
+
+## Comment and review correlation
+
+The repository snapshot captures all pages of these source-native GraphQL connections:
+
+- Issue and PR conversation comments: `Issue.comments` / `PullRequest.comments`, using `createdAt` as the event time.
+- Submitted pull-request reviews: `PullRequest.reviews`, using `submittedAt` as the event time. Pending, unsubmitted reviews are not events and are excluded.
+- Inline pull-request review comments: `PullRequest.reviewThreads.comments`, using `createdAt` as the event time.
+
+Each normalized record retains its numeric GitHub database ID, kind, parent issue/PR number, body, source author login, and source-native timestamp. Root and nested connections are paginated in bounded pages of 100, with additional pages batched into bounded GraphQL queries. This avoids a REST request per issue/PR and keeps the audit below the installation's REST rate limit. A malformed response, missing cursor, or page-limit exhaustion fails the snapshot instead of silently truncating it. Pre-activation comments and reviews are immutable historical evidence and are not retroactively subjected to the current event schema. For post-activation records, the audit rejects invalid or duplicate source IDs, unknown parent references, missing timestamps, malformed event blocks, missing metadata on assistant-authored records, and event IDs reused across any audited body, commit, comment, or review.
+
+For a submitted review, `occurredAt` must equal the review's `submitted_at`; for comments and inline review comments, it must equal `created_at`. A later audit or edit time never replaces the source event time.
 
 ## Commit correlation
 
-Canonical PR merge commits merged after the repository audit activation PR (#400) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
+Canonical PR merge commits for assistant-authored PRs must carry these trailers beginning with the commit-trailer enforcement activation PR (#437). PR #437 is the first enforced merge and must include the trailers itself; every later assistant-authored merge must do the same. Earlier merges, including superseded unmerged candidates #400 and #413, are retained as historical records and are not retroactively required to contain immutable commit trailers:
 
 - `Task-Id`
 - `Execution-Id`
@@ -83,4 +95,4 @@ Regular expressions may still be appropriate for simple declarative lexical cons
 
 ## Enforcement
 
-The Agent task graph workflow captures a read-only snapshot of issues, pull requests, associated commits, merge commits, and referenced workflow runs. The task graph validator then runs both hierarchy/write-set/merge-queue checks and the M-11 event audit. Missing source records, incomplete pagination, malformed metadata, duplicate event IDs, inconsistent timestamps, unlinked workflow runs, or missing merge trailers fail the deterministic check.
+The Agent task graph workflow captures a read-only snapshot of issues, pull requests, all paginated issue/PR conversation comments, submitted reviews, inline review comments, associated commits, merge commits, and referenced workflow runs. The task graph validator then runs both hierarchy/write-set/merge-queue checks and the M-11 event audit. Missing source records, incomplete pagination, malformed metadata, duplicate event IDs, inconsistent timestamps, unlinked workflow runs, or missing merge trailers fail the deterministic check.

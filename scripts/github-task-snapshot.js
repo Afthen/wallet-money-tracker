@@ -13,11 +13,11 @@ const REPOSITORY_QUERY = [
   "  repository(owner:$owner,name:$repo) {",
   "    defaultBranchRef { name target { oid } }",
   "    issues(first:100,after:$issueCursor,states:[OPEN,CLOSED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } }",
+  "      nodes { number title state body createdAt updatedAt author { login } comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision comments(first:100) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } reviews(first:100) { nodes { databaseId body submittedAt state author { login } } pageInfo { hasNextPage endCursor } } reviewThreads(first:10) { nodes { id comments(first:10) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } closingIssuesReferences(first:100) { nodes { number } pageInfo { hasNextPage } } }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -98,7 +98,7 @@ function buildDetailsQuery(numbers) {
     "    pr" + index + ": pullRequest(number:" + number + ") {",
     "      number",
     "      files(first:100) { nodes { path } pageInfo { hasNextPage endCursor } }",
-    "      reviewThreads(first:100) { nodes { isResolved } pageInfo { hasNextPage endCursor } }",
+    "      reviewThreads(first:10) { nodes { isResolved } pageInfo { hasNextPage endCursor } }",
     "    }"
   ].join("\n")).join("\n");
   return [
@@ -168,7 +168,7 @@ function normalizeCommitRecord(record) {
   };
 }
 
-async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
+async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map()) {
   if (!rest || !rest.actions || typeof rest.actions.listWorkflowRunsForRepo !== "function") {
     throw new TypeError("A REST Actions client with listWorkflowRunsForRepo is required to capture workflow runs.");
   }
@@ -314,6 +314,413 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     }
   }
   return runs;
+}
+
+
+
+function buildWorkflowRunsQuery(headShas) {
+  const declarations = headShas.flatMap((_, index) => [
+    "$sha" + index + ":GitObjectID!",
+    "$cursor" + index + ":String"
+  ]).join(",");
+  const fields = headShas.map((_, index) => [
+    "    commit" + index + ": object(oid:$sha" + index + ") {",
+    "      ... on Commit {",
+    "        checkSuites(first:100,after:$cursor" + index + ") {",
+    "          nodes { status conclusion createdAt updatedAt creator { login } workflowRun { databaseId event runAttempt createdAt updatedAt workflow { databaseId name } } }",
+    "          pageInfo { hasNextPage endCursor }",
+    "        }",
+    "      }",
+    "    }"
+  ].join("\n")).join("\n");
+  return [
+    "query($owner:String!,$repo:String!," + declarations + ") {",
+    "  repository(owner:$owner,name:$repo) {",
+    fields,
+    "  }",
+    "  rateLimit { remaining resetAt cost }",
+    "}"
+  ].join("\n");
+}
+
+async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null, rateLimits = []) {
+  // Compatibility for focused REST-adapter unit tests. Production snapshots use
+  // the GraphQL check-suite index, avoiding one REST inventory request per SHA.
+  if (typeof graphqlOrRest !== "function") {
+    return captureWorkflowRunsRest(graphqlOrRest, owner, repo, issues, pullRequests, commitsByNumber, mergeCommitsByNumber);
+  }
+  const graphql = graphqlOrRest;
+  const ids = new Set();
+  const headShaByRunId = new Map();
+  const requestedAttempts = new Map();
+  const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
+  const rememberRun = (runId, headSha) => {
+    if (!Number.isInteger(runId) || runId < 1) return;
+    ids.add(runId);
+    if (isHexSha(headSha)) {
+      const existing = headShaByRunId.get(runId);
+      if (!existing || existing === headSha) headShaByRunId.set(runId, headSha);
+    }
+  };
+  for (const issue of issues) {
+    const parsed = parseTaskMetadata(issue.body);
+    const metadata = parsed.metadata;
+    const checks = metadata && metadata.integration && metadata.integration.checks;
+    const associatedPr = metadata && metadata.integration ? prByNumber.get(metadata.integration.pullRequest) : null;
+    if (!Array.isArray(checks)) continue;
+    for (const check of checks) {
+      if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
+        if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
+        requestedAttempts.get(check.runId).add(check.runAttempt);
+      }
+    }
+  }
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration ? prByNumber.get(parsed.metadata.integration.pullRequest) : null;
+        const checkpoint = parsed.metadata && parsed.metadata.checkpoint;
+        const sourceSha = checkpoint && (checkpoint.sourceSha || checkpoint.base || checkpoint.headSha || checkpoint.head);
+        rememberRun(Number(event.runId), (associatedPr && associatedPr.headRefOid) || sourceSha);
+      }
+    } catch {}
+  }
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) rememberRun(Number(event.runId), pr.headRefOid);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
+    const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
+    const runId = trailers.values["Run-Id"];
+    if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
+  };
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+
+  const runsById = new Map();
+  const headShas = [...new Set(headShaByRunId.values())].sort();
+  const prsByHeadSha = new Map();
+  for (const pr of pullRequests) {
+    if (!isHexSha(pr.headRefOid)) continue;
+    if (!prsByHeadSha.has(pr.headRefOid)) prsByHeadSha.set(pr.headRefOid, []);
+    prsByHeadSha.get(pr.headRefOid).push(pr.number);
+  }
+  for (let offset = 0; offset < headShas.length; offset += 10) {
+    let pending = headShas.slice(offset, offset + 10);
+    const cursors = new Map(pending.map(sha => [sha, null]));
+    while (pending.length) {
+      const variables = { owner, repo };
+      pending.forEach((sha, index) => {
+        variables["sha" + index] = sha;
+        variables["cursor" + index] = cursors.get(sha);
+      });
+      const response = await graphql(buildWorkflowRunsQuery(pending), variables);
+      const data = response && response.data ? response.data : response;
+      const repository = data && data.repository;
+      if (!repository) throw new Error("GraphQL workflow check-suite inventory was incomplete.");
+      if (data.rateLimit) rateLimits.push(data.rateLimit);
+      const nextPending = [];
+      const nextCursors = new Map();
+      pending.forEach((sha, index) => {
+        const commit = repository["commit" + index];
+        const connection = commit && commit.checkSuites;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+          throw new Error("GraphQL check-suite inventory was incomplete for source SHA " + sha + ".");
+        }
+        for (const suite of connection.nodes) {
+          const workflowRun = suite && suite.workflowRun;
+          const id = workflowRun && Number(workflowRun.databaseId);
+          if (!Number.isInteger(id) || id < 1 || !ids.has(id)) continue;
+          const creatorLogin = suite.creator && suite.creator.login ? suite.creator.login : null;
+          runsById.set(id, {
+            id,
+            name: workflowRun.workflow && workflowRun.workflow.name ? workflowRun.workflow.name : null,
+            event: workflowRun.event || null,
+            headSha: sha,
+            status: String(suite.status || "").toLowerCase(),
+            conclusion: suite.conclusion ? String(suite.conclusion).toLowerCase() : null,
+            createdAt: workflowRun.createdAt || suite.createdAt || null,
+            updatedAt: workflowRun.updatedAt || suite.updatedAt || null,
+            runAttempt: Number.isInteger(workflowRun.runAttempt) ? workflowRun.runAttempt : null,
+            attempts: [],
+            workflowId: workflowRun.workflow && Number.isInteger(workflowRun.workflow.databaseId) ? workflowRun.workflow.databaseId : null,
+            actorLogin: creatorLogin,
+            triggeringActorLogin: creatorLogin,
+            pullRequests: prsByHeadSha.get(sha) || []
+          });
+        }
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("GraphQL check-suite pagination omitted its cursor for source SHA " + sha + ".");
+          nextPending.push(sha);
+          nextCursors.set(sha, connection.pageInfo.endCursor);
+        }
+      });
+      pending = nextPending;
+      for (const sha of pending) cursors.set(sha, nextCursors.get(sha));
+    }
+  }
+
+  const runs = [];
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    let run = runsById.get(id);
+    try {
+      if (!run && !headShaByRunId.has(id) && restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRun === "function") {
+        const response = await restFallback.actions.getWorkflowRun({ owner, repo, run_id: id });
+        const record = response && response.data;
+        if (record && Number(record.id) === id) {
+          run = {
+            id,
+            name: record.name || null,
+            event: record.event || null,
+            headSha: record.head_sha || null,
+            status: record.status || null,
+            conclusion: record.conclusion || null,
+            createdAt: record.created_at || null,
+            updatedAt: record.updated_at || null,
+            runAttempt: Number.isInteger(record.run_attempt) ? record.run_attempt : null,
+            attempts: [],
+            workflowId: Number.isInteger(record.workflow_id) ? record.workflow_id : null,
+            actorLogin: record.actor && record.actor.login ? record.actor.login : null,
+            triggeringActorLogin: record.triggering_actor && record.triggering_actor.login ? record.triggering_actor.login : null,
+            pullRequests: Array.isArray(record.pull_requests) ? record.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+          };
+        }
+      }
+      if (!run) {
+        runs.push({ id, unavailable: true, error: headShaByRunId.has(id)
+          ? "workflow run was not present in the GraphQL check-suite inventory for recorded head SHA " + headShaByRunId.get(id)
+          : "workflow run could not be resolved from its source-native ID" });
+        continue;
+      }
+      if (headShaByRunId.has(id) && run.headSha && run.headSha !== headShaByRunId.get(id)) {
+        runs.push({ id, unavailable: true, error: "workflow run head SHA did not match its recorded source SHA" });
+        continue;
+      }
+      for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
+        if (attemptNumber === run.runAttempt) {
+          run.attempts.push({
+            runAttempt: attemptNumber, name: run.name, event: run.event, headSha: run.headSha,
+            status: run.status, conclusion: run.conclusion, createdAt: run.createdAt,
+            updatedAt: run.updatedAt, pullRequests: run.pullRequests
+          });
+        } else if (restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRunAttempt === "function") {
+          const response = await restFallback.actions.getWorkflowRunAttempt({ owner, repo, run_id: id, attempt_number: attemptNumber });
+          const attempt = response && response.data;
+          if (!attempt || Number(attempt.id) !== id || Number(attempt.run_attempt) !== attemptNumber) {
+            throw new Error("workflow run attempt response did not match requested run ID/attempt");
+          }
+          run.attempts.push({
+            runAttempt: attemptNumber, name: attempt.name || run.name, event: attempt.event || run.event,
+            headSha: attempt.head_sha || null, status: attempt.status || null, conclusion: attempt.conclusion || null,
+            createdAt: attempt.created_at || null, updatedAt: attempt.updated_at || null,
+            pullRequests: Array.isArray(attempt.pull_requests) ? attempt.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+          });
+        } else {
+          throw new Error("exact historical workflow run attempt requires the Actions attempt endpoint");
+        }
+      }
+      runs.push(run);
+    } catch (error) {
+      runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
+    }
+  }
+  return runs;
+}
+
+async function listAllCommentPages(method, client, args, label) {
+  if (!client || typeof method !== "function") throw new TypeError("A REST client method is required to capture " + label + ".");
+  const records = [];
+  for (let page = 1; page <= 100; page += 1) {
+    const response = await method.call(client, { ...args, per_page: 100, page });
+    const values = response && response.data;
+    if (!Array.isArray(values)) throw new Error(label + " response was incomplete on page " + page + ".");
+    records.push(...values);
+    if (values.length < 100) return records;
+  }
+  throw new Error(label + " exceeded 100 pages; refusing an incomplete snapshot.");
+}
+
+function normalizeCommentEvent(record, kind, parentNumber, timestampField) {
+  const timestamp = record && record[timestampField] ? record[timestampField] : null;
+  if (typeof timestamp !== "string" || !timestamp) {
+    throw new Error(kind + " #" + (record && (record.databaseId || record.id) || "unknown") + " is missing its source-native " + timestampField + " timestamp.");
+  }
+  const author = record && (record.user || record.author);
+  return {
+    id: record && Number.isInteger(record.id) ? record.id : record && Number.isInteger(record.databaseId) ? record.databaseId : null,
+    kind,
+    parentNumber,
+    body: record && typeof record.body === "string" ? record.body : "",
+    createdAt: timestamp,
+    submittedAt: kind === "pull_request_review" ? timestamp : null,
+    authorLogin: author && author.login ? author.login : null
+  };
+}
+
+function buildCommentReviewPageQuery(entries) {
+  const declarations = [
+    ...(entries.some(entry => entry.source !== "thread") ? ["$owner:String!", "$repo:String!"] : []),
+    ...entries.flatMap((entry, index) => [
+      "$cursor" + index + ":String",
+      ...(entry.source === "thread" ? ["$threadId" + index + ":ID!"] : [])
+    ])
+  ].join(",");
+  const repositoryFields = [];
+  const rootFields = [];
+  entries.forEach((entry, index) => {
+    if (entry.source === "thread") {
+      rootFields.push("  page" + index + ": node(id:$threadId" + index + ") { ... on PullRequestReviewThread { comments(first:100,after:$cursor" + index +
+        ") { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } }");
+      return;
+    }
+    const root = entry.source === "issue"
+      ? "issue(number:" + entry.parentNumber + ")"
+      : "pullRequest(number:" + entry.parentNumber + ")";
+    if (entry.kind === "review_thread_page") {
+      repositoryFields.push("    page" + index + ": " + root + " { reviewThreads(first:10,after:$cursor" + index +
+        ") { nodes { id comments(first:10) { nodes { databaseId body createdAt author { login } } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }");
+      return;
+    }
+    const connection = entry.kind === "pull_request_review" ? "reviews" : "comments";
+    const nodes = entry.kind === "pull_request_review"
+      ? "databaseId body submittedAt state author { login }"
+      : "databaseId body createdAt author { login }";
+    repositoryFields.push("    page" + index + ": " + root + " { " + connection +
+      "(first:100,after:$cursor" + index + ") { nodes { " + nodes +
+      " } pageInfo { hasNextPage endCursor } } }");
+  });
+  return [
+    "query(" + (entries.some(entry => entry.source !== "thread") ? "$owner:String!,$repo:String!," : "") + declarations + ") {",
+    ...(repositoryFields.length ? [
+      "  repository(owner:$owner,name:$repo) {",
+      repositoryFields.join("\n"),
+      "  }"
+    ] : []),
+    rootFields.join("\n"),
+    "  rateLimit { remaining resetAt cost }",
+    "}"
+  ].join("\n");
+}
+
+async function captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests) {
+  if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required to capture conversation comments, submitted reviews, and inline review comments.");
+  const records = [];
+  const pending = [];
+  const appendConnection = (parentNumber, source, kind, connection, timestampField) => {
+    if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+      throw new Error(kind + " connection was incomplete for #" + parentNumber + ".");
+    }
+    for (const record of connection.nodes) {
+      if (kind === "pull_request_review" && !record.submittedAt && record.state === "PENDING") continue;
+      records.push(normalizeCommentEvent(record, kind, parentNumber, timestampField));
+    }
+    if (connection.pageInfo.hasNextPage) {
+      if (!connection.pageInfo.endCursor) throw new Error(kind + " pagination omitted its end cursor for #" + parentNumber + ".");
+      pending.push({ parentNumber, source, kind, cursor: connection.pageInfo.endCursor, page: 1 });
+    }
+  };
+  const appendThreadComments = (parentNumber, thread) => {
+    if (!thread || typeof thread.id !== "string" || !thread.comments ||
+        !Array.isArray(thread.comments.nodes) || !thread.comments.pageInfo) {
+      throw new Error("Inline review thread was incomplete for PR #" + parentNumber + ".");
+    }
+    for (const comment of thread.comments.nodes) {
+      records.push(normalizeCommentEvent(comment, "pull_request_review_comment", parentNumber, "createdAt"));
+    }
+    if (thread.comments.pageInfo.hasNextPage) {
+      if (!thread.comments.pageInfo.endCursor) throw new Error("Inline review comment pagination omitted its end cursor for PR #" + parentNumber + ".");
+      pending.push({
+        parentNumber, source: "thread", kind: "pull_request_review_comment",
+        threadId: thread.id, cursor: thread.comments.pageInfo.endCursor, page: 1
+      });
+    }
+  };
+
+  for (const issue of issues) {
+    appendConnection(issue.number, "issue", "issue_comment", issue.comments, "createdAt");
+  }
+  for (const pr of pullRequests) {
+    appendConnection(pr.number, "pull_request", "pull_request_comment", pr.comments, "createdAt");
+    appendConnection(pr.number, "pull_request", "pull_request_review", pr.reviews, "submittedAt");
+    const threads = pr.reviewThreads;
+    if (!threads || !Array.isArray(threads.nodes) || !threads.pageInfo) {
+      throw new Error("Inline review thread connection was incomplete for PR #" + pr.number + ".");
+    }
+    for (const thread of threads.nodes) appendThreadComments(pr.number, thread);
+    if (threads.pageInfo.hasNextPage) {
+      if (!threads.pageInfo.endCursor) throw new Error("Inline review thread pagination omitted its end cursor for PR #" + pr.number + ".");
+      pending.push({
+        parentNumber: pr.number, source: "pull_request", kind: "review_thread_page",
+        cursor: threads.pageInfo.endCursor, page: 1
+      });
+    }
+  }
+
+  while (pending.length) {
+    const batch = pending.splice(0, 20);
+    const variables = batch.some(entry => entry.source !== "thread") ? { owner, repo } : {};
+    batch.forEach((entry, index) => {
+      variables["cursor" + index] = entry.cursor;
+      if (entry.source === "thread") variables["threadId" + index] = entry.threadId;
+    });
+    const data = await graphql(buildCommentReviewPageQuery(batch), variables);
+    const repository = data && data.repository;
+    for (let index = 0; index < batch.length; index += 1) {
+      const entry = batch[index];
+      if (entry.source !== "thread" && !repository) throw new Error("GraphQL comment/review pagination response was incomplete.");
+      const page = entry.source === "thread" ? data["page" + index] : repository["page" + index];
+      if (entry.kind === "review_thread_page") {
+        const connection = page && page.reviewThreads;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+          throw new Error("Inline review thread pagination response was incomplete for PR #" + entry.parentNumber + ".");
+        }
+        for (const thread of connection.nodes) appendThreadComments(entry.parentNumber, thread);
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("Inline review thread pagination omitted its next cursor for PR #" + entry.parentNumber + ".");
+          if (entry.page >= 100) throw new Error("Inline review threads exceeded 100 pages for PR #" + entry.parentNumber + ".");
+          pending.push({ ...entry, cursor: connection.pageInfo.endCursor, page: entry.page + 1 });
+        }
+        continue;
+      }
+      const connection = entry.source === "thread"
+        ? page && page.comments
+        : page && page[entry.kind === "pull_request_review" ? "reviews" : "comments"];
+      if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) {
+        throw new Error(entry.kind + " pagination response was incomplete for #" + entry.parentNumber + ".");
+      }
+      for (const record of connection.nodes) {
+        if (entry.kind === "pull_request_review" && !record.submittedAt && record.state === "PENDING") continue;
+        records.push(normalizeCommentEvent(
+          record, entry.kind, entry.parentNumber,
+          entry.kind === "pull_request_review" ? "submittedAt" : "createdAt"
+        ));
+      }
+      if (connection.pageInfo.hasNextPage) {
+        if (!connection.pageInfo.endCursor) throw new Error(entry.kind + " pagination omitted its next cursor for #" + entry.parentNumber + ".");
+        if (entry.page >= 100) throw new Error(entry.kind + " exceeded 100 pages for #" + entry.parentNumber + ".");
+        pending.push({ ...entry, cursor: connection.pageInfo.endCursor, page: entry.page + 1 });
+      }
+    }
+  }
+
+  records.sort((a, b) => a.parentNumber - b.parentNumber || a.kind.localeCompare(b.kind) || (a.id || 0) - (b.id || 0));
+  return records;
 }
 
 async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
@@ -486,7 +893,8 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     authorLogin: issue.author && issue.author.login ? issue.author.login : null
   })).sort((a, b) => a.number - b.number);
 
-  const workflowRuns = rest ? await captureWorkflowRuns(rest, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber) : [];
+  const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
+  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits);
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
@@ -523,6 +931,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     targetBranchSha,
     issues: normalizedIssues,
     pullRequests: normalizedPullRequests,
+    comments,
     workflowRuns,
     rateLimit: summarizeRateLimits(rateLimits),
     trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b),
@@ -614,5 +1023,9 @@ module.exports = {
   buildBranchLifecycleSnapshot,
   normalizeCommitRecord,
   listPullRequestCommits,
+  listAllCommentPages,
+  normalizeCommentEvent,
+  buildCommentReviewPageQuery,
+  captureCommentReviewRecords,
   captureWorkflowRuns
 };

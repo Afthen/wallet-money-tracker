@@ -156,7 +156,10 @@ function connection(nodes, hasNextPage = false, endCursor = null) {
 }
 
 function issue(number, body = "", state = "OPEN") {
-  return { number, title: "Issue " + number, state, body };
+  return {
+    number, title: "Issue " + number, state, body,
+    comments: connection([], false, null)
+  };
 }
 
 function pull(number, body = "", state = "OPEN") {
@@ -174,6 +177,9 @@ function pull(number, body = "", state = "OPEN") {
     mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
     mergeable: "MERGEABLE",
     reviewDecision: null,
+    comments: connection([], false, null),
+    reviews: connection([], false, null),
+    reviewThreads: connection([], false, null),
     closingIssuesReferences: connection([])
   };
 }

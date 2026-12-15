@@ -324,6 +324,7 @@ function baseSnapshot(overrides = {}) {
     targetBranchSha: PR_HEAD,
     issues: [issue],
     pullRequests: [activation, pr],
+    comments: [],
     workflowRuns: [run],
     ...overrides
   };
@@ -367,6 +368,69 @@ test("requires machine-readable event metadata for assistant-authored records cr
   snapshot.issues[0].body = "<!-- authored-by:assistant -->\n" + taskBlock();
   const result = validateAgentEventSnapshot(snapshot);
   assert.ok(result.errors.some(error => error.includes("issue #381") && error.includes("no agent-event:v1 block")));
+});
+
+test("validates assistant-authored issue comments, PR comments, submitted reviews, and inline PR review comments", () => {
+  const snapshot = baseSnapshot();
+  const body = eventId => "<!-- authored-by:assistant -->\n" + eventBlock({ eventId });
+  snapshot.comments = [
+    { id: 901, kind: "issue_comment", parentNumber: 381, body: body("evt-issue-comment"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" },
+    { id: 902, kind: "pull_request_comment", parentNumber: 381, body: body("evt-pr-comment"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" },
+    { id: 903, kind: "pull_request_review", parentNumber: 381, body: body("evt-pr-review"), createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner" },
+    { id: 904, kind: "pull_request_review_comment", parentNumber: 381, body: body("evt-inline-review"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" }
+  ];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.commentsChecked, 3);
+  assert.equal(result.reviewsChecked, 1);
+});
+
+test("requires event metadata on assistant-authored comments created after activation", () => {
+  const snapshot = baseSnapshot();
+  snapshot.comments = [{
+    id: 905, kind: "issue_comment", parentNumber: 381,
+    body: "<!-- authored-by:assistant --> missing event block",
+    createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
+  }];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("issue comment #905") && error.includes("no agent-event:v1 block")));
+});
+
+test("grandfathers pre-activation comment metadata without retroactively enforcing the new schema", () => {
+  const snapshot = baseSnapshot();
+  const fence = String.fromCharCode(96).repeat(3);
+  snapshot.comments = [{
+    id: 908, kind: "issue_comment", parentNumber: 381,
+    body: "<!-- authored-by:assistant -->\n<!-- agent-event:v1 -->\n" + fence + "json\n" +
+      JSON.stringify({ schemaVersion: 1, agentId: "legacy-agent" }) +
+      "\n" + fence + "\n<!-- /agent-event:v1 -->",
+    createdAt: "2026-12-14T14:20:00Z", authorLogin: "owner"
+  }];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.commentsChecked, 0);
+});
+
+test("rejects duplicate event IDs across issue, comment, and review records", () => {
+  const snapshot = baseSnapshot();
+  snapshot.comments = [{
+    id: 906, kind: "pull_request_review", parentNumber: 381,
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-381" }),
+    createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
+  }];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("duplicates eventId evt-381")));
+});
+
+test("matches review occurredAt to submittedAt and comment occurredAt to createdAt", () => {
+  const snapshot = baseSnapshot();
+  snapshot.comments = [{
+    id: 907, kind: "pull_request_review", parentNumber: 381,
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" }),
+    createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
+  }];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.ok(result.errors.some(error => error.includes("submittedAt timestamp")));
 });
 
 test("rejects duplicate event IDs across source records", () => {
@@ -429,7 +493,7 @@ test("requires merge trailers only from the repository audit activation, preserv
   const activationHead = "f".repeat(64);
   const activationMerge = "a".repeat(64);
   const trailerActivation = {
-    number: 400,
+    number: 437,
     title: "M-11 audit activation",
     state: "closed",
     createdAt: "2026-12-14T14:41:00Z",
@@ -623,7 +687,9 @@ const {
   trackedPullRequestNumbers,
   listPullRequestCommits,
   captureWorkflowRuns,
-  buildEventCommitsQuery
+  buildEventCommitsQuery,
+  buildCommentReviewPageQuery,
+  captureCommentReviewRecords
 } = require("../scripts/github-task-snapshot");
 
 const HEAD = "b".repeat(64);
@@ -654,6 +720,28 @@ function commitRecord(sha, committedAt) {
 test("repository GraphQL snapshot captures source-native author and timestamp fields", () => {
   assert.match(REPOSITORY_QUERY, /createdAt updatedAt author \{ login \}/);
   assert.match(REPOSITORY_QUERY, /mergeCommit \{ oid \}/);
+  assert.match(REPOSITORY_QUERY, /comments\(first:100\)/);
+  assert.match(REPOSITORY_QUERY, /reviews\(first:100\)/);
+  assert.match(REPOSITORY_QUERY, /reviewThreads\(first:10\)/);
+});
+
+test("builds valid root-node-only GraphQL pagination for inline review comments", () => {
+  const query = buildCommentReviewPageQuery([{
+    parentNumber: 2, source: "thread", kind: "pull_request_review_comment",
+    threadId: "thread-node-1", cursor: "inline-cursor", page: 1
+  }]);
+  assert.match(query, /page0: node\(id:\$threadId0\)/);
+  assert.doesNotMatch(query, /repository\(/);
+  assert.doesNotMatch(query, /\$owner:String!/);
+});
+
+test("builds repository GraphQL pagination for additional review-thread pages", () => {
+  const query = buildCommentReviewPageQuery([{
+    parentNumber: 2, source: "pull_request", kind: "review_thread_page",
+    cursor: "thread-cursor", page: 1
+  }]);
+  assert.match(query, /repository\(owner:\$owner,name:\$repo\)/);
+  assert.match(query, /reviewThreads\(first:10,after:\$cursor0\)/);
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
@@ -699,6 +787,94 @@ test("captures exact workflow run attempts when task evidence declares runAttemp
   }]);
 });
 
+test("correlates workspace event run IDs from controller-owned source checkpoints without REST inventory", async () => {
+  const task = { checkpoint: { base: HEAD } };
+  const event = {
+    schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
+    eventId: "evt-401", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
+  };
+  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
+    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
+    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
+  const issue = { number: 401, body };
+  const calls = [];
+  const graphql = async (query, variables) => {
+    calls.push({ query, variables });
+    assert.match(query, /object\(oid:\$sha0\)/);
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
+  const runs = await captureWorkflowRuns(graphql, "owner", "repo", [issue]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].variables.sha0, HEAD);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, RUN_ID);
+  assert.equal(runs[0].headSha, HEAD);
+  assert.equal(runs[0].event, "issues");
+  assert.equal(runs[0].status, "completed");
+  assert.equal(runs[0].conclusion, "failure");
+});
+
+test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
+  const graphCalls = [];
+  const comments = (kind, page) => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
+    databaseId: (page - 1) * 100 + index + 1,
+    body: kind + " body", createdAt: "2026-12-14T14:30:00Z", author: { login: "owner" }
+  }));
+  const reviews = page => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
+    databaseId: (page - 1) * 100 + index + 1, body: "review body",
+    submittedAt: "2026-12-14T14:30:00Z", state: "COMMENTED", author: { login: "owner" }
+  }));
+  const inlineComments = page => Array.from({ length: page === 1 ? 10 : 1 }, (_, index) => ({
+    databaseId: (page - 1) * 10 + index + 1, body: "inline body",
+    createdAt: "2026-12-14T14:30:00Z", author: { login: "owner" }
+  }));
+  const connection = (nodes, cursor) => ({ nodes, pageInfo: { hasNextPage: true, endCursor: cursor } });
+  const issues = [{ number: 1, comments: connection(comments("issue", 1), "issue-next") }];
+  const pullRequests = [{
+    number: 2,
+    comments: connection(comments("pr", 1), "pr-next"),
+    reviews: connection(reviews(1), "review-next"),
+    reviewThreads: {
+      nodes: [{ id: "thread-node-1", comments: connection(inlineComments(1), "inline-next") }],
+      pageInfo: { hasNextPage: false, endCursor: null }
+    }
+  }];
+  const graphql = async (query, variables) => {
+    graphCalls.push({ query, variables });
+    assert.match(query, /page0: issue\(number:1\)/);
+    assert.match(query, /page1: pullRequest\(number:2\)/);
+    assert.match(query, /page2: pullRequest\(number:2\)/);
+    assert.match(query, /page3: node\(id:\$threadId3\)/);
+    return {
+      repository: {
+        page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
+        page1: { comments: { nodes: comments("pr", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
+        page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } }
+      },
+      page3: { comments: { nodes: inlineComments(2), pageInfo: { hasNextPage: false, endCursor: null } } }
+    };
+  };
+  const records = await captureCommentReviewRecords(graphql, "owner", "repo", issues, pullRequests);
+  assert.equal(records.length, 314);
+  assert.equal(graphCalls.length, 1);
+  assert.equal(graphCalls[0].variables.cursor0, "issue-next");
+  assert.equal(graphCalls[0].variables.cursor1, "pr-next");
+  assert.equal(graphCalls[0].variables.cursor2, "review-next");
+  assert.equal(graphCalls[0].variables.cursor3, "inline-next");
+  assert.equal(graphCalls[0].variables.threadId3, "thread-node-1");
+  const submitted = records.find(record => record.kind === "pull_request_review");
+  assert.equal(submitted.id, 1);
+  assert.equal(submitted.submittedAt, "2026-12-14T14:30:00Z");
+  assert.equal(submitted.parentNumber, 2);
+  assert.equal(records.filter(record => record.kind === "pull_request_review_comment").length, 11);
+});
+
 test("captures PR commits, merge commit, author classification, timestamps, and linked workflow runs", async () => {
   const issue = {
     number: 1,
@@ -707,7 +883,8 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     body: taskBody(),
     createdAt: "2026-12-14T14:00:00Z",
     updatedAt: "2026-12-14T14:01:00Z",
-    author: { login: "owner" }
+    author: { login: "owner" },
+    comments: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   };
   const pr = {
     number: 2,
@@ -740,9 +917,26 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     },
     mergeable: "MERGEABLE",
     reviewDecision: "APPROVED",
-    closingIssuesReferences: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+    closingIssuesReferences: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+    comments: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+    reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+    reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   };
+  const graphQueries = [];
   const graphql = async (query, variables = {}) => {
+    graphQueries.push(query);
+    if (query.includes("commit0: object(oid:$sha0)")) {
+      return {
+        repository: { commit0: { checkSuites: { nodes: [{
+          status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z", updatedAt: "2026-12-14T14:07:00Z",
+          creator: { login: "owner" },
+          workflowRun: { databaseId: RUN_ID, event: "pull_request", runAttempt: 1,
+            createdAt: "2026-12-14T14:06:00Z", updatedAt: "2026-12-14T14:07:00Z",
+            workflow: { databaseId: 9, name: "Regression tests" } }
+        }], pageInfo: { hasNextPage: false, endCursor: null } } } },
+        rateLimit: { remaining: 4800, resetAt: "2026-12-14T15:00:00Z", cost: 2 }
+      };
+    }
     if (query.includes("pr0: pullRequest(number:2)")) {
       assert.ok(query.includes("commits(first:100,after:$cursor0)"));
       assert.ok(query.includes("parents(first:2)"));
@@ -812,12 +1006,15 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.pullRequests[0].commits.length, 2);
   assert.equal(snapshot.pullRequests[0].commits[0].committedAt, "2026-12-14T14:05:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.sha, MERGE);
+  assert.equal(snapshot.comments.length, 0);
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
   assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
+  assert.equal(snapshot.rateLimit.totalCost, 13);
   assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
-  assert.deepEqual(calls.map(call => call[0]), ["runs"]);
+  assert.deepEqual(calls, []);
+  assert.ok(graphQueries.some(query => query.includes("checkSuites(first:100,after:$cursor0)") && query.includes("workflowRun { databaseId event runAttempt")));
   assert.ok(buildEventCommitsQuery([2]).includes("commits(first:100,after:$cursor0)"));
 });
 
@@ -936,3 +1133,12 @@ test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isHexSha("A".repeat(40)), false);
   assert.equal(isHexSha("a".repeat(41)), false);
 });
+
+test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
+  assert.match(workflow, /issue_comment:\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(workflow, /pull_request_review:\s*types:\s*\[submitted, edited, dismissed\]/);
+  assert.match(workflow, /pull_request_review_comment:\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(workflow, /group: agent-task-graph-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.repository\.default_branch \}\}/);
+});
+
