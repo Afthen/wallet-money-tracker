@@ -220,7 +220,6 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   let listError = null;
   if (ids.size > 0) {
     try {
-      let page = 1;
       const activation = pullRequests.find(pr => pr.number === 380);
       const startAt = activation && activation.mergedAt ? new Date(activation.mergedAt) : null;
       const endAt = new Date();
