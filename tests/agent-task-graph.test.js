@@ -28,7 +28,7 @@ test("rejects shared-resource collisions",()=>{const e=validateTaskGraph([wrappe
 test("does not reserve queued work against ready work",()=>{const q=metadata(601,null,[],["src/shared.ts"]);q.readiness="queued";assert.deepEqual(validateTaskGraph([wrapped(q),wrapped(metadata(602,null,[],["src/shared.ts"]))]),[]);});
 test("rejects issue number mismatch",()=>{const w=wrapped(metadata(701,null,[]));w.number=702;assert.ok(validateTaskGraph([w]).some(x=>x.includes("must match GitHub issue number")));});
 
-test("rejects incomplete task metadata markers",()=>{const issue={number:801,body:"<!-- agent-task:v1 -->"};assert.ok(validateTaskGraph([issue]).some(e=>e.includes("markers are incomplete or duplicated")));});
+test("rejects incomplete task metadata markers",()=>{const issue={number:801,body:"<!-- agent-task:v1 -->"};assert.ok(validateTaskGraph([issue]).some(e=>e.includes("markers are missing, incomplete, or duplicated")));});
 test("rejects duplicate issue numbers in the captured snapshot",()=>{const item=wrapped(metadata(802,null,[]));assert.ok(validateTaskGraph([item,item]).some(e=>e.includes("duplicate issue number")));});
 test("surfaces disjoint ready candidates in the machine-readable queue",()=>{const queue=buildTaskQueue(fixture("valid-disjoint.json"));assert.deepEqual(queue.readyCandidates.map(item=>item.issue),[101,102]);assert.deepEqual(queue.deferredCandidates,[]);});
 test("withholds all ready candidates when the graph has a collision",()=>{const queue=buildTaskQueue(fixture("overlap.json"));assert.deepEqual(queue.readyCandidates,[]);assert.ok(queue.deferredCandidates.every(item=>item.reasons.some(reason=>reason.includes("validation failed"))));});
@@ -591,7 +591,7 @@ test("rejects duplicate top-level task metadata blocks", () => {
   issue.body += String.fromCharCode(10) + "<!-- agent-task:v1 -->" +
     String.fromCharCode(10) + "```json" + String.fromCharCode(10) + "{}" +
     String.fromCharCode(10) + "```" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->";
-  assert.throws(() => metadataFromIssue(issue), /markers are incomplete or duplicated/);
+  assert.throws(() => metadataFromIssue(issue), error => error.message.includes("markers are missing, incomplete, or duplicated"));
 });
 
 test("ignores event-marker text embedded in fenced workspace dispatch payloads", () => {
@@ -817,7 +817,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
   assert.deepEqual(calls.map(call => call[0]), ["runs"]);
-  assert.match(buildEventCommitsQuery([2]), /commits\\(first:100,after:\\$cursor0\\)/);
+  assert.ok(buildEventCommitsQuery([2]).includes("commits(first:100,after:$cursor0)"));
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
