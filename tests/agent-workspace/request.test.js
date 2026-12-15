@@ -72,12 +72,12 @@ test("external request diagnostics expose only the origin, not path or query dat
 });
 
 test("dispatch parser treats marker-like strings inside request content as opaque data",()=>{
- const f=String.fromCharCode(96).repeat(3);
+ const f=String.fromCharCode(96).repeat(4);
  const embedded=[
   "<!-- agent-task:v1 -->",
   "<!-- agent-event:v1 -->",
   "<!-- agent-workspace:dispatch:v1 -->",
-  f+"json",
+  String.fromCharCode(96).repeat(3)+"json",
   "not a top-level metadata block"
  ].join("\\n");
  const request={...base,files:[{operation:"write",path:"src/embedded.ts",content:embedded}]};
