@@ -364,6 +364,16 @@ test("fails closed when GitHub closing-issue relationship data is incomplete", a
     error => error.message.includes("closing-issue relationships exceed the bounded page")
   );
 
+  const dangling = pull(205);
+  dangling.closingIssuesReferences = connection([{ number: 999 }]);
+  const danglingSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [dangling], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: danglingSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("outside the complete repository issue snapshot")
+  );
+
   const duplicate = pull(205);
   duplicate.closingIssuesReferences = connection([{ number: 1 }, { number: 1 }]);
   const duplicateSnapshot = fakeGraphql([
