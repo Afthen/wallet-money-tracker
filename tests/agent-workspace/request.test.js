@@ -6,7 +6,7 @@ const base={schemaVersion:1,requestId:"issue-123",taskId:"repository-checks",exe
 
 test("extracts the raw fenced payload independently of JSON validity for stable retry fingerprints",()=>{
  const f=String.fromCharCode(96).repeat(3),raw="{not valid JSON}";
- const body=MARKER+"\\n"+f+"json\\n"+raw+"\\n"+f;
+ const body=MARKER+"\n"+f+"json\n"+raw+"\n"+f;
  assert.equal(extractIssueRequestText(body),raw);
  assert.throws(()=>parseIssueBody(body),SyntaxError);
 });
