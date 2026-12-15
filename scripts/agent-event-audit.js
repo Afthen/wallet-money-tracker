@@ -392,8 +392,14 @@ function validateAgentEventSnapshot(snapshot) {
     if (run.legacy) continue;
     if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
     if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
-    if (event.record && event.record.number && run.pullRequests && run.pullRequests.length && event.source.startsWith("PR #") && !run.pullRequests.includes(event.record.number)) {
-      errors.push(event.source + " runId does not link back to its pull request");
+    const associatedPullRequest = event.record && Number.isInteger(event.record.number)
+      ? event.record.number
+      : event.record && typeof event.record.kind === "string" && event.record.kind.startsWith("pull_request_")
+        ? event.record.parentNumber
+        : null;
+    if (Number.isInteger(associatedPullRequest) && run.pullRequests && run.pullRequests.length &&
+        !run.pullRequests.includes(associatedPullRequest)) {
+      errors.push(event.source + " runId does not link back to pull request #" + associatedPullRequest);
     }
   }
   return {
