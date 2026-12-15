@@ -22,7 +22,7 @@ function parseIssueBody(body){
  if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
  if(!source.startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker, after the agent provenance marker when present.");
  const envelope=source.slice(MARKER.length);
- const m=envelope.match(/^\\s*(`{3,})json[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n\\1[ \\t]*(?:\\r?\\n|$)/);
+ const m=envelope.match(/^\s*(`{3,})json[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*(?:\r?\n|$)/);
  if(!m)throw Error("dispatch issue must contain one matching fenced JSON request immediately after its marker.");
  return JSON.parse(m[2]);
 }
