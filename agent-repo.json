@@ -204,18 +204,7 @@
       "tests/deploy-pages-workflow.test.js",
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
-      "tests/agentic-responsibility-contract.test.js",
-      ".github/workflows/agent-lease-authority.yml",
-      "schemas/agent-lease-registry.v1.schema.json",
-      "scripts/agent-event-metadata.js",
-      "scripts/agent-lease-registry.js",
-      "scripts/agent-lease-authority.js",
-      "scripts/agent-workspace/lease-request.js",
-      "tests/agent-lease-registry.test.js",
-      "tests/agent-lease-authority.test.js",
-      "tests/agent-workspace-lease.test.js",
-      "docs/agent-leases.md",
-      "docs/agent-events.md"
+      "tests/agentic-responsibility-contract.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
