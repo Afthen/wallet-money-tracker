@@ -62,6 +62,18 @@ test("manual dispatch reserves its explicit file paths when no task metadata exi
   assert.deepEqual(result.request.writeSet, ["docs/one.md", "docs/two.md"]);
 });
 
+test("issue task reservations include registered generated outputs even when metadata omits them", () => {
+  const result = leaseRequest.leaseReservation(
+    normalized(),
+    { checkpoint: { branch: "feat/issue-43" }, writeSet: ["src/a.js"], sharedResources: [] },
+    43,
+    { GITHUB_EVENT_NAME: "issues", GITHUB_RUN_ID: "12350" },
+    { outputPaths: ["js/domain.js"] }
+  );
+  assert.equal(result.requiresLease, true);
+  assert.deepEqual(result.request.writeSet, ["js/domain.js", "src/a.js"]);
+});
+
 test("read-only dispatches do not create unnecessary leases", () => {
   const result = leaseRequest.leaseReservation(
     normalized(),
