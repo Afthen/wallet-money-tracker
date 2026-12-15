@@ -1512,6 +1512,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
     assert.ok(workflow.includes("agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}"));
   }
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 452"));
   assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
