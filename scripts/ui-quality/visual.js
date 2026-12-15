@@ -229,6 +229,7 @@ async function main() {
       }
       await capture("partition-detail-dark", viewport);
     }
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator(".appearance-menu > summary").click();
     await page.locator("#themePreference").selectOption("system");
 
