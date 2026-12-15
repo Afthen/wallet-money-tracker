@@ -2,7 +2,7 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
+  # Temporary bridge: the core-preparation PR keeps exact-head checks while reusable audit cores are published; child #456 switches callers and removes this bridge.
   pull_request:
     branches: [main]
   # Only PR CI completions carry the workflow evidence needed by this audit.
@@ -63,7 +63,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452 || github.event.pull_request.number == 462 || github.event.pull_request.number == 464)
+    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 465)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
