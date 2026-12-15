@@ -92,6 +92,27 @@ function extractFencedCode(markedContent, language) {
   return { ok: true, content: matches[0] };
 }
 
+function extractLeadingFencedCode(markedContent, language) {
+  const lines = splitLines(markedContent);
+  let opening = null;
+  let content = [];
+  let started = false;
+  for (const line of lines) {
+    if (!started) {
+      if (line.trim() === "") continue;
+      opening = parseFenceOpening(line);
+      if (!opening || opening.info.toLowerCase() !== String(language).toLowerCase()) {
+        return { ok: false, reason: "expected a leading fenced " + language + " block" };
+      }
+      started = true;
+      continue;
+    }
+    if (isFenceClosing(line, opening)) return { ok: true, content: content.join("\n") };
+    content.push(line);
+  }
+  return { ok: false, reason: "unclosed code fence" };
+}
+
 function isAsciiDigit(character) {
   return typeof character === "string" && character.length === 1 && character >= "0" && character <= "9";
 }
@@ -103,10 +124,7 @@ function isAsciiHex(character) {
 
 function isHexSha(value) {
   if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
-  for (let index = 0; index < value.length; index += 1) {
-    const character = value[index];
-    if (!isAsciiHex(character) && !(character >= "A" && character <= "F")) return false;
-  }
+  for (let index = 0; index < value.length; index += 1) if (!isAsciiHex(value[index])) return false;
   return true;
 }
 
