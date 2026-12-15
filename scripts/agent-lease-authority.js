@@ -143,7 +143,7 @@ async function commitRegistry(github, owner, repo, refName, current, registry, m
 async function mutateRegistry(github, owner, repo, refName, transform, options = {}) {
   const maxRetries = options.maxRetries ?? MAX_CAS_RETRIES;
   for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
-    const now = new Date().toISOString();
+    const now = options.now || new Date().toISOString();
     let current = await readRegistry(github, owner, repo, refName);
     if (!current) {
       await initializeRegistry(github, owner, repo, refName, now);
@@ -240,7 +240,7 @@ async function acquireLease(github, owner, repo, refName, request, options = {})
         previousLeases: taken.previousLeases
       };
     }
-  }, { message: "Acquire agent write-set lease" });
+  }, { message: "Acquire agent write-set lease", now: options.now });
 }
 
 async function renewLease(github, owner, repo, refName, leaseId, fencingToken, options = {}) {
@@ -248,14 +248,14 @@ async function renewLease(github, owner, repo, refName, leaseId, fencingToken, o
   return mutateRegistry(github, owner, repo, refName, (registry, now) => {
     const result = lease.renew(registry, leaseId, fencingToken, { now, ttlSeconds });
     return { changed: true, registry: result.registry, renewed: true, lease: result.lease };
-  }, { message: "Renew agent write-set lease" });
+  }, { message: "Renew agent write-set lease", now: options.now });
 }
 
 async function releaseLease(github, owner, repo, refName, leaseId, fencingToken) {
   return mutateRegistry(github, owner, repo, refName, (registry, now) => {
     const result = lease.release(registry, leaseId, fencingToken, { now });
     return { changed: true, registry: result.registry, released: true, lease: result.released };
-  }, { message: "Release agent write-set lease" });
+  }, { message: "Release agent write-set lease", now: options.now });
 }
 
 function delay(milliseconds) {
