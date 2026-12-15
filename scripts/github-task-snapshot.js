@@ -553,8 +553,7 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
   });
   const pullRequests = snapshot.pullRequests.map(pr => {
     const body = pr.body || "";
-    const supersededLines = splitLines(body).filter(line => line.toLowerCase().includes("superseded by")).join("\n");
-    const supersededByPrNumbers = scanIssueReferences(supersededLines);
+    const supersededByPrNumbers = scanIssueReferences(body, "superseded by");
     const linkedIssueNumbers = scanIssueReferences(body).filter(number => validIssueNumbers.has(number));
     return {
       number: pr.number,
