@@ -13,7 +13,8 @@ function safeRelative(value) {
     throw new Error("Verifier rejected an unsafe artifact path.");
   }
   return value;
-}function fileDigest(root, relative) {
+}
+function fileDigest(root, relative) {
   const absoluteRoot = path.resolve(root);
   const target = path.resolve(absoluteRoot, ...safeRelative(relative).split("/"));
   const rel = path.relative(absoluteRoot, target);
