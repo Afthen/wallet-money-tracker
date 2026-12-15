@@ -445,4 +445,6 @@ test("branch lifecycle audit uses trusted default-branch validator code", () => 
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
+  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
+  assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
 });
