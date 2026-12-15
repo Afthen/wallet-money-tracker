@@ -1,6 +1,7 @@
 "use strict";
 
 const { parseEventMetadata } = require("./agent-event-metadata");
+const { createEvidenceCache, getCommitInventory, putCommitInventory, getWorkflowRun, putWorkflowRun } = require("./agent-evidence-cache");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences } = require("./structured-text");
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
@@ -175,6 +176,8 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
   const ids = new Set();
   const headShaByRunId = new Map();
   const requestedAttempts = new Map();
+  const checkRunIds = new Set();
+  const metrics = cacheMetrics || { workflowRunHits: 0, workflowRunMisses: 0 };
   const prByNumber = new Map(pullRequests.map(pr => [pr.number, pr]));
   const rememberRun = (runId, headSha) => {
     if (!Number.isInteger(runId) || runId < 1) return;
@@ -194,7 +197,8 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
     if (!Array.isArray(checks)) continue;
     for (const check of checks) {
       if (!check || !Number.isInteger(check.runId) || check.runId < 1) continue;
-      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headSha));
+      rememberRun(check.runId, check.headSha || (associatedPr && associatedPr.headRefOid));
+      checkRunIds.add(check.runId);
       if (Number.isInteger(check.runAttempt) && check.runAttempt > 0) {
         if (!requestedAttempts.has(check.runId)) requestedAttempts.set(check.runId, new Set());
         requestedAttempts.get(check.runId).add(check.runAttempt);
@@ -238,7 +242,22 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
   }
 
   const runsById = new Map();
-  const headShas = [...new Set(headShaByRunId.values())].sort();
+  for (const id of ids) {
+    const cached = getWorkflowRun(
+      evidenceCache, id, headShaByRunId.get(id) || null,
+      [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
+    );
+    if (cached) {
+      runsById.set(id, cached);
+      metrics.workflowRunHits = (metrics.workflowRunHits || 0) + 1;
+    } else {
+      metrics.workflowRunMisses = (metrics.workflowRunMisses || 0) + 1;
+    }
+  }
+  const headShas = [...new Set([...ids]
+    .filter(id => !runsById.has(id))
+    .map(id => headShaByRunId.get(id))
+    .filter(isHexSha))].sort();
   for (const headSha of headShas) {
     let page = 1;
     while (true) {
@@ -343,7 +362,7 @@ function buildWorkflowRunsQuery(headShas) {
   ].join("\n");
 }
 
-async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null, rateLimits = []) {
+async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullRequests = [], commitsByNumber = new Map(), mergeCommitsByNumber = new Map(), restFallback = null, rateLimits = [], evidenceCache = null, cacheMetrics = null) {
   // Compatibility for focused REST-adapter unit tests. Production snapshots use
   // the GraphQL check-suite index, avoiding one REST inventory request per SHA.
   if (typeof graphqlOrRest !== "function") {
@@ -513,6 +532,7 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
         continue;
       }
       for (const attemptNumber of [...(requestedAttempts.get(id) || [])].sort((a, b) => a - b)) {
+        if (Array.isArray(run.attempts) && run.attempts.some(attempt => attempt && attempt.runAttempt === attemptNumber)) continue;
         if (attemptNumber === run.runAttempt) {
           run.attempts.push({
             runAttempt: attemptNumber, name: run.name, event: run.event, headSha: run.headSha,
@@ -535,6 +555,9 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
           throw new Error("exact historical workflow run attempt requires the Actions attempt endpoint");
         }
       }
+      putWorkflowRun(
+        evidenceCache, run, [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
+      );
       runs.push(run);
     } catch (error) {
       runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
@@ -723,9 +746,12 @@ async function captureCommentReviewRecords(graphql, owner, repo, issues, pullReq
   return records;
 }
 
-async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
+async function captureRepositorySnapshot({ graphql, rest, owner, repo, evidenceCache: cachedEvidence = null }) {
   if (typeof graphql !== "function") throw new TypeError("A GraphQL client is required.");
   if (!owner || !repo) throw new TypeError("Repository owner and name are required.");
+  const cacheState = createEvidenceCache(cachedEvidence, owner + "/" + repo);
+  const evidenceCache = cacheState.cache;
+  const cacheMetrics = cacheState.metrics;
 
   const issues = [];
   const pullRequests = [];
@@ -844,8 +870,21 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
       : []
   });
   const eventNumbers = [...eventTracked].sort((a, b) => a - b);
-  for (let offset = 0; offset < eventNumbers.length; offset += 10) {
-    let pending = eventNumbers.slice(offset, offset + 10);
+  const pendingEventNumbers = [];
+  for (const number of eventNumbers) {
+    const pr = pullRequests.find(item => item.number === number);
+    const cached = getCommitInventory(evidenceCache, number, pr && pr.headRefOid);
+    if (cached) {
+      commitsByNumber.set(number, cached.commits);
+      mergeCommitsByNumber.set(number, cached.mergeCommit);
+      cacheMetrics.commitHits += 1;
+    } else {
+      cacheMetrics.commitMisses += 1;
+      pendingEventNumbers.push(number);
+    }
+  }
+  for (let offset = 0; offset < pendingEventNumbers.length; offset += 10) {
+    let pending = pendingEventNumbers.slice(offset, offset + 10);
     let cursors = new Map(pending.map(number => [number, null]));
     const accumulated = new Map(pending.map(number => [number, []]));
     while (pending.length) {
@@ -883,6 +922,16 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     }
   }
 
+  for (const number of eventNumbers) {
+    const pr = pullRequests.find(item => item.number === number);
+    if (!pr || !commitsByNumber.has(number)) continue;
+    const mergeCommit = mergeCommitsByNumber.get(number);
+    putCommitInventory(
+      evidenceCache, number, pr.headRefOid, commitsByNumber.get(number),
+      mergeCommit && !mergeCommit.unavailable ? mergeCommit : null
+    );
+  }
+
   const normalizedIssues = issues.map(issue => ({
     number: issue.number,
     title: issue.title,
@@ -894,7 +943,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   })).sort((a, b) => a.number - b.number);
 
   const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
-  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits);
+  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits, evidenceCache, cacheMetrics);
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
@@ -933,6 +982,8 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
     pullRequests: normalizedPullRequests,
     comments,
     workflowRuns,
+    evidenceCache,
+    cacheMetrics,
     rateLimit: summarizeRateLimits(rateLimits),
     trackedPullRequestNumbers: [...tracked].sort((a, b) => a - b),
     eventTrackedPullRequestNumbers: [...eventTracked].sort((a, b) => a - b)
