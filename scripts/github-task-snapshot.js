@@ -17,7 +17,7 @@ const REPOSITORY_QUERY = [
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "    pullRequests(first:100,after:$pullCursor,states:[OPEN,CLOSED,MERGED]) {",
-  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid } mergeable reviewDecision }",
+  "      nodes { number title state body createdAt updatedAt author { login } isDraft headRefName headRefOid headRepository { nameWithOwner } baseRefName baseRefOid mergedAt mergeCommit { oid message authoredDate committedDate author { user { login } } committer { user { login } } parents(first:2) { nodes { oid } } } commits(first:20) { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } } mergeable reviewDecision }",
   "      pageInfo { hasNextPage endCursor }",
   "    }",
   "  }",
@@ -356,22 +356,46 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
 
   const commitsByNumber = new Map();
   const mergeCommitsByNumber = new Map();
-  if (rest) {
-    for (const number of [...eventTracked].sort((a, b) => a - b)) {
-      const pr = pullRequests.find(item => item.number === number);
-      if (!pr) continue;
+  const normalizeGraphqlCommit = commit => normalizeCommitRecord({
+    sha: commit && commit.oid,
+    commit: {
+      message: commit && commit.message,
+      author: { date: commit && commit.authoredDate },
+      committer: { date: commit && commit.committedDate }
+    },
+    author: { login: commit && commit.author && commit.author.user && commit.author.user.login },
+    committer: { login: commit && commit.committer && commit.committer.user && commit.committer.user.login },
+    parents: commit && commit.parents && Array.isArray(commit.parents.nodes)
+      ? commit.parents.nodes.map(parent => ({ sha: parent.oid }))
+      : []
+  });
+  for (const number of [...eventTracked].sort((a, b) => a - b)) {
+    const pr = pullRequests.find(item => item.number === number);
+    if (!pr) continue;
+    const commitConnection = pr.commits;
+    if (!commitConnection || !Array.isArray(commitConnection.nodes) || !commitConnection.pageInfo) {
+      throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
+    }
+    const graphCommits = commitConnection.nodes.map(item => normalizeGraphqlCommit(item && item.commit));
+    if (commitConnection.pageInfo.hasNextPage) {
+      if (!rest) throw new Error("PR #" + number + " has more than 20 commits and REST fallback is unavailable.");
       commitsByNumber.set(number, await listPullRequestCommits(rest, owner, repo, number));
-      const mergeSha = pr.mergeCommit && pr.mergeCommit.oid ? pr.mergeCommit.oid : null;
-      if (mergeSha) {
-        try {
-          const response = await rest.repos.getCommit({ owner, repo, ref: mergeSha });
-          mergeCommitsByNumber.set(number, normalizeCommitRecord(response && response.data));
-        } catch (error) {
-          mergeCommitsByNumber.set(number, { sha: mergeSha, unavailable: true, error: String(error && error.message ? error.message : error) });
-        }
-      } else {
-        mergeCommitsByNumber.set(number, null);
+    } else {
+      commitsByNumber.set(number, graphCommits);
+    }
+    const mergeCommit = pr.mergeCommit;
+    const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
+    if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
+      mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
+    } else if (mergeSha && rest && rest.repos && typeof rest.repos.getCommit === "function") {
+      try {
+        const response = await rest.repos.getCommit({ owner, repo, ref: mergeSha });
+        mergeCommitsByNumber.set(number, normalizeCommitRecord(response && response.data));
+      } catch (error) {
+        mergeCommitsByNumber.set(number, { sha: mergeSha, unavailable: true, error: String(error && error.message ? error.message : error) });
       }
+    } else {
+      mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete and REST fallback was unavailable." } : null);
     }
   }
 
