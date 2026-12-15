@@ -251,7 +251,7 @@ async function renewLease(github, owner, repo, refName, leaseId, fencingToken, o
   }, { message: "Renew agent write-set lease", now: options.now });
 }
 
-async function releaseLease(github, owner, repo, refName, leaseId, fencingToken) {
+async function releaseLease(github, owner, repo, refName, leaseId, fencingToken, options = {}) {
   return mutateRegistry(github, owner, repo, refName, (registry, now) => {
     const result = lease.release(registry, leaseId, fencingToken, { now });
     return { changed: true, registry: result.registry, released: true, lease: result.released };
