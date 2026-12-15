@@ -1326,6 +1326,22 @@ test("defers before a new GraphQL query when the remaining budget crosses the sa
   assert.equal(calls, 1);
 });
 
+test("bounds query-response checkpoints and drops oldest replay entries safely", () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-checkpoint-size:issues" };
+  const checkpoint = createQueryCheckpoint(null, identity);
+  for (let index = 0; index < 10; index += 1) {
+    checkpoint.entries[index.toString(16).padStart(64, "0")] = {
+      result: { payload: "x".repeat(1000) },
+      cachedAt: new Date().toISOString()
+    };
+  }
+  const serialized = serializeQueryCheckpoint(checkpoint, { maxBytes: 2048 });
+  assert.ok(Buffer.byteLength(serialized, "utf8") <= 2048);
+  const parsed = JSON.parse(serialized);
+  assert.ok(parsed.prunedEntries > 0);
+  assert.ok(Object.keys(parsed.entries).length < 10);
+});
+
 test("resumes a checkpoint after its recorded rate-limit reset without replaying stale budget state", async () => {
   const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-789:issues" };
   const nowValue = Date.parse("2026-12-15T00:00:00Z");
