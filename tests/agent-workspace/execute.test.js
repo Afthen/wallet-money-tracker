@@ -576,7 +576,7 @@ test("shared character validators enforce canonical ASCII and POSIX boundaries",
   }
   assert.equal(hasAsciiControlCharacters("safe text"), false);
   assert.equal(hasAsciiControlCharacters("bad\u0007text"), true);
-  assert.equal(hasControlCharacters("bad\\u0085text"), true);
+  assert.equal(hasControlCharacters("bad\u0085text"), true);
   assert.equal(isLowercaseSlug("screen-2", 40, true), true);
   assert.equal(isLowercaseSlug("bad_name", 40, true), false);
   assert.equal(isPressKey("ArrowLeft"), true);
