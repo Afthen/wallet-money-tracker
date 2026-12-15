@@ -86,6 +86,7 @@ jobs:
           key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}
 
       - name: Record this dispatch revision
+        id: record_dispatch
         if: steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           IDEMPOTENCY_DIR: ${{ runner.temp }}/agent-workspace-idempotency
@@ -103,7 +104,7 @@ jobs:
 
       - name: Validate and materialize the request
         id: request
-        if: steps.node_setup.outcome == 'success' && steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
+        if: steps.node_setup.outcome == 'success' && steps.idempotency.outcome == 'success' && steps.record_dispatch.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -240,14 +241,14 @@ jobs:
 
       - name: Create deterministic artifact integrity manifest
         id: manifest
-        if: always() && steps.control_checkout.outcome == 'success'
+        if: always() && steps.control_checkout.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           OUTPUT_DIR: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/artifact-manifest.js write "$OUTPUT_DIR"
 
       - name: Independently verify checkpoint and artifact integrity
         id: verify_checkpoint
-        if: always() && steps.control_checkout.outcome == 'success' && steps.checkpoint.outcome == 'success' && steps.manifest.outcome == 'success'
+        if: always() && steps.control_checkout.outcome == 'success' && steps.checkpoint.outcome == 'success' && steps.manifest.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -267,6 +268,7 @@ jobs:
         if: always() && steps.idempotency.outputs.cache-hit != 'true'
         env:
           IDEMPOTENCY: ${{ steps.idempotency.outcome }}
+          RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
           CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
           NODE_SETUP: ${{ steps.node_setup.outcome }}
@@ -282,7 +284,7 @@ jobs:
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$IDEMPOTENCY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$IDEMPOTENCY" "$RECORD_DISPATCH" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
