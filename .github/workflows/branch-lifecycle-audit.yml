@@ -4,9 +4,12 @@ on:
     branches: [main]
   schedule:
     - cron: '17 */6 * * *'
-  # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
+  # Temporary bridge: the core-preparation PR keeps exact-head checks while reusable audit cores are published; child #456 switches callers and removes this bridge.
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  workflow_run:
+    workflows: ["*"]
+    types: [completed]
   issues:
     types: [opened, edited, closed, reopened]
   create:
@@ -18,11 +21,11 @@ permissions:
   actions: read
 
 concurrency:
-  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
+  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo') }}
   cancel-in-progress: true
 jobs:
   report:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number == 452 || github.event.pull_request.number == 462 || github.event.pull_request.number == 464
+    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'pull_request' || github.event.pull_request.number == 465)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
