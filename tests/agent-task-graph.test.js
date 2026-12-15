@@ -1279,10 +1279,11 @@ test("replays only exact-identity GraphQL query responses when resuming a deferr
   const nowValue = Date.parse("2026-12-15T00:00:00Z");
   const checkpoint = createQueryCheckpoint(null, identity, { now: () => nowValue });
   let calls = 0;
+  let checkpointWrites = 0;
   const first = createRateAwareGraphql(async () => {
     calls += 1;
     return { repository: { count: 1 }, rateLimit: { cost: 4, remaining: 996, resetAt: "2026-12-15T01:00:00Z" } };
-  }, { checkpoint, identity, now: () => nowValue });
+  }, { checkpoint, identity, now: () => nowValue, onCheckpoint: () => { checkpointWrites += 1; } });
   const query = "query Snapshot($number:Int!){repository{issue(number:$number){id}}}";
   const initial = await first.graphql(query, { number: 7 });
   assert.equal(initial.repository.count, 1);
@@ -1295,6 +1296,7 @@ test("replays only exact-identity GraphQL query responses when resuming a deferr
   assert.equal(replay.repository.count, 1);
   assert.equal(replay.rateLimit, undefined);
   assert.equal(calls, 1);
+  assert.equal(checkpointWrites, 1);
   assert.equal(resumed.metrics.graphqlCacheHits, 1);
 });
 
