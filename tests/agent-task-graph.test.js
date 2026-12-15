@@ -1515,7 +1515,7 @@ test("rejects a changed event identity for either newly remediated PR",()=>{
     const value=manifest();
     value.remediations.find(item=>item.pullRequest===number).eventMetadata.eventId="evt-forged";
     const result=validateAgentEventSnapshot(fixture(),value);
-    assert.ok(result.errors.some(error=>error.includes("PR #"+number+" remediation metadata does not exactly match")));
+    assert.ok(result.errors.some(error=>error.includes("PR #"+number+" merge commit") && error.includes("remediation metadata does not exactly match")));
   }
 });
 test("rejects an unallowlisted PR even when its metadata matches a real event",()=>{
