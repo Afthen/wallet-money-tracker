@@ -2,8 +2,6 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -19,7 +17,7 @@ permissions:
   actions: read
 concurrency:
   group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   audit:
     uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main

@@ -436,13 +436,13 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 });
 
 
-test("branch lifecycle caller retains existing concurrency until the trusted transition is promoted", () => {
+test("branch lifecycle repository events do not cancel an in-flight main reconciliation", () => {
  const root=path.resolve(__dirname,"..");
  const caller=fs.readFileSync(path.join(root,".github/workflows/branch-lifecycle-audit.yml"),"utf8");
  const template=fs.readFileSync(path.join(root,".github/audit-caller-templates/branch-lifecycle-audit.yml"),"utf8");
  assert.equal(caller,template);
- assert.ok(caller.includes("cancel-in-progress: true"));
- assert.ok(caller.includes("pull_request:"));
+ assert.ok(caller.includes("cancel-in-progress: false"));
+ assert.equal(caller.includes("pull_request:"),false);
 });
 
 test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
