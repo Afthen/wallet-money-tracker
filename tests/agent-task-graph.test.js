@@ -2,6 +2,8 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
 const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
+const {RateLimitDeferredError,classifyApiError,createQueryCheckpoint,serializeQueryCheckpoint,withRateAwareRetry,createRateAwareGraphql,createRateAwareRest}=require("../scripts/github-api-budget");
+const HEAD="a".repeat(64),OTHER_HEAD="b".repeat(64);
 const mergePolicy={
   schemaVersion:1,
   targetBranch:"main",
@@ -1211,3 +1213,203 @@ test("runs the task graph audit on issue comments and pull-request review lifecy
   assert.match(workflow, /group: agent-task-graph-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.repository\.default_branch \}\}/);
 });
 
+
+
+test("classifies primary, secondary, and transient GitHub API failures", () => {
+  assert.equal(classifyApiError({ status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1797319978" } }).kind, "primary");
+  assert.equal(classifyApiError({ message: "API rate limit already exceeded for site ID installation." }).kind, "primary");
+  assert.equal(classifyApiError({ status: 429, message: "Too many requests", headers: { "retry-after": "2" } }).kind, "secondary");
+  assert.equal(classifyApiError({ status: 503, message: "Service unavailable" }).kind, "transient");
+  assert.equal(classifyApiError({ status: 401, message: "Bad credentials" }).kind, "nonretryable");
+});
+
+test("honors Retry-After and uses bounded exponential backoff with deterministic jitter", async () => {
+  const delays = [];
+  const metrics = {};
+  let calls = 0;
+  const secondary = await withRateAwareRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw { status: 429, message: "secondary rate limit", headers: { "retry-after": "2" } };
+    return "ok";
+  }, { metrics, sleep: async ms => delays.push(ms), now: () => Date.parse("2026-12-15T00:00:00Z"), random: () => 0 });
+  assert.equal(secondary, "ok");
+  assert.deepEqual(delays, [2000]);
+  assert.equal(metrics.retries, 1);
+
+  const transientDelays = [];
+  let transientCalls = 0;
+  const recovered = await withRateAwareRetry(async () => {
+    transientCalls += 1;
+    if (transientCalls < 3) throw { status: 503, message: "temporary outage" };
+    return "recovered";
+  }, { metrics: {}, sleep: async ms => transientDelays.push(ms), now: () => 0, random: () => 0, baseDelayMs: 1000, maxRetries: 3 });
+  assert.equal(recovered, "recovered");
+  assert.deepEqual(transientDelays, [1000, 2000]);
+});
+
+test("defers primary exhaustion with an exact reset time instead of retrying in a loop", async () => {
+  const reset = "2026-12-15T00:10:00Z";
+  const error = { status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse(reset) / 1000) } };
+  await assert.rejects(
+    withRateAwareRetry(async () => { throw error; }, { now: () => Date.parse("2026-12-15T00:00:00Z"), sleep: async () => { throw new Error("must not sleep"); } }),
+    caught => caught instanceof RateLimitDeferredError && caught.reason === "primary-rate-limit" && caught.resetAt === new Date(reset).toISOString()
+  );
+});
+
+test("waits once for a near primary reset and defers long secondary Retry-After values", async () => {
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const delays = [];
+  let calls = 0;
+  const result = await withRateAwareRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw { status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String((nowValue + 5000) / 1000) } };
+    return "after-reset";
+  }, { now: () => nowValue, sleep: async ms => delays.push(ms), maxPrimaryWaitMs: 10000 });
+  assert.equal(result, "after-reset");
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [6000]);
+
+  await assert.rejects(withRateAwareRetry(async () => {
+    throw { status: 429, message: "secondary rate limit", headers: { "retry-after": "60" } };
+  }, { now: () => nowValue, sleep: async () => { throw new Error("long retry must defer"); }, maxSecondaryWaitMs: 30000 }),
+  error => error instanceof RateLimitDeferredError && error.reason === "secondary-rate-limit" && error.retryAfterMs === 60000);
+});
+
+test("stops when the retry budget is exhausted and never retries non-rate-limit client errors", async () => {
+  const metrics = {};
+  let calls = 0;
+  await assert.rejects(withRateAwareRetry(async () => {
+    calls += 1;
+    throw { status: 503, message: "unavailable" };
+  }, { metrics, maxRetries: 1, sleep: async () => {}, random: () => 0 }));
+  assert.equal(calls, 2);
+  assert.equal(metrics.retryBudgetExhausted, 1);
+  calls = 0;
+  await assert.rejects(withRateAwareRetry(async () => {
+    calls += 1;
+    throw { status: 401, message: "bad credentials" };
+  }, { sleep: async () => { throw new Error("must not retry"); } }));
+  assert.equal(calls, 1);
+});
+
+test("replays only exact-identity GraphQL query responses when resuming a deferred snapshot", async () => {
+  const identity = {
+    repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD,
+    eventName: "issues", eventIdentity: "run-123:issues"
+  };
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const checkpoint = createQueryCheckpoint(null, identity, { now: () => nowValue });
+  let calls = 0;
+  let checkpointWrites = 0;
+  const first = createRateAwareGraphql(async () => {
+    calls += 1;
+    return { repository: { count: 1 }, rateLimit: { cost: 4, remaining: 996, resetAt: "2026-12-15T01:00:00Z" } };
+  }, { checkpoint, identity, now: () => nowValue, onCheckpoint: () => { checkpointWrites += 1; } });
+  const query = "query Snapshot($number:Int!){repository{issue(number:$number){id}}}";
+  const initial = await first.graphql(query, { number: 7 });
+  assert.equal(initial.repository.count, 1);
+  const serialized = serializeQueryCheckpoint(first.getCheckpoint(false));
+  const restoredState = createQueryCheckpoint(JSON.parse(serialized), identity, { now: () => nowValue + 1000 });
+  const resumed = createRateAwareGraphql(async () => { throw new Error("exact query response should be replayed"); }, {
+    checkpoint: restoredState, identity, now: () => nowValue + 1000
+  });
+  const replay = await resumed.graphql(query, { number: 7 });
+  assert.equal(replay.repository.count, 1);
+  assert.equal(replay.rateLimit, undefined);
+  assert.equal(calls, 1);
+  assert.equal(checkpointWrites, 1);
+  assert.equal(resumed.metrics.graphqlCacheHits, 1);
+});
+
+test("invalidates completed, stale, or source-mismatched query checkpoints", () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-123:issues" };
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const state = createQueryCheckpoint(null, identity, { now: () => nowValue });
+  state.entries["a".repeat(64)] = { result: { data: true }, cachedAt: new Date(nowValue).toISOString() };
+  const completed = createQueryCheckpoint({ ...state, complete: true }, identity, { now: () => nowValue + 1000 });
+  assert.equal(Object.keys(completed.entries).length, 0);
+  const wrongSource = createQueryCheckpoint({ ...state, sourceSha: OTHER_HEAD }, identity, { now: () => nowValue + 1000 });
+  assert.equal(Object.keys(wrongSource.entries).length, 0);
+  const stale = createQueryCheckpoint({ ...state, createdAt: new Date(nowValue - 2 * 60 * 60 * 1000).toISOString() }, identity, { now: () => nowValue });
+  assert.equal(Object.keys(stale.entries).length, 0);
+});
+
+test("defers before a new GraphQL query when the remaining budget crosses the safety reserve", async () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-456:issues" };
+  const checkpoint = createQueryCheckpoint(null, identity);
+  let calls = 0;
+  const client = createRateAwareGraphql(async () => {
+    calls += 1;
+    return { repository: { count: calls }, rateLimit: { cost: 3, remaining: 5, resetAt: "2026-12-15T01:00:00Z" } };
+  }, { checkpoint, identity, reserve: 10, now: () => Date.parse("2026-12-15T00:00:00Z"), sleep: async () => {} });
+  await client.graphql("query First{repository{id}}", {});
+  await assert.rejects(client.graphql("query Second{repository{id}}", {}), error =>
+    error instanceof RateLimitDeferredError && error.reason === "budget-reserve"
+  );
+  assert.equal(calls, 1);
+});
+
+test("bounds query-response checkpoints and drops oldest replay entries safely", () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-checkpoint-size:issues" };
+  const checkpoint = createQueryCheckpoint(null, identity);
+  for (let index = 0; index < 10; index += 1) {
+    checkpoint.entries[index.toString(16).padStart(64, "0")] = {
+      result: { payload: "x".repeat(1000) },
+      cachedAt: new Date().toISOString()
+    };
+  }
+  const serialized = serializeQueryCheckpoint(checkpoint, { maxBytes: 2048 });
+  assert.ok(Buffer.byteLength(serialized, "utf8") <= 2048);
+  const parsed = JSON.parse(serialized);
+  assert.ok(parsed.prunedEntries > 0);
+  assert.ok(Object.keys(parsed.entries).length < 10);
+});
+
+test("resumes a checkpoint after its recorded rate-limit reset without replaying stale budget state", async () => {
+  const identity = { repositoryFullName: "owner/repo", sourceSha: HEAD, targetBranchSha: OTHER_HEAD, eventName: "issues", eventIdentity: "run-789:issues" };
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const firstState = createQueryCheckpoint(null, identity, { now: () => nowValue });
+  const first = createRateAwareGraphql(async () => ({
+    repository: { first: true },
+    rateLimit: { cost: 4, remaining: 0, resetAt: new Date(nowValue + 1000).toISOString() }
+  }), { checkpoint: firstState, identity, now: () => nowValue });
+  await first.graphql("query First{repository{id}}", {});
+  const restored = createQueryCheckpoint(JSON.parse(serializeQueryCheckpoint(first.getCheckpoint(false))), identity, { now: () => nowValue + 2000 });
+  const delays = [];
+  let liveCalls = 0;
+  const resumed = createRateAwareGraphql(async () => {
+    liveCalls += 1;
+    return { repository: { second: true }, rateLimit: { cost: 2, remaining: 998, resetAt: new Date(nowValue + 3600000).toISOString() } };
+  }, { checkpoint: restored, identity, now: () => nowValue + 2000, sleep: async ms => delays.push(ms) });
+  assert.equal((await resumed.graphql("query First{repository{id}}", {})).repository.first, true);
+  assert.equal((await resumed.graphql("query Second{repository{id}}", {})).repository.second, true);
+  assert.equal(liveCalls, 1);
+  assert.deepEqual(delays, [1000]);
+  assert.equal(resumed.metrics.budgetWaits, 1);
+});
+
+test("wraps REST workflow-run calls with the same bounded retry policy", async () => {
+  let calls = 0;
+  const rest = { actions: { async getWorkflowRun() {
+    calls += 1;
+    if (calls === 1) throw { status: 429, message: "secondary rate limit", headers: { "retry-after": "1" } };
+    return { data: { id: 9 }, headers: { "x-ratelimit-remaining": "4999", "x-ratelimit-reset": "1797319978" } };
+  } } };
+  const wrapped = createRateAwareRest(rest, { sleep: async () => {}, random: () => 0 });
+  const result = await wrapped.rest.actions.getWorkflowRun({ owner: "owner", repo: "repo", run_id: 9 });
+  assert.equal(result.data.id, 9);
+  assert.equal(calls, 2);
+  assert.equal(wrapped.metrics.restRetries, 1);
+  assert.equal(wrapped.metrics.restRemaining, 4999);
+
+  let reserveCalls = 0;
+  const reserveClient = createRateAwareRest({ actions: { async getWorkflowRun() {
+    reserveCalls += 1;
+    return { data: { id: 10 }, headers: { "x-ratelimit-remaining": "50", "x-ratelimit-reset": "1797319978" } };
+  } } }, { restReserve: 100 });
+  await reserveClient.rest.actions.getWorkflowRun({});
+  await assert.rejects(reserveClient.rest.actions.getWorkflowRun({}), error =>
+    error instanceof RateLimitDeferredError && error.reason === "rest-budget-reserve"
+  );
+  assert.equal(reserveCalls, 1);
+});

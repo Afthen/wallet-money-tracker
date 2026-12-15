@@ -80,6 +80,24 @@ The existing `agent-task:v1` integration `checks` array remains the authoritativ
 
 The audit does not create a second execution diary. It validates the existing task integration evidence against the external run identified by `runId`.
 
+## API budgets, immutable evidence cache, and resumable capture
+
+Both task-graph and branch-lifecycle audits use the same rate-aware GitHub API client.
+
+- GraphQL and REST failures are classified as primary rate-limit exhaustion, secondary rate limits, transient server failures, or non-retryable client errors.
+- Primary limits honor the source reset time. The client waits at most once when the reset is within 30 seconds; otherwise it defers with the reset time instead of polling or retrying in a loop.
+- Secondary limits honor `Retry-After`. Transient 5xx/timeout failures use bounded exponential backoff with jitter. Retry count and delay budgets are finite.
+- The client reserves a safety budget before starting another GraphQL or REST request. When the reserve is reached, capture is deferred rather than starting a query that is unlikely to complete.
+- A deferred capture never writes or validates a partial task/event snapshot. The workflow records an explicit failure summary and saves a checkpoint for rerunning the same workflow run.
+
+The shared immutable evidence cache contains only PR commit inventories keyed by exact PR number and head SHA, and completed workflow-run records keyed by run ID, head SHA, and exact attempt. Event-only completed run records may be reused when their source identity is known. The cache is versioned, repository-scoped, bounded by entry count and serialized bytes, and saved to the shared Actions cache only from canonical `main`. PR workflows may restore the main cache but do not publish shared cache entries. Invalid, missing, stale, or mismatched entries are fetched from GitHub again.
+
+Mutable issues, PR state, changed-file lists, comments, submitted reviews, inline review comments, review threads, and merge-queue state are never placed in the shared evidence cache; they are read live on every new audit.
+
+A separate query-response checkpoint supports continuation of an interrupted workflow run. It is scoped to the exact repository, workflow run/event identity, source SHA, and target-branch SHA, and expires after one hour. It stores successful GraphQL query responses keyed by the exact query and variables. When a rate-limited run is rerun, those completed responses are replayed and capture continues at the first query not yet completed. A checkpoint from a different event, source SHA, target SHA, schema version, or completed snapshot is discarded. This checkpoint is not shared between events and does not replace source-native evidence; it only resumes the same interrupted snapshot.
+
+The workflow summary records live GraphQL cost/remaining budget, REST budget observations, retries by failure class, query-checkpoint hits, immutable-cache hits/misses, and the reset/defer time. The retry path does not require a self-hosted runner, extra GitHub permissions, or an external cache service.
+
 ## Structured parsing and relationship evidence
 
 Queued planning tasks may use the explicit checkpoint branch sentinel `plan-only` only when their write set and shared-resource reservations are empty and they have no integration record. This sentinel does not reserve a Git branch and multiple such queued tasks may coexist. Active, ready, or write-reserving tasks must identify a real isolated branch.
