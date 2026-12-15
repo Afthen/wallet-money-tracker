@@ -1147,7 +1147,7 @@ test("trusted workflow_run source names remain the canonical required PR checks"
 test("task-graph audit uses trusted validator code and defers merge-commit push validation", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.ok(workflow.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
-  assert.ok(workflow.includes("  workflow_run:\n    types: [completed]"));
+  assert.ok(workflow.includes("  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]"));
   assert.ok(workflow.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
