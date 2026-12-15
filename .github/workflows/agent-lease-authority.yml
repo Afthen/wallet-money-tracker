@@ -74,7 +74,7 @@ permissions:
 jobs:
   authority:
     name: Execute isolated lease authority operation
-    if: github.event_name == 'workflow_call' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner && (inputs.operation == 'acquire' || inputs.operation == 'renew' || inputs.operation == 'release' || inputs.operation == 'watch')
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     permissions:
