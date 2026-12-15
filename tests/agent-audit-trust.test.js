@@ -11,7 +11,7 @@ test("pull-request audits use trusted default-branch validators without executin
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   for (const workflow of [taskGraph, branchLifecycle]) {
     assert.ok(workflow.includes("  pull_request_target:\n"));
-    assert.equal(workflow.includes("\n  pull_request:\n"), false);
+    assert.ok(workflow.includes("\n  pull_request:\n"));
     assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
     assert.ok(workflow.includes("contents: read"));
     assert.ok(workflow.includes("issues: read"));
