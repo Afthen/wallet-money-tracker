@@ -111,7 +111,10 @@ test("dispatch executions serialize by issue identity and deduplicate an exact i
  assert.ok(workspaceWorkflow.includes("github.event_name == 'issues'"));
  assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' ||"));
  assert.ok(workspaceWorkflow.includes("uses: actions/cache@"));
- assert.ok(workspaceWorkflow.includes("save-always: true"));
+ assert.ok(workspaceWorkflow.includes("uses: actions/cache/restore@"));
+ assert.ok(workspaceWorkflow.includes("uses: actions/cache/save@"));
+ assert.ok(workspaceWorkflow.includes("Commit the dispatch idempotency receipt before execution"));
+ assert.ok(workspaceWorkflow.includes("steps.save_dispatch.outcome == 'success'"));
  assert.ok(workspaceWorkflow.includes("steps.dispatch_key.outcome"));
  assert.ok(workspaceWorkflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}"));
  assert.ok(workspaceWorkflow.includes("steps.idempotency.outputs.cache-hit != 'true'"));
