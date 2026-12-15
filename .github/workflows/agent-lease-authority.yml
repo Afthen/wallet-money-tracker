@@ -39,11 +39,11 @@ on:
       ttl_seconds:
         required: false
         type: number
-        default: 900
+        default: 1800
       renew_seconds:
         required: false
         type: number
-        default: 300
+        default: 3000
       poll_seconds:
         required: false
         type: number
