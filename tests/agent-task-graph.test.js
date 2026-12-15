@@ -1084,3 +1084,11 @@ test("decimal and SHA validation use exact character and length rules", () => {
   assert.equal(isHexSha("A".repeat(40)), false);
   assert.equal(isHexSha("a".repeat(41)), false);
 });
+
+test("runs the task graph audit on issue comments and pull-request review lifecycle events", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
+  assert.match(workflow, /issue_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
+  assert.match(workflow, /pull_request_review:\\s*types:\\s*\\[submitted, edited, dismissed\\]/);
+  assert.match(workflow, /pull_request_review_comment:\\s*types:\\s*\\[created, edited, deleted\\]/);
+});
+
