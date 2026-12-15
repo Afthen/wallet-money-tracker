@@ -2,6 +2,8 @@ name: Branch lifecycle audit
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
     - cron: '17 */6 * * *'
   issues:

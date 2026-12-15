@@ -1693,7 +1693,7 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(entry.sha256, trustedDigest(template));
     assert.ok(template.includes(item.expectedUses));
     assert.ok(template.includes('caller_event_name: ${{ github.event_name }}'));
-    assert.equal(template.includes('pull_request:'), false);
+    assert.ok(template.includes('pull_request:\n    branches: [main]'));
     assert.equal(template.includes('steps:'), false);
     assert.equal(template.includes('workflow_run:'), false);
     assert.ok(template.includes("github.event_name == 'pull_request' && github.event.pull_request.number || 'repo'"), "direct PR callers must not share the legacy workflow-run concurrency key");
@@ -1828,7 +1828,7 @@ test("trusted reusable cores enforce only the current canonical caller template 
   }
 });
 
-test("canonical audit callers use only the trusted post-CI workflow-run path for PRs", () => {
+test("canonical audit callers retain exact-head trusted PR checks and non-cancelling repository reconciliation", () => {
   const root = path.resolve(__dirname, "..");
   const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const branch = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
@@ -1840,7 +1840,7 @@ test("canonical audit callers use only the trusted post-CI workflow-run path for
     [".github/workflows/branch-lifecycle-audit.yml", branch, branchTemplate]
   ]) {
     assert.equal(caller, template);
-    assert.equal(caller.includes("pull_request:"), false);
+    assert.ok(caller.includes("pull_request:\n    branches: [main]"));
     assert.ok(caller.includes("push:"));
     assert.ok(caller.includes("branches: [main]"));
     assert.ok(caller.includes("cancel-in-progress: false"));
