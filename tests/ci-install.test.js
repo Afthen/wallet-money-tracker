@@ -149,3 +149,9 @@ test("Firefox E2E server cleanup runs even when browser launch fails", () => {
   assert.ok(partitionE2E.includes("if (browser) await browser.close();"));
   assert.ok(partitionE2E.includes("server.close(error => error ? reject(error) : resolve())"));
 });
+
+test("UI quality tool installer pins the published netmask release", () => {
+  const installer = fs.readFileSync(path.join(__dirname, "../scripts/ui-quality/install-tools.js"), "utf8");
+  assert.ok(installer.includes("\"netmask@2.1.2\""));
+  assert.equal(installer.includes("netmask@2.1.3"), false);
+});
