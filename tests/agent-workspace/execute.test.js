@@ -16,7 +16,7 @@ const {finalize} = require("../../scripts/agent-workspace/finalize");
 const {MANIFEST_NAME,createManifest,writeManifest,verifyManifest} = require("../../scripts/agent-workspace/artifact-manifest");
 const {verifyArtifact} = require("../../scripts/agent-workspace/verify-artifact");
 const { validateScenario, safeMessage } = require("../../scripts/agent-workspace/browser-inspector");
-const { isHexSha, isSha256Digest, isPosixRelativePath, hasAsciiControlCharacters, isLowercaseSlug, isPressKey, isScriptIdentifier, isCommandLogFilename } = require("../../scripts/structured-text");
+const { isHexSha, isSha256Digest, isPosixRelativePath, hasAsciiControlCharacters, hasControlCharacters, isLowercaseSlug, isPressKey, isScriptIdentifier, isCommandLogFilename } = require("../../scripts/structured-text");
 
 function temporaryDirectory(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -576,6 +576,7 @@ test("shared character validators enforce canonical ASCII and POSIX boundaries",
   }
   assert.equal(hasAsciiControlCharacters("safe text"), false);
   assert.equal(hasAsciiControlCharacters("bad\u0007text"), true);
+  assert.equal(hasControlCharacters("bad\\u0085text"), true);
   assert.equal(isLowercaseSlug("screen-2", 40, true), true);
   assert.equal(isLowercaseSlug("bad_name", 40, true), false);
   assert.equal(isPressKey("ArrowLeft"), true);
