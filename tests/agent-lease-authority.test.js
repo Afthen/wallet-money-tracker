@@ -128,6 +128,25 @@ function request(overrides = {}) {
   };
 }
 
+test("operational authority rejects every ref except the production agent-leases ref", async () => {
+  const { github, state } = fakeGithub();
+  const core = { setOutput() {}, info() {} };
+  await assert.rejects(
+    authority.runAuthority({
+      github,
+      core,
+      context: { repo: { owner: "owner", repo: "repo" }, runId: 1001 },
+      inputs: {
+        operation: "acquire",
+        workflow_run_id: "1001",
+        registry_ref: "agent-leases-test-1001"
+      }
+    }),
+    /restricted to the agent-leases state ref/
+  );
+  assert.equal(state.refs.size, 0);
+});
+
 test("state ref names are restricted to production and numeric test refs", () => {
   assert.equal(authority.stateRefName(undefined), "agent-leases");
   assert.equal(authority.stateRefName("agent-leases-test-12345"), "agent-leases-test-12345");
