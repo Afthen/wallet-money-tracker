@@ -53,18 +53,12 @@ jobs:
               })
             ]);
             await github.rest.git.createRef({ owner, repo, ref: qualifiedName, sha: baseSha });
-            const query = `query($owner: String!, $repo: String!, $qualifiedName: String!) {
-              repository(owner: $owner, name: $repo) {
-                ref(qualifiedName: $qualifiedName) { id name target { oid } }
-              }
-            }`;
-            const result = await github.graphql(query, { owner, repo, qualifiedName });
-            if (!result.repository?.ref?.id || result.repository.ref.target.oid !== baseSha) {
+            const probeRef = await github.rest.git.getRef({ owner, repo, ref: `heads/${refName}` });
+            if (probeRef.data.object.sha !== baseSha) {
               core.setFailed("Probe ref was not initialized at the expected base SHA.");
               return;
             }
             core.setOutput("ref_name", refName);
-            core.setOutput("ref_id", result.repository.ref.id);
             core.setOutput("base_sha", baseSha);
             core.setOutput("candidate_a", candidateA.data.sha);
             core.setOutput("candidate_b", candidateB.data.sha);
@@ -169,15 +163,8 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
-            const query = `query($owner: String!, $repo: String!, $qualifiedName: String!) {
-              repository(owner: $owner, name: $repo) {
-                ref(qualifiedName: $qualifiedName) { target { oid } }
-              }
-            }`;
-            const ref = await github.graphql(query, {
-              owner, repo, qualifiedName: `refs/heads/${process.env.REF_NAME}`
-            });
-            const targetSha = ref.repository?.ref?.target?.oid;
+            const ref = await github.rest.git.getRef({ owner, repo, ref: `heads/${process.env.REF_NAME}` });
+            const targetSha = ref.data.object.sha;
             const contenders = [
               { name: "A", outcome: process.env.A_OUTCOME, resultSha: process.env.A_RESULT_SHA, errorStatus: process.env.A_ERROR_STATUS, errorMessage: process.env.A_ERROR_MESSAGE },
               { name: "B", outcome: process.env.B_OUTCOME, resultSha: process.env.B_RESULT_SHA, errorStatus: process.env.B_ERROR_STATUS, errorMessage: process.env.B_ERROR_MESSAGE }
@@ -192,9 +179,7 @@ jobs:
             const loserStatus = rejected[0].errorStatus || "";
             const normalizedLoserMessage = loserMessage.toLowerCase();
             const expectedFastForwardConflict = loserStatus === "422" &&
-              (normalizedLoserMessage.includes("reference cannot be updated") ||
-               normalizedLoserMessage.includes("fast forward") ||
-               normalizedLoserMessage.includes("fast-forward"));
+              normalizedLoserMessage.trim() === "reference cannot be updated";
             if (!expectedFastForwardConflict) {
               core.setFailed("The losing writer did not report a non-fast-forward ref rejection: " + JSON.stringify(rejected[0]));
               return;
