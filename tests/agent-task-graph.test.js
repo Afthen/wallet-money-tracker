@@ -1254,6 +1254,25 @@ test("defers primary exhaustion with an exact reset time instead of retrying in 
   );
 });
 
+test("waits once for a near primary reset and defers long secondary Retry-After values", async () => {
+  const nowValue = Date.parse("2026-12-15T00:00:00Z");
+  const delays = [];
+  let calls = 0;
+  const result = await withRateAwareRetry(async () => {
+    calls += 1;
+    if (calls === 1) throw { status: 403, message: "API rate limit exceeded", headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String((nowValue + 5000) / 1000) } };
+    return "after-reset";
+  }, { now: () => nowValue, sleep: async ms => delays.push(ms), maxPrimaryWaitMs: 10000 });
+  assert.equal(result, "after-reset");
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [6000]);
+
+  await assert.rejects(withRateAwareRetry(async () => {
+    throw { status: 429, message: "secondary rate limit", headers: { "retry-after": "60" } };
+  }, { now: () => nowValue, sleep: async () => { throw new Error("long retry must defer"); }, maxSecondaryWaitMs: 30000 }),
+  error => error instanceof RateLimitDeferredError && error.reason === "secondary-rate-limit" && error.retryAfterMs === 60000);
+});
+
 test("stops when the retry budget is exhausted and never retries non-rate-limit client errors", async () => {
   const metrics = {};
   let calls = 0;
