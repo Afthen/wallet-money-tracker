@@ -14,7 +14,6 @@ on:
     types: [opened, edited, closed, reopened]
   create:
   delete:
-  workflow_dispatch:
 permissions:
   contents: read
   issues: read
