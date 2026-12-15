@@ -2,7 +2,10 @@ name: Branch lifecycle audit
 on:
   push:
     branches: ['**']
+  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
   pull_request:
+    types: [opened, synchronize, reopened, edited, closed]
+  pull_request_target:
     types: [opened, synchronize, reopened, edited, closed]
   issues:
     types: [opened, edited, closed, reopened]
@@ -16,7 +19,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: branch-lifecycle-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.event.issue.number || github.ref_name }}
+  group: branch-lifecycle-${{ github.repository }}
   cancel-in-progress: true
 jobs:
   report:
@@ -27,11 +30,9 @@ jobs:
       - name: Check out exact triggering source and branch history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request && github.event.pull_request.state == 'open' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.event.pull_request && github.event.pull_request.merged && github.event.pull_request.base.ref || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref_name }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           filter: blob:none
-      - name: Check out exact triggering commit
-        run: git checkout --detach "$GITHUB_SHA"
       - name: Fetch all branch refs for local comparisons
         run: git fetch --filter=blob:none --prune origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Set up Node.js
@@ -43,9 +44,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-v1-${{ github.run_id }}
           restore-keys: |
-            agent-evidence-v1-
+            agent-evidence-branch-lifecycle-v1-
       - name: Restore resumable API checkpoint
         id: api_checkpoint
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -172,6 +173,6 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-evidence-cache.json
-          key: agent-evidence-v1-${{ github.run_id }}
+          key: agent-evidence-branch-lifecycle-v1-${{ github.run_id }}
       - name: Classify branch ownership and cleanup candidates
         run: set -o pipefail; node scripts/branch-lifecycle-report.js /tmp/branch-lifecycle-snapshot.json | tee /tmp/branch-lifecycle-report.json

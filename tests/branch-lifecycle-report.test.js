@@ -87,12 +87,13 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- for(const workflow of [branches]) {
-  assert.ok(workflow.includes("refs/pull/{0}/merge"));
-  assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
- }
- for(const workflow of [regression,graph]) {
-  assert.match(workflow, /ref:.*github\.sha/);
+ assert.ok(branches.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.equal(branches.includes("refs/pull/{0}/merge"), false);
+ assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
+ assert.ok(graph.includes("ref: ${{ github.event.repository.default_branch }}"));
+ assert.equal(graph.includes("ref: ${{ github.sha }}"), false);
+ assert.match(regression, /ref:.*github\.sha/);
+ for(const workflow of [regression,graph,branches]) {
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
  }
@@ -435,8 +436,10 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 });
 
 
-test("branch lifecycle checkout uses the merge ref only for open PRs and event SHA otherwise", () => {
+test("branch lifecycle audit uses trusted default-branch validator code", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event.pull_request && github.event.pull_request.state == 'open' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.event.pull_request && github.event.pull_request.merged && github.event.pull_request.base.ref || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref_name }}"));
-  assert.ok(workflow.includes("group: branch-lifecycle-${{ github.event_name }}-"));
+  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+  assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
+  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
+  assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
 });

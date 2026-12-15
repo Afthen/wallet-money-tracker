@@ -348,7 +348,7 @@ test("grandfathers workflow evidence created before M-11 activation", () => {
   const snapshot = baseSnapshot();
   snapshot.workflowRuns[0] = { id: 123, legacy: true, preActivation: true };
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
 });
 
 test("does not retroactively require event metadata for pre-activation records", () => {
@@ -645,7 +645,7 @@ test("ignores task-marker text inside fenced workspace dispatch payloads", () =>
 });
 
 test("dispatch-only workspace payload is not task metadata", () => {
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
   const issue = {
     number: 805,
     body: "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) +
@@ -748,7 +748,7 @@ test("builds repository GraphQL pagination for additional review-thread pages", 
 });
 
 test("snapshot parser ignores task markers inside workspace dispatch payloads", () => {
-  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
   const dispatch = "<!-- agent-workspace:dispatch:v1 -->\n```json\n" + payload + "\n```";
   assert.deepEqual(parseTaskMetadata(dispatch), { found: false });
   const parsed = parseTaskMetadata(dispatch + "\n" + taskBody());
@@ -1135,13 +1135,15 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 
 })();
 
-test("task-graph workflow checks out the immutable triggering SHA and fetches canonical main", () => {
+test("task-graph audit uses trusted default-branch validator code and fetches canonical main", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+  assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+  assert.ok(workflow.includes("  pull_request_target:"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
   assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
   assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
+  assert.equal(workflow.includes("ref: ${{ github.sha }}"), false);
 });
 
 test("structured metadata parser ignores marker examples inside fenced code", () => {
@@ -1210,7 +1212,7 @@ test("runs the task graph audit on issue comments and pull-request review lifecy
   assert.match(workflow, /issue_comment:\s*types:\s*\[created, edited, deleted\]/);
   assert.match(workflow, /pull_request_review:\s*types:\s*\[submitted, edited, dismissed\]/);
   assert.match(workflow, /pull_request_review_comment:\s*types:\s*\[created, edited, deleted\]/);
-  assert.match(workflow, /group: agent-task-graph-\$\{\{ github\.event\.pull_request\.number \|\| github\.event\.repository\.default_branch \}\}/);
+  assert.ok(workflow.includes("group: agent-task-graph-${{ github.repository }}"));
 });
 
 
@@ -1483,3 +1485,35 @@ test("does not exempt an unlisted post-activation merge commit",()=>{
   assert.ok(result.errors.some(error=>error.includes("PR #446 merge commit")&&error.includes("missing required")));
 });
 })();
+
+test("PR audits use canonical validator source and read-only permissions", () => {
+  const root = path.resolve(__dirname, "..");
+  const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
+  for (const workflow of [taskGraph, branchLifecycle]) {
+    assert.ok(workflow.includes("  pull_request_target:\n"));
+    assert.ok(workflow.includes("\n  pull_request:\n"));
+    assert.ok(workflow.includes("ref: ${{ github.event.repository.default_branch }}"));
+    assert.ok(workflow.includes("contents: read"));
+    assert.ok(workflow.includes("issues: read"));
+    assert.ok(workflow.includes("pull-requests: read"));
+    assert.ok(workflow.includes("cancel-in-progress: true"));
+    assert.ok(workflow.includes("agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}"));
+  }
+  assert.equal(taskGraph.includes("ref: ${{ github.sha }}"), false);
+  assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
+  assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
+  assert.equal(branchLifecycle.includes("refs/pull/{0}/head"), false);
+});
+
+test("repository-wide audits coalesce duplicate events and isolate immutable caches", () => {
+  const root = path.resolve(__dirname, "..");
+  const taskGraph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
+  const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
+  assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}"));
+  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-${{ github.run_id }}"));
+  assert.ok(taskGraph.includes("agent-evidence-task-graph-v1-"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-${{ github.run_id }}"));
+  assert.ok(branchLifecycle.includes("agent-evidence-branch-lifecycle-v1-"));
+});
