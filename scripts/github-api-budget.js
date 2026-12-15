@@ -234,6 +234,7 @@ function createRateAwareGraphql(graphql, options = {}) {
     graphqlCost: 0,
     graphqlRemaining: null,
     graphqlResetAt: null,
+    budgetWaits: 0,
     primaryLimitErrors: 0,
     secondaryLimitErrors: 0,
     transientErrors: 0,
@@ -253,18 +254,32 @@ function createRateAwareGraphql(graphql, options = {}) {
     if (Object.prototype.hasOwnProperty.call(entries, key)) {
       metrics.graphqlCacheHits += 1;
       const replay = cloneJson(entries[key].result);
-      if (replay && typeof replay === "object") delete replay.rateLimit;
+      if (replay && typeof replay === "object" && replay.rateLimit) {
+        metrics.graphqlRemaining = Number.isFinite(Number(replay.rateLimit.remaining))
+          ? Number(replay.rateLimit.remaining) : metrics.graphqlRemaining;
+        metrics.graphqlResetAt = replay.rateLimit.resetAt || metrics.graphqlResetAt;
+        delete replay.rateLimit;
+      }
       return replay;
     }
     metrics.checkpointMisses += 1;
     if (metrics.graphqlRemaining !== null && metrics.graphqlRemaining <= reserve) {
-      metrics.deferred += 1;
-      throw new RateLimitDeferredError({
-        reason: "budget-reserve",
-        resetAt: metrics.graphqlResetAt,
-        remaining: metrics.graphqlRemaining,
-        metrics: cloneJson(metrics)
-      });
+      const resetMs = metrics.graphqlResetAt ? Date.parse(metrics.graphqlResetAt) - now() : null;
+      const maxWait = Number.isFinite(options.maxPrimaryWaitMs) ? options.maxPrimaryWaitMs : 30000;
+      if (resetMs !== null && resetMs <= maxWait) {
+        await (options.sleep || defaultSleep)(Math.max(0, resetMs) + 1000);
+        metrics.budgetWaits += 1;
+        metrics.graphqlRemaining = null;
+        metrics.graphqlResetAt = null;
+      } else {
+        metrics.deferred += 1;
+        throw new RateLimitDeferredError({
+          reason: "budget-reserve",
+          resetAt: metrics.graphqlResetAt,
+          remaining: metrics.graphqlRemaining,
+          metrics: cloneJson(metrics)
+        });
+      }
     }
     const retryMetrics = {};
     let result;
