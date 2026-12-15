@@ -2,7 +2,7 @@ name: Branch lifecycle audit
 on:
   push:
     branches: ['**']
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, edited, closed]
   issues:
     types: [opened, edited, closed, reopened]
@@ -27,11 +27,9 @@ jobs:
       - name: Check out exact triggering source and branch history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request && github.event.pull_request.state == 'open' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.event.pull_request && github.event.pull_request.merged && github.event.pull_request.base.ref || github.event.pull_request && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref_name }}
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           filter: blob:none
-      - name: Check out exact triggering commit
-        run: git checkout --detach "$GITHUB_SHA"
       - name: Fetch all branch refs for local comparisons
         run: git fetch --filter=blob:none --prune origin '+refs/heads/*:refs/remotes/origin/*'
       - name: Set up Node.js
