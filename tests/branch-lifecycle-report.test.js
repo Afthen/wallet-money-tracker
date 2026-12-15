@@ -453,7 +453,7 @@ test("branch lifecycle audit uses trusted default-branch validator code", () => 
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event.pull_request.number == 452"));
+  assert.ok(workflow.includes("github.event.pull_request.number == 455"));
   assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
   assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
   assert.equal(workflow.includes("workflow_dispatch:"), false);
