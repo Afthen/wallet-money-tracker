@@ -105,8 +105,11 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("\n  pull_request:\n"));
   assert.equal(workflow.includes("pull_request_target:"), false);
-  assert.ok(workflow.includes('workflow_run:\n    workflows: ["*"]\n    types: [completed]'));
  }
+
+ assert.ok(graph.includes('workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
+ assert.equal(graph.includes('workflows: ["*"]'), false);
+ assert.equal(branches.includes("workflow_run:"), false);
 
  for(const [workflow,checkoutRef] of [
   [ui,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
@@ -452,10 +455,9 @@ test("branch lifecycle audit uses trusted default-branch validator code", () => 
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
-  assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
   assert.ok(workflow.includes("github.event.pull_request.number == 452"));
-  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml'"));
-  assert.ok(workflow.includes("github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml'"));
+  assert.equal(workflow.includes("workflow_run:"), false);
+  assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}"));
   assert.equal(workflow.includes("workflow_dispatch:"), false);
   assert.ok(workflow.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(workflow.includes("sourceSha: validatorSha"));
