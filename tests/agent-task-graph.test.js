@@ -1,6 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
+const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const mergePolicy={
   schemaVersion:1,
   targetBranch:"main",
@@ -820,6 +821,63 @@ test("correlates workspace event run IDs from controller-owned source checkpoint
   assert.equal(runs[0].conclusion, "failure");
 });
 
+test("validates repository-scoped immutable evidence cache entries", () => {
+  const repo = "owner/repo";
+  const head = "a".repeat(64);
+  const otherHead = "b".repeat(64);
+  const empty = createEvidenceCache(null, repo);
+  assert.equal(empty.cache.schemaVersion, CACHE_SCHEMA_VERSION);
+  assert.equal(empty.cache.repositoryFullName, repo);
+  assert.equal(createEvidenceCache({ schemaVersion: CACHE_SCHEMA_VERSION, repositoryFullName: "other/repo", commits: [], workflowRuns: [] }, repo).metrics.invalidCache, 1);
+  const commit = { sha: "c".repeat(64), message: "immutable", authoredAt: "2026-12-15T00:00:00Z", committedAt: "2026-12-15T00:00:01Z", parentShas: ["d".repeat(64)] };
+  assert.equal(putCommitInventory(empty.cache, 42, head, [commit], null), true);
+  assert.equal(getCommitInventory(empty.cache, 42, head).commits[0].sha, commit.sha);
+  assert.equal(getCommitInventory(empty.cache, 42, otherHead), null);
+  assert.equal(getCommitInventory(empty.cache, 43, head), null);
+  const run = { id: 123, name: "Regression tests", event: "pull_request", headSha: head, status: "completed", conclusion: "success", createdAt: "2026-12-15T00:00:00Z", updatedAt: "2026-12-15T00:05:00Z", runAttempt: 2, attempts: [{ runAttempt: 1, status: "completed", conclusion: "failure" }, { runAttempt: 2, status: "completed", conclusion: "success" }] };
+  assert.equal(putWorkflowRun(empty.cache, run, [1, 2]), true);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [1]).id, 123);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [3]), null);
+  assert.equal(getWorkflowRun(empty.cache, 123, otherHead, [1]), null);
+  assert.equal(getWorkflowRun(empty.cache, 123, head, [], false), null);
+  assert.equal(putWorkflowRun(empty.cache, { ...run, status: "in_progress", conclusion: null }, [1, 2]), false);
+  const bounded = serializeEvidenceCache(empty.cache, 512);
+  assert.ok(Buffer.byteLength(bounded.content, "utf8") <= 512);
+  assert.ok(bounded.prunedEntries > 0);
+});
+
+test("reuses completed event-only workflow evidence from the immutable cache", async () => {
+  const task = { checkpoint: { base: HEAD } };
+  const event = {
+    schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
+    eventId: "evt-401-cache", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
+  };
+  const body = "<!-- agent-task:v1 -->\n\`\`\`json\n" + JSON.stringify(task) +
+    "\n\`\`\`\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n\`\`\`json\n" +
+    JSON.stringify(event) + "\n\`\`\`\n<!-- /agent-event:v1 -->";
+  const issue = { number: 401, body };
+  const state = createEvidenceCache(null, "owner/repo");
+  let calls = 0;
+  const graphql = async () => {
+    calls += 1;
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
+  const args = [ "owner", "repo", [issue], [], new Map(), new Map(), null, [], state.cache, state.metrics ];
+  const first = await captureWorkflowRuns(graphql, ...args);
+  assert.equal(first[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  const second = await captureWorkflowRuns(async () => { throw new Error("cache hit must not query GraphQL"); }, ...args);
+  assert.equal(second[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  assert.equal(state.metrics.workflowRunHits, 1);
+});
+
 test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
   const graphCalls = [];
   const comments = (kind, page) => Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
@@ -880,7 +938,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     number: 1,
     title: "Task",
     state: "OPEN",
-    body: taskBody(),
+    body: taskBody(1),
     createdAt: "2026-12-14T14:00:00Z",
     updatedAt: "2026-12-14T14:01:00Z",
     author: { login: "owner" },
@@ -1016,6 +1074,17 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.deepEqual(calls, []);
   assert.ok(graphQueries.some(query => query.includes("checkSuites(first:100,after:$cursor0)") && query.includes("workflowRun { databaseId event runAttempt")));
   assert.ok(buildEventCommitsQuery([2]).includes("commits(first:100,after:$cursor0)"));
+
+  const secondQueries = [];
+  const second = await captureRepositorySnapshot({
+    graphql: async (query, variables) => { secondQueries.push(query); return graphql(query, variables); },
+    rest, owner: "owner", repo: "repo", evidenceCache: snapshot.evidenceCache
+  });
+  assert.equal(second.cacheMetrics.commitHits, 1);
+  assert.equal(second.cacheMetrics.workflowRunHits, 1);
+  assert.equal(second.rateLimit.totalCost, 1);
+  assert.equal(secondQueries.length, 1);
+  assert.ok(secondQueries.every(query => !query.includes("commits(first:100") && !query.includes("checkSuites(")));
 });
 
 test("batches referenced workflow runs through paginated repository inventories", async () => {
