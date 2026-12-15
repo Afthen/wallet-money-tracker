@@ -889,7 +889,21 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
     reviews: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
     reviewThreads: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   };
+  const graphQueries = [];
   const graphql = async (query, variables = {}) => {
+    graphQueries.push(query);
+    if (query.includes("commit0: object(oid:$sha0)")) {
+      return {
+        repository: { commit0: { checkSuites: { nodes: [{
+          status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z", updatedAt: "2026-12-14T14:07:00Z",
+          creator: { login: "owner" },
+          workflowRun: { databaseId: RUN_ID, event: "pull_request", runAttempt: 1,
+            createdAt: "2026-12-14T14:06:00Z", updatedAt: "2026-12-14T14:07:00Z",
+            workflow: { databaseId: 9, name: "Regression tests" } }
+        }], pageInfo: { hasNextPage: false, endCursor: null } } } },
+        rateLimit: { remaining: 4800, resetAt: "2026-12-14T15:00:00Z", cost: 2 }
+      };
+    }
     if (query.includes("pr0: pullRequest(number:2)")) {
       assert.ok(query.includes("commits(first:100,after:$cursor0)"));
       assert.ok(query.includes("parents(first:2)"));
@@ -965,7 +979,8 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
   assert.equal(snapshot.pullRequests[0].mergeCommit.authoredAt, "2026-12-14T14:10:00Z");
   assert.equal(snapshot.pullRequests[0].mergeCommit.parentShas.length, 2);
-  assert.deepEqual(calls.map(call => call[0]), ["runs"]);
+  assert.deepEqual(calls, []);
+  assert.ok(graphQueries.some(query => query.includes("checkSuites(first:100,after:$cursor0)") && query.includes("workflowRun { databaseId event runAttempt")));
   assert.ok(buildEventCommitsQuery([2]).includes("commits(first:100,after:$cursor0)"));
 });
 
