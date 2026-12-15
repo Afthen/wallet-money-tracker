@@ -21,6 +21,10 @@ function writeOutputs(values, env = process.env) {
   fs.appendFileSync(env.GITHUB_OUTPUT, lines.join("\n") + "\n");
 }
 
+function executionOccurredAt(env) {
+  return env.EXECUTION_OCCURRED_AT || eventOccurredAt(env);
+}
+
 function rawDispatchRequest(env, payload) {
   if (env.GITHUB_EVENT_NAME === "issues") {
     const issue = payload.issue || {};
@@ -97,7 +101,7 @@ function main(env = process.env) {
   const attempt = String(env.GITHUB_RUN_ATTEMPT || "1");
   const executionId = env.EXECUTION_ID || "exec-" + runId + "-" + attempt;
   const eventId = env.EVENT_ID || "evt-" + runId + "-" + attempt;
-  const occurredAt = env.EXECUTION_OCCURRED_AT || eventOccurredAt(env);
+  const occurredAt = executionOccurredAt(env);
   const normalizedEnv = {
     ...env,
     EXECUTION_ID: executionId,
@@ -210,4 +214,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { rawDispatchRequest, leaseReservation, main };
+module.exports = { rawDispatchRequest, leaseReservation, executionOccurredAt, main };
