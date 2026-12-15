@@ -2,11 +2,8 @@ name: Branch lifecycle audit
 on:
   push:
     branches: ['**']
-  # Temporary bridge: keep exact-head PR checks until pull_request_target is active on main.
-  pull_request:
-    types: [opened, synchronize, reopened, edited, closed]
   pull_request_target:
-    types: [opened, synchronize, reopened, edited, closed]
+    types: [opened, synchronize, reopened, edited]
   issues:
     types: [opened, edited, closed, reopened]
   create:
@@ -52,9 +49,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            agent-api-checkpoint-v1-${{ github.run_id }}-
+            agent-api-checkpoint-v2-${{ github.run_id }}-
       - name: Capture read-only repository inventory and local branch comparisons
         id: capture
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -78,6 +75,7 @@ jobs:
             const identity = {
               repositoryFullName: context.repo.owner + '/' + context.repo.repo,
               sourceSha: context.sha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.sha,
               targetBranchSha,
               eventName: context.eventName,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
@@ -167,7 +165,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/agent-api-checkpoint.json
-          key: agent-api-checkpoint-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: agent-api-checkpoint-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save immutable audit evidence cache
         if: steps.capture.outcome == 'success' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
