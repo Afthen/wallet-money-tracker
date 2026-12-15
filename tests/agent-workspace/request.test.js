@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {MARKER,validateFilePath,extractIssueRequestText,parseIssueBody,validateRequest,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
 const base={schemaVersion:1,requestId:"issue-123",taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",commitSha:"a".repeat(40),files:[]};
 
@@ -9,6 +9,18 @@ test("extracts the raw fenced payload independently of JSON validity for stable 
  const body=MARKER+"\n"+f+"json\n"+raw+"\n"+f;
  assert.equal(extractIssueRequestText(body),raw);
  assert.throws(()=>parseIssueBody(body),SyntaxError);
+});
+
+test("metadata-only issue edits are no-ops while corrected request payloads are executable",()=>{
+ const f=String.fromCharCode(96).repeat(3);
+ const requestBody=MARKER+"\\n"+f+"json\\n"+JSON.stringify(base)+"\\n"+f;
+ const metadataEdit=requestBody+"\\n<!-- agent-event:v1 -->\\n{\\\"taskId\\\":\\\"issue-123\\\"}\\n<!-- /agent-event:v1 -->";
+ assert.equal(dispatchPayload(requestBody),JSON.stringify(base));
+ assert.equal(shouldExecuteIssueEdit(requestBody,metadataEdit),false);
+ const corrected=MARKER+"\\n"+f+"json\\n"+JSON.stringify({...base,requestId:"issue-123-retry"})+"\\n"+f;
+ assert.equal(shouldExecuteIssueEdit(requestBody,corrected),true);
+ const malformed=MARKER+"\\n"+f+"json\\n{not valid JSON}\\n"+f;
+ assert.equal(shouldExecuteIssueEdit(malformed,requestBody),true);
 });
 test("parses only marked fenced issue requests",()=>{const f=String.fromCharCode(96).repeat(3),body=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("ordinary issue"));assert.throws(()=>parseIssueBody(MARKER+"\nnot json"));});
 test("accepts the canonical agent provenance marker before the dispatch marker",()=>{const f=String.fromCharCode(96).repeat(3),body="<!-- authored-by:assistant -->\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("untrusted prefix\n"+MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f));});
@@ -94,8 +106,9 @@ test("dispatch parser treats marker-like strings inside request content as opaqu
 });
 
 
+
 const workspaceWorkflow=fs.readFileSync(path.join(__dirname,"../../.github/workflows/agent-workspace.yml"),"utf8");
-test("workspace dispatch accepts a corrected body edit but ignores unrelated issue edits",()=>{
+test("workspace dispatch accepts only owner-authored issue opens and body edits",()=>{
  assert.ok(workspaceWorkflow.includes("types: [opened, edited]"));
  assert.ok(workspaceWorkflow.includes("github.event.action == 'opened'"));
  assert.ok(workspaceWorkflow.includes("github.event.action == 'edited' && github.event.changes.body != null"));
@@ -103,29 +116,25 @@ test("workspace dispatch accepts a corrected body edit but ignores unrelated iss
  assert.ok(workspaceWorkflow.includes("startsWith(github.event.issue.title, '[AGENT WORKSPACE]')"));
 });
 
-test("dispatch executions serialize by issue identity and deduplicate an exact issue revision",()=>{
+test("issue edits compare old and new request payloads and serialize by issue identity",()=>{
  assert.ok(workspaceWorkflow.includes("group: agent-workspace-${{ github.event.issue.id || github.run_id }}"));
- assert.ok(workspaceWorkflow.includes("id: dispatch_key"));
- assert.ok(workspaceWorkflow.includes("extractIssueRequestText"));
- assert.ok(workspaceWorkflow.includes("id: idempotency"));
- assert.ok(workspaceWorkflow.includes("github.event_name == 'issues'"));
- assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' ||"));
- assert.ok(workspaceWorkflow.includes("uses: actions/cache@"));
- assert.ok(workspaceWorkflow.includes("uses: actions/cache/restore@"));
- assert.ok(workspaceWorkflow.includes("uses: actions/cache/save@"));
- assert.ok(workspaceWorkflow.includes("Commit the dispatch idempotency receipt before execution"));
- assert.ok(workspaceWorkflow.includes("steps.save_dispatch.outcome == 'success'"));
- assert.ok(workspaceWorkflow.includes("steps.dispatch_key.outcome"));
- assert.ok(workspaceWorkflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}"));
- assert.ok(workspaceWorkflow.includes("steps.idempotency.outputs.cache-hit != 'true'"));
- assert.ok(workspaceWorkflow.includes("This exact issue revision has already been processed"));
+ assert.ok(workspaceWorkflow.includes("PREVIOUS_ISSUE_BODY: ${{ github.event.changes.body.from }}"));
+ assert.ok(workspaceWorkflow.includes("shouldExecuteIssueEdit"));
+ assert.ok(workspaceWorkflow.includes("steps.dispatch_key.outputs.execute == 'true'"));
  assert.ok(workspaceWorkflow.includes("cancel-in-progress: false"));
+ assert.ok(!workspaceWorkflow.includes("actions/cache/restore@"));
+ assert.ok(!workspaceWorkflow.includes("actions/cache/save@"));
 });
 
-test("cache and dispatch-claim failures prevent task execution",()=>{
- assert.ok(workspaceWorkflow.includes("steps.idempotency.outcome == 'success'"));
- assert.ok(workspaceWorkflow.includes("steps.record_dispatch.outcome == 'success'"));
- assert.ok(workspaceWorkflow.includes("IDEMPOTENCY: ${{ steps.idempotency.outcome }}"));
- assert.ok(workspaceWorkflow.includes("RECORD_DISPATCH: ${{ steps.record_dispatch.outcome }}"));
+test("metadata-only edits skip task and artifact work while manual dispatch remains supported",()=>{
+ assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true'"));
+ assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' || (steps.dispatch_key.outcome == 'success' && steps.dispatch_key.outputs.execute == 'true')"));
+ assert.ok(workspaceWorkflow.includes("DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}"));
 });
 
+test("read-only workflow permissions remain unchanged",()=>{
+ assert.ok(workspaceWorkflow.includes("permissions:\\n  contents: read\\n  issues: read"));
+ assert.ok(!workspaceWorkflow.includes("actions: write"));
+ assert.ok(!workspaceWorkflow.includes("contents: write"));
+ assert.ok(!workspaceWorkflow.includes("issues: write"));
+});
