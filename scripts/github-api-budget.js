@@ -63,7 +63,7 @@ function classifyApiError(error, now = Date.now()) {
   if (status === 429 || retryAfterMs !== null || /secondary rate limit|abuse detection/.test(message)) {
     return { kind: "secondary", status, retryAfterMs, resetAt, remaining };
   }
-  if (/api rate limit exceeded|rate limit exceeded/.test(message) || (status === 403 && remaining === 0)) {
+  if (/api rate limit (?:already )?exceeded|rate limit (?:already )?exceeded/.test(message) || (status === 403 && remaining === 0)) {
     return { kind: "primary", status, retryAfterMs, resetAt, remaining };
   }
   if (status === 408 || (status !== null && status >= 500)) {
