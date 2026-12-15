@@ -13,13 +13,13 @@ test("extracts the raw fenced payload independently of JSON validity for stable 
 
 test("metadata-only issue edits are no-ops while corrected request payloads are executable",()=>{
  const f=String.fromCharCode(96).repeat(3);
- const requestBody=MARKER+"\\n"+f+"json\\n"+JSON.stringify(base)+"\\n"+f;
- const metadataEdit=requestBody+"\\n<!-- agent-event:v1 -->\\n{\\\"taskId\\\":\\\"issue-123\\\"}\\n<!-- /agent-event:v1 -->";
+ const requestBody=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;
+ const metadataEdit=requestBody+"\n<!-- agent-event:v1 -->\n{\\"taskId\\":\\"issue-123\\"}\n<!-- /agent-event:v1 -->";
  assert.equal(dispatchPayload(requestBody),JSON.stringify(base));
  assert.equal(shouldExecuteIssueEdit(requestBody,metadataEdit),false);
- const corrected=MARKER+"\\n"+f+"json\\n"+JSON.stringify({...base,requestId:"issue-123-retry"})+"\\n"+f;
+ const corrected=MARKER+"\n"+f+"json\n"+JSON.stringify({...base,requestId:"issue-123-retry"})+"\n"+f;
  assert.equal(shouldExecuteIssueEdit(requestBody,corrected),true);
- const malformed=MARKER+"\\n"+f+"json\\n{not valid JSON}\\n"+f;
+ const malformed=MARKER+"\n"+f+"json\n{not valid JSON}\n"+f;
  assert.equal(shouldExecuteIssueEdit(malformed,requestBody),true);
 });
 test("parses only marked fenced issue requests",()=>{const f=String.fromCharCode(96).repeat(3),body=MARKER+"\n"+f+"json\n"+JSON.stringify(base)+"\n"+f;assert.deepEqual(parseIssueBody(body),base);assert.throws(()=>parseIssueBody("ordinary issue"));assert.throws(()=>parseIssueBody(MARKER+"\nnot json"));});
@@ -133,7 +133,7 @@ test("metadata-only edits skip task and artifact work while manual dispatch rema
 });
 
 test("read-only workflow permissions remain unchanged",()=>{
- assert.ok(workspaceWorkflow.includes("permissions:\\n  contents: read\\n  issues: read"));
+ assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
  assert.ok(!workspaceWorkflow.includes("actions: write"));
  assert.ok(!workspaceWorkflow.includes("contents: write"));
  assert.ok(!workspaceWorkflow.includes("issues: write"));
