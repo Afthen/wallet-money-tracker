@@ -667,11 +667,11 @@ test("tracked PR selection includes assistant-authored merged PRs", () => {
 test("captures exact workflow run attempts when task evidence declares runAttempt", async () => {
   const issue = { number: 1, body: taskBody(2) };
   const rest = { actions: {
-    getWorkflowRun: async ({ run_id }) => ({ data: {
-      id: run_id, name: "Regression tests", event: "pull_request", head_sha: HEAD,
+    listWorkflowRunsForRepo: async () => ({ data: { workflow_runs: [{
+      id: RUN_ID, name: "Regression tests", event: "pull_request", head_sha: HEAD,
       status: "completed", conclusion: "failure", created_at: "2026-12-14T14:30:00Z",
       updated_at: "2026-12-14T14:35:00Z", run_attempt: 3, workflow_id: 9, pull_requests: [{ number: 2 }]
-    } }),
+    }] } }),
     getWorkflowRunAttempt: async ({ run_id, attempt_number }) => ({ data: {
       id: run_id, run_attempt: attempt_number, name: "Regression tests", event: "pull_request",
       head_sha: HEAD, status: "completed", conclusion: "success",
@@ -750,7 +750,7 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   const rest = {
     pulls: { listCommits: async args => { calls.push(["commits", args]); return { data: [commit] }; } },
     repos: { getCommit: async args => { calls.push(["merge", args]); return { data: mergeCommit }; } },
-    actions: { getWorkflowRun: async args => { calls.push(["run", args]); return { data: run }; } }
+    actions: { listWorkflowRunsForRepo: async args => { calls.push(["runs", args]); return { data: { workflow_runs: [run] } }; } }
   };
   const snapshot = await captureRepositorySnapshot({ graphql, rest, owner: "owner", repo: "repo" });
   assert.equal(snapshot.issues[0].createdAt, issue.createdAt);
@@ -764,7 +764,32 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.equal(snapshot.workflowRuns[0].id, RUN_ID);
   assert.equal(snapshot.workflowRuns[0].headSha, HEAD);
   assert.equal(snapshot.workflowRuns[0].pullRequests[0], 2);
-  assert.deepEqual(calls.map(call => call[0]), ["commits", "merge", "run"]);
+  assert.deepEqual(calls.map(call => call[0]), ["commits", "merge", "runs"]);
+});
+
+test("batches referenced workflow runs through paginated repository inventories", async () => {
+  const checks = Array.from({ length: 101 }, (_, index) => ({
+    name: "Regression tests", headSha: HEAD, conclusion: "success", runId: index + 1
+  }));
+  const issue = {
+    number: 1,
+    body: "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify({ integration: { checks } }) + "\n```\n<!-- /agent-task:v1 -->"
+  };
+  const calls = [];
+  const rest = { actions: {
+    listWorkflowRunsForRepo: async ({ page }) => {
+      calls.push(page);
+      const start = (page - 1) * 100 + 1;
+      const end = Math.min(page * 100, 101);
+      return { data: { workflow_runs: Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => ({
+        id: start + index, name: "Regression tests", event: "pull_request", head_sha: HEAD,
+        status: "completed", conclusion: "success", run_attempt: 1
+      })) } };
+    }
+  } };
+  const runs = await captureWorkflowRuns(rest, "owner", "repo", [issue]);
+  assert.equal(runs.length, 101);
+  assert.deepEqual(calls, [1, 2]);
 });
 
 test("paginates PR commit inventories instead of silently truncating at 100", async () => {
