@@ -28,7 +28,7 @@ function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
       aheadBy,
       behindBy,
       changedPathCount: changedFiles.length,
-      sensitivePathWarning: changedFiles.some(file => /plaintext|historical.*export|export.*historical/i.test(file))
+      sensitivePathWarning: changedFiles.some(file => { const normalized = file.toLowerCase(); return normalized.includes("plaintext") || (normalized.includes("historical") && normalized.includes("export")); })
     };
   } catch {
     return { status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false };
@@ -75,6 +75,14 @@ function buildBranchLifecycleReport(snapshot) {
       continue;
     }
     if (typeof branchName !== "string" || !branchName) continue;
+    if (branchName === "plan-only") {
+      const hasWriteSet = Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0;
+      const hasSharedResources = Array.isArray(metadata.sharedResources) && metadata.sharedResources.length > 0;
+      if (issue.state !== "closed" && (metadata.readiness !== "queued" || hasWriteSet || hasSharedResources || metadata.integration)) {
+        errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set, shared resources, or integration record");
+      }
+      continue;
+    }
     if (branchName === defaultBranch) {
       if (issue.state !== "closed" && ["active", "ready"].includes(metadata.readiness)) {
         errors.push("issue #" + issue.number + ": active or ready task cannot own the default branch");
@@ -84,7 +92,7 @@ function buildBranchLifecycleReport(snapshot) {
     if (issue.state === "closed") {
       if (!historicalIssuesByBranch.has(branchName)) historicalIssuesByBranch.set(branchName, []);
       historicalIssuesByBranch.get(branchName).push(issue.number);
-    } else {
+    } else if (["active", "ready", "blocked"].includes(metadata.readiness)) {
       if (!ownersByBranch.has(branchName)) ownersByBranch.set(branchName, []);
       ownersByBranch.get(branchName).push(issue.number);
     }

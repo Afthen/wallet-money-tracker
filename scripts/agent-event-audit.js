@@ -1,0 +1,372 @@
+"use strict";
+
+const fs = require("node:fs");
+const {
+  parseEventMetadata,
+  validateEventMetadata,
+  validateUtcTimestamp
+} = require("./agent-event-metadata");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, parseKnownTrailers, isDecimalInteger } = require("./structured-text");
+
+const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
+const EVENT_START = "<!-- agent-event:v1 -->";
+const EVENT_END = "<!-- /agent-event:v1 -->";
+const EFFECTIVE_PR_NUMBER = 380;
+const TRAILER_EFFECTIVE_PR_NUMBER = 400;
+const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
+const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
+
+function extractTopLevelEventBlock(body) {
+  // Dispatch payloads can contain literal marker strings. Their authoritative
+  // event block is appended last by the controller, so select that final pair.
+  if (body.includes("<!-- agent-workspace:dispatch:v1 -->")) {
+    const start = body.lastIndexOf(EVENT_START);
+    const end = body.lastIndexOf(EVENT_END);
+    if (start < 0 && end < 0) return null;
+    if (start < 0 || end < start) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
+    return body.slice(start, end + EVENT_END.length);
+  }
+  try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
+  catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
+}
+
+function isAssistantAuthored(record) {
+  const body = typeof record.body === "string" ? record.body : "";
+  if (body.includes(AUTHORED_MARKER)) return true;
+  try { return extractTopLevelEventBlock(body) !== null; }
+  catch { return true; }
+}
+
+function parseCommitTrailers(message) {
+  return parseKnownTrailers(message, KNOWN_COMMIT_TRAILERS);
+}
+
+function registerEventId(metadata, source, seenEventIds, errors) {
+  const prior = seenEventIds.get(metadata.eventId);
+  if (prior) errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior);
+  else seenEventIds.set(metadata.eventId, source);
+}
+
+function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required) {
+  const body = typeof record.body === "string" ? record.body : "";
+  let eventBlock;
+  try {
+    eventBlock = extractTopLevelEventBlock(body);
+  } catch (error) {
+    errors.push(source + " has invalid event metadata: " + error.message);
+    return null;
+  }
+  if (eventBlock === null) {
+    if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 block");
+    return null;
+  }
+  let metadata;
+  try {
+    metadata = parseEventMetadata(eventBlock);
+  } catch (error) {
+    errors.push(source + " has invalid event metadata: " + error.message);
+    return null;
+  }
+  if (!Object.hasOwn(metadata, "runId")) errors.push(source + " event metadata must include runId (null when not applicable)");
+  if (!record.createdAt) errors.push(source + " is missing its source-native createdAt timestamp");
+  else {
+    try {
+      validateUtcTimestamp(record.createdAt, source + " createdAt");
+      if (Date.parse(metadata.occurredAt) !== Date.parse(record.createdAt)) {
+        errors.push(source + " occurredAt does not match its source-native createdAt timestamp");
+      }
+    } catch (error) {
+      errors.push(source + " has an invalid source-native timestamp: " + error.message);
+    }
+  }
+  if (metadata.recordedAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
+    errors.push(source + " recordedAt precedes occurredAt");
+  }
+  registerEventId(metadata, source, seenEventIds, errors);
+  return metadata;
+}
+
+function validateCommitMetadata(commit, source, seenEventIds, errors, required) {
+  if (!commit || commit.unavailable) {
+    if (required) errors.push(source + " is missing its source-native merge commit record");
+    return null;
+  }
+  const parsed = parseCommitTrailers(commit.message);
+  if (parsed.values["Agent-Id"] !== undefined) errors.push(source + " contains a forbidden Agent-Id trailer");
+  if (parsed.duplicates.length) errors.push(source + " contains duplicate commit trailers: " + parsed.duplicates.join(", "));
+  if (!parsed.hasAny) {
+    if (required) errors.push(source + " is missing required task/execution/event commit trailers");
+    return null;
+  }
+  const missing = REQUIRED_COMMIT_TRAILERS.filter(name => !parsed.values[name]);
+  if (missing.length) {
+    errors.push(source + " has incomplete commit trailers; missing " + missing.join(", "));
+    return null;
+  }
+  const values = parsed.values;
+  const metadata = {
+    taskId: values["Task-Id"],
+    executionId: values["Execution-Id"],
+    eventId: values["Event-Id"],
+    occurredAt: values["Occurred-At"],
+    runId: values["Run-Id"] || null
+  };
+  if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
+  try {
+    validateEventMetadata(metadata);
+  } catch (error) {
+    errors.push(source + " has invalid commit event metadata: " + error.message);
+    return null;
+  }
+  if (!commit.committedAt) errors.push(source + " is missing its source-native committer timestamp");
+  else {
+    try {
+      validateUtcTimestamp(commit.committedAt, source + " committedAt");
+      if (Date.parse(metadata.occurredAt) > Date.parse(commit.committedAt)) {
+        errors.push(source + " trailer Occurred-At is later than the source-native commit timestamp");
+      }
+      if (metadata.recordedAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
+        errors.push(source + " trailer Recorded-At precedes Occurred-At");
+      }
+      if (metadata.recordedAt && Date.parse(metadata.recordedAt) > Date.parse(commit.committedAt)) {
+        errors.push(source + " trailer Recorded-At is later than the source-native commit timestamp");
+      }
+    } catch (error) {
+      errors.push(source + " has an invalid source-native commit timestamp: " + error.message);
+    }
+  }
+  registerEventId(metadata, source, seenEventIds, errors);
+  return metadata;
+}
+
+function validateWorkflowEvidence(snapshot, errors) {
+  const runs = new Map();
+  for (const run of Array.isArray(snapshot.workflowRuns) ? snapshot.workflowRuns : []) {
+    if (!run || !Number.isInteger(run.id) || run.id < 1) {
+      errors.push("workflow snapshot contains an invalid run ID");
+      continue;
+    }
+    if (runs.has(run.id)) errors.push("workflow snapshot duplicates run ID " + run.id);
+    else runs.set(run.id, run);
+    if (run.unavailable && !run.legacy) errors.push("workflow run #" + run.id + " could not be fetched: " + (run.error || "unknown error"));
+  }
+  const pullRequests = new Map((snapshot.pullRequests || []).map(pr => [pr.number, pr]));
+  let checked = 0;
+  for (const issue of snapshot.issues || []) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    let taskBlock;
+    try { taskBlock = extractTopLevelMarkedBlock(body, "<!-- agent-task:v1 -->", "<!-- /agent-task:v1 -->"); }
+    catch { continue; }
+    if (taskBlock === null) continue;
+    const markedContent = extractMarkedContent(taskBlock, "<!-- agent-task:v1 -->", "<!-- /agent-task:v1 -->");
+    if (markedContent === null) continue;
+    const fenced = extractFencedCode(markedContent, "json");
+    if (!fenced.ok) continue;
+    let task;
+    try { task = JSON.parse(fenced.content); } catch { continue; }
+    const integration = task && task.integration;
+    if (!integration || !Array.isArray(integration.checks)) continue;
+    const pr = pullRequests.get(integration.pullRequest);
+    for (const check of integration.checks) {
+      checked += 1;
+      if (!check || !Number.isInteger(check.runId) || check.runId < 1) {
+        errors.push("issue #" + issue.number + " has check evidence without a valid external runId");
+        continue;
+      }
+      const run = runs.get(check.runId);
+      if (!run || (run.unavailable && !run.legacy)) {
+        errors.push("issue #" + issue.number + " check " + String(check.name) + " references missing workflow run #" + check.runId);
+        continue;
+      }
+      if (run.legacy) continue;
+      if (check.runAttempt !== undefined && (!Number.isInteger(check.runAttempt) || check.runAttempt < 1)) {
+        errors.push("issue #" + issue.number + " check " + check.name + " has an invalid runAttempt");
+        continue;
+      }
+      const attempt = check.runAttempt === undefined ? run : (run.attempts || []).find(item => item.runAttempt === check.runAttempt);
+      if (!attempt) {
+        errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " is missing exact attempt #" + check.runAttempt);
+        continue;
+      }
+      if (attempt.headSha !== check.headSha) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different head SHA");
+      const expectedConclusion = check.conclusion === "pending" ? null : check.conclusion;
+      if (attempt.conclusion !== expectedConclusion) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different conclusion");
+      if (check.workflowName && attempt.name !== check.workflowName) errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " has a different workflow name");
+      if (check.conclusion === "pending") {
+        if (attempt.status === "completed") errors.push("issue #" + issue.number + " marks completed workflow run #" + check.runId + " as pending");
+      } else if (attempt.status !== "completed") {
+        errors.push("issue #" + issue.number + " records non-pending workflow run #" + check.runId + " before completion");
+      }
+      if (!attempt.createdAt) errors.push("workflow run #" + check.runId + " is missing its source-native createdAt timestamp");
+      else {
+        try {
+          validateUtcTimestamp(attempt.createdAt, "workflow run createdAt");
+          if (pr && pr.createdAt && Date.parse(attempt.createdAt) < Date.parse(pr.createdAt)) {
+            errors.push("workflow run #" + check.runId + " predates its associated PR #" + pr.number);
+          }
+        } catch (error) {
+          errors.push("workflow run #" + check.runId + " has an invalid timestamp: " + error.message);
+        }
+      }
+      if (pr && Array.isArray(attempt.pullRequests) && attempt.pullRequests.length && !attempt.pullRequests.includes(pr.number)) {
+        errors.push("issue #" + issue.number + " check " + check.name + " run #" + check.runId + " is not linked to PR #" + pr.number);
+      }
+    }
+  }
+  return { checked, runs: runs.size, runMap: runs };
+}
+
+function validateAgentEventSnapshot(snapshot) {
+  const errors = [];
+  if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.issues) || !Array.isArray(snapshot.pullRequests)) {
+    return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete"] };
+  }
+  const activation = snapshot.pullRequests.find(pr => pr.number === EFFECTIVE_PR_NUMBER);
+  if (!activation || !activation.mergedAt || !activation.mergeCommitSha || !activation.mergeCommit || activation.mergeCommit.unavailable || activation.mergeCommit.sha !== activation.mergeCommitSha) {
+    errors.push("M-11 activation PR #" + EFFECTIVE_PR_NUMBER + " is missing its mergedAt or mergeCommitSha source record");
+    return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors };
+  }
+  let effectiveAt;
+  try {
+    validateUtcTimestamp(activation.mergedAt, "M-11 activation mergedAt");
+    effectiveAt = activation.mergedAt;
+    validateUtcTimestamp(activation.mergeCommit.committedAt, "M-11 activation merge commit timestamp");
+    if (Date.parse(activation.mergeCommit.committedAt) > Date.parse(effectiveAt)) errors.push("M-11 activation merge commit timestamp is later than the source-native PR mergedAt");
+  } catch (error) { errors.push(error.message); return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors }; }
+
+  const trailerActivation = snapshot.pullRequests.find(pr => pr.number === TRAILER_EFFECTIVE_PR_NUMBER);
+  let trailerEffectiveAt = null;
+  if (trailerActivation && trailerActivation.mergedAt) {
+    try { validateUtcTimestamp(trailerActivation.mergedAt, "M-11 commit-trailer activation mergedAt"); trailerEffectiveAt = trailerActivation.mergedAt; }
+    catch (error) { errors.push(error.message); }
+  }
+
+  const seenEventIds = new Map();
+  const eventRecords = [];
+  let issuesChecked = 0, pullRequestsChecked = 0, commitsChecked = 0;
+  for (const issue of snapshot.issues) {
+    const authored = isAssistantAuthored(issue);
+    const createdAfterActivation = typeof issue.createdAt === "string" && Date.parse(issue.createdAt) > Date.parse(effectiveAt);
+    if (!authored && !issue.body?.includes(EVENT_START) && !issue.body?.includes(EVENT_END)) continue;
+    const metadata = validateEventBody(issue, "issue #" + issue.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
+    if (metadata) { issuesChecked += 1; eventRecords.push({ source: "issue #" + issue.number, record: issue, metadata }); }
+  }
+
+  for (const pr of snapshot.pullRequests) {
+    const authored = isAssistantAuthored(pr);
+    const createdAfterActivation = typeof pr.createdAt === "string" && Date.parse(pr.createdAt) > Date.parse(effectiveAt);
+    if (!authored && !pr.body?.includes(EVENT_START) && !pr.body?.includes(EVENT_END)) continue;
+    const eventMetadata = validateEventBody(pr, "PR #" + pr.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
+    if (eventMetadata) { pullRequestsChecked += 1; eventRecords.push({ source: "PR #" + pr.number, record: pr, metadata: eventMetadata }); }
+
+    const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
+    const mergedAfterTrailerActivation = authored && typeof pr.mergedAt === "string" && trailerEffectiveAt !== null && Date.parse(pr.mergedAt) > Date.parse(trailerEffectiveAt);
+    const auditRelevant = authored && (pr.eventTracked === true || createdAfterActivation || mergedAfterActivation);
+    const commits = Array.isArray(pr.commits) ? pr.commits : [];
+    if (auditRelevant && commits.length === 0) errors.push("assistant-authored PR #" + pr.number + " has no source-native commit inventory");
+    if (auditRelevant && commits.length && pr.headSha && !commits.some(commit => commit.sha === pr.headSha)) {
+      errors.push("assistant-authored PR #" + pr.number + " commit inventory omits its head SHA");
+    }
+    for (const commit of commits) {
+      if (!commit || !commit.sha) {
+        errors.push("PR #" + pr.number + " contains a commit without a source SHA");
+        continue;
+      }
+      const committedAfterActivation = typeof commit.committedAt === "string" && Date.parse(commit.committedAt) > Date.parse(effectiveAt);
+      if (!auditRelevant || !committedAfterActivation) continue;
+      commitsChecked += 1;
+      try { validateUtcTimestamp(commit.committedAt, "PR #" + pr.number + " commit committedAt"); }
+      catch (error) { errors.push("PR #" + pr.number + " commit " + commit.sha + " has an invalid timestamp: " + error.message); continue; }
+      if (parseCommitTrailers(commit.message).values["Agent-Id"] !== undefined) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
+      const parsed = parseCommitTrailers(commit.message);
+      if (parsed.hasAny) {
+        const metadata = validateCommitMetadata(commit, "PR #" + pr.number + " commit " + commit.sha, seenEventIds, errors, false);
+        if (metadata) {
+          eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata });
+          if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " commit " + commit.sha + " event Occurred-At predates M-11 activation");
+        }
+      }
+    }
+
+    const requiresMergeTrailers = authored && ((pr.number === TRAILER_EFFECTIVE_PR_NUMBER && typeof pr.mergedAt === "string") || mergedAfterTrailerActivation);
+    if (requiresMergeTrailers) {
+      if (!pr.mergeCommitSha || !pr.mergeCommit) {
+        errors.push("assistant-authored PR #" + pr.number + " merged after M-11 activation without a retrievable merge commit");
+      } else {
+        if (pr.mergeCommit.sha !== pr.mergeCommitSha) errors.push("PR #" + pr.number + " merge commit SHA does not match its source-native PR mergeCommitSha");
+        const metadata = validateCommitMetadata(pr.mergeCommit, "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, seenEventIds, errors, true);
+        if (metadata) {
+          eventRecords.push({ source: "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, record: pr.mergeCommit, metadata });
+          if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " merge commit event Occurred-At predates M-11 activation");
+        }
+        if (pr.mergeCommit.committedAt && Date.parse(pr.mergeCommit.committedAt) < Date.parse(effectiveAt)) {
+          errors.push("PR #" + pr.number + " merge commit predates the M-11 activation boundary");
+        }
+        if (pr.mergeCommit.committedAt && Date.parse(pr.mergedAt) < Date.parse(pr.mergeCommit.committedAt)) {
+          errors.push("PR #" + pr.number + " mergedAt precedes its merge commit timestamp");
+        }
+      }
+    }
+  }
+
+  const workflow = validateWorkflowEvidence(snapshot, errors);
+  for (const event of eventRecords) {
+    const runId = event.metadata.runId;
+    if (runId === null) continue;
+    if (typeof runId !== "string" || !isDecimalInteger(runId)) {
+      errors.push(event.source + " has a non-numeric external runId");
+      continue;
+    }
+    const run = workflow.runMap.get(Number(runId));
+    if (!run || (run.unavailable && !run.legacy)) {
+      errors.push(event.source + " references missing workflow run #" + runId);
+      continue;
+    }
+    if (run.legacy) continue;
+    if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
+    if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
+    if (event.record && event.record.number && run.pullRequests && run.pullRequests.length && event.source.startsWith("PR #") && !run.pullRequests.includes(event.record.number)) {
+      errors.push(event.source + " runId does not link back to its pull request");
+    }
+  }
+  return {
+    ok: errors.length === 0,
+    effectiveAt,
+    issuesChecked,
+    pullRequestsChecked,
+    commitsChecked,
+    workflowChecksChecked: workflow.checked,
+    workflowRunsChecked: workflow.runs,
+    eventRunIdsChecked: eventRecords.filter(event => event.metadata.runId !== null).length,
+    errors
+  };
+}
+
+function main() {
+  const file = process.argv[2];
+  if (!file) {
+    process.stderr.write("usage: node scripts/agent-event-audit.js <event-snapshot.json>\n");
+    process.exitCode = 2;
+    return;
+  }
+  let snapshot;
+  try { snapshot = JSON.parse(fs.readFileSync(file, "utf8")); }
+  catch (error) {
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read event snapshot: " + error.message] }) + "\n");
+    process.exitCode = 2;
+    return;
+  }
+  const result = validateAgentEventSnapshot(snapshot);
+  process.stdout.write(JSON.stringify(result) + "\n");
+  if (!result.ok) process.exitCode = 1;
+}
+
+if (require.main === module) main();
+module.exports = {
+  EFFECTIVE_PR_NUMBER,
+  parseCommitTrailers,
+  validateEventBody,
+  validateCommitMetadata,
+  validateWorkflowEvidence,
+  validateAgentEventSnapshot
+};

@@ -19,6 +19,9 @@ test("fails closed when task metadata parsing fails",()=>{const s=fixture();s.is
 test("queued and blocked tasks using main as a base checkpoint do not claim the default branch",()=>{for(const readiness of ["queued","blocked"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true,readiness);assert.deepEqual(r.errors,[]);}});
 test("active and ready tasks cannot claim the default branch instead of an isolated feature branch",()=>{for(const readiness of ["active","ready"]){const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"main"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false,readiness);assert.ok(r.errors.some(x=>x.includes("active or ready task cannot own the default branch")));}});
 test("branch lifecycle workflow propagates reporter failure through tee",()=>{const workflow=fs.readFileSync(path.join(__dirname,"..",".github","workflows","branch-lifecycle-audit.yml"),"utf8");assert.match(workflow,/run: set -o pipefail; node scripts\/branch-lifecycle-report\.js .*\| tee \/tmp\/branch-lifecycle-report\.json/);});
+test("multiple queued plan-only tasks do not claim a shared branch",()=>{const s=fixture();for(const number of [8,9])s.issues.push({number,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:number,readiness:"queued",writeSet:[],integration:undefined,checkpoint:{...s.issues[0].taskMetadata.checkpoint,branch:"plan-only"}}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);});
+test("plan-only is rejected when a task is active or has reserved writes/shared resources",()=>{const s=fixture();s.issues[0].taskMetadata.checkpoint.branch="plan-only";s.issues[0].taskMetadata.readiness="active";s.issues[0].taskMetadata.writeSet=["src/app.js"];const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.ok(r.errors.some(x=>x.includes("plan-only checkpoint is only valid")));const shared=fixture();shared.issues[0].taskMetadata.checkpoint.branch="plan-only";shared.issues[0].taskMetadata.readiness="queued";shared.issues[0].taskMetadata.writeSet=[];shared.issues[0].taskMetadata.sharedResources=["lease-registry"];const sharedResult=buildBranchLifecycleReport(shared);assert.equal(sharedResult.ok,false);assert.ok(sharedResult.errors.some(x=>x.includes("shared resources")));});
+test("queued child tasks do not compete with active branch ownership",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8,readiness:"queued"}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,true);assert.deepEqual(r.errors,[]);assert.deepEqual(r.branches.find(x=>x.name==="feature/task-owned").issueNumbers,[7]);});
 test("fails closed when multiple tasks claim the same branch",()=>{const s=fixture();s.issues.push({number:8,state:"open",taskMetadata:{...s.issues[0].taskMetadata,issue:8}});const r=buildBranchLifecycleReport(s);assert.equal(r.ok,false);assert.deepEqual(r.cleanupCandidates,[]);assert.ok(r.errors.some(x=>x.includes("multiple task issues own branch")));});
 
 test("filters PR-number and nonexistent references against real issue numbers",()=>{const s=fixture();s.validIssueNumbers=[7,100,102];s.pullRequests[3].linkedIssueNumbers=[4,999,102];const r=buildBranchLifecycleReport(s);const b=r.branches.find(x=>x.name==="feature/active");assert.deepEqual(b.issueNumbers,[102]);assert.equal(b.traceabilityGap,false);});
@@ -84,10 +87,16 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- for(const workflow of [regression,graph,branches]) {
+ for(const workflow of [branches]) {
   assert.ok(workflow.includes("refs/pull/{0}/merge"));
   assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
  }
+ for(const workflow of [regression,graph]) {
+  assert.match(workflow, /ref:.*github\.sha/);
+  assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
+  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
+ }
+
  for(const [workflow,checkoutRef] of [
   [ui,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
   [regression,"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"],
@@ -164,7 +173,21 @@ function pull(number, body = "", state = "OPEN") {
     baseRefOid: sha("a"),
     mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
     mergeable: "MERGEABLE",
-    reviewDecision: null
+    reviewDecision: null,
+    closingIssuesReferences: connection([])
+  };
+}
+
+function eventCommitPage(number = 205) {
+  return {
+    repository: {
+      pr0: {
+        number,
+        commits: connection([]),
+        mergeCommit: null
+      }
+    },
+    rateLimit: { remaining: 4700, resetAt: "2026-12-13T09:00:00Z", cost: 4 }
   };
 }
 
@@ -208,17 +231,19 @@ test("paginates the pull-request connection independently", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1, taskBody(205))], [pull(205)], false, "issues-end", true, "pulls-page-1"),
     repositoryPage([], [pull(201, "", "MERGED")], false, "issues-end", false, "pulls-page-2"),
-    detailPage()
+    detailPage(),
+    eventCommitPage()
   ]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   assert.deepEqual(snapshot.pullRequests.map(item => item.number), [201, 205]);
-  assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.length, 4);
 });
 
 test("tracks task-bearing PR nodes even without an issue-level integration pointer", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1)], [pull(205, taskBody(205))], false, "issues-end", false, "pulls-end"),
-    detailPage()
+    detailPage(),
+    eventCommitPage()
   ]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildTaskGraphSnapshot(snapshot);
@@ -244,7 +269,7 @@ test("captures paginated issues and PRs with bounded detail for tracked open can
     false,
     "pulls-page-1"
   );
-  const fake = fakeGraphql([first, second, detailPage()]);
+  const fake = fakeGraphql([first, second, detailPage(), eventCommitPage()]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
 
   assert.equal(snapshot.defaultBranch, "main");
@@ -256,11 +281,12 @@ test("captures paginated issues and PRs with bounded detail for tracked open can
   assert.equal(snapshot.pullRequests[0].changedPathsComplete, true);
   assert.equal(snapshot.pullRequests[0].unresolvedThreads, 1);
   assert.equal(snapshot.pullRequests[0].reviewDecision, "none");
-  assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.length, 4);
   assert.ok(fake.calls.every(call => call.query.includes("rateLimit")));
   assert.ok(fake.calls[0].query.includes("issues(first:100"));
   assert.ok(fake.calls[0].query.includes("pullRequests(first:100"));
   assert.ok(fake.calls[2].query.includes("pr0: pullRequest(number:205)"));
+  assert.ok(fake.calls[3].query.includes("commits(first:100"));
   assert.ok(snapshot.rateLimit.remaining <= 4800);
 });
 
@@ -274,7 +300,8 @@ test("task graph mapping preserves closed PR merge evidence and tracked changed 
       false,
       "pulls-end"
     ),
-    detailPage()
+    detailPage(),
+    eventCommitPage()
   ]);
   const captured = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildTaskGraphSnapshot(captured, sha("c"));
@@ -290,16 +317,19 @@ test("task graph mapping preserves closed PR merge evidence and tracked changed 
 
 test("branch lifecycle mapping retains task metadata, real issue links, and superseder references", async () => {
   const prBody = "Closes #1 and #2\nSuperseded by #201";
+  const linkedPr = pull(205, prBody);
+  linkedPr.closingIssuesReferences = connection([{ number: 1 }, { number: 2 }]);
   const fake = fakeGraphql([
     repositoryPage(
       [issue(1, taskBody(205)), issue(2)],
-      [pull(205, prBody)],
+      [linkedPr],
       false,
       "issues-end",
       false,
       "pulls-end"
     ),
-    detailPage()
+    detailPage(),
+      eventCommitPage()
   ]);
   const captured = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   const mapped = buildBranchLifecycleSnapshot(captured, {
@@ -309,9 +339,52 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
   assert.deepEqual(mapped.validIssueNumbers, [1, 2]);
   assert.equal(mapped.issues.length, 1);
   assert.equal(mapped.issues[0].taskMetadata.integration.pullRequest, 205);
+  assert.deepEqual(mapped.pullRequests[0].closingIssueNumbers, [1, 2]);
   assert.deepEqual(mapped.pullRequests[0].linkedIssueNumbers, [1, 2]);
   assert.deepEqual(mapped.pullRequests[0].supersededByPrNumbers, [201]);
   assert.equal(mapped.repositoryFullName, "Afthen/wallet-money-tracker");
+});
+
+test("fails closed when GitHub closing-issue relationship data is incomplete", async () => {
+  const missing = pull(205);
+  delete missing.closingIssuesReferences;
+  const missingSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [missing], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: missingSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("closing-issue relationship data was incomplete")
+  );
+
+  const paginated = pull(205);
+  paginated.closingIssuesReferences = connection([{ number: 1 }], true, "closing-page-2");
+  const paginatedSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [paginated], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: paginatedSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("closing-issue relationships exceed the bounded page")
+  );
+
+  const dangling = pull(205);
+  dangling.closingIssuesReferences = connection([{ number: 999 }]);
+  const danglingSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [dangling], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: danglingSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("outside the complete repository issue snapshot")
+  );
+
+  const duplicate = pull(205);
+  duplicate.closingIssuesReferences = connection([{ number: 1 }, { number: 1 }]);
+  const duplicateSnapshot = fakeGraphql([
+    repositoryPage([issue(1, taskBody(205))], [duplicate], false, "issues-end", false, "pulls-end")
+  ]);
+  await assert.rejects(
+    captureRepositorySnapshot({ graphql: duplicateSnapshot.graphql, owner: "Afthen", repo: "wallet-money-tracker" }),
+    error => error.message.includes("invalid or duplicate issue numbers")
+  );
 });
 
 test("fails closed when a tracked PR changed-file connection is incomplete", async () => {
@@ -350,6 +423,7 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
   assert.ok(REPOSITORY_QUERY.includes("issues(first:100"));
   assert.ok(REPOSITORY_QUERY.includes("pullRequests(first:100"));
   assert.ok(REPOSITORY_QUERY.includes("states:[OPEN,CLOSED,MERGED]"));
+  assert.ok(REPOSITORY_QUERY.includes("closingIssuesReferences(first:100)"));
   assert.ok(REPOSITORY_QUERY.includes("rateLimit { remaining resetAt cost }"));
   assert.equal(REPOSITORY_QUERY.includes("github.rest"), false);
 });

@@ -1,18 +1,24 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
+const { validateAgentEventSnapshot } = require("./agent-event-audit");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isHexSha, splitLines } = require("./structured-text");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
-  const start = body.indexOf(START), end = body.indexOf(END);
-  if (start < 0 && end < 0) return null;
-  if (start < 0 || end < 0 || end < start || body.indexOf(START, start + START.length) >= 0 || body.indexOf(END, end + END.length) >= 0) throw new Error("issue #" + issue.number + ": task metadata markers are incomplete or duplicated");
-  const block = body.slice(start + START.length, end), fence = String.fromCharCode(96).repeat(3);
-  const match = block.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
-  if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
-  try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
+  let block;
+  try { block = extractTopLevelMarkedBlock(body, START, END); }
+  catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
+  if (block === null) return null;
+  const markedContent = extractMarkedContent(block, START, END);
+  if (markedContent === null) throw new Error("issue #" + issue.number + ": task metadata markers are malformed");
+  const fenced = extractFencedCode(markedContent, "json");
+  if (!fenced.ok) throw new Error("issue #" + issue.number + ": metadata must contain exactly one closed fenced JSON block (" + fenced.reason + ")");
+  try { return JSON.parse(fenced.content); }
+  catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
 }
+
 function safeWritePath(value) {
   if (typeof value !== "string" || !value || value.includes(String.fromCharCode(92)) || value.startsWith("/")) return false;
   const path = value.endsWith("/") ? value.slice(0, -1) : value;
@@ -37,7 +43,6 @@ function validateIntegrationQueue(nodes, context) {
   const seenPullRequests = new Set();
   const requiredStatuses = new Set(policy.statuses || []);
   const requiredGateStates = new Set(policy.mergeGateStates || []);
-  const shaPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   for (const [number, node] of nodes) {
     const integration = node.metadata.integration;
     if (integration === undefined) continue;
@@ -50,8 +55,8 @@ function validateIntegrationQueue(nodes, context) {
     for (const field of required) if (!(field in integration)) errors.push(prefix + "is missing " + field);
     if (!Number.isInteger(integration.pullRequest) || integration.pullRequest < 1) errors.push(prefix + "pullRequest must be a positive integer");
     if (typeof integration.targetBranch !== "string" || integration.targetBranch !== policy.targetBranch) errors.push(prefix + "targetBranch must equal " + policy.targetBranch);
-    if (typeof integration.baseSha !== "string" || !shaPattern.test(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
-    if (typeof integration.headSha !== "string" || !shaPattern.test(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
+    if (typeof integration.baseSha !== "string" || !isHexSha(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
+    if (typeof integration.headSha !== "string" || !isHexSha(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
     if (!requiredStatuses.has(integration.status)) errors.push(prefix + "has an invalid status");
     if (typeof integration.eligible !== "boolean") errors.push(prefix + "eligible must be boolean");
     if (!Array.isArray(integration.blockers) || integration.blockers.some(value => typeof value !== "string" || !value.trim())) errors.push(prefix + "blockers must be an array of non-empty strings");
@@ -60,7 +65,7 @@ function validateIntegrationQueue(nodes, context) {
     if (!Array.isArray(integration.checks)) errors.push(prefix + "checks must be an array");
     else for (const check of integration.checks) {
       if (!check || typeof check !== "object" || typeof check.name !== "string" || !check.name.trim() ||
-          typeof check.headSha !== "string" || !shaPattern.test(check.headSha) ||
+          typeof check.headSha !== "string" || !isHexSha(check.headSha) ||
           !["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "pending"].includes(check.conclusion) ||
           !Number.isInteger(check.runId) || check.runId < 1) errors.push(prefix + "contains malformed check evidence");
     }
@@ -131,7 +136,7 @@ function validateIntegrationQueue(nodes, context) {
     }
   }
   for (const [number, node] of nodes) {
-    if (node.issue.state === "closed" || node.metadata.integration || node.issue.isPullRequest === true) continue;
+    if (node.issue.state === "closed" || node.metadata.integration || node.issue.isPullRequest === true || !RESERVING_STATES.has(node.metadata.readiness)) continue;
     const branch = node.metadata.checkpoint && node.metadata.checkpoint.branch;
     if (typeof branch !== "string") continue;
     const matching = [...pullRequests.values()].find(pr => pr.state === "open" && pr.baseRef === policy.targetBranch && pr.headRef === branch);
@@ -165,6 +170,7 @@ function validateTaskGraph(issues, integrationContext = null) {
     if (!["ready", "active", "queued", "blocked"].includes(metadata.readiness)) errors.push("issue #" + issue.number + ": invalid readiness state");
     if (metadata.readiness === "blocked" && (!Array.isArray(metadata.blockers) || metadata.blockers.length === 0)) errors.push("issue #" + issue.number + ": blocked readiness requires at least one blocker");
     if (!metadata.checkpoint || typeof metadata.checkpoint !== "object" || ["state", "branch", "base", "nextAction"].some(key => typeof metadata.checkpoint[key] !== "string" || !metadata.checkpoint[key].trim()) || (typeof metadata.checkpoint?.base === "string" && metadata.checkpoint.base.length < 7)) errors.push("issue #" + issue.number + ": checkpoint requires state, branch, base (at least 7 characters), and nextAction");
+    if (metadata.checkpoint?.branch === "plan-only" && (metadata.readiness !== "queued" || (Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0) || (Array.isArray(metadata.sharedResources) && metadata.sharedResources.length > 0) || metadata.integration)) errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set, shared resources, or integration record");
     nodes.set(issue.number, { issue, metadata });
   }
   for (const [number, node] of nodes) {
@@ -227,12 +233,14 @@ function buildTaskQueue(issues, integrationContext = null) {
 function main() {
   const file = process.argv[2] || path.join(__dirname, "../tests/fixtures/agent-task-graph/valid-disjoint.json");
   const policyFile = process.argv[3] || path.join(__dirname, "../agent-merge-queue.json");
-  let snapshot, policy;
+  const eventFile = process.argv[4] || null;
+  let snapshot, policy, eventSnapshot = null;
   try {
     snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
     policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+    if (eventFile) eventSnapshot = JSON.parse(fs.readFileSync(eventFile, "utf8"));
   } catch (error) {
-    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot or merge queue policy: " + error.message] }) + String.fromCharCode(10));
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read issue snapshot, merge queue policy, or event snapshot: " + error.message] }) + String.fromCharCode(10));
     process.exitCode = 2;
     return;
   }
@@ -243,6 +251,8 @@ function main() {
     targetBranchSha: snapshot.targetBranchSha
   };
   const errors = validateTaskGraph(issues, integrationContext);
+  const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot) : null;
+  if (eventAudit) errors.push(...eventAudit.errors.map(error => "event audit: " + error));
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
   const queue = buildTaskQueue(issues, integrationContext);
   process.stdout.write(JSON.stringify({
@@ -254,6 +264,7 @@ function main() {
     heldGates: queue.heldGates,
     targetBranch: queue.targetBranch,
     targetBranchSha: queue.targetBranchSha,
+    eventAudit,
     errors
   }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;

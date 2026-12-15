@@ -11,6 +11,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: agent-task-graph-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
@@ -24,14 +25,12 @@ jobs:
       - name: Check out exact triggering source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
       - name: Fetch canonical main ref
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: git fetch --no-tags --depth=1 origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
-      - name: Check out exact triggering commit
-        run: git checkout --detach "$GITHUB_SHA"
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -43,11 +42,13 @@ jobs:
             const fs = require('fs');
             const { execFileSync } = require('child_process');
             const { captureRepositorySnapshot, buildTaskGraphSnapshot } = require('./scripts/github-task-snapshot.js');
-            const captured = await captureRepositorySnapshot({ graphql: github.graphql, owner: context.repo.owner, repo: context.repo.repo });
+            const captured = await captureRepositorySnapshot({ graphql: github.graphql, rest: github.rest, owner: context.repo.owner, repo: context.repo.repo });
             const defaultBranch = captured.defaultBranch || context.payload.repository?.default_branch || 'main';
             const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
             const snapshot = buildTaskGraphSnapshot(captured, targetBranchSha);
             fs.writeFileSync('/tmp/agent-issues.json', JSON.stringify(snapshot));
-            core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
-      - name: Validate hierarchy, readiness, write-set ownership, and serialized merge queue
-        run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json
+            fs.writeFileSync('/tmp/agent-events.json', JSON.stringify(captured));
+            const capturedCommits = captured.pullRequests.reduce((sum, pr) => sum + (pr.commits || []).length, 0);
+            core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
+      - name: Validate hierarchy, readiness, write-set ownership, merge queue, and durable event metadata
+        run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json
