@@ -47,7 +47,7 @@ function registerEventId(metadata, source, seenEventIds, errors) {
   else seenEventIds.set(metadata.eventId, source);
 }
 
-function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required) {
+function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required, timestampLabel = "createdAt") {
   const body = typeof record.body === "string" ? record.body : "";
   let eventBlock;
   try {
@@ -68,12 +68,12 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
     return null;
   }
   if (!Object.hasOwn(metadata, "runId")) errors.push(source + " event metadata must include runId (null when not applicable)");
-  if (!record.createdAt) errors.push(source + " is missing its source-native createdAt timestamp");
+  if (!record.createdAt) errors.push(source + " is missing its source-native " + timestampLabel + " timestamp");
   else {
     try {
-      validateUtcTimestamp(record.createdAt, source + " createdAt");
+      validateUtcTimestamp(record.createdAt, source + " " + timestampLabel);
       if (Date.parse(metadata.occurredAt) !== Date.parse(record.createdAt)) {
-        errors.push(source + " occurredAt does not match its source-native createdAt timestamp");
+        errors.push(source + " occurredAt does not match its source-native " + timestampLabel + " timestamp");
       }
     } catch (error) {
       errors.push(source + " has an invalid source-native timestamp: " + error.message);
@@ -218,8 +218,9 @@ function validateWorkflowEvidence(snapshot, errors) {
 
 function validateAgentEventSnapshot(snapshot) {
   const errors = [];
-  if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.issues) || !Array.isArray(snapshot.pullRequests)) {
-    return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete"] };
+  if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.issues) ||
+      !Array.isArray(snapshot.pullRequests) || !Array.isArray(snapshot.comments)) {
+    return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, commentsChecked: 0, reviewsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete, including its comment/review inventory"] };
   }
   const activation = snapshot.pullRequests.find(pr => pr.number === EFFECTIVE_PR_NUMBER);
   if (!activation || !activation.mergedAt || !activation.mergeCommitSha || !activation.mergeCommit || activation.mergeCommit.unavailable || activation.mergeCommit.sha !== activation.mergeCommitSha) {
@@ -309,6 +310,72 @@ function validateAgentEventSnapshot(snapshot) {
     }
   }
 
+  const knownParents = new Set([
+    ...snapshot.issues.map(issue => issue.number),
+    ...snapshot.pullRequests.map(pr => pr.number)
+  ]);
+  const seenSourceIds = new Set();
+  let commentsChecked = 0, reviewsChecked = 0;
+  for (const item of snapshot.comments) {
+    const sourceKind = item && item.kind;
+    const source = sourceKind === "issue_comment" ? "issue comment" :
+      sourceKind === "pull_request_comment" ? "PR conversation comment" :
+      sourceKind === "pull_request_review" ? "PR review" :
+      sourceKind === "pull_request_review_comment" ? "inline PR review comment" : "unknown comment/review";
+    if (!item || !Number.isInteger(item.id) || item.id < 1) {
+      errors.push(source + " inventory contains a record without a valid source-native numeric ID");
+      continue;
+    }
+    if (!Number.isInteger(item.parentNumber) || !knownParents.has(item.parentNumber)) {
+      errors.push(source + " #" + item.id + " has a missing or unknown parent issue/PR number");
+      continue;
+    }
+    if (!["issue_comment", "pull_request_comment", "pull_request_review", "pull_request_review_comment"].includes(sourceKind)) {
+      errors.push(source + " #" + item.id + " has an unsupported source kind");
+      continue;
+    }
+    const sourceId = sourceKind + ":" + item.id;
+    if (seenSourceIds.has(sourceId)) errors.push(source + " inventory duplicates source-native ID " + item.id);
+    else seenSourceIds.add(sourceId);
+    if (sourceKind !== "issue_comment" && !snapshot.pullRequests.some(pr => pr.number === item.parentNumber)) {
+      errors.push(source + " #" + item.id + " is not attached to a pull request");
+      continue;
+    }
+    const authored = isAssistantAuthored(item);
+    const hasEventMarkers = typeof item.body === "string" &&
+      (item.body.includes(EVENT_START) || item.body.includes(EVENT_END));
+    if (!authored && !hasEventMarkers) continue;
+    const timestampLabel = sourceKind === "pull_request_review" ? "submittedAt" : "createdAt";
+    if (!item.createdAt) {
+      errors.push(source + " #" + item.id + " is missing its source-native " + timestampLabel + " timestamp");
+      continue;
+    }
+    try { validateUtcTimestamp(item.createdAt, source + " #" + item.id + " " + timestampLabel); }
+    catch (error) {
+      errors.push(source + " #" + item.id + " has an invalid source-native timestamp: " + error.message);
+      continue;
+    }
+    const createdAfterActivation = Date.parse(item.createdAt) > Date.parse(effectiveAt);
+    const metadata = validateEventBody(
+      item,
+      source + " #" + item.id + " on #" + item.parentNumber,
+      effectiveAt,
+      seenEventIds,
+      errors,
+      authored && createdAfterActivation,
+      timestampLabel
+    );
+    if (metadata) {
+      if (sourceKind === "pull_request_review") reviewsChecked += 1;
+      else commentsChecked += 1;
+      eventRecords.push({
+        source: source + " #" + item.id + " on #" + item.parentNumber,
+        record: item,
+        metadata
+      });
+    }
+  }
+
   const workflow = validateWorkflowEvidence(snapshot, errors);
   for (const event of eventRecords) {
     const runId = event.metadata.runId;
@@ -335,6 +402,8 @@ function validateAgentEventSnapshot(snapshot) {
     issuesChecked,
     pullRequestsChecked,
     commitsChecked,
+    commentsChecked,
+    reviewsChecked,
     workflowChecksChecked: workflow.checked,
     workflowRunsChecked: workflow.runs,
     eventRunIdsChecked: eventRecords.filter(event => event.metadata.runId !== null).length,
