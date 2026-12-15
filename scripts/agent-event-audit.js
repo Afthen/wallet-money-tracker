@@ -6,7 +6,7 @@ const {
   validateEventMetadata,
   validateUtcTimestamp
 } = require("./agent-event-metadata");
-const { extractTopLevelMarkedBlock, extractFencedCode, parseKnownTrailers, isDecimalInteger } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, parseKnownTrailers, isDecimalInteger } = require("./structured-text");
 
 const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_START = "<!-- agent-event:v1 -->";
@@ -158,7 +158,9 @@ function validateWorkflowEvidence(snapshot, errors) {
     try { taskBlock = extractTopLevelMarkedBlock(body, "<!-- agent-task:v1 -->", "<!-- /agent-task:v1 -->"); }
     catch { continue; }
     if (taskBlock === null) continue;
-    const fenced = extractFencedCode(taskBlock, "json");
+    const markedContent = extractMarkedContent(taskBlock, "<!-- agent-task:v1 -->", "<!-- /agent-task:v1 -->");
+    if (markedContent === null) continue;
+    const fenced = extractFencedCode(markedContent, "json");
     if (!fenced.ok) continue;
     let task;
     try { task = JSON.parse(fenced.content); } catch { continue; }
