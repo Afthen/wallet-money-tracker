@@ -85,6 +85,13 @@ class RateLimitDeferredError extends Error {
   }
 }
 
+
+function mergeRetryMetrics(target, source) {
+  for (const key of ["attempts", "retries", "primaryLimitErrors", "secondaryLimitErrors", "transientErrors", "deferred", "retryBudgetExhausted"]) {
+    target[key] = (target[key] || 0) + (source && source[key] || 0);
+  }
+}
+
 function defaultSleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -266,10 +273,22 @@ function createRateAwareGraphql(graphql, options = {}) {
       });
     }
     const retryMetrics = {};
-    const result = await withRateAwareRetry(() => graphql(query, variables), {
-      ...options,
-      metrics: retryMetrics
-    });
+    let result;
+    try {
+      result = await withRateAwareRetry(() => graphql(query, variables), {
+        ...options,
+        metrics: retryMetrics
+      });
+    } catch (error) {
+      metrics.graphqlAttempts += retryMetrics.attempts || 0;
+      metrics.graphqlRetries += retryMetrics.retries || 0;
+      metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
+      metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
+      metrics.transientErrors += retryMetrics.transientErrors || 0;
+      metrics.deferred += retryMetrics.deferred || 0;
+      metrics.retryBudgetExhausted = (metrics.retryBudgetExhausted || 0) + (retryMetrics.retryBudgetExhausted || 0);
+      throw error;
+    }
     metrics.graphqlCalls += 1;
     metrics.graphqlAttempts += retryMetrics.attempts || 0;
     metrics.graphqlRetries += retryMetrics.retries || 0;
@@ -327,10 +346,20 @@ function createRateAwareRest(rest, options = {}) {
     if (typeof rest.actions[method] !== "function") continue;
     actions[method] = async (...args) => {
       const retryMetrics = {};
-      const response = await withRateAwareRetry(
-        () => rest.actions[method].apply(rest.actions, args),
-        { ...options, metrics: retryMetrics }
-      );
+      let response;
+      try {
+        response = await withRateAwareRetry(
+          () => rest.actions[method].apply(rest.actions, args),
+          { ...options, metrics: retryMetrics }
+        );
+      } catch (error) {
+        metrics.restRetries += retryMetrics.retries || 0;
+        metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
+        metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
+        metrics.transientErrors += retryMetrics.transientErrors || 0;
+        metrics.deferred += retryMetrics.deferred || 0;
+        throw error;
+      }
       metrics.restCalls += 1;
       metrics.restRetries += retryMetrics.retries || 0;
       metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
