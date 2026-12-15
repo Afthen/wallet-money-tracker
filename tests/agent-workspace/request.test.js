@@ -126,7 +126,7 @@ test("issue edits compare old and new request payloads and serialize by issue id
  assert.ok(!workspaceWorkflow.includes("actions/cache/save@"));
 });
 
-test("metadata-only edits skip task and artifact work while manual dispatch remains supported",()=>{
+test("metadata-only edits skip execution artifacts while manual dispatch remains supported",()=>{
  assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true'"));
  assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' || (steps.dispatch_key.outcome == 'success' && steps.dispatch_key.outputs.execute == 'true')"));
  assert.ok(workspaceWorkflow.includes("DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}"));
