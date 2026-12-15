@@ -83,7 +83,7 @@ jobs:
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: |
-          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {extractIssueRequestText}=require("./control-plane/scripts/agent-workspace/request");let payload;try{payload=extractIssueRequestText(process.env.ISSUE_BODY||"");}catch{payload=process.env.ISSUE_BODY||"";}const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\\n");'
+          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {extractIssueRequestText}=require("./control-plane/scripts/agent-workspace/request");let payload;try{payload=extractIssueRequestText(process.env.ISSUE_BODY||"");}catch{payload=process.env.ISSUE_BODY||"";}const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\n");'
 
       - name: Deduplicate this issue revision (or manual run)
         id: idempotency
