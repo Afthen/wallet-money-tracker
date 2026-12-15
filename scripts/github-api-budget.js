@@ -115,9 +115,9 @@ async function withRateAwareRetry(operation, options = {}) {
 
       const resetMs = classification.resetAt ? Date.parse(classification.resetAt) - now() : null;
       if (classification.kind === "primary") {
-        if (resetMs !== null && resetMs >= 0 && resetMs <= maxPrimaryWaitMs && retry === 0) {
+        if (resetMs !== null && resetMs <= maxPrimaryWaitMs && retry === 0) {
           metrics.retries = (metrics.retries || 0) + 1;
-          await sleep(resetMs + 1000);
+          await sleep(Math.max(0, resetMs) + 1000);
           retry += 1;
           continue;
         }
@@ -172,11 +172,24 @@ function createQueryCheckpoint(input, identity, options = {}) {
   const valid = checkpointIdentityMatches(input, identity) &&
     input.complete === false && Number.isFinite(createdAt) && now - createdAt <= maxAgeMs &&
     input.entries && typeof input.entries === "object" && !Array.isArray(input.entries);
-  const entries = valid ? cloneJson(input.entries) : {};
+  const entries = {};
+  let invalidCheckpointEntries = 0;
+  if (valid) {
+    for (const [key, entry] of Object.entries(input.entries).slice(-MAX_CHECKPOINT_ENTRIES)) {
+      if (/^[0-9a-f]{64}$/i.test(key) && entry && typeof entry === "object" &&
+          entry.result && typeof entry.result === "object" && typeof entry.cachedAt === "string") {
+        entries[key] = cloneJson(entry);
+      } else {
+        invalidCheckpointEntries += 1;
+      }
+    }
+  }
   const metrics = {
     checkpointHits: Object.keys(entries).length,
     checkpointMisses: 0,
-    invalidCheckpoint: input && !valid ? 1 : 0
+    invalidCheckpoint: input && !valid ? 1 : 0,
+    invalidCheckpointEntries,
+    checkpointPrunedEntries: 0
   };
   return {
     schemaVersion: CHECKPOINT_SCHEMA_VERSION,
@@ -193,7 +206,7 @@ function serializeQueryCheckpoint(checkpoint, options = {}) {
   const output = cloneJson(checkpoint);
   let prunedEntries = 0;
   const byteLength = () => Buffer.byteLength(JSON.stringify(output), "utf8");
-  while (byteLength() > maxBytes) {
+  while (Object.keys(output.entries || {}).length > MAX_CHECKPOINT_ENTRIES || byteLength() > maxBytes) {
     const keys = Object.keys(output.entries || {});
     if (!keys.length) break;
     delete output.entries[keys[0]];
@@ -214,6 +227,7 @@ function createRateAwareGraphql(graphql, options = {}) {
   const state = options.checkpoint;
   const metrics = {
     graphqlCalls: 0,
+    graphqlAttempts: 0,
     graphqlRetries: 0,
     graphqlCacheHits: 0,
     graphqlCost: 0,
@@ -225,7 +239,9 @@ function createRateAwareGraphql(graphql, options = {}) {
     deferred: 0,
     checkpointHits: state && state.metrics ? state.metrics.checkpointHits : 0,
     checkpointMisses: 0,
-    invalidCheckpoint: state && state.metrics ? state.metrics.invalidCheckpoint : 0
+    checkpointPrunedEntries: state && state.metrics ? state.metrics.checkpointPrunedEntries : 0,
+    invalidCheckpoint: state && state.metrics ? state.metrics.invalidCheckpoint : 0,
+    invalidCheckpointEntries: state && state.metrics ? state.metrics.invalidCheckpointEntries : 0
   };
   const reserve = Number.isFinite(options.reserve) ? options.reserve : 200;
   const now = options.now || Date.now;
@@ -255,6 +271,7 @@ function createRateAwareGraphql(graphql, options = {}) {
       metrics: retryMetrics
     });
     metrics.graphqlCalls += 1;
+    metrics.graphqlAttempts += retryMetrics.attempts || 0;
     metrics.graphqlRetries += retryMetrics.retries || 0;
     metrics.primaryLimitErrors += retryMetrics.primaryLimitErrors || 0;
     metrics.secondaryLimitErrors += retryMetrics.secondaryLimitErrors || 0;
@@ -267,6 +284,10 @@ function createRateAwareGraphql(graphql, options = {}) {
       metrics.graphqlResetAt = result.rateLimit.resetAt || metrics.graphqlResetAt;
     }
     entries[key] = { result: cloneJson(result), cachedAt: new Date(now()).toISOString() };
+    while (Object.keys(entries).length > MAX_CHECKPOINT_ENTRIES) {
+      delete entries[Object.keys(entries)[0]];
+      metrics.checkpointPrunedEntries += 1;
+    }
     return result;
   };
 
