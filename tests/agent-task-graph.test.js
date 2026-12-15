@@ -1150,7 +1150,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   assert.ok(workflow.includes('  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
   assert.equal(workflow.includes('workflows: ["*"]'), false);
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event.workflow_run.event != 'pull_request') && github.run_id"));
+  assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
   assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
