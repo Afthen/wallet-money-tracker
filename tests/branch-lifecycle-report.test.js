@@ -175,6 +175,19 @@ function pull(number, body = "", state = "OPEN") {
   };
 }
 
+function eventCommitPage(number = 205) {
+  return {
+    repository: {
+      pr0: {
+        number,
+        commits: connection([]),
+        mergeCommit: null
+      }
+    },
+    rateLimit: { remaining: 4700, resetAt: "2026-12-13T09:00:00Z", cost: 4 }
+  };
+}
+
 function repositoryPage(issues, pulls, issueHasNext, issueCursor, pullHasNext, pullCursor) {
   return {
     repository: {
@@ -215,11 +228,12 @@ test("paginates the pull-request connection independently", async () => {
   const fake = fakeGraphql([
     repositoryPage([issue(1, taskBody(205))], [pull(205)], false, "issues-end", true, "pulls-page-1"),
     repositoryPage([], [pull(201, "", "MERGED")], false, "issues-end", false, "pulls-page-2"),
-    detailPage()
+    detailPage(),
+    eventCommitPage()
   ]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
   assert.deepEqual(snapshot.pullRequests.map(item => item.number), [201, 205]);
-  assert.equal(fake.calls.length, 3);
+  assert.equal(fake.calls.length, 4);
 });
 
 test("tracks task-bearing PR nodes even without an issue-level integration pointer", async () => {
@@ -251,7 +265,7 @@ test("captures paginated issues and PRs with bounded detail for tracked open can
     false,
     "pulls-page-1"
   );
-  const fake = fakeGraphql([first, second, detailPage()]);
+  const fake = fakeGraphql([first, second, detailPage(), eventCommitPage()]);
   const snapshot = await captureRepositorySnapshot({ graphql: fake.graphql, owner: "Afthen", repo: "wallet-money-tracker" });
 
   assert.equal(snapshot.defaultBranch, "main");
@@ -268,6 +282,7 @@ test("captures paginated issues and PRs with bounded detail for tracked open can
   assert.ok(fake.calls[0].query.includes("issues(first:100"));
   assert.ok(fake.calls[0].query.includes("pullRequests(first:100"));
   assert.ok(fake.calls[2].query.includes("pr0: pullRequest(number:205)"));
+  assert.ok(fake.calls[3].query.includes("commits(first:100"));
   assert.ok(snapshot.rateLimit.remaining <= 4800);
 });
 
