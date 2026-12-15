@@ -90,6 +90,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     }
     const physicalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     if (!physicalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Physical account summaries do not match ledger-derived balances before reconciliation.");
+    await page.locator("#reconcileDenominations [data-count-denom]").evaluateAll(inputs => {
+      inputs.forEach(input => { input.value = "0"; });
+      inputs.forEach(input => input.dispatchEvent(new Event("input", { bubbles: true })));
+    });
     await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("1");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
     await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("2");
