@@ -87,13 +87,13 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(deploy.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
- assert.ok(branches.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+ assert.ok(branches.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
  assert.equal(branches.includes("refs/pull/{0}/merge"), false);
  assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
- assert.ok(graph.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+ assert.ok(graph.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
  assert.ok(graph.includes("ref: ${{ github.sha }}"));
  const graphValidate = graph.slice(graph.indexOf("  validate:"));
- assert.ok(graphValidate.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+ assert.ok(graphValidate.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
  assert.ok(regression.includes("ref: ${{ github.sha }}"));
  for(const workflow of [regression,graph,branches]) {
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
@@ -445,7 +445,7 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 
 test("branch lifecycle audit uses trusted default-branch validator code", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/branch-lifecycle-audit.yml"), "utf8");
-  assert.ok(workflow.includes("ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || github.sha }}"));
+  assert.ok(workflow.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
   assert.equal(workflow.includes("refs/pull/{0}/merge"), false);
   assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(workflow.includes("group: branch-lifecycle-${{ github.repository }}"));
