@@ -174,6 +174,8 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const text = document.querySelector("#reconcileResult")?.textContent || "";
       return text.includes("Ledger cash") && text.includes("Ledger digital") && (text.match(/Balanced/g) || []).length >= 2;
     }, null, { timeout: 10000 });
+    await page.locator("#reconcileDigitalCount").fill("5.51");
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱0.01"), null, { timeout: 10000 });
     const mixedAfterReconciliation = await captureWalletAccountingSnapshot(page);
     if (JSON.stringify(mixedAfterReconciliation) !== JSON.stringify(mixedBeforeReconciliation)) {
       throw new Error("Mixed reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
