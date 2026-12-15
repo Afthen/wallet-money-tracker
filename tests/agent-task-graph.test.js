@@ -1586,7 +1586,7 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
   assert.equal(taskGraph.includes('workflows: ["*"]'), false);
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 452"));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 452 || github.event.pull_request.number == 462"));
   assert.equal(taskGraph.includes("github.event.workflow_run.path"), false);
   assert.equal(branchLifecycle.includes("workflow_run:"), false);
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}"));
