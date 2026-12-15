@@ -28,7 +28,7 @@ function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
       aheadBy,
       behindBy,
       changedPathCount: changedFiles.length,
-      sensitivePathWarning: changedFiles.some(file => /plaintext|historical.*export|export.*historical/i.test(file))
+      sensitivePathWarning: changedFiles.some(file => { const normalized = file.toLowerCase(); return normalized.includes("plaintext") || (normalized.includes("historical") && normalized.includes("export")); })
     };
   } catch {
     return { status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false };
