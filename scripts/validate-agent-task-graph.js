@@ -2,45 +2,21 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { validateAgentEventSnapshot } = require("./agent-event-audit");
+const { extractTopLevelMarkedBlock, extractFencedCode, isHexSha, splitLines } = require("./structured-text");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
-function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
-  const lines = body.split(/\r?\n/);
-  const starts = [], ends = [], fencedStarts = [], fencedEnds = [];
-  let fenceChar = null, fenceLength = 0;
-  for (let index = 0; index < lines.length; index++) {
-    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
-    if (fence) {
-      const token = fence[1], char = token[0];
-      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
-      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
-      continue;
-    }
-    if (fenceChar !== null) {
-      if (lines[index] === startMarker) fencedStarts.push(index);
-      if (lines[index] === endMarker) fencedEnds.push(index);
-      continue;
-    }
-    if (lines[index] === startMarker) starts.push(index);
-    if (lines[index] === endMarker) ends.push(index);
-  }
-  if (starts.length === 0 && ends.length === 0) return null;
-  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
-    throw new Error("metadata markers are incomplete or duplicated (top-level starts=" + starts.length + ", ends=" + ends.length + "; fenced starts=" + fencedStarts.length + ", ends=" + fencedEnds.length + "; lines=" + lines.length + ")");
-  }
-  return lines.slice(starts[0], ends[0] + 1).join("\n");
-}
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
   let block;
   try { block = extractTopLevelMarkedBlock(body, START, END); }
   catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
   if (block === null) return null;
-  const fence = String.fromCharCode(96).repeat(3);
-  const match = block.match(new RegExp(fence + "json\s*([\\s\\S]*?)" + fence, "i"));
-  if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
-  try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
+  const fenced = extractFencedCode(block, "json");
+  if (!fenced.ok) throw new Error("issue #" + issue.number + ": metadata must contain exactly one closed fenced JSON block (" + fenced.reason + ")");
+  try { return JSON.parse(fenced.content); }
+  catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
 }
+
 function safeWritePath(value) {
   if (typeof value !== "string" || !value || value.includes(String.fromCharCode(92)) || value.startsWith("/")) return false;
   const path = value.endsWith("/") ? value.slice(0, -1) : value;
@@ -65,7 +41,6 @@ function validateIntegrationQueue(nodes, context) {
   const seenPullRequests = new Set();
   const requiredStatuses = new Set(policy.statuses || []);
   const requiredGateStates = new Set(policy.mergeGateStates || []);
-  const shaPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
   for (const [number, node] of nodes) {
     const integration = node.metadata.integration;
     if (integration === undefined) continue;
@@ -78,8 +53,8 @@ function validateIntegrationQueue(nodes, context) {
     for (const field of required) if (!(field in integration)) errors.push(prefix + "is missing " + field);
     if (!Number.isInteger(integration.pullRequest) || integration.pullRequest < 1) errors.push(prefix + "pullRequest must be a positive integer");
     if (typeof integration.targetBranch !== "string" || integration.targetBranch !== policy.targetBranch) errors.push(prefix + "targetBranch must equal " + policy.targetBranch);
-    if (typeof integration.baseSha !== "string" || !shaPattern.test(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
-    if (typeof integration.headSha !== "string" || !shaPattern.test(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
+    if (typeof integration.baseSha !== "string" || !isHexSha(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
+    if (typeof integration.headSha !== "string" || !isHexSha(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
     if (!requiredStatuses.has(integration.status)) errors.push(prefix + "has an invalid status");
     if (typeof integration.eligible !== "boolean") errors.push(prefix + "eligible must be boolean");
     if (!Array.isArray(integration.blockers) || integration.blockers.some(value => typeof value !== "string" || !value.trim())) errors.push(prefix + "blockers must be an array of non-empty strings");
@@ -88,7 +63,7 @@ function validateIntegrationQueue(nodes, context) {
     if (!Array.isArray(integration.checks)) errors.push(prefix + "checks must be an array");
     else for (const check of integration.checks) {
       if (!check || typeof check !== "object" || typeof check.name !== "string" || !check.name.trim() ||
-          typeof check.headSha !== "string" || !shaPattern.test(check.headSha) ||
+          typeof check.headSha !== "string" || !isHexSha(check.headSha) ||
           !["success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required", "stale", "pending"].includes(check.conclusion) ||
           !Number.isInteger(check.runId) || check.runId < 1) errors.push(prefix + "contains malformed check evidence");
     }
