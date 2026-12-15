@@ -2,8 +2,12 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  pull_request_target:
+  # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
+  pull_request:
     branches: [main]
+  workflow_run:
+    workflows: ["Regression tests", "Deterministic UI quality"]
+    types: [completed]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -58,7 +62,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
+    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true')
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
@@ -114,7 +118,7 @@ jobs:
             const identity = {
               repositoryFullName: context.repo.owner + '/' + context.repo.repo,
               sourceSha: context.sha,
-              subjectSha: context.payload.pull_request?.head?.sha || context.sha,
+              subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha,
               targetBranchSha,
               eventName: context.eventName,
               eventIdentity: String(context.runId) + ':' + context.eventName + ':' + String(eventObjectId)
