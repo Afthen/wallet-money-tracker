@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 
-const CHECKPOINT_SCHEMA_VERSION = 1;
+const CHECKPOINT_SCHEMA_VERSION = 2;
 const MAX_CHECKPOINT_ENTRIES = 250;
 const MAX_CHECKPOINT_BYTES = 20 * 1024 * 1024;
 const DEFAULT_MAX_AGE_MS = 60 * 60 * 1000;
@@ -163,7 +163,8 @@ function checkpointIdentityMatches(checkpoint, identity) {
     checkpoint.sourceSha === identity.sourceSha &&
     checkpoint.targetBranchSha === identity.targetBranchSha &&
     checkpoint.eventName === identity.eventName &&
-    checkpoint.eventIdentity === identity.eventIdentity);
+    checkpoint.eventIdentity === identity.eventIdentity &&
+    checkpoint.subjectSha === identity.subjectSha);
 }
 
 function createQueryCheckpoint(input, identity, options = {}) {
@@ -252,6 +253,7 @@ function createRateAwareGraphql(graphql, options = {}) {
     schemaVersion: CHECKPOINT_SCHEMA_VERSION,
     repositoryFullName: state.repositoryFullName,
     sourceSha: state.sourceSha,
+    subjectSha: state.subjectSha,
     targetBranchSha: state.targetBranchSha,
     eventName: state.eventName,
     eventIdentity: state.eventIdentity,
