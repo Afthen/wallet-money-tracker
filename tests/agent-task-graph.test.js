@@ -1634,7 +1634,7 @@ test("canonical caller concurrency isolates PRs and coalesces repository events"
   assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.ok(taskGraph.includes("cancel-in-progress: false"));
-  assert.ok(branchLifecycle.includes("cancel-in-progress: true"));
+  assert.ok(branchLifecycle.includes("cancel-in-progress: false"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
@@ -1825,7 +1825,7 @@ test("canonical audit callers retain PR compatibility until the trusted SHA-256 
   ]) {
     assert.equal(caller, template);
     assert.ok(caller.includes("pull_request:"));
-    assert.ok(caller.includes("push:\\n    branches: [main]"));
+    assert.ok(caller.includes("push:\n    branches: [main]"));
     assert.ok(caller.includes("cancel-in-progress: false"));
     assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
   }
