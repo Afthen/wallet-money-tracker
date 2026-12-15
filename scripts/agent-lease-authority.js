@@ -5,9 +5,9 @@ const lease = require("./agent-lease-registry");
 const STATE_PATH = "registry.json";
 const DEFAULT_STATE_REF = "agent-leases";
 const MAX_CAS_RETRIES = 5;
-const DEFAULT_TTL_SECONDS = 900;
-const DEFAULT_RENEW_SECONDS = 300;
-const DEFAULT_POLL_SECONDS = 60;
+const DEFAULT_TTL_SECONDS = 1800;
+const DEFAULT_RENEW_SECONDS = 600;
+const DEFAULT_POLL_SECONDS = 300;
 const NON_FAST_FORWARD_MESSAGES = new Set([
   "reference cannot be updated",
   "update is not a fast forward"
