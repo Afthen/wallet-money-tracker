@@ -797,6 +797,10 @@ test("captures paginated conversation comments, submitted reviews, and inline re
     databaseId: (page - 1) * 100 + index + 1, body: "review body",
     submittedAt: "2026-12-14T14:30:00Z", state: "COMMENTED", author: { login: "owner" }
   }));
+  const inlineComments = page => Array.from({ length: page === 1 ? 10 : 1 }, (_, index) => ({
+    databaseId: (page - 1) * 10 + index + 1, body: "inline body",
+    createdAt: "2026-12-14T14:30:00Z", author: { login: "owner" }
+  }));
   const connection = (nodes, cursor) => ({ nodes, pageInfo: { hasNextPage: true, endCursor: cursor } });
   const issues = [{ number: 1, comments: connection(comments("issue", 1), "issue-next") }];
   const pullRequests = [{
@@ -804,7 +808,7 @@ test("captures paginated conversation comments, submitted reviews, and inline re
     comments: connection(comments("pr", 1), "pr-next"),
     reviews: connection(reviews(1), "review-next"),
     reviewThreads: {
-      nodes: [{ id: "thread-node-1", comments: connection(comments("inline", 1), "inline-next") }],
+      nodes: [{ id: "thread-node-1", comments: connection(inlineComments(1), "inline-next") }],
       pageInfo: { hasNextPage: false, endCursor: null }
     }
   }];
@@ -820,11 +824,11 @@ test("captures paginated conversation comments, submitted reviews, and inline re
         page1: { comments: { nodes: comments("pr", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
         page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } }
       },
-      page3: { comments: { nodes: comments("inline", 2), pageInfo: { hasNextPage: false, endCursor: null } } }
+      page3: { comments: { nodes: inlineComments(2), pageInfo: { hasNextPage: false, endCursor: null } } }
     };
   };
   const records = await captureCommentReviewRecords(graphql, "owner", "repo", issues, pullRequests);
-  assert.equal(records.length, 404);
+  assert.equal(records.length, 314);
   assert.equal(graphCalls.length, 1);
   assert.equal(graphCalls[0].variables.cursor0, "issue-next");
   assert.equal(graphCalls[0].variables.cursor1, "pr-next");
@@ -835,7 +839,7 @@ test("captures paginated conversation comments, submitted reviews, and inline re
   assert.equal(submitted.id, 1);
   assert.equal(submitted.submittedAt, "2026-12-14T14:30:00Z");
   assert.equal(submitted.parentNumber, 2);
-  assert.equal(records.filter(record => record.kind === "pull_request_review_comment").length, 101);
+  assert.equal(records.filter(record => record.kind === "pull_request_review_comment").length, 11);
 });
 
 test("captures PR commits, merge commit, author classification, timestamps, and linked workflow runs", async () => {
