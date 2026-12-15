@@ -1633,8 +1633,8 @@ test("canonical caller concurrency isolates PRs and coalesces repository events"
   const branchLifecycle = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   assert.ok(taskGraph.includes("group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
-  assert.ok(taskGraph.includes("cancel-in-progress: false"));
-  assert.ok(branchLifecycle.includes("cancel-in-progress: false"));
+  assert.ok(taskGraph.includes("cancel-in-progress: true"));
+  assert.ok(branchLifecycle.includes("cancel-in-progress: true"));
 });
 
 const trustedRoot = path.join(__dirname, "..");
@@ -1812,6 +1812,22 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
   assert.equal(decision.shouldRun, false);
 });
 
+test("trusted audit cores accept only the current or exact next canonical caller template hash", () => {
+  const root = path.resolve(__dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
+  for (const [workflow, core] of [
+    [".github/workflows/agent-task-graph.yml", ".github/workflows/agent-task-graph-core.yml"],
+    [".github/workflows/branch-lifecycle-audit.yml", ".github/workflows/branch-lifecycle-core.yml"]
+  ]) {
+    const entry = manifest.callers[workflow];
+    assert.match(entry.nextSha256, /^[0-9a-f]{64}$/);
+    const source = fs.readFileSync(path.join(root, core), "utf8");
+    assert.ok(source.includes("const acceptedHashes = [entry.sha256, entry.nextSha256].filter(isSha256Digest)"));
+    assert.ok(source.includes("acceptedHashes.includes(actual)"));
+    assert.ok(source.includes("entry.nextSha256 !== undefined && !isSha256Digest(entry.nextSha256)"));
+  }
+});
+
 test("canonical audit callers retain PR compatibility until the trusted SHA-256 wrapper fix is on main", () => {
   const root = path.resolve(__dirname, "..");
   const graph = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
@@ -1826,8 +1842,9 @@ test("canonical audit callers retain PR compatibility until the trusted SHA-256 
     assert.equal(caller, template);
     assert.ok(caller.includes("pull_request:"));
     assert.ok(caller.includes("push:\n    branches: [main]"));
-    assert.ok(caller.includes("cancel-in-progress: false"));
+    assert.ok(caller.includes("cancel-in-progress: true"));
     assert.equal(crypto.createHash("sha256").update(template).digest("hex"), manifest.callers[callerPath].sha256);
+    assert.match(manifest.callers[callerPath].nextSha256, /^[0-9a-f]{64}$/);
   }
 });
 

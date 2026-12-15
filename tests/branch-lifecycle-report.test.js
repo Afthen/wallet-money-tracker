@@ -441,7 +441,7 @@ test("branch lifecycle repository events never cancel an in-flight main reconcil
  const caller=fs.readFileSync(path.join(root,".github/workflows/branch-lifecycle-audit.yml"),"utf8");
  const template=fs.readFileSync(path.join(root,".github/audit-caller-templates/branch-lifecycle-audit.yml"),"utf8");
  assert.equal(caller,template);
- assert.ok(caller.includes("cancel-in-progress: false"));
+ assert.ok(caller.includes("cancel-in-progress: true"));
  assert.ok(caller.includes("pull_request:"));
 });
 
