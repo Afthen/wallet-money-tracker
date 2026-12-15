@@ -794,12 +794,14 @@ test("captures paginated conversation comments, submitted reviews, and inline re
     assert.match(query, /page1: pullRequest\(number:2\)/);
     assert.match(query, /page2: pullRequest\(number:2\)/);
     assert.match(query, /page3: thread\(id:\$threadId3\)/);
-    return { repository: {
-      page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
-      page1: { comments: { nodes: comments("pr", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
-      page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } },
+    return {
+      repository: {
+        page0: { comments: { nodes: comments("issue", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
+        page1: { comments: { nodes: comments("pr", 2), pageInfo: { hasNextPage: false, endCursor: null } } },
+        page2: { reviews: { nodes: reviews(2), pageInfo: { hasNextPage: false, endCursor: null } } }
+      },
       page3: { comments: { nodes: comments("inline", 2), pageInfo: { hasNextPage: false, endCursor: null } } }
-    } };
+    };
   };
   const records = await captureCommentReviewRecords(graphql, "owner", "repo", issues, pullRequests);
   assert.equal(records.length, 404);
