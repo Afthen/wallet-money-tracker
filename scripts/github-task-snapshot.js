@@ -124,15 +124,16 @@ function buildDetailsQuery(numbers) {
 }
 
 function buildEventCommitsQuery(numbers) {
+  const cursorVariables = numbers.map((_, index) => "$cursor" + index + ":String").join(",");
   const fields = numbers.map((number, index) => [
     "    pr" + index + ": pullRequest(number:" + number + ") {",
     "      number",
-    "      commits(first:100) { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } }",
+    "      commits(first:100,after:$cursor" + index + ") { nodes { commit { oid message authoredDate committedDate author { user { login } } committer { user { login } } } } pageInfo { hasNextPage endCursor } }",
     "      mergeCommit { oid message authoredDate committedDate author { user { login } } committer { user { login } } parents(first:2) { nodes { oid } } }",
     "    }"
   ].join("\n")).join("\n");
   return [
-    "query($owner:String!,$repo:String!) {",
+    "query($owner:String!,$repo:String!," + cursorVariables + ") {",
     "  repository(owner:$owner,name:$repo) {",
     fields,
     "  }",
@@ -389,34 +390,42 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo }) {
   });
   const eventNumbers = [...eventTracked].sort((a, b) => a - b);
   for (let offset = 0; offset < eventNumbers.length; offset += 10) {
-    const chunk = eventNumbers.slice(offset, offset + 10);
-    const eventData = await graphql(buildEventCommitsQuery(chunk), { owner, repo });
-    const eventRepository = eventData && eventData.repository;
-    if (!eventRepository) throw new Error("GraphQL event-commit inventory was incomplete.");
-    if (eventData.rateLimit) rateLimits.push(eventData.rateLimit);
-    chunk.forEach((number, index) => {
-      const detail = eventRepository["pr" + index];
-      if (!detail || detail.number !== number) throw new Error("GraphQL event-commit details missing for PR #" + number + ".");
-      const connection = detail.commits;
-      if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
-      const graphCommits = connection.nodes.map(item => normalizeGraphqlCommit(item && item.commit));
-      if (connection.pageInfo.hasNextPage) {
-        if (!rest) throw new Error("PR #" + number + " has more than 100 commits and REST fallback is unavailable.");
-        commitsByNumber.set(number, listPullRequestCommits(rest, owner, repo, number));
-      } else {
-        commitsByNumber.set(number, graphCommits);
-      }
-      const mergeCommit = detail.mergeCommit;
-      const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
-      if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
-        mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
-      } else {
-        mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete." } : null);
-      }
-    });
-  }
-  for (const [number, commits] of commitsByNumber) {
-    if (commits && typeof commits.then === "function") commitsByNumber.set(number, await commits);
+    let pending = eventNumbers.slice(offset, offset + 10);
+    let cursors = new Map(pending.map(number => [number, null]));
+    const accumulated = new Map(pending.map(number => [number, []]));
+    while (pending.length) {
+      const variables = { owner, repo };
+      pending.forEach((number, index) => { variables["cursor" + index] = cursors.get(number) || null; });
+      const eventData = await graphql(buildEventCommitsQuery(pending), variables);
+      const eventRepository = eventData && eventData.repository;
+      if (!eventRepository) throw new Error("GraphQL event-commit inventory was incomplete.");
+      if (eventData.rateLimit) rateLimits.push(eventData.rateLimit);
+      const nextPending = [];
+      const nextCursors = new Map();
+      pending.forEach((number, index) => {
+        const detail = eventRepository["pr" + index];
+        if (!detail || detail.number !== number) throw new Error("GraphQL event-commit details missing for PR #" + number + ".");
+        const connection = detail.commits;
+        if (!connection || !Array.isArray(connection.nodes) || !connection.pageInfo) throw new Error("GraphQL commit inventory was incomplete for PR #" + number + ".");
+        accumulated.get(number).push(...connection.nodes.map(item => normalizeGraphqlCommit(item && item.commit)));
+        if (connection.pageInfo.hasNextPage) {
+          if (!connection.pageInfo.endCursor) throw new Error("GraphQL commit pagination omitted its end cursor for PR #" + number + ".");
+          nextPending.push(number);
+          nextCursors.set(number, connection.pageInfo.endCursor);
+        } else {
+          commitsByNumber.set(number, accumulated.get(number));
+        }
+        const mergeCommit = detail.mergeCommit;
+        const mergeSha = mergeCommit && mergeCommit.oid ? mergeCommit.oid : null;
+        if (mergeSha && mergeCommit.message && mergeCommit.committedDate) {
+          mergeCommitsByNumber.set(number, normalizeGraphqlCommit(mergeCommit));
+        } else {
+          mergeCommitsByNumber.set(number, mergeSha ? { sha: mergeSha, unavailable: true, error: "GraphQL merge-commit metadata was incomplete." } : null);
+        }
+      });
+      pending = nextPending;
+      cursors = nextCursors;
+    }
   }
 
   const normalizedIssues = issues.map(issue => ({
