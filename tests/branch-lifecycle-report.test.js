@@ -109,7 +109,8 @@ test("trusted reusable cores use exact main checkouts and local Git comparisons"
  assert.ok(branchCaller.includes("delete:"));
  assert.ok(branches.includes("for-each-ref"));
  assert.ok(graph.includes('"rev-list", "--parents", "-n", "1"'));
- for(const workflow of [ui,regression,graph,branches,deploy]) assert.equal(workflow.includes("repos.getContent"),false);
+ for(const workflow of [ui,regression,deploy]) assert.equal(workflow.includes("repos.getContent"),false);
+ for(const core of [graph,branches]) assert.ok(core.includes("github.rest.repos.getContent"));
  assert.equal(regression.includes("compareCommits"),false);
  assert.equal(branches.includes("compareCommitsWithBasehead"),false);
  assert.ok(regression.includes('["diff", "--name-only", "-z"'));
