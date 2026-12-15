@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/post-ci-audit-marker
-          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}
+          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}-${{ github.sha }}
       - name: Coalesce stale and duplicate PR CI completions
         id: gate
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -80,4 +80,4 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: /tmp/post-ci-audit-marker
-          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}
+          key: post-ci-task-graph-v1-${{ github.event.workflow_run.pull_requests[0].number }}-${{ github.event.workflow_run.head_sha }}-${{ github.sha }}
