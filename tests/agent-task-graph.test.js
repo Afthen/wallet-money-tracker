@@ -344,7 +344,7 @@ test("accepts source-native issue/PR events, intermediate commits, and correlate
 
 test("validates assistant-authored issue comments, PR comments, submitted reviews, and inline review comments", () => {
   const snapshot = baseSnapshot();
-  const body = (eventId) => "<!-- authored-by:assistant -->\\n" + eventBlock({ eventId });
+  const body = (eventId) => "<!-- authored-by:assistant -->\n" + eventBlock({ eventId });
   snapshot.comments = [
     { id: 901, kind: "issue_comment", parentNumber: 381, body: body("evt-issue-comment"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" },
     { id: 902, kind: "pull_request_comment", parentNumber: 381, body: body("evt-pr-comment"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" },
@@ -352,7 +352,7 @@ test("validates assistant-authored issue comments, PR comments, submitted review
     { id: 904, kind: "pull_request_review_comment", parentNumber: 381, body: body("evt-inline-review"), createdAt: "2026-12-14T14:30:00Z", authorLogin: "owner" }
   ];
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.commentsChecked, 3);
   assert.equal(result.reviewsChecked, 1);
 });
@@ -372,7 +372,7 @@ test("rejects duplicate event IDs across issue, comment, and review records", ()
   const snapshot = baseSnapshot();
   snapshot.comments = [{
     id: 906, kind: "pull_request_review", parentNumber: 381,
-    body: "<!-- authored-by:assistant -->\\n" + eventBlock({ eventId: "evt-381" }),
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-381" }),
     createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
   }];
   const result = validateAgentEventSnapshot(snapshot);
@@ -383,7 +383,7 @@ test("matches review occurredAt to submittedAt and comment occurredAt to created
   const snapshot = baseSnapshot();
   snapshot.comments = [{
     id: 907, kind: "pull_request_review", parentNumber: 381,
-    body: "<!-- authored-by:assistant -->\\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" }),
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" }),
     createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
   }];
   const result = validateAgentEventSnapshot(snapshot);
