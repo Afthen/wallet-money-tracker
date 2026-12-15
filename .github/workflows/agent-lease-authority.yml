@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/403-atomic-write-set-leases
+      - fix/477-lease-workflow-defaults
       - main
     paths:
       - .github/workflows/agent-lease-authority.yml
