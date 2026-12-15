@@ -385,7 +385,9 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
       if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
         const parsed = parseTaskMetadata(body);
         const associatedPr = parsed.metadata && parsed.metadata.integration ? prByNumber.get(parsed.metadata.integration.pullRequest) : null;
-        rememberRun(Number(event.runId), associatedPr && associatedPr.headSha);
+        const checkpoint = parsed.metadata && parsed.metadata.checkpoint;
+        const sourceSha = checkpoint && (checkpoint.sourceSha || checkpoint.base || checkpoint.headSha || checkpoint.head);
+        rememberRun(Number(event.runId), (associatedPr && associatedPr.headRefOid) || sourceSha);
       }
     } catch {}
   }
