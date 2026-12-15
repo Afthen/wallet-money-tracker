@@ -218,11 +218,13 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     if (!body.includes("<!-- agent-event:v1 -->")) continue;
     try {
       const event = parseEventMetadata(body);
-      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) rememberRun(Number(event.runId), pr.headSha);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) rememberRun(Number(event.runId), pr.headSha);
     } catch {}
   }
   const addRunIdFromMessage = (message, headSha) => {
-    const match = typeof message === "string" ? /^Run-Id:\s*([0-9]+)\s*$/im.exec(message) : null;
+    const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
+    const runId = trailers.values["Run-Id"];
+    if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
     if (match) rememberRun(Number(match[1]), headSha);
   };
   for (const [number, commits] of commitsByNumber) {
