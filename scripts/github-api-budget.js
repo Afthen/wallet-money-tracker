@@ -248,6 +248,17 @@ function createRateAwareGraphql(graphql, options = {}) {
   const reserve = Number.isFinite(options.reserve) ? options.reserve : 200;
   const now = options.now || Date.now;
   const entries = state && state.entries ? state.entries : {};
+  const getCheckpoint = (complete = false) => ({
+    schemaVersion: CHECKPOINT_SCHEMA_VERSION,
+    repositoryFullName: state.repositoryFullName,
+    sourceSha: state.sourceSha,
+    targetBranchSha: state.targetBranchSha,
+    eventName: state.eventName,
+    eventIdentity: state.eventIdentity,
+    createdAt: state.createdAt,
+    complete,
+    entries
+  });
 
   const wrapped = async (query, variables) => {
     const key = queryCacheKey(query, variables);
@@ -316,25 +327,16 @@ function createRateAwareGraphql(graphql, options = {}) {
       delete entries[Object.keys(entries)[0]];
       metrics.checkpointPrunedEntries += 1;
     }
+    if (typeof options.onCheckpoint === "function") {
+      options.onCheckpoint(getCheckpoint(false));
+    }
     return result;
   };
 
   return {
     graphql: wrapped,
     metrics,
-    getCheckpoint(complete = false) {
-      return {
-        schemaVersion: CHECKPOINT_SCHEMA_VERSION,
-        repositoryFullName: state.repositoryFullName,
-        sourceSha: state.sourceSha,
-        targetBranchSha: state.targetBranchSha,
-        eventName: state.eventName,
-        eventIdentity: state.eventIdentity,
-        createdAt: state.createdAt,
-        complete,
-        entries
-      };
-    }
+    getCheckpoint
   };
 }
 
