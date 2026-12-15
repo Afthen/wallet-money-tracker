@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const {createEventMetadata,validateEventMetadata,validateUtcTimestamp}=require("../agent-event-metadata");
-const {extractFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest}=require("../structured-text");
+const {extractLeadingFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest}=require("../structured-text");
 const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->";
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
@@ -23,7 +23,7 @@ function extractIssueRequestText(body){
  if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
  if(!source.startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker, after the agent provenance marker when present.");
  const envelope=source.slice(MARKER.length);
- const fenced=extractFencedCode(envelope,"json");
+ const fenced=extractLeadingFencedCode(envelope,"json");
  if(!fenced.ok)throw Error("dispatch issue must contain one isolated fenced JSON request immediately after its marker.");
  return fenced.content;
 }
@@ -71,7 +71,7 @@ function validateRequest(v,tasks,env=process.env){
  if(typeof v.requestId!=="string"||!isValidIdentifier(v.requestId))throw Error("requestId has an invalid format.");
  if(typeof v.taskId!=="string"||!isTaskProfileId(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
- if(typeof v.commitSha!=="string"||!isHexSha(v.commitSha))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
+ if(typeof v.commitSha!=="string"||!isHexSha(v.commitSha.toLowerCase()))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
  const execution=normalizeExecution(v.execution,v.taskId,env);
  const files=v.files===undefined?[]:v.files;
  if(!Array.isArray(files)||files.length>execution.fileBudget)throw Error("files must not exceed the declared execution.fileBudget.");
