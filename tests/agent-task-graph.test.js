@@ -560,6 +560,16 @@ test("resolves non-null event runId to its source workflow run and time window",
 test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
   const issue = wrapped(metadata(803, null, []));
   const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\n<!-- /agent-task:v1 -->" }] });
+test("dispatch-only workspace payload is not task metadata", () => {
+  const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->\\n<!-- /agent-task:v1 -->" }] });
+  const issue = {
+    number: 805,
+    body: "<!-- agent-workspace:dispatch:v1 -->" + String.fromCharCode(10) +
+      "```json" + String.fromCharCode(10) + payload + String.fromCharCode(10) + "```"
+  };
+  assert.equal(metadataFromIssue(issue), null);
+});
+
 test("rejects duplicate top-level task metadata blocks", () => {
   const issue = wrapped(metadata(804, null, []));
   issue.body += String.fromCharCode(10) + "<!-- agent-task:v1 -->" +
