@@ -17,7 +17,8 @@ function selectLatestRun(runs, name, headSha) {
     .at(-1) || null;
 }
 
-function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns }) {
+function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyCompleted = false }) {
+  if (alreadyCompleted) return { shouldRun: false, reason: "audit-already-completed-for-this-pr-head" };
   if (!sourceRun || sourceRun.event !== "pull_request") {
     return { shouldRun: false, reason: "source-is-not-a-pull-request-run" };
   }
@@ -38,22 +39,12 @@ function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns }) {
   if (latestRuns.some(run => run.status !== "completed" || run.conclusion !== "success")) {
     return { shouldRun: false, reason: "latest-required-ci-run-did-not-succeed" };
   }
-  const winner = [...latestRuns].sort((a, b) =>
-    String(a.updated_at).localeCompare(String(b.updated_at)) ||
-    String(a.name).localeCompare(String(b.name))
-  ).at(-1);
-  if (winner.id !== sourceRun.id || Number(winner.run_attempt || 1) !== Number(sourceRun.run_attempt || 1)) {
-    return {
-      shouldRun: false,
-      reason: "another-required-ci-completion-is-the-coalesced-trigger",
-      winner: { id: winner.id, name: winner.name, runAttempt: winner.run_attempt || 1 }
-    };
+  const latestSource = latestRuns.find(run => run.name === sourceRun.name);
+  if (!latestSource || latestSource.id !== sourceRun.id ||
+      Number(latestSource.run_attempt || 1) !== Number(sourceRun.run_attempt || 1)) {
+    return { shouldRun: false, reason: "source-is-not-the-latest-attempt-for-its-workflow" };
   }
-  return {
-    shouldRun: true,
-    reason: "latest-open-pr-head-has-both-successful-ci-runs",
-    winner: { id: winner.id, name: winner.name, runAttempt: winner.run_attempt || 1 }
-  };
+  return { shouldRun: true, reason: "latest-open-pr-head-has-both-successful-ci-runs" };
 }
 
 module.exports = { REQUIRED_CI_WORKFLOWS, selectPostCiAudit };
