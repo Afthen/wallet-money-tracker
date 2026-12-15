@@ -75,4 +75,7 @@ The workspace orchestration and isolated writer are implemented on `feat/403-ato
 
 ## Failure behavior
 
+A successful execution job alone is not sufficient for integration. The complete workspace workflow run must conclude successfully, including the authority watcher. If acquisition is denied, renewal fails, the execution job cannot be authoritatively observed, or release fails, the overall run is not integration-eligible even if the task job produced a local patch artifact. Task subprocesses have no writer token, and integration must consume only artifacts from a successful whole-workflow run.
+
+
 Fail closed on malformed registry JSON, schema mismatch, unknown run status, stale fencing token, overlapping write set, exhausted CAS retries, or inability to verify the owner run. Do not treat rate-limit deferrals or cancelled workflows as successful lease operations. Preserve checkpoints and retry only after the relevant API budget reset.
