@@ -15,6 +15,7 @@ on:
       - tests/agent-lease-authority.test.js
       - tests/agent-workspace-lease.test.js
       - tests/agent-workspace-checkpoint.test.js
+  workflow_dispatch:
   workflow_call:
     inputs:
       operation:
