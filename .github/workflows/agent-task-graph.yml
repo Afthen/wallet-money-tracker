@@ -61,7 +61,9 @@ jobs:
             let evidenceCache = null;
             try { evidenceCache = JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch {}
             const captured = await captureRepositorySnapshot({ graphql: github.graphql, rest: github.rest, owner: context.repo.owner, repo: context.repo.repo, evidenceCache });
+            const cacheMetrics = captured.cacheMetrics;
             fs.writeFileSync(cachePath, JSON.stringify(captured.evidenceCache));
+            delete captured.evidenceCache;
             const defaultBranch = captured.defaultBranch || context.payload.repository?.default_branch || 'main';
             const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
             const snapshot = buildTaskGraphSnapshot(captured, targetBranchSha);
@@ -69,7 +71,7 @@ jobs:
             fs.writeFileSync('/tmp/agent-events.json', JSON.stringify(captured));
             const capturedCommits = captured.pullRequests.reduce((sum, pr) => sum + (pr.commits || []).length, 0);
             const capturedReviews = (captured.comments || []).filter(record => record.kind === 'pull_request_review').length;
-            core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, ' + (captured.comments || []).length + ' conversation/review records (' + capturedReviews + ' submitted reviews), and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(captured.cacheMetrics) + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
+            core.info('Captured exact-checkout validator/policy at ' + context.sha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, ' + (captured.comments || []).length + ' conversation/review records (' + capturedReviews + ' submitted reviews), and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
       - name: Save immutable audit evidence cache
         if: steps.capture.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
