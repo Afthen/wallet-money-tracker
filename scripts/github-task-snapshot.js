@@ -25,19 +25,37 @@ const REPOSITORY_QUERY = [
   "}"
 ].join("\n");
 
+function extractTopLevelTaskBlock(body) {
+  const lines = body.split(/\r?\n/);
+  const starts = [], ends = [];
+  let fenceChar = null, fenceLength = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
+    if (fence) {
+      const token = fence[1], char = token[0];
+      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
+      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
+      continue;
+    }
+    if (fenceChar !== null) continue;
+    if (lines[index] === TASK_MARKER) starts.push(index);
+    if (lines[index] === TASK_END) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return { found: false };
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) return { found: true, error: true };
+  return { found: true, block: lines.slice(starts[0], ends[0] + 1).join("\n") };
+}
+
 function parseTaskMetadata(body) {
   const text = typeof body === "string" ? body : "";
-  const start = text.indexOf(TASK_MARKER);
-  const end = text.indexOf(TASK_END, start + 1);
-  if (start < 0 && end < 0) return { found: false };
-  if (start < 0 || end < 0) return { found: true, error: true };
-  const block = text.slice(start, end);
-  const jsonStart = block.indexOf(FENCE + "json");
-  const payloadStart = jsonStart >= 0 ? block.indexOf("\n", jsonStart) : -1;
-  const payloadEnd = payloadStart >= 0 ? block.indexOf(FENCE, payloadStart + 1) : -1;
+  const extracted = extractTopLevelTaskBlock(text);
+  if (!extracted.found || extracted.error) return extracted;
+  const jsonStart = extracted.block.indexOf(FENCE + "json");
+  const payloadStart = jsonStart >= 0 ? extracted.block.indexOf("\n", jsonStart) : -1;
+  const payloadEnd = payloadStart >= 0 ? extracted.block.indexOf(FENCE, payloadStart + 1) : -1;
   if (payloadStart < 0 || payloadEnd < 0) return { found: true, error: true };
   try {
-    return { found: true, metadata: JSON.parse(block.slice(payloadStart + 1, payloadEnd).trim()) };
+    return { found: true, metadata: JSON.parse(extracted.block.slice(payloadStart + 1, payloadEnd).trim()) };
   } catch {
     return { found: true, error: true };
   }
