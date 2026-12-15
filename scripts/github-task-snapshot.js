@@ -222,23 +222,39 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     try {
       let page = 1;
       const activation = pullRequests.find(pr => pr.number === 380);
-      const createdRange = activation && activation.mergedAt
-        ? new Date(activation.mergedAt).toISOString().slice(0, 10) + ".." + new Date().toISOString().slice(0, 10)
+      const startDate = activation && activation.mergedAt
+        ? new Date(activation.mergedAt).toISOString().slice(0, 10)
         : null;
-      while (runsById.size < ids.size) {
-        const args = { owner, repo, per_page: 100, page };
-        if (createdRange) args.created = createdRange;
-        const response = await rest.actions.listWorkflowRunsForRepo(args);
-        const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
-          ? response.data.workflow_runs
-          : null;
-        if (!pageRuns) throw new Error("workflow-run list response was incomplete");
-        for (const run of pageRuns) {
-          if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
+      const endDate = new Date().toISOString().slice(0, 10);
+      const dateWindows = [];
+      if (startDate) {
+        const cursor = new Date(startDate + "T00:00:00Z");
+        const end = new Date(endDate + "T00:00:00Z");
+        while (cursor <= end) {
+          dateWindows.push(cursor.toISOString().slice(0, 10));
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
         }
-        if (runsById.size >= ids.size || pageRuns.length < 100) break;
-        page += 1;
-        if (page > 100) throw new Error("workflow-run inventory exceeded 100 pages");
+      } else {
+        dateWindows.push(null);
+      }
+      for (const createdDate of dateWindows) {
+        let page = 1;
+        while (runsById.size < ids.size) {
+          const args = { owner, repo, per_page: 100, page };
+          if (createdDate) args.created = createdDate;
+          const response = await rest.actions.listWorkflowRunsForRepo(args);
+          const pageRuns = response && response.data && Array.isArray(response.data.workflow_runs)
+            ? response.data.workflow_runs
+            : null;
+          if (!pageRuns) throw new Error("workflow-run list response was incomplete");
+          for (const run of pageRuns) {
+            if (run && Number.isInteger(Number(run.id)) && ids.has(Number(run.id))) runsById.set(Number(run.id), run);
+          }
+          if (runsById.size >= ids.size || pageRuns.length < 100) break;
+          page += 1;
+          if (page > 10) throw new Error("daily workflow-run inventory exceeded 10 pages");
+        }
+        if (runsById.size >= ids.size) break;
       }
     } catch (error) {
       listError = String(error && error.message ? error.message : error);
