@@ -115,8 +115,15 @@ function parseKeyValueLine(line) {
 function parseKnownTrailers(message, knownKeys) {
   const values = {};
   const duplicates = [];
-  for (const line of splitLines(typeof message === "string" ? message : "")) {
-    const pair = parseKeyValueLine(line);
+  const lines = splitLines(typeof message === "string" ? message : "");
+  let lastContent = lines.length - 1;
+  while (lastContent >= 0 && lines[lastContent].trim() === "") lastContent -= 1;
+  let firstTrailer = 0;
+  for (let index = lastContent; index >= 0; index -= 1) {
+    if (lines[index].trim() === "") { firstTrailer = index + 1; break; }
+  }
+  for (let index = firstTrailer; index <= lastContent; index += 1) {
+    const pair = parseKeyValueLine(lines[index]);
     if (!pair || !knownKeys.has(pair.key)) continue;
     if (Object.hasOwn(values, pair.key)) duplicates.push(pair.key);
     else values[pair.key] = pair.value;
@@ -124,7 +131,7 @@ function parseKnownTrailers(message, knownKeys) {
   return { values, duplicates, hasAny: Object.keys(values).length > 0 };
 }
 
-function scanIssueReferences(text) {
+function scanIssueReferences(text, lineContains = null) {
   const references = [];
   const seen = new Set();
   const lines = splitLines(typeof text === "string" ? text : "");
@@ -139,8 +146,19 @@ function scanIssueReferences(text) {
       fence = opening;
       continue;
     }
+    if (lineContains && !line.toLowerCase().includes(String(lineContains).toLowerCase())) continue;
+    let inlineCodeLength = 0;
     for (let index = 0; index < line.length; index += 1) {
-      if (line[index] !== "#") continue;
+      if (line[index] === "`") {
+        let end = index;
+        while (end < line.length && line[end] === "`") end += 1;
+        const runLength = end - index;
+        if (inlineCodeLength === 0) inlineCodeLength = runLength;
+        else if (inlineCodeLength === runLength) inlineCodeLength = 0;
+        index = end - 1;
+        continue;
+      }
+      if (inlineCodeLength > 0 || line[index] !== "#") continue;
       const previous = index > 0 ? line[index - 1] : "";
       if (previous && isWordCharacter(previous)) continue;
       let end = index + 1;
