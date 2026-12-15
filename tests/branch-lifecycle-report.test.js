@@ -171,7 +171,8 @@ function pull(number, body = "", state = "OPEN") {
     baseRefOid: sha("a"),
     mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
     mergeable: "MERGEABLE",
-    reviewDecision: null
+    reviewDecision: null,
+    closingIssuesReferences: connection([])
   };
 }
 
@@ -317,7 +318,7 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
   const fake = fakeGraphql([
     repositoryPage(
       [issue(1, taskBody(205)), issue(2)],
-      [pull(205, prBody)],
+      [linkedPr],
       false,
       "issues-end",
       false,
@@ -334,6 +335,7 @@ test("branch lifecycle mapping retains task metadata, real issue links, and supe
   assert.deepEqual(mapped.validIssueNumbers, [1, 2]);
   assert.equal(mapped.issues.length, 1);
   assert.equal(mapped.issues[0].taskMetadata.integration.pullRequest, 205);
+  assert.deepEqual(mapped.pullRequests[0].closingIssueNumbers, [1, 2]);
   assert.deepEqual(mapped.pullRequests[0].linkedIssueNumbers, [1, 2]);
   assert.deepEqual(mapped.pullRequests[0].supersededByPrNumbers, [201]);
   assert.equal(mapped.repositoryFullName, "Afthen/wallet-money-tracker");
@@ -375,6 +377,7 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
   assert.ok(REPOSITORY_QUERY.includes("issues(first:100"));
   assert.ok(REPOSITORY_QUERY.includes("pullRequests(first:100"));
   assert.ok(REPOSITORY_QUERY.includes("states:[OPEN,CLOSED,MERGED]"));
+  assert.ok(REPOSITORY_QUERY.includes("closingIssuesReferences(first:100)"));
   assert.ok(REPOSITORY_QUERY.includes("rateLimit { remaining resetAt cost }"));
   assert.equal(REPOSITORY_QUERY.includes("github.rest"), false);
 });
