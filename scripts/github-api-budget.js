@@ -86,12 +86,6 @@ class RateLimitDeferredError extends Error {
 }
 
 
-function mergeRetryMetrics(target, source) {
-  for (const key of ["attempts", "retries", "primaryLimitErrors", "secondaryLimitErrors", "transientErrors", "deferred", "retryBudgetExhausted"]) {
-    target[key] = (target[key] || 0) + (source && source[key] || 0);
-  }
-}
-
 function defaultSleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
