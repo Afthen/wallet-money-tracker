@@ -98,12 +98,15 @@ test("workspace dispatch accepts a corrected body edit but ignores unrelated iss
 
 test("dispatch executions serialize by issue identity and deduplicate an exact issue revision",()=>{
  assert.ok(workspaceWorkflow.includes("group: agent-workspace-${{ github.event.issue.id || github.run_id }}"));
+ assert.ok(workspaceWorkflow.includes("id: dispatch_key"));
+ assert.ok(workspaceWorkflow.includes("extractIssueRequestText"));
  assert.ok(workspaceWorkflow.includes("id: idempotency"));
  assert.ok(workspaceWorkflow.includes("github.event_name == 'issues'"));
  assert.ok(workspaceWorkflow.includes("github.event_name == 'workflow_dispatch' ||"));
  assert.ok(workspaceWorkflow.includes("uses: actions/cache@"));
  assert.ok(workspaceWorkflow.includes("save-always: true"));
- assert.ok(workspaceWorkflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}"));
+ assert.ok(workspaceWorkflow.includes("steps.dispatch_key.outcome"));
+ assert.ok(workspaceWorkflow.includes("key: agent-workspace-dispatch-${{ github.event.issue.id }}-${{ steps.dispatch_key.outputs.digest }}"));
  assert.ok(workspaceWorkflow.includes("steps.idempotency.outputs.cache-hit != 'true'"));
  assert.ok(workspaceWorkflow.includes("This exact issue revision has already been processed"));
  assert.ok(workspaceWorkflow.includes("cancel-in-progress: false"));
