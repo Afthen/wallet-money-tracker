@@ -377,9 +377,11 @@ function buildCommentReviewPageQuery(entries) {
   });
   return [
     "query($owner:String!,$repo:String!," + declarations + ") {",
-    "  repository(owner:$owner,name:$repo) {",
-    repositoryFields.join("\n"),
-    "  }",
+    ...(repositoryFields.length ? [
+      "  repository(owner:$owner,name:$repo) {",
+      repositoryFields.join("\n"),
+      "  }"
+    ] : []),
     rootFields.join("\n"),
     "  rateLimit { remaining resetAt cost }",
     "}"
@@ -449,9 +451,9 @@ async function captureCommentReviewRecords(graphql, owner, repo, issues, pullReq
     });
     const data = await graphql(buildCommentReviewPageQuery(batch), variables);
     const repository = data && data.repository;
-    if (!repository) throw new Error("GraphQL comment/review pagination response was incomplete.");
     for (let index = 0; index < batch.length; index += 1) {
       const entry = batch[index];
+      if (entry.source !== "thread" && !repository) throw new Error("GraphQL comment/review pagination response was incomplete.");
       const page = entry.source === "thread" ? data["page" + index] : repository["page" + index];
       if (entry.kind === "review_thread_page") {
         const connection = page && page.reviewThreads;
