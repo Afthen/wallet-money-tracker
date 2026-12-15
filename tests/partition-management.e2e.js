@@ -72,13 +72,39 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // #totalBalance can render before async storage hydration and nav handlers finish.
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+
+    // Physical-only reconciliation is independently read-only and hides digital inputs.
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Physical Wallet");
+    await page.locator('#movementRows [data-denom="1"]').first().fill("1");
+    await page.locator("#movementRows .digital-input").first().fill("0");
+    await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
+    await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1.00"), null, { timeout: 10000 });
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await page.locator('#accountGrid [data-open-partition="Physical Wallet"]').click();
+    await page.locator("#partitionReconcileButton").click();
+    await page.locator("#reconcileDialog").waitFor({ state: "visible" });
+    if (await page.locator("#reconcileCashSection").isHidden() || !(await page.locator("#reconcileDigitalSection").isHidden())) {
+      throw new Error("Physical-only reconciliation must show cash counts and hide digital counts.");
+    }
+    const physicalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
+    if (!physicalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Physical account summaries do not match ledger-derived balances before reconciliation.");
+    await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("1");
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
+    const physicalAfterReconciliation = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(physicalAfterReconciliation) !== JSON.stringify(physicalBeforeReconciliation)) {
+      throw new Error("Physical reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    }
+    await page.locator("#closeReconcile").click();
+
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#addScreen.active #movementRows .account-input").first().fill("Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
-    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("125.50"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("127.50"), null, { timeout: 10000 });
     const initialRegistry = await page.evaluate(() => WalletStorage.getPartitions());
     const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
@@ -131,7 +157,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
     await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
     const hiddenTotal = await page.locator("#totalBalance").textContent();
-    if (!hiddenTotal.includes("125.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
+    if (!hiddenTotal.includes("126.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
     await page.locator("#closePartitionManager").click();
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     const hiddenAccountKey = await page.evaluate(() => WalletDomain.canonicalPartitionKey("Digital Wallet"));
@@ -148,7 +174,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       inputs.forEach(input => { input.value = "0"; input.dispatchEvent(new Event("input", { bubbles: true })); });
     });
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
-    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("126.50"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("127.50"), null, { timeout: 10000 });
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
     if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
@@ -176,7 +202,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#movementRows .digital-input").first().fill("5.50");
     await page.locator("#descriptionInput").fill("Synthetic mixed movement");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
-    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("133.00"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("134.00"), null, { timeout: 10000 });
 
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
