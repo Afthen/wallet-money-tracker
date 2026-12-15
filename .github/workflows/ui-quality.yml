@@ -4,7 +4,9 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches:
+      - main
+      - "ui-baseline-candidate/**"
   workflow_dispatch:
     inputs:
       update_visual_baselines:
@@ -24,7 +26,7 @@ jobs:
   ui-quality:
     runs-on: ubuntu-24.04
     env:
-      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ui-baseline-candidate/') && github.event.before) || github.sha }}
     timeout-minutes: 20
     steps:
       - name: Configure Git for SHA-256 object format
@@ -35,6 +37,15 @@ jobs:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           fetch-depth: 0
+      - name: Validate explicit visual baseline candidate request
+        id: validate_candidate
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ui-baseline-candidate/')
+        env:
+          CANDIDATE_BRANCH: ${{ github.ref_name }}
+        run: |
+          git fetch origin main --depth=1
+          git show FETCH_HEAD:scripts/ui-quality/validate-baseline-candidate.js > "$RUNNER_TEMP/validate-baseline-candidate.js"
+          node "$RUNNER_TEMP/validate-baseline-candidate.js"
       - name: Check out exact UI quality commit
         run: git checkout --detach "$UI_QUALITY_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -71,7 +82,13 @@ jobs:
       - name: Run visual regression
         env:
           UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
-        run: npm run ui-quality:visual
+          UPDATE_CANDIDATE_BASELINES: ${{ steps.validate_candidate.outputs.update_baselines || '0' }}
+        run: |
+          if [ "$UPDATE_CANDIDATE_BASELINES" = "1" ]; then
+            UPDATE_UI_BASELINES=1 npm run ui-quality:visual
+          else
+            npm run ui-quality:visual
+          fi
       - name: Measure Lighthouse baseline
         run: npm run ui-quality:lighthouse
       - name: Upload UI quality reports and baseline candidate
