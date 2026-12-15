@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feat/403-atomic-write-set-leases
+      - fix/477-lease-workflow-defaults
+      - main
     paths:
       - .github/workflows/agent-lease-authority.yml
       - .github/workflows/agent-workspace.yml
@@ -44,11 +46,11 @@ on:
       renew_seconds:
         required: false
         type: number
-        default: 3000
+        default: 600
       poll_seconds:
         required: false
         type: number
-        default: 60
+        default: 300
     outputs:
       acquired:
         description: Whether the requested lease was acquired.
@@ -151,6 +153,13 @@ jobs:
             require "yaml"
             authority = YAML.load_file(".github/workflows/agent-lease-authority.yml")
             workspace = YAML.load_file(".github/workflows/agent-workspace.yml")
+            on_config = authority["on"] || authority[true]
+            call_inputs = on_config.fetch("workflow_call").fetch("inputs")
+            authority_source = File.read("scripts/agent-lease-authority.js")
+            raise "workflow TTL default must match authority constant" unless call_inputs.fetch("ttl_seconds").fetch("default") == 1800 && authority_source.include?("const DEFAULT_TTL_SECONDS = 1800;")
+            raise "workflow renewal default must match authority constant" unless call_inputs.fetch("renew_seconds").fetch("default") == 600 && authority_source.include?("const DEFAULT_RENEW_SECONDS = 600;")
+            raise "workflow poll default must match authority constant" unless call_inputs.fetch("poll_seconds").fetch("default") == 300 && authority_source.include?("const DEFAULT_POLL_SECONDS = 300;")
+            raise "read-only contract workflow must run on main pushes" unless on_config.fetch("push").fetch("branches").include?("main")
             authority_jobs = authority.fetch("jobs")
             workspace_jobs = workspace.fetch("jobs")
             raise "authority workflow must default to read-only" unless authority.fetch("permissions").fetch("contents") == "read"
@@ -161,7 +170,8 @@ jobs:
             raise "execution must remain read-only" unless workspace_jobs.fetch("execute").fetch("permissions").fetch("contents") == "read"
             raise "execution must depend on preflight and acquisition" unless workspace_jobs.fetch("execute").fetch("needs").sort == ["lease_acquire", "lease_preflight"]
             raise "execution must be gated on successful lease acquisition" unless workspace_jobs.fetch("execute").fetch("if").include?("needs.lease_acquire.outputs.acquired")
-            raise "run IDs must be passed as strings" unless workspace_jobs.fetch("lease_acquire").fetch("with").fetch("workflow_run_id").include?("format(")
+            raise "acquire run IDs must be passed as strings" unless workspace_jobs.fetch("lease_acquire").fetch("with").fetch("workflow_run_id").include?("format(")
+            raise "watcher run IDs must be passed as strings" unless workspace_jobs.fetch("lease_watch").fetch("with").fetch("workflow_run_id").include?("format(")
             raise "fencing tokens must be passed as numbers" unless workspace_jobs.fetch("lease_watch").fetch("with").fetch("fencing_token").include?("fromJSON(")
             raise "watcher must use the isolated authority workflow" unless workspace_jobs.fetch("lease_watch").fetch("uses") == "./.github/workflows/agent-lease-authority.yml"
             raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"

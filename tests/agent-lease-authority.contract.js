@@ -2,7 +2,10 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const authority = require("../scripts/agent-lease-authority");
+const registry = require("../scripts/agent-lease-registry");
 
 function fakeGithub() {
   const state = {
@@ -147,10 +150,47 @@ test("operational authority rejects every ref except the production agent-leases
   assert.equal(state.refs.size, 0);
 });
 
+test("reusable workflow defaults match the tested lease authority timing constants", () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, "../.github/workflows/agent-lease-authority.yml"),
+    "utf8"
+  );
+  assert.ok(workflow.includes(
+    `ttl_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_TTL_SECONDS}`
+  ));
+  assert.ok(workflow.includes(
+    `renew_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_RENEW_SECONDS}`
+  ));
+  assert.ok(workflow.includes(
+    `poll_seconds:
+        required: false
+        type: number
+        default: ${authority.DEFAULT_POLL_SECONDS}`
+  ));
+  assert.ok(workflow.includes("      - main\n"));
+});
+
+test("authority lease TTL remains inside the registry's accepted bounds", () => {
+  assert.ok(authority.DEFAULT_TTL_SECONDS >= registry.MIN_TTL_SECONDS);
+  assert.ok(authority.DEFAULT_TTL_SECONDS <= registry.MAX_TTL_SECONDS);
+});
+
 test("watcher timing defaults are conservative for shared API quota", () => {
   assert.equal(authority.DEFAULT_TTL_SECONDS, 1800);
   assert.equal(authority.DEFAULT_RENEW_SECONDS, 600);
   assert.equal(authority.DEFAULT_POLL_SECONDS, 300);
+  assert.ok(authority.DEFAULT_RENEW_SECONDS < authority.DEFAULT_TTL_SECONDS,
+    "renewal must occur before the lease can expire");
+  assert.ok(authority.DEFAULT_POLL_SECONDS < authority.DEFAULT_RENEW_SECONDS,
+    "the watcher must poll more frequently than it renews");
+  assert.ok(authority.DEFAULT_RENEW_SECONDS + authority.DEFAULT_POLL_SECONDS < authority.DEFAULT_TTL_SECONDS,
+    "renewal plus one polling interval must leave expiry headroom");
 });
 
 test("state ref names are restricted to production and numeric test refs", () => {

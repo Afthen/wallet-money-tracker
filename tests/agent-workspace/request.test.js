@@ -172,8 +172,10 @@ test("task execution remains read-only while isolated authority calls receive wr
  assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
  assert.ok(preflightJob.includes("permissions:\n      contents: read\n      issues: read"));
  assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
+ assert.ok(acquireJob.includes("workflow_run_id: ${{ format('{0}', github.run_id) }}"));
  assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read"));
  assert.ok(watcherJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
+ assert.ok(watcherJob.includes("workflow_run_id: ${{ format('{0}', github.run_id) }}"));
  assert.ok(watcherJob.includes("permissions:\n      contents: write\n      actions: read"));
  assert.ok(executeJob.includes("permissions:\n      contents: read\n      issues: read"));
  assert.ok(executeJob.includes("needs: [lease_preflight, lease_acquire]"));
