@@ -2,7 +2,7 @@
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const { extractTopLevelMarkedBlock, extractFencedCode } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode } = require("./structured-text");
 
 const START = "<!-- agent-event:v1 -->";
 const END = "<!-- /agent-event:v1 -->";
@@ -125,7 +125,9 @@ function parseEventMetadata(body) {
   try { block = extractTopLevelMarkedBlock(body, START, END); }
   catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
   if (block === null) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-  const fenced = extractFencedCode(block, "json");
+  const markedContent = extractMarkedContent(block, START, END);
+  if (markedContent === null) throw new Error("event metadata markers are malformed.");
+  const fenced = extractFencedCode(markedContent, "json");
   if (!fenced.ok) throw new Error("event metadata must contain exactly one fenced JSON object.");
   const value = JSON.parse(fenced.content);
   if (value.schemaVersion !== 1) throw new Error("event metadata schemaVersion must equal 1.");
