@@ -1690,6 +1690,11 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.equal(core.includes('pull_request_target:'), false);
     assert.equal(core.includes('workflow_run:'), false);
     assert.ok(core.includes('Verify trusted caller workflow definition'));
+    assert.ok(core.includes("if: inputs.caller_event_name == 'pull_request'"));
+    assert.equal(core.includes("if: inputs.caller_event_name == 'pull_request' || inputs.caller_event_name == 'workflow_run'"), false);
+    assert.ok(core.includes("process.env.CALLER_EVENT_NAME !== context.eventName"));
+    assert.ok(core.includes("sourceRun?.event !== 'pull_request'"));
+    assert.ok(core.includes("sourceRun.pull_requests?.[0]?.number"));
     assert.ok(core.includes('github.rest.repos.getContent'));
     assert.ok(core.includes("crypto.createHash('sha256')"));
     assert.ok(core.includes('PR caller workflow differs from the trusted reusable-workflow template.'));

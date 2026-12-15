@@ -23,7 +23,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - name: Verify trusted caller workflow definition
-        if: inputs.caller_event_name == 'pull_request' || inputs.caller_event_name == 'workflow_run'
+        if: inputs.caller_event_name == 'pull_request'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
           CALLER_EVENT_NAME: ${{ inputs.caller_event_name }}
@@ -38,12 +38,8 @@ jobs:
             const template = fs.readFileSync(entry.template, 'utf8');
             const expected = crypto.createHash('sha256').update(template).digest('hex');
             if (expected !== entry.sha256) throw new Error('Trusted caller template does not match its manifest hash.');
-            const sourceRun = context.payload.workflow_run;
-            if (process.env.CALLER_EVENT_NAME === 'workflow_run' && sourceRun?.event !== 'pull_request') {
-              throw new Error('Workflow-run audit source must be a pull-request run.');
-            }
-            const sourcePullRequest = context.payload.pull_request || sourceRun?.pull_requests?.[0];
-            const subjectSha = context.payload.pull_request?.head?.sha || sourceRun?.head_sha;
+            const sourcePullRequest = context.payload.pull_request;
+            const subjectSha = context.payload.pull_request?.head?.sha;
             if (!sourcePullRequest?.number || !/^[0-9a-f]{40}$/.test(subjectSha || '')) {
               throw new Error('Exact source pull-request number and head SHA are required to verify the caller.');
             }
@@ -81,6 +77,8 @@ jobs:
       - name: Capture read-only repository inventory and local branch comparisons
         id: capture
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          CALLER_EVENT_NAME: ${{ inputs.caller_event_name }}
         with:
           script: |
             const fs = require('fs');
@@ -91,6 +89,16 @@ jobs:
             const { createQueryCheckpoint, serializeQueryCheckpoint, createRateAwareGraphql, createRateAwareRest } = require('./scripts/github-api-budget.js');
             const cachePath = '/tmp/agent-evidence-cache.json';
             const checkpointPath = '/tmp/agent-api-checkpoint.json';
+            if (process.env.CALLER_EVENT_NAME !== context.eventName) {
+              throw new Error('Reusable core caller event does not match the actual GitHub event.');
+            }
+            if (process.env.CALLER_EVENT_NAME === 'workflow_run') {
+              const sourceRun = context.payload.workflow_run;
+              if (sourceRun?.event !== 'pull_request' || !sourceRun.pull_requests?.[0]?.number ||
+                  !/^[0-9a-f]{40}$/.test(sourceRun.head_sha || '')) {
+                throw new Error('Workflow-run audits require an exact source PR and head SHA.');
+              }
+            }
             const defaultBranch = context.payload.repository?.default_branch || 'main';
             const targetBranchSha = execFileSync('git', ['rev-parse', 'refs/remotes/origin/' + defaultBranch], { encoding: 'utf8' }).trim();
             const validatorSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
