@@ -25,14 +25,12 @@ jobs:
       - name: Check out exact triggering source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref_name }}
+          ref: ${{ github.event.pull_request.number && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.sha }}
           fetch-depth: 1
       - name: Fetch canonical main ref
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: git fetch --no-tags --depth=1 origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
-      - name: Check out exact triggering commit
-        run: git checkout --detach "$GITHUB_SHA"
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
