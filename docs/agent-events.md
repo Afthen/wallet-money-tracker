@@ -68,6 +68,16 @@ The existing `agent-task:v1` integration `checks` array remains the authoritativ
 
 The audit does not create a second execution diary. It validates the existing task integration evidence against the external run identified by `runId`.
 
+## Structured parsing and relationship evidence
+
+Task and event records are not extracted from arbitrary prose. The parser requires one unambiguous top-level start/end marker pair, ignores marker-like text inside Markdown code fences, then requires exactly one closed fenced JSON block and passes its contents directly to `JSON.parse`. The resulting object is validated against the versioned task/event contract and the task-graph invariants. Duplicate, reversed, nested-in-example, incomplete, or malformed records fail closed.
+
+Commit metadata is read as exact key/value trailers from the final commit-message paragraph. Only known trailer keys are accepted; duplicate keys are reported rather than silently choosing one. Identifier, decimal run ID, SHA, and timestamp fields are checked with explicit character, length, and calendar rules.
+
+For pull-request relationships, GitHub's GraphQL `closingIssuesReferences` connection is the authoritative source for issues that the PR closes. The snapshot requires complete relationship data and fails closed if that bounded connection is incomplete. The separate human-authored `Superseded by #N` convention is scanned with a bounded Markdown-aware character scanner: code fences and inline code are ignored, and only complete positive integer references with token boundaries are accepted. Free-text scanning is not used as a substitute for GitHub's native close relationship.
+
+Regular expressions may still be appropriate for simple declarative lexical constraints in a schema, but they are not used to parse nested metadata, fenced Markdown, commit trailers, or relationship structure.
+
 ## Enforcement
 
 The Agent task graph workflow captures a read-only snapshot of issues, pull requests, associated commits, merge commits, and referenced workflow runs. The task graph validator then runs both hierarchy/write-set/merge-queue checks and the M-11 event audit. Missing source records, incomplete pagination, malformed metadata, duplicate event IDs, inconsistent timestamps, unlinked workflow runs, or missing merge trailers fail the deterministic check.
