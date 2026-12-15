@@ -75,6 +75,13 @@ function buildBranchLifecycleReport(snapshot) {
       continue;
     }
     if (typeof branchName !== "string" || !branchName) continue;
+    if (branchName === "plan-only") {
+      const hasWriteSet = Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0;
+      if (issue.state !== "closed" && (metadata.readiness !== "queued" || hasWriteSet || metadata.integration)) {
+        errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set or integration record");
+      }
+      continue;
+    }
     if (branchName === defaultBranch) {
       if (issue.state !== "closed" && ["active", "ready"].includes(metadata.readiness)) {
         errors.push("issue #" + issue.number + ": active or ready task cannot own the default branch");
