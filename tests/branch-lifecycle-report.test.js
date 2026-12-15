@@ -88,6 +88,9 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  assert.ok(ui.includes('git checkout --detach "$UI_QUALITY_SHA"'));
  assert.ok(deploy.includes('git checkout --detach "$GITHUB_SHA"'));
  assert.ok(branches.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
+ assert.ok(branches.includes("push:\n    branches: [main]"));
+ assert.ok(branches.includes("schedule:\n    - cron: '17 * * * *'"));
+ assert.equal(branches.includes("branches: ['**']"), false);
  assert.equal(branches.includes("refs/pull/{0}/merge"), false);
  assert.equal(branches.includes('git checkout --detach "$GITHUB_SHA"'), false);
  assert.ok(graph.includes("ref: ${{ github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch }}"));
@@ -102,7 +105,7 @@ test("CI workflows use exact checkout and local Git instead of per-file/per-bran
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("\n  pull_request:\n"));
   assert.equal(workflow.includes("pull_request_target:"), false);
-  assert.ok(workflow.includes("workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]"));
+  assert.ok(workflow.includes('workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
  }
 
  for(const [workflow,checkoutRef] of [
