@@ -141,11 +141,25 @@ function putWorkflowRun(cache, record, requestedAttempts = [], allowWithoutAttem
   return true;
 }
 
+
+function serializeEvidenceCache(cache, maxBytes = 20 * 1024 * 1024) {
+  const output = cloneJson(cache || emptyCache("unknown/unknown"));
+  let prunedEntries = 0;
+  const byteLength = () => Buffer.byteLength(JSON.stringify(output), "utf8");
+  while (byteLength() > maxBytes && (output.workflowRuns.length || output.commits.length)) {
+    if (output.workflowRuns.length) output.workflowRuns.shift();
+    else output.commits.shift();
+    prunedEntries += 1;
+  }
+  return { content: JSON.stringify(output), prunedEntries };
+}
+
 module.exports = {
   CACHE_SCHEMA_VERSION,
   createEvidenceCache,
   getCommitInventory,
   putCommitInventory,
   getWorkflowRun,
-  putWorkflowRun
+  putWorkflowRun,
+  serializeEvidenceCache
 };
