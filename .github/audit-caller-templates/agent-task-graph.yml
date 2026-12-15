@@ -2,6 +2,8 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:

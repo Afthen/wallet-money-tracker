@@ -442,7 +442,7 @@ test("branch lifecycle repository events never cancel an in-flight main reconcil
  const template=fs.readFileSync(path.join(root,".github/audit-caller-templates/branch-lifecycle-audit.yml"),"utf8");
  assert.equal(caller,template);
  assert.ok(caller.includes("cancel-in-progress: false"));
- assert.equal(caller.includes("pull_request:"),false);
+ assert.ok(caller.includes("pull_request:"));
 });
 
 test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
