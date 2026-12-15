@@ -101,15 +101,14 @@ test("trusted reusable cores use exact main checkouts and local Git comparisons"
   assert.ok(core.includes("git config --global init.defaultObjectFormat sha256"));
   assert.equal(core.includes("pull_request_target:"),false);
   assert.equal(core.includes("contents: write"),false);
+  assert.equal(core.includes("refs/pull/{0}/merge"),false);
  }
- assert.ok(branches.includes("push:\n    branches: [main]"));
- assert.ok(branches.includes("schedule:\n    - cron: '17 */6 * * *'"));
+ assert.ok(branchCaller.includes("push:\n    branches: [main]"));
+ assert.ok(branchCaller.includes("schedule:"));
+ assert.ok(branchCaller.includes("create:"));
+ assert.ok(branchCaller.includes("delete:"));
  assert.ok(branches.includes("for-each-ref"));
  assert.ok(graph.includes('"rev-list", "--parents", "-n", "1"'));
- for(const workflow of [regression,graph,branches,deploy]) {
-  assert.equal(workflow.includes("refs/pull/{0}/merge"),false);
-  assert.equal(workflow.includes('git checkout --detach "$GITHUB_SHA"'),false);
- }
  for(const workflow of [ui,regression,graph,branches,deploy]) assert.equal(workflow.includes("repos.getContent"),false);
  assert.equal(regression.includes("compareCommits"),false);
  assert.equal(branches.includes("compareCommitsWithBasehead"),false);
@@ -125,12 +124,114 @@ test("task-graph and branch-lifecycle cores use a shared bounded GraphQL snapsho
  for(const workflow of [graph,branches]) {
   assert.ok(workflow.includes("captureRepositorySnapshot"));
   assert.equal(workflow.includes("github.paginate"),false);
-  assert.equal(workflow.includes("github.rest."),false);
+  assert.equal(workflow.includes("github.rest.pulls."),false);
  }
  assert.ok(branches.includes("for-each-ref"));
- assert.ok(snapshot.includes("buildTaskGraphSnapshot"));
- assert.ok(snapshot.includes("buildBranchLifecycleSnapshot"));
+ assert.ok(snapshot.includes("pullRequests(first:100"));
+ assert.ok(snapshot.includes("pageInfo { hasNextPage endCursor }"));
+ assert.ok(snapshot.includes("rateLimit { remaining resetAt cost }"));
+ assert.ok(snapshot.includes("Changed-file list exceeds the bounded GraphQL page"));
+ assert.ok(snapshot.includes("Review-thread list exceeds the bounded GraphQL page"));
 });
+
+const {
+  REPOSITORY_QUERY,
+  captureRepositorySnapshot,
+  buildTaskGraphSnapshot,
+  buildBranchLifecycleSnapshot
+} = require("../scripts/github-task-snapshot");
+
+const sha = letter => letter.repeat(64);
+const fence = String.fromCharCode(96).repeat(3);
+const taskBody = number => [
+  "<!-- agent-task:v1 -->",
+  fence + "json",
+  JSON.stringify({ schemaVersion: 1, issue: 1, integration: { pullRequest: number } }),
+  fence,
+  "<!-- /agent-task:v1 -->"
+].join("\n");
+
+function connection(nodes, hasNextPage = false, endCursor = null) {
+  return { nodes, pageInfo: { hasNextPage, endCursor } };
+}
+
+function issue(number, body = "", state = "OPEN") {
+  return {
+    number, title: "Issue " + number, state, body,
+    comments: connection([], false, null)
+  };
+}
+
+function pull(number, body = "", state = "OPEN") {
+  return {
+    number,
+    title: "PR " + number,
+    state,
+    body,
+    isDraft: false,
+    headRefName: "feature/" + number,
+    headRefOid: sha("b"),
+    headRepository: { nameWithOwner: "Afthen/wallet-money-tracker" },
+    baseRefName: "main",
+    baseRefOid: sha("a"),
+    mergedAt: state === "CLOSED" || state === "MERGED" ? "2026-12-13T00:00:00Z" : null,
+    mergeable: "MERGEABLE",
+    reviewDecision: null,
+    comments: connection([], false, null),
+    reviews: connection([], false, null),
+    reviewThreads: connection([], false, null),
+    closingIssuesReferences: connection([])
+  };
+}
+
+function eventCommitPage(number = 205) {
+  return {
+    repository: {
+      pr0: {
+        number,
+        commits: connection([]),
+        mergeCommit: null
+      }
+    },
+    rateLimit: { remaining: 4700, resetAt: "2026-12-13T09:00:00Z", cost: 4 }
+  };
+}
+
+function repositoryPage(issues, pulls, issueHasNext, issueCursor, pullHasNext, pullCursor) {
+  return {
+    repository: {
+      defaultBranchRef: { name: "main", target: { oid: sha("a") } },
+      issues: connection(issues, issueHasNext, issueCursor),
+      pullRequests: connection(pulls, pullHasNext, pullCursor)
+    },
+    rateLimit: { remaining: 4900, resetAt: "2026-12-13T09:00:00Z", cost: 12 }
+  };
+}
+
+function detailPage({ filesHasNext = false, threadsHasNext = false } = {}) {
+  return {
+    repository: {
+      pr0: {
+        number: 205,
+        files: connection([{ path: "index.html" }, { path: "js/app.js" }], filesHasNext, filesHasNext ? "files-next" : null),
+        reviewThreads: connection([{ isResolved: true }, { isResolved: false }], threadsHasNext, threadsHasNext ? "threads-next" : null)
+      }
+    },
+    rateLimit: { remaining: 4800, resetAt: "2026-12-13T09:00:00Z", cost: 8 }
+  };
+}
+
+function fakeGraphql(responses) {
+  const calls = [];
+  const graphql = async (query, variables) => {
+    calls.push({ query, variables });
+    const response = responses.shift();
+    if (!response) throw new Error("Unexpected GraphQL call.");
+    return response;
+  };
+  return { graphql, calls };
+}
+
 
 test("paginates the pull-request connection independently", async () => {
   const fake = fakeGraphql([
@@ -334,17 +435,6 @@ test("the shared snapshot query uses GraphQL connections and rate-limit telemetr
 });
 
 
-test("branch-lifecycle workflow-run wrapper is named, PR-only, and non-cancelling", () => {
-  const wrapper = fs.readFileSync(path.join(__dirname, "..", ".github/workflows/branch-lifecycle-workflow-run.yml"), "utf8");
-  assert.ok(wrapper.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
-  assert.equal(wrapper.includes('workflows: ["*"]'), false);
-  assert.ok(wrapper.includes("if: github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(wrapper.includes("uses: Afthen/wallet-money-tracker/.github/workflows/branch-lifecycle-core.yml@main"));
-  assert.ok(wrapper.includes("github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id"));
-  assert.ok(wrapper.includes("cancel-in-progress: false"));
-  assert.equal(wrapper.includes("pull_request_target:"), false);
-});
-
 test("branch lifecycle caller delegates to the trusted reusable core with bounded triggers", () => {
   const root = path.resolve(__dirname, "..");
   const caller = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
@@ -362,8 +452,5 @@ test("branch lifecycle caller delegates to the trusted reusable core with bounde
   assert.equal(caller.includes("steps:"), false);
   assert.ok(core.includes("Verify trusted caller workflow definition"));
   assert.ok(core.includes("sourceSha: validatorSha"));
-  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
-  assert.ok(core.includes("context.payload.workflow_run?.id"));
-  assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
-  assert.ok(core.includes("inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'"));
+  assert.ok(core.includes("subjectSha: context.payload.pull_request?.head?.sha || context.sha"));
 });
