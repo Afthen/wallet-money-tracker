@@ -51,10 +51,10 @@ jobs:
             const sha = process.env.GITHUB_SHA;
             const record = execFileSync("git", ["rev-list", "--parents", "-n", "1", sha], { encoding: "utf8" }).trim();
             const fields = record.split(" ");
-            if (fields[0] !== sha || fields.length < 2) throw new Error("Unable to inspect exact pushed commit parents.");
+            if (fields[0] !== sha) throw new Error("Unable to inspect exact pushed commit parents.");
             isMerge = fields.length > 2;
           }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, "is_merge=" + String(isMerge) + "\\n");
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "is_merge=" + String(isMerge) + "\n");
           NODE
   validate:
     needs: detect_merge
