@@ -6,6 +6,7 @@ const {
   validateEventMetadata,
   validateUtcTimestamp
 } = require("./agent-event-metadata");
+const { extractTopLevelMarkedBlock, extractFencedCode, parseKnownTrailers, isDecimalInteger } = require("./structured-text");
 
 const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_START = "<!-- agent-event:v1 -->";
@@ -13,43 +14,22 @@ const EVENT_END = "<!-- /agent-event:v1 -->";
 const EFFECTIVE_PR_NUMBER = 380;
 const TRAILER_EFFECTIVE_PR_NUMBER = 400;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
-const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At"]);
+const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
-  // Workspace dispatch JSON may contain literal event-marker strings in file payloads.
-  // The authoritative issue event block is appended after that payload, so select the
-  // final marker pair for dispatch-bearing bodies. Ordinary bodies retain strict
-  // duplicate detection below.
+  // Dispatch payloads can contain literal marker strings. Their authoritative
+  // event block is appended last by the controller, so select that final pair.
   if (body.includes("<!-- agent-workspace:dispatch:v1 -->")) {
     const start = body.lastIndexOf(EVENT_START);
     const end = body.lastIndexOf(EVENT_END);
     if (start < 0 && end < 0) return null;
-    if (start < 0 || end < start) {
-      throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-    }
+    if (start < 0 || end < start) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
     return body.slice(start, end + EVENT_END.length);
   }
-  const lines = body.split(/\r?\n/);
-  const starts = [], ends = [];
-  let fenceChar = null, fenceLength = 0;
-  for (let index = 0; index < lines.length; index++) {
-    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
-    if (fence) {
-      const token = fence[1], char = token[0];
-      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
-      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
-      continue;
-    }
-    if (fenceChar !== null) continue;
-    if (lines[index] === EVENT_START) starts.push(index);
-    if (lines[index] === EVENT_END) ends.push(index);
-  }
-  if (starts.length === 0 && ends.length === 0) return null;
-  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
-    throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-  }
-  return lines.slice(starts[0], ends[0] + 1).join("\n");
+  try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
+  catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
 }
+
 function isAssistantAuthored(record) {
   const body = typeof record.body === "string" ? record.body : "";
   if (body.includes(AUTHORED_MARKER)) return true;
@@ -58,16 +38,7 @@ function isAssistantAuthored(record) {
 }
 
 function parseCommitTrailers(message) {
-  const values = {};
-  const duplicates = [];
-  const lines = typeof message === "string" ? message.split(/\r?\n/) : [];
-  for (const line of lines) {
-    const match = /^([A-Za-z-]+):\s*(.*?)\s*$/.exec(line);
-    if (!match || !KNOWN_COMMIT_TRAILERS.has(match[1])) continue;
-    if (Object.hasOwn(values, match[1])) duplicates.push(match[1]);
-    else values[match[1]] = match[2];
-  }
-  return { values, duplicates, hasAny: Object.keys(values).length > 0 };
+  return parseKnownTrailers(message, KNOWN_COMMIT_TRAILERS);
 }
 
 function registerEventId(metadata, source, seenEventIds, errors) {
@@ -183,15 +154,14 @@ function validateWorkflowEvidence(snapshot, errors) {
   let checked = 0;
   for (const issue of snapshot.issues || []) {
     const body = typeof issue.body === "string" ? issue.body : "";
-    const start = body.indexOf("<!-- agent-task:v1 -->");
-    if (start < 0) continue;
-    const end = body.indexOf("<!-- /agent-task:v1 -->", start);
-    if (end < 0) continue;
-    const block = body.slice(start, end);
-    const match = block.match(/\`\`\`json\s*([\s\S]*?)\`\`\`/);
-    if (!match) continue;
+    let taskBlock;
+    try { taskBlock = extractTopLevelMarkedBlock(body, "<!-- agent-task:v1 -->", "<!-- /agent-task:v1 -->"); }
+    catch { continue; }
+    if (taskBlock === null) continue;
+    const fenced = extractFencedCode(taskBlock, "json");
+    if (!fenced.ok) continue;
     let task;
-    try { task = JSON.parse(match[1]); } catch { continue; }
+    try { task = JSON.parse(fenced.content); } catch { continue; }
     const integration = task && task.integration;
     if (!integration || !Array.isArray(integration.checks)) continue;
     const pr = pullRequests.get(integration.pullRequest);
@@ -341,7 +311,7 @@ function validateAgentEventSnapshot(snapshot) {
   for (const event of eventRecords) {
     const runId = event.metadata.runId;
     if (runId === null) continue;
-    if (typeof runId !== "string" || !/^[0-9]+$/.test(runId)) {
+    if (typeof runId !== "string" || !isDecimalInteger(runId)) {
       errors.push(event.source + " has a non-numeric external runId");
       continue;
     }
