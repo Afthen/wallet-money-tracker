@@ -1,7 +1,7 @@
 "use strict";
 
 const { parseEventMetadata } = require("./agent-event-metadata");
-const { extractTopLevelMarkedBlock, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences } = require("./structured-text");
+const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences } = require("./structured-text");
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
@@ -38,7 +38,9 @@ function parseTaskMetadata(body) {
   const text = typeof body === "string" ? body : "";
   const extracted = extractTopLevelTaskBlock(text);
   if (!extracted.found || extracted.error) return extracted;
-  const fenced = extractFencedCode(extracted.block, "json");
+  const markedContent = extractMarkedContent(extracted.block, TASK_MARKER, TASK_END);
+  if (markedContent === null) return { found: true, error: true };
+  const fenced = extractFencedCode(markedContent, "json");
   if (!fenced.ok) return { found: true, error: true };
   try {
     return { found: true, metadata: JSON.parse(fenced.content.trim()) };
