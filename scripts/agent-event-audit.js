@@ -41,10 +41,26 @@ function parseCommitTrailers(message) {
   return parseKnownTrailers(message, KNOWN_COMMIT_TRAILERS);
 }
 
-function registerEventId(metadata, source, seenEventIds, errors) {
+function sameEventMetadata(left, right) {
+  return !!left && !!right &&
+    left.taskId === right.taskId &&
+    left.executionId === right.executionId &&
+    left.eventId === right.eventId &&
+    left.occurredAt === right.occurredAt &&
+    (left.runId ?? null) === (right.runId ?? null) &&
+    (left.recordedAt ?? null) === (right.recordedAt ?? null);
+}
+
+function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource = null) {
   const prior = seenEventIds.get(metadata.eventId);
-  if (prior) errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior);
-  else seenEventIds.set(metadata.eventId, source);
+  if (prior) {
+    const exactSamePrMirror = expectedMirrorSource !== null &&
+      prior.source === expectedMirrorSource &&
+      sameEventMetadata(prior.metadata, metadata);
+    if (!exactSamePrMirror) errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior.source);
+  } else {
+    seenEventIds.set(metadata.eventId, { source, metadata });
+  }
 }
 
 function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required, timestampLabel = "createdAt") {
@@ -86,7 +102,7 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
   return metadata;
 }
 
-function validateCommitMetadata(commit, source, seenEventIds, errors, required) {
+function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null) {
   if (!commit || commit.unavailable) {
     if (required) errors.push(source + " is missing its source-native merge commit record");
     return null;
@@ -135,7 +151,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required) 
       errors.push(source + " has an invalid source-native commit timestamp: " + error.message);
     }
   }
-  registerEventId(metadata, source, seenEventIds, errors);
+  registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource);
   return metadata;
 }
 
@@ -376,7 +392,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           } catch (error) { errors.push(error.message); }
         } else {
           if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
-          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true);
+          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number);
           if (metadata) {
             eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata });
             if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push(mergeSource + " event Occurred-At predates M-11 activation");

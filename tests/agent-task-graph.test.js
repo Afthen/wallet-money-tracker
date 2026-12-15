@@ -1150,8 +1150,7 @@ test("task-graph audit uses trusted validator code and defers merge-commit push 
   assert.ok(workflow.includes('  workflow_run:\n    workflows: ["Regression tests", "Deterministic UI quality"]\n    types: [completed]'));
   assert.equal(workflow.includes('workflows: ["*"]'), false);
   assert.ok(workflow.includes("github.event.workflow_run.event == 'pull_request'"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
-  assert.ok(workflow.includes("github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo')"));
+  assert.ok(workflow.includes("github.event_name == 'pull_request' && github.event.pull_request.number || (github.event_name == 'workflow_run' && github.event.workflow_run.id || 'repo')"));
   assert.ok(workflow.includes("refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"));
   assert.ok(workflow.includes("name: Fetch canonical main ref"));
   assert.equal(workflow.includes("name: Fetch exact triggering source after canonical main"), false);
@@ -1470,7 +1469,9 @@ function fixture() {
   const localContract=pr(457,{taskId:"issue-112",executionId:"exec-m11-wallet-local-contract-457",eventId:"evt-m11-wallet-local-contract-457",occurredAt:"2026-12-15T11:15:20Z",runId:null},{mergedAt:"2026-12-15T11:18:21Z",mergeCommitSha:"5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380",committedAt:"2026-12-15T11:18:20Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T11:17:00Z"});
   const auditRemediation=pr(460,{taskId:"issue-459",executionId:"exec-m11-remediation-459",eventId:"evt-m11-remediation-459-pr-open",occurredAt:"2026-12-15T11:50:21Z",runId:null},{mergedAt:"2026-12-15T12:01:42Z",mergeCommitSha:"9b243499c3ee97217f91d185082a559ee67b1a3e69a87c09d936c698d4ed4c01",committedAt:"2026-12-15T12:01:42Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T12:00:00Z"});
   const workflowIsolation=pr(461,{taskId:"issue-459",executionId:"exec-audit-workflow-isolation-459",eventId:"evt-audit-workflow-isolation-pr-open",occurredAt:"2026-12-15T12:09:12Z",runId:null},{mergedAt:"2026-12-15T12:40:11Z",mergeCommitSha:"9044f62839870ba21ddb3fe655cf869d3b6726b5017ee9cbb3a7aace3af02bb0",committedAt:"2026-12-15T12:40:10Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T12:30:00Z"});
-  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:workflowIsolation.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation],comments:[],workflowRuns:[]};
+  const provenanceMergeMetadata={taskId:"issue-459",executionId:"exec-pr461-provenance-remediation-459",eventId:"evt-pr461-provenance-remediation-open",occurredAt:"2026-12-15T12:45:45Z",runId:null};
+  const provenanceMerge=pr(462,provenanceMergeMetadata,{mergedAt:"2026-12-15T12:57:21Z",mergeCommitSha:"12a2d1e235bddb006bcd1815c5fc684f5c7c24b23b503c3f893dd0374d1e4ec8",committedAt:"2026-12-15T12:57:20Z",mergeMessage:trailerMessage(provenanceMergeMetadata),headCommittedAt:"2026-12-15T12:50:00Z"});
+  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:provenanceMerge.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge],comments:[],workflowRuns:[]};
 }
 function manifest(overrides={}) {
   const records = [
@@ -1482,6 +1483,20 @@ function manifest(overrides={}) {
   ];
   return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:records,...overrides};
 }
+test("accepts an exact PR-event mirror in its own merge commit trailers",()=>{
+  const result=validateAgentEventSnapshot(fixture(),manifest());
+  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.errors.some(error=>error.includes("duplicates eventId evt-pr461-provenance-remediation-open")),false);
+});
+
+test("rejects a same-PR merge trailer that reuses the event ID with different metadata",()=>{
+  const snapshot=fixture();
+  const merged=snapshot.pullRequests.find(item=>item.number===462);
+  merged.mergeCommit.message=trailerMessage({...targetMetadata,eventId:"evt-pr461-provenance-remediation-open"});
+  const result=validateAgentEventSnapshot(snapshot,manifest());
+  assert.ok(result.errors.some(error=>error.includes("duplicates eventId evt-pr461-provenance-remediation-open")));
+});
+
 test("accepts an exact history-preserving remediation bound to the PR event record",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(result.ok,true,result.errors.join("\n"));
@@ -1586,10 +1601,10 @@ test("PR audits use canonical validator source and read-only permissions", () =>
   assert.ok(taskGraph.includes("subjectSha: context.payload.pull_request?.head?.sha || context.payload.workflow_run?.head_sha || context.sha"));
   assert.ok(taskGraph.includes('workflows: ["Regression tests", "Deterministic UI quality"]'));
   assert.equal(taskGraph.includes('workflows: ["*"]'), false);
-  assert.ok(taskGraph.includes("github.event.pull_request.number == 452 || github.event.pull_request.number == 462"));
+  assert.ok(taskGraph.includes("github.event.pull_request.number == 452 || github.event.pull_request.number == 462 || github.event.pull_request.number == 464"));
   assert.equal(taskGraph.includes("github.event.workflow_run.path"), false);
   assert.equal(branchLifecycle.includes("workflow_run:"), false);
-  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}"));
+  assert.ok(branchLifecycle.includes("group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}"));
   assert.equal(taskGraph.includes("workflow_dispatch:"), false);
   assert.equal(branchLifecycle.includes("git checkout --detach \"$GITHUB_SHA\""), false);
   assert.equal(branchLifecycle.includes("refs/pull/{0}/merge"), false);
