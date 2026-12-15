@@ -1,7 +1,8 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const {createEventMetadata,validateEventMetadata}=require("../agent-event-metadata");
-const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->",SHA=/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i,ID=/^[a-z0-9][a-z0-9._-]{0,63}$/,TASK=/^[a-z][a-z0-9-]{0,63}$/;
+const {createEventMetadata,validateEventMetadata,validateUtcTimestamp}=require("../agent-event-metadata");
+const {extractFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest}=require("../structured-text");
+const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->";
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
 const ROOT_DIRS=new Set(["css","design","docs","icons","js","scripts","src","tests","types","schemas"]);
 const FORBIDDEN=new Set(["AGENTS.md","CORE_RULES.md","AGENTS.index.json"]);
@@ -22,9 +23,9 @@ function extractIssueRequestText(body){
  if(source.startsWith(AUTHOR_MARKER))source=source.slice(AUTHOR_MARKER.length).trimStart();
  if(!source.startsWith(MARKER))throw Error("dispatch issue must begin with the v1 marker, after the agent provenance marker when present.");
  const envelope=source.slice(MARKER.length);
- const m=envelope.match(/^\s*(`{3,})json[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*(?:\r?\n|$)/);
- if(!m)throw Error("dispatch issue must contain one matching fenced JSON request immediately after its marker.");
- return m[2];
+ const fenced=extractFencedCode(envelope,"json");
+ if(!fenced.ok)throw Error("dispatch issue must contain one isolated fenced JSON request immediately after its marker.");
+ return fenced.content;
 }
 function parseIssueBody(body){return JSON.parse(extractIssueRequestText(body));}
 function normalizeExecution(value,taskId,env=process.env){
@@ -46,13 +47,13 @@ function normalizeExecution(value,taskId,env=process.env){
   fileBudget:input.fileBudget===undefined?20:input.fileBudget
  };
  validateEventMetadata(execution);
- for(const key of ["taskId","executionId","eventId"]){if(typeof execution[key]!=="string"||!ID.test(execution[key]))throw Error("execution."+key+" has an invalid format.");}
- if(typeof execution.occurredAt!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z$/.test(execution.occurredAt)||!Number.isFinite(Date.parse(execution.occurredAt)))throw Error("execution.occurredAt must be a valid UTC RFC 3339 timestamp.");
- if(execution.runId!==null&&(typeof execution.runId!=="string"||!ID.test(execution.runId)))throw Error("execution.runId has an invalid format.");
+ for(const key of ["taskId","executionId","eventId"]){if(!isValidIdentifier(execution[key]))throw Error("execution."+key+" has an invalid format.");}
+ validateUtcTimestamp(execution.occurredAt,"execution.occurredAt");
+ if(execution.runId!==null&&(typeof execution.runId!=="string"||!isValidIdentifier(execution.runId)))throw Error("execution.runId has an invalid format.");
  if(new Set([execution.taskId,execution.executionId,execution.eventId]).size!==3)throw Error("task, execution, and event identifiers must be distinct.");
- if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!ID.test(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
+ if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!isValidIdentifier(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");
  if(execution.parentExecutionId===execution.executionId)throw Error("an execution cannot be its own parent.");
- if(execution.parentCheckpointSha256!==null&&(typeof execution.parentCheckpointSha256!=="string"||!/^([a-f0-9]{64})$/i.test(execution.parentCheckpointSha256)))throw Error("execution.parentCheckpointSha256 must be a SHA-256 digest.");
+ if(execution.parentCheckpointSha256!==null&&(typeof execution.parentCheckpointSha256!=="string"||!isSha256Digest(execution.parentCheckpointSha256)))throw Error("execution.parentCheckpointSha256 must be a SHA-256 digest.");
  if(!Number.isInteger(execution.iteration)||execution.iteration<1||execution.iteration>10)throw Error("execution.iteration must be an integer from 1 to 10.");
  if(!Number.isInteger(execution.maxIterations)||execution.maxIterations<1||execution.maxIterations>10||execution.iteration>execution.maxIterations)throw Error("execution.maxIterations must be 1..10 and include the current iteration.");
  if(execution.iteration===1&&(execution.parentExecutionId!==null||execution.parentCheckpointSha256!==null))throw Error("iteration 1 cannot declare a parent execution or checkpoint.");
@@ -67,10 +68,10 @@ function validateRequest(v,tasks,env=process.env){
  const allowed=["schemaVersion","requestId","taskId","executionProfile","commitSha","files","execution"];
  if(Object.keys(v).some(k=>!allowed.includes(k)))throw Error("request contains an unknown field.");
  if(v.schemaVersion!==1)throw Error("schemaVersion must equal 1.");
- if(typeof v.requestId!=="string"||!ID.test(v.requestId))throw Error("requestId has an invalid format.");
- if(typeof v.taskId!=="string"||!TASK.test(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
+ if(typeof v.requestId!=="string"||!isValidIdentifier(v.requestId))throw Error("requestId has an invalid format.");
+ if(typeof v.taskId!=="string"||!isTaskProfileId(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
- if(typeof v.commitSha!=="string"||!SHA.test(v.commitSha))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
+ if(typeof v.commitSha!=="string"||!isHexSha(v.commitSha))throw Error("commitSha must be an exact 40- or 64-character GitHub SHA.");
  const execution=normalizeExecution(v.execution,v.taskId,env);
  const files=v.files===undefined?[]:v.files;
  if(!Array.isArray(files)||files.length>execution.fileBudget)throw Error("files must not exceed the declared execution.fileBudget.");
@@ -90,7 +91,7 @@ function validateRequest(v,tasks,env=process.env){
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
 function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
-function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+String(x).replace(/[\r\n]/g," ")).join("\n")+"\n");}
+function outputs(v){if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(v).map(([k,x])=>k+"="+String(x).split("\r").join(" ").split("\n").join(" ")).join("\n")+"\n");}
 function main(env=process.env){
  const out=env.AGENT_WORKSPACE_OUTPUT,input=env.AGENT_WORKSPACE_INPUT;if(!out||!input)throw Error("workspace input/output paths are required.");
  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();const fallbackExecution=normalizeExecution(undefined,"rejected",env);
