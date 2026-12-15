@@ -23,7 +23,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo') }}
+  group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr-direct' || (github.event_name == 'workflow_run' && 'workflow-run' || 'repo') }}
   cancel-in-progress: true
 jobs:
   detect_merge:
