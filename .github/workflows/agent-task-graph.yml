@@ -5,8 +5,10 @@ on:
   # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
   pull_request:
     branches: [main]
+  # Only PR CI completions carry the workflow evidence needed by this audit.
+  # Excluding both audit workflows prevents audit-to-audit workflow_run recursion.
   workflow_run:
-    workflows: ["*"]
+    workflows: ["Regression tests", "Deterministic UI quality"]
     types: [completed]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
@@ -23,7 +25,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: agent-task-graph-${{ github.repository }}-${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}
+  group: agent-task-graph-${{ github.repository }}-${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'pull_request') && github.run_id || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || 'repo' }}
   cancel-in-progress: true
 jobs:
   detect_merge:
@@ -61,7 +63,7 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.path != '.github/workflows/agent-task-graph.yml' && github.event.workflow_run.path != '.github/workflows/branch-lifecycle-audit.yml')) && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452)
+    if: (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request') && (github.event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number == 452)
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
