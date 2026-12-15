@@ -578,6 +578,7 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
       headRef: pr.headRef,
       headSha: pr.headSha,
       headRepo: pr.headRepo,
+      closingIssueNumbers: Array.isArray(pr.closingIssueNumbers) ? pr.closingIssueNumbers : [],
       linkedIssueNumbers: [...new Set(linkedIssueNumbers)],
       supersededByPrNumbers: [...new Set(supersededByPrNumbers)].sort((a, b) => a - b)
     };
