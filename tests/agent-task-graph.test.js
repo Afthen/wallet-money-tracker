@@ -71,7 +71,7 @@ const pull=(number,branch,headSha,overrides={})=>({
   number,state:"open",draft:false,mergeable:true,headRef:branch,headSha,baseRef:"main",baseSha:"a".repeat(40),changedPaths:["src/task.ts"],changedPathsComplete:true,mergedAt:null,...overrides
 });
 
-test("accepts one eligible exact-head candidate with complete checks and resolved reviews",()=>{
+test("accepts one eligible exact-head candidate without mandatory human approval",()=>{
   const issue=candidate(1001,1801,"feature/one","b".repeat(40));
   const context=integrationContext([pull(1801,"feature/one","b".repeat(40))]);
   assert.deepEqual(validateTaskGraph([issue],context),[]);
@@ -151,15 +151,15 @@ test("accepts optional exact workflow name and run attempt fields in integration
   assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
 });
 
-test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
+test("rejects incomplete exact-head checks or unresolved blocking discussion threads",()=>{
   const head="b".repeat(40);
   const missingCheck=candidate(1006,1806,"feature/checks",head,{checks:[]});
   assert.ok(validateTaskGraph([missingCheck],integrationContext([pull(1806,"feature/checks",head)])).some(error=>error.includes("successful exact-head check evidence")));
   const unresolved=candidate(1007,1807,"feature/review",head,{reviewState:{decision:"none",unresolvedThreads:1}});
-  assert.ok(validateTaskGraph([unresolved],integrationContext([pull(1807,"feature/review",head)])).some(error=>error.includes("resolved review threads")));
+  assert.ok(validateTaskGraph([unresolved],integrationContext([pull(1807,"feature/review",head)])).some(error=>error.includes("zero unresolved blocking discussion threads")));
 });
 
-test("rejects a draft or unmergeable PR marked eligible",()=>{
+test("does not require an approval review or reject a changes-requested decision by itself",()=>{\n  const head="b".repeat(40);\n  for (const decision of ["none","review_required","changes_requested"]) {\n    const issue=candidate(1010,1810,"feature/no-human-approval-"+decision,head,{reviewState:{decision,unresolvedThreads:0}});\n    const context=integrationContext([pull(1810,"feature/no-human-approval-"+decision,head)]);\n    assert.deepEqual(validateTaskGraph([issue],context),[]);\n  }\n});\n\ntest("rejects a draft or unmergeable PR marked eligible",()=>{
   const head="b".repeat(40);
   const draft=candidate(1008,1808,"feature/draft",head);
   assert.ok(validateTaskGraph([draft],integrationContext([pull(1808,"feature/draft",head,{draft:true})])).some(error=>error.includes("non-draft, mergeable PR")));
