@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 */6 * * *'
   # Temporary bridge: this PR keeps exact-head checks until trusted workflow_run audits are proven after merge.
   pull_request:
     types: [opened, synchronize, reopened, edited]
