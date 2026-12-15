@@ -161,6 +161,8 @@ jobs:
             raise "execution must remain read-only" unless workspace_jobs.fetch("execute").fetch("permissions").fetch("contents") == "read"
             raise "execution must depend on preflight and acquisition" unless workspace_jobs.fetch("execute").fetch("needs").sort == ["lease_acquire", "lease_preflight"]
             raise "execution must be gated on successful lease acquisition" unless workspace_jobs.fetch("execute").fetch("if").include?("needs.lease_acquire.outputs.acquired")
+            raise "run IDs must be passed as strings" unless workspace_jobs.fetch("lease_acquire").fetch("with").fetch("workflow_run_id").include?("format(")
+            raise "fencing tokens must be passed as numbers" unless workspace_jobs.fetch("lease_watch").fetch("with").fetch("fencing_token").include?("fromJSON(")
             raise "watcher must use the isolated authority workflow" unless workspace_jobs.fetch("lease_watch").fetch("uses") == "./.github/workflows/agent-lease-authority.yml"
             raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"
           '
