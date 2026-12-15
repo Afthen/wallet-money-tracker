@@ -31,6 +31,7 @@ jobs:
           script: |
             const fs = require('fs');
             const crypto = require('crypto');
+            const { isHexSha } = require('./scripts/structured-text.js');
             const callerPath = '.github/workflows/branch-lifecycle-audit.yml';
             const manifest = JSON.parse(fs.readFileSync('agent-audit-caller-manifest.json', 'utf8'));
             const entry = manifest.callers[callerPath];
@@ -40,7 +41,7 @@ jobs:
             if (expected !== entry.sha256) throw new Error('Trusted caller template does not match its manifest hash.');
             const sourcePullRequest = context.payload.pull_request;
             const subjectSha = context.payload.pull_request?.head?.sha;
-            if (!sourcePullRequest?.number || !/^[0-9a-f]{40}$/.test(subjectSha || '')) {
+            if (!sourcePullRequest?.number || !isHexSha(subjectSha || '')) {
               throw new Error('Exact source pull-request number and head SHA are required to verify the caller.');
             }
             const response = await github.rest.repos.getContent({
@@ -83,6 +84,7 @@ jobs:
           script: |
             const fs = require('fs');
             const { execFileSync } = require('child_process');
+            const { isHexSha } = require('./scripts/structured-text.js');
             const { compareLocalRefs } = require('./scripts/branch-lifecycle-report.js');
             const { captureRepositorySnapshot, buildBranchLifecycleSnapshot } = require('./scripts/github-task-snapshot.js');
             const { serializeEvidenceCache } = require('./scripts/agent-evidence-cache.js');
@@ -95,7 +97,7 @@ jobs:
             if (process.env.CALLER_EVENT_NAME === 'workflow_run') {
               const sourceRun = context.payload.workflow_run;
               if (sourceRun?.event !== 'pull_request' || !sourceRun.pull_requests?.[0]?.number ||
-                  !/^[0-9a-f]{40}$/.test(sourceRun.head_sha || '')) {
+                  !isHexSha(sourceRun.head_sha || '')) {
                 throw new Error('Workflow-run audits require an exact source PR and head SHA.');
               }
             }

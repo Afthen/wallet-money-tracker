@@ -1693,6 +1693,10 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("if: inputs.caller_event_name == 'pull_request'"));
     assert.equal(core.includes("if: inputs.caller_event_name == 'pull_request' || inputs.caller_event_name == 'workflow_run'"), false);
     assert.ok(core.includes("process.env.CALLER_EVENT_NAME !== context.eventName"));
+    assert.ok(core.includes("const { isHexSha } = require('./scripts/structured-text.js')"));
+    assert.ok(core.includes("isHexSha(subjectSha || '')"));
+    assert.ok(core.includes("isHexSha(sourceRun.head_sha || '')"));
+    assert.equal(core.includes("/^[0-9a-f]{40}$/"), false);
     assert.ok(core.includes("sourceRun?.event !== 'pull_request'"));
     assert.ok(core.includes("sourceRun.pull_requests?.[0]?.number"));
     assert.ok(core.includes('github.rest.repos.getContent'));
