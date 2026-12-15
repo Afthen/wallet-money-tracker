@@ -70,3 +70,18 @@ test("redacts query strings and fragments from browser exception diagnostics",()
 test("external request diagnostics expose only the origin, not path or query data",()=>{
  assert.equal(safeUrl("https://outside.example/private/path?token=secret#fragment",{originOnly:true}),"https://outside.example");
 });
+
+test("dispatch parser treats marker-like strings inside request content as opaque data",()=>{
+ const f=String.fromCharCode(96).repeat(3);
+ const embedded=[
+  "<!-- agent-task:v1 -->",
+  "<!-- agent-event:v1 -->",
+  "<!-- agent-workspace:dispatch:v1 -->",
+  f+"json",
+  "not a top-level metadata block"
+ ].join("\\n");
+ const request={...base,files:[{operation:"write",path:"src/embedded.ts",content:embedded}]};
+ const body="<!-- authored-by:assistant -->\\n"+MARKER+"\\n"+f+"json\\n"+JSON.stringify(request)+"\\n"+f+"\\n"+
+  "quoted example: <!-- agent-task:v1 -->";
+ assert.deepEqual(parseIssueBody(body),request);
+});
