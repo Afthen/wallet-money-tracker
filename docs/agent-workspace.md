@@ -18,7 +18,7 @@ The connected GitHub interface can create issues even when it does not expose th
 - Do not create a replacement issue for a corrected request. The issue remains the durable work item, while each workflow run is a separate execution attempt with its own run ID and artifact.
 - Issue dispatches are serialized by issue ID. The workflow also uses a cache key derived from the issue ID and source-native `updated_at` value to suppress duplicate delivery of the same issue revision. A new body edit changes `updated_at` and therefore permits a new attempt.
 - The idempotency receipt contains only issue/run correlation metadata, not request contents. Cache lookup/claim failures stop execution rather than silently bypassing the guard. GitHub Actions caches are an operational deduplication aid, not a permanent transactional ledger; cache eviction bounds the duplicate-suppression window. A durable cross-retention receipt would require a separately approved writable coordination store.
-- Manual `workflow_dispatch` runs use unique run-scoped keys and retain their existing behavior.
+- Manual `workflow_dispatch` runs bypass issue-revision cache deduplication and retain their unique run-scoped concurrency groups.
 
 
 Manual workflow_dispatch remains available in the GitHub UI and accepts either the same complete JSON request or the simple SHA/task/profile fields.
