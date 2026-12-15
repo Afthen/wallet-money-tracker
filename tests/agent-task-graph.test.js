@@ -767,7 +767,7 @@ test("paginates PR commit inventories instead of silently truncating at 100", as
 test("task-graph workflow keeps the exact event SHA through canonical-main fetch", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-task-graph.yml"), "utf8");
   assert.match(workflow, /ref:.*github\.sha/);
-  assert.match(workflow, /git fetch --no-tags --depth=1 origin/);
-  assert.match(workflow, /git fetch --no-tags --depth=1 origin "refs\/pull\/\$\{PR_NUMBER\}\/merge"/);
-  assert.ok(workflow.includes('git checkout --detach "$GITHUB_SHA"'));
+  assert.match(workflow, /git fetch --no-tags --depth=1 origin "\+refs\/heads\/\$\{DEFAULT_BRANCH\}:refs\/remotes\/origin\/\$\{DEFAULT_BRANCH\}"/);
+  assert.doesNotMatch(workflow, /name: Fetch exact triggering source after canonical main/);
+  assert.doesNotMatch(workflow, /name: Check out exact triggering commit/);
 });
