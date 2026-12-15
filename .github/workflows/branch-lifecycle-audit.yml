@@ -121,10 +121,32 @@ jobs:
               const snapshot = buildBranchLifecycleSnapshot(captured, { branches, comparisons });
               fs.writeFileSync('/tmp/branch-lifecycle-snapshot.json', JSON.stringify(snapshot));
               core.info('Captured ' + branches.length + ' branch refs from local Git, ' + captured.pullRequests.length + ' PRs, ' + captured.issues.length + ' issues, and ' + comparisons.length + ' local Git comparisons. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. API budget ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. No repository state mutations.');
+              core.summary.addHeading('API budget and evidence cache');
+              core.summary.addCodeBlock(JSON.stringify({
+                identity,
+                graphql: apiClient.metrics,
+                rest: restClient.metrics,
+                evidenceCache: cacheMetrics,
+                checkpoint: { stage: 'complete', responseCount: Object.keys(apiClient.getCheckpoint(true).entries).length }
+              }, null, 2), 'json');
             } catch (error) {
               const deferred = error && error.code === 'RATE_LIMIT_DEFERRED';
               fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(!deferred)));
               core.info('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics));
+              const failedCheckpoint = apiClient.getCheckpoint(!deferred);
+              core.summary.addHeading('API budget and resumable checkpoint');
+              core.summary.addCodeBlock(JSON.stringify({
+                identity,
+                graphql: apiClient.metrics,
+                rest: restClient.metrics,
+                checkpoint: {
+                  stage: 'graphql-query-response',
+                  resumable: deferred,
+                  responseCount: Object.keys(failedCheckpoint.entries).length,
+                  reason: error.reason || error.code || 'capture-error',
+                  resetAt: error.resetAt || null
+                }
+              }, null, 2), 'json');
               if (deferred) {
                 core.summary.addHeading('Branch lifecycle audit deferred by API budget');
                 core.summary.addTable([
