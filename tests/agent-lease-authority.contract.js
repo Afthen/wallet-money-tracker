@@ -179,6 +179,12 @@ test("watcher timing defaults are conservative for shared API quota", () => {
   assert.equal(authority.DEFAULT_TTL_SECONDS, 1800);
   assert.equal(authority.DEFAULT_RENEW_SECONDS, 600);
   assert.equal(authority.DEFAULT_POLL_SECONDS, 300);
+  assert.ok(authority.DEFAULT_RENEW_SECONDS < authority.DEFAULT_TTL_SECONDS,
+    "renewal must occur before the lease can expire");
+  assert.ok(authority.DEFAULT_POLL_SECONDS < authority.DEFAULT_RENEW_SECONDS,
+    "the watcher must poll more frequently than it renews");
+  assert.ok(authority.DEFAULT_RENEW_SECONDS + authority.DEFAULT_POLL_SECONDS < authority.DEFAULT_TTL_SECONDS,
+    "renewal plus one polling interval must leave expiry headroom");
 });
 
 test("state ref names are restricted to production and numeric test refs", () => {
