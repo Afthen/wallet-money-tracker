@@ -576,7 +576,6 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
       putWorkflowRun(
         evidenceCache, run, [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id)
       );
-      putWorkflowRun(evidenceCache, run, [...(requestedAttempts.get(id) || [])], !checkRunIds.has(id));
       runs.push(run);
     } catch (error) {
       runs.push({ id, unavailable: true, error: String(error && error.message ? error.message : error) });
