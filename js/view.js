@@ -23,6 +23,18 @@ var WalletView;
         return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-name">' + helpers.escapeHTML(account.displayName || name) + '</span><span class="account-balance">' + helpers.formatMoney(account.total) + '</span><span class="account-meta">View partition</span></button>';
     }
     WalletView.renderAccountCard = renderAccountCard;
+    function formatTransactionDate(value, compact = false) {
+        if (!value)
+            return "Date unavailable";
+        const dateKey = String(value).slice(0, 10);
+        const date = new Date(dateKey + "T12:00:00");
+        if (Number.isNaN(date.getTime()))
+            return String(value);
+        return date.toLocaleDateString(undefined, compact
+            ? { weekday: "short", year: "numeric", month: "short", day: "numeric" }
+            : { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    }
+    WalletView.formatTransactionDate = formatTransactionDate;
     function renderPartitionActivity(item, accountKey, helpers) {
         const entries = item.entries.filter(entry => entry.account === accountKey);
         const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
@@ -35,7 +47,7 @@ var WalletView;
         const hasDigital = entries.some(entry => helpers.numeric(entry.digital) !== 0);
         const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
         const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
-        return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
+        return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
     }
     WalletView.renderPartitionActivity = renderPartitionActivity;
     function renderMovementTemplate(account, helpers) {
@@ -54,7 +66,13 @@ var WalletView;
             const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
             return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
         }).join("");
-        return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
+        const metadata = actions
+            ? formatTransactionDate(item.date) + ' · ' + helpers.escapeHTML(detail)
+            : formatTransactionDate(item.date, true);
+        const breakdown = actions
+            ? '<details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>'
+            : '';
+        return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(metadata) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div>' + breakdown + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
     }
     WalletView.renderTransaction = renderTransaction;
     function renderAccountFilters(accounts, selectedAccount, escapeHTML) {
