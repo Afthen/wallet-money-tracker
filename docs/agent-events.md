@@ -63,7 +63,7 @@ For a submitted review, `occurredAt` must equal the review's `submitted_at`; for
 
 ## Commit correlation
 
-Canonical PR merge commits merged after the repository audit activation PR (#400) require these trailers. PRs merged before that enforcement activation are retained as immutable historical records; their source-native PR event blocks are still audited, but the audit does not retroactively demand trailers that cannot be added to an existing merge commit:
+Canonical PR merge commits for assistant-authored PRs must carry these trailers beginning with the commit-trailer enforcement activation PR (#437). PR #437 is the first enforced merge and must include the trailers itself; every later assistant-authored merge must do the same. Earlier merges, including superseded unmerged candidates #400 and #413, are retained as historical records and are not retroactively required to contain immutable commit trailers:
 
 - `Task-Id`
 - `Execution-Id`
