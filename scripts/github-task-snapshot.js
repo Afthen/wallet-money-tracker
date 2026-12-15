@@ -1,12 +1,12 @@
 "use strict";
 
 const { parseEventMetadata } = require("./agent-event-metadata");
+const { extractTopLevelMarkedBlock, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences, splitLines } = require("./structured-text");
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
 const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_MARKER = "<!-- agent-event:v1 -->";
-const FENCE = String.fromCharCode(96).repeat(3);
 
 const REPOSITORY_QUERY = [
   "query($owner:String!,$repo:String!,$issueCursor:String,$pullCursor:String) {",
@@ -26,36 +26,22 @@ const REPOSITORY_QUERY = [
 ].join("\n");
 
 function extractTopLevelTaskBlock(body) {
-  const lines = body.split(/\r?\n/);
-  const starts = [], ends = [];
-  let fenceChar = null, fenceLength = 0;
-  for (let index = 0; index < lines.length; index++) {
-    const fence = /^\s*([`~]{3,})/.exec(lines[index]);
-    if (fence) {
-      const token = fence[1], char = token[0];
-      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
-      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
-      continue;
-    }
-    if (fenceChar !== null) continue;
-    if (lines[index] === TASK_MARKER) starts.push(index);
-    if (lines[index] === TASK_END) ends.push(index);
+  try {
+    const block = extractTopLevelMarkedBlock(body, TASK_MARKER, TASK_END);
+    return block === null ? { found: false } : { found: true, block };
+  } catch {
+    return { found: true, error: true };
   }
-  if (starts.length === 0 && ends.length === 0) return { found: false };
-  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) return { found: true, error: true };
-  return { found: true, block: lines.slice(starts[0], ends[0] + 1).join("\n") };
 }
 
 function parseTaskMetadata(body) {
   const text = typeof body === "string" ? body : "";
   const extracted = extractTopLevelTaskBlock(text);
   if (!extracted.found || extracted.error) return extracted;
-  const jsonStart = extracted.block.indexOf(FENCE + "json");
-  const payloadStart = jsonStart >= 0 ? extracted.block.indexOf("\n", jsonStart) : -1;
-  const payloadEnd = payloadStart >= 0 ? extracted.block.indexOf(FENCE, payloadStart + 1) : -1;
-  if (payloadStart < 0 || payloadEnd < 0) return { found: true, error: true };
+  const fenced = extractFencedCode(extracted.block, "json");
+  if (!fenced.ok) return { found: true, error: true };
   try {
-    return { found: true, metadata: JSON.parse(extracted.block.slice(payloadStart + 1, payloadEnd).trim()) };
+    return { found: true, metadata: JSON.parse(fenced.content.trim()) };
   } catch {
     return { found: true, error: true };
   }
@@ -191,7 +177,7 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
   const rememberRun = (runId, headSha) => {
     if (!Number.isInteger(runId) || runId < 1) return;
     ids.add(runId);
-    if (typeof headSha === "string" && /^[a-f0-9]{40,64}$/i.test(headSha)) {
+    if (isHexSha(headSha)) {
       const existing = headShaByRunId.get(runId);
       if (!existing || existing === headSha) headShaByRunId.set(runId, headSha);
     }
@@ -218,7 +204,7 @@ async function captureWorkflowRuns(rest, owner, repo, issues, pullRequests = [],
     if (!body.includes("<!-- agent-event:v1 -->")) continue;
     try {
       const event = parseEventMetadata(body);
-      if (typeof event.runId === "string" && /^[0-9]+$/.test(event.runId)) {
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
         const parsed = parseTaskMetadata(body);
         const associatedPr = parsed.metadata && parsed.metadata.integration
           ? prByNumber.get(parsed.metadata.integration.pullRequest)
@@ -565,11 +551,9 @@ function buildBranchLifecycleSnapshot(snapshot, { branches, comparisons }) {
   });
   const pullRequests = snapshot.pullRequests.map(pr => {
     const body = pr.body || "";
-    const supersededLines = body.split("\n").filter(line => /superseded by/i.test(line)).join(" ");
-    const supersededByPrNumbers = [...supersededLines.matchAll(/#([0-9]+)/g)].map(match => Number(match[1]));
-    const linkedIssueNumbers = [...body.matchAll(/#([0-9]+)/g)]
-      .map(match => Number(match[1]))
-      .filter(number => validIssueNumbers.has(number));
+    const supersededLines = splitLines(body).filter(line => line.toLowerCase().includes("superseded by")).join("\n");
+    const supersededByPrNumbers = scanIssueReferences(supersededLines);
+    const linkedIssueNumbers = scanIssueReferences(body).filter(number => validIssueNumbers.has(number));
     return {
       number: pr.number,
       state: pr.state,
