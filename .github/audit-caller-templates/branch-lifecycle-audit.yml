@@ -17,7 +17,7 @@ permissions:
   pull-requests: read
   actions: read
 concurrency:
-  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr' || 'repo' }}
+  group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && 'pr-direct' || 'repo' }}
   cancel-in-progress: true
 jobs:
   audit:
