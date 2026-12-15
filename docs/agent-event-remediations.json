@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "authorization": "owner-directed-history-preserving-remediation",
+  "cutoffAt": "2026-12-15T08:41:27Z",
+  "remediations": [
+    {
+      "pullRequest": 445,
+      "mergeCommitSha": "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c",
+      "reason": "GitHub created the merge commit without the required trailers after M-11 activation. Preserve the original commit and bind its provenance to the PR's existing source-native event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "taskId": "issue-442",
+        "executionId": "exec-api-budget-442-pr-open",
+        "eventId": "evt-pr-api-budget-442-open",
+        "occurredAt": "2026-12-15T07:57:57Z",
+        "runId": null
+      }
+    }
+  ]
+}

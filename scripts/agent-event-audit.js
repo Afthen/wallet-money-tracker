@@ -216,8 +216,58 @@ function validateWorkflowEvidence(snapshot, errors) {
   return { checked, runs: runs.size, runMap: runs };
 }
 
-function validateAgentEventSnapshot(snapshot) {
+
+const REMEDIATION_CUTOFF = "2026-12-15T08:41:27Z";
+const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([[445, "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c"]]);
+function isValidCommitSha(value) {
+  if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
+  for (const character of value) if (!((character >= "0" && character <= "9") || (character >= "a" && character <= "f"))) return false;
+  return true;
+}
+function sameRemediationMetadata(left, right) {
+  return !!left && !!right && left.taskId === right.taskId && left.executionId === right.executionId &&
+    left.eventId === right.eventId && left.occurredAt === right.occurredAt && (left.runId ?? null) === (right.runId ?? null);
+}
+function parseRemediationManifest(manifest, errors) {
+  const records = new Map();
+  if (manifest === null || manifest === undefined) return records;
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || manifest.schemaVersion !== 1 ||
+      manifest.authorization !== "owner-directed-history-preserving-remediation" || !Array.isArray(manifest.remediations)) {
+    errors.push("commit-trailer remediation manifest is malformed or lacks owner-directed authorization"); return records;
+  }
+  try { validateUtcTimestamp(manifest.cutoffAt, "remediation cutoffAt"); }
+  catch (error) { errors.push(error.message); return records; }
+  if (manifest.cutoffAt !== REMEDIATION_CUTOFF) {
+    errors.push("commit-trailer remediation cutoff differs from the code-enforced historical cutoff");
+  }
+  const seenShas = new Set();
+  for (const record of manifest.remediations) {
+    if (!record || typeof record !== "object" || Array.isArray(record) || !Number.isInteger(record.pullRequest) ||
+        record.pullRequest < 1 || !isValidCommitSha(record.mergeCommitSha) ||
+        typeof record.reason !== "string" || !record.reason.trim() || record.source !== "pull-request-event-record" ||
+        !record.eventMetadata || typeof record.eventMetadata !== "object" || Array.isArray(record.eventMetadata)) {
+      errors.push("commit-trailer remediation contains a malformed record"); continue;
+    }
+    if (!HISTORICAL_REMEDIATION_ALLOWLIST.has(record.pullRequest) ||
+        HISTORICAL_REMEDIATION_ALLOWLIST.get(record.pullRequest) !== record.mergeCommitSha) {
+      errors.push("commit-trailer remediation is not allowlisted for this exact historical PR and merge SHA"); continue;
+    }
+    if (records.has(record.pullRequest)) { errors.push("commit-trailer remediation duplicates PR #" + record.pullRequest); continue; }
+    if (seenShas.has(record.mergeCommitSha)) { errors.push("commit-trailer remediation duplicates merge commit " + record.mergeCommitSha); continue; }
+    try { validateEventMetadata(record.eventMetadata, { requireRunIdField: true }); }
+    catch (error) { errors.push("PR #" + record.pullRequest + " remediation event metadata is invalid: " + error.message); continue; }
+    if (Date.parse(record.eventMetadata.occurredAt) > Date.parse(manifest.cutoffAt)) {
+      errors.push("PR #" + record.pullRequest + " remediation event occurs after the fixed remediation cutoff"); continue;
+    }
+    records.set(record.pullRequest, record); seenShas.add(record.mergeCommitSha);
+  }
+  return records;
+}
+
+function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
   const errors = [];
+  const remediations = parseRemediationManifest(remediationManifest, errors);
+  const appliedRemediations = new Set();
   if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.issues) ||
       !Array.isArray(snapshot.pullRequests) || !Array.isArray(snapshot.comments)) {
     return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, commentsChecked: 0, reviewsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete, including its comment/review inventory"] };
@@ -295,10 +345,36 @@ function validateAgentEventSnapshot(snapshot) {
         errors.push("assistant-authored PR #" + pr.number + " merged after M-11 activation without a retrievable merge commit");
       } else {
         if (pr.mergeCommit.sha !== pr.mergeCommitSha) errors.push("PR #" + pr.number + " merge commit SHA does not match its source-native PR mergeCommitSha");
-        const metadata = validateCommitMetadata(pr.mergeCommit, "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, seenEventIds, errors, true);
-        if (metadata) {
-          eventRecords.push({ source: "PR #" + pr.number + " merge commit " + pr.mergeCommitSha, record: pr.mergeCommit, metadata });
-          if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " merge commit event Occurred-At predates M-11 activation");
+        const mergeSource = "PR #" + pr.number + " merge commit " + pr.mergeCommitSha;
+        const mergeTrailers = parseCommitTrailers(pr.mergeCommit.message);
+        const remediation = remediations.get(pr.number);
+        if (!mergeTrailers.hasAny && remediation) {
+          appliedRemediations.add(pr.number);
+          if (remediation.mergeCommitSha !== pr.mergeCommitSha) errors.push(mergeSource + " does not match the exact SHA in its remediation record");
+          if (!eventMetadata || !sameRemediationMetadata(remediation.eventMetadata, eventMetadata)) {
+            errors.push(mergeSource + " remediation metadata does not exactly match the PR's source-native event record");
+          }
+          try {
+            validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
+            validateUtcTimestamp(pr.mergeCommit.committedAt, mergeSource + " committedAt");
+            if (Date.parse(pr.mergedAt) > Date.parse(remediationManifest.cutoffAt) ||
+                Date.parse(pr.mergeCommit.committedAt) > Date.parse(remediationManifest.cutoffAt)) {
+              errors.push(mergeSource + " is later than the fixed remediation cutoff");
+            }
+            if (eventMetadata && Date.parse(eventMetadata.occurredAt) < Date.parse(effectiveAt)) {
+              errors.push(mergeSource + " remediation event Occurred-At predates M-11 activation");
+            }
+            if (eventMetadata && Date.parse(eventMetadata.occurredAt) > Date.parse(pr.mergeCommit.committedAt)) {
+              errors.push(mergeSource + " remediation event Occurred-At is later than the source-native commit timestamp");
+            }
+          } catch (error) { errors.push(error.message); }
+        } else {
+          if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
+          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true);
+          if (metadata) {
+            eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata });
+            if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push(mergeSource + " event Occurred-At predates M-11 activation");
+          }
         }
         if (pr.mergeCommit.committedAt && Date.parse(pr.mergeCommit.committedAt) < Date.parse(effectiveAt)) {
           errors.push("PR #" + pr.number + " merge commit predates the M-11 activation boundary");
@@ -379,6 +455,11 @@ function validateAgentEventSnapshot(snapshot) {
     }
   }
 
+  for (const [number] of remediations) {
+    if (snapshot.pullRequests.some(pr => pr.number === number) && !appliedRemediations.has(number)) {
+      errors.push("PR #" + number + " remediation record was not applied to its exact missing-trailer merge commit");
+    }
+  }
   const workflow = validateWorkflowEvidence(snapshot, errors);
   for (const event of eventRecords) {
     const runId = event.metadata.runId;
@@ -416,6 +497,7 @@ function validateAgentEventSnapshot(snapshot) {
     workflowChecksChecked: workflow.checked,
     workflowRunsChecked: workflow.runs,
     eventRunIdsChecked: eventRecords.filter(event => event.metadata.runId !== null).length,
+    remediationsApplied: appliedRemediations.size,
     errors
   };
 }
@@ -427,14 +509,18 @@ function main() {
     process.exitCode = 2;
     return;
   }
-  let snapshot;
-  try { snapshot = JSON.parse(fs.readFileSync(file, "utf8")); }
+  let snapshot, remediationManifest;
+  try {
+    snapshot = JSON.parse(fs.readFileSync(file, "utf8"));
+    const remediationFile = process.argv[3] || require("node:path").join(__dirname, "../docs/agent-event-remediations.json");
+    remediationManifest = JSON.parse(fs.readFileSync(remediationFile, "utf8"));
+  }
   catch (error) {
-    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read event snapshot: " + error.message] }) + "\n");
+    process.stderr.write(JSON.stringify({ ok: false, errors: ["cannot read event snapshot or remediation manifest: " + error.message] }) + "\n");
     process.exitCode = 2;
     return;
   }
-  const result = validateAgentEventSnapshot(snapshot);
+  const result = validateAgentEventSnapshot(snapshot, remediationManifest);
   process.stdout.write(JSON.stringify(result) + "\n");
   if (!result.ok) process.exitCode = 1;
 }
