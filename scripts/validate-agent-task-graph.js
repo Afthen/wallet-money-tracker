@@ -4,12 +4,35 @@ const path = require("node:path");
 const { validateAgentEventSnapshot } = require("./agent-event-audit");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
+function extractTopLevelMarkedBlock(body, startMarker, endMarker) {
+  const lines = body.split(/\\r?\\n/);
+  const starts = [], ends = [];
+  let fenceChar = null, fenceLength = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const fence = /^\\s*([`~]{3,})/.exec(lines[index]);
+    if (fence) {
+      const token = fence[1], char = token[0];
+      if (fenceChar === null) { fenceChar = char; fenceLength = token.length; }
+      else if (char === fenceChar && token.length >= fenceLength) { fenceChar = null; fenceLength = 0; }
+      continue;
+    }
+    if (fenceChar !== null) continue;
+    if (lines[index] === startMarker) starts.push(index);
+    if (lines[index] === endMarker) ends.push(index);
+  }
+  if (starts.length === 0 && ends.length === 0) return null;
+  if (starts.length !== 1 || ends.length !== 1 || ends[0] <= starts[0]) {
+    throw new Error("metadata markers are incomplete or duplicated");
+  }
+  return lines.slice(starts[0], ends[0] + 1).join("\\n");
+}
 function metadataFromIssue(issue) {
   const body = typeof issue.body === "string" ? issue.body : "";
-  const start = body.indexOf(START), end = body.indexOf(END);
-  if (start < 0 && end < 0) return null;
-  if (start < 0 || end < 0 || end < start || body.indexOf(START, start + START.length) >= 0 || body.indexOf(END, end + END.length) >= 0) throw new Error("issue #" + issue.number + ": task metadata markers are incomplete or duplicated");
-  const block = body.slice(start + START.length, end), fence = String.fromCharCode(96).repeat(3);
+  let block;
+  try { block = extractTopLevelMarkedBlock(body, START, END); }
+  catch (error) { throw new Error("issue #" + issue.number + ": task metadata " + error.message); }
+  if (block === null) return null;
+  const fence = String.fromCharCode(96).repeat(3);
   const match = block.match(new RegExp(fence + "json\\s*([\\s\\S]*?)" + fence, "i"));
   if (!match) throw new Error("issue #" + issue.number + ": metadata marker must contain a fenced JSON block");
   try { return JSON.parse(match[1]); } catch (error) { throw new Error("issue #" + issue.number + ": invalid task JSON: " + error.message); }
