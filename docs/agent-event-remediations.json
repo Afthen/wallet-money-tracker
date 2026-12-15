@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "authorization": "owner-directed-history-preserving-remediation",
-  "cutoffAt": "2026-12-15T08:41:27Z",
+  "cutoffAt": "2026-12-15T11:18:21Z",
   "remediations": [
     {
       "pullRequest": 445,
@@ -13,6 +13,32 @@
         "executionId": "exec-api-budget-442-pr-open",
         "eventId": "evt-pr-api-budget-442-open",
         "occurredAt": "2026-12-15T07:57:57Z",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 454,
+      "mergeCommitSha": "c9109498b324d8028cd1785c03bee93e0ab3dd04ba9b54ba584b3483bc42a5a4",
+      "reason": "GitHub created the merge commit without the required trailers after M-11 activation. Preserve the original commit and bind its provenance to the PR's existing source-native event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "taskId": "issue-112",
+        "executionId": "exec-m11-core-rules-sync-wallet-454",
+        "eventId": "evt-m11-core-rules-sync-wallet-454",
+        "occurredAt": "2026-12-15T11:04:00Z",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 457,
+      "mergeCommitSha": "5650f7af469d969ac58a0bded55dda0778833bd4486bef3c653fa02cad771380",
+      "reason": "GitHub created the merge commit without the required trailers after M-11 activation. Preserve the original commit and bind its provenance to the PR's existing source-native event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "taskId": "issue-112",
+        "executionId": "exec-m11-wallet-local-contract-457",
+        "eventId": "evt-m11-wallet-local-contract-457",
+        "occurredAt": "2026-12-15T11:15:20Z",
         "runId": null
       }
     }
