@@ -22,14 +22,14 @@ on:
         required: false
         type: string
   issues:
-    types: [opened]
+    types: [opened, edited]
 
 permissions:
   contents: read
   issues: read
 
 concurrency:
-  group: agent-workspace-${{ github.run_id }}
+  group: agent-workspace-${{ github.event.issue.id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +38,8 @@ jobs:
       github.actor == github.repository_owner &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'issues' &&
-       github.event.action == 'opened' &&
+       (github.event.action == 'opened' ||
+        (github.event.action == 'edited' && github.event.changes.body != null)) &&
        github.event.issue.user.login == github.repository_owner &&
        startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
@@ -76,9 +77,33 @@ jobs:
         with:
           node-version: 22
 
+      - name: Deduplicate this issue revision (or manual run)
+        id: idempotency
+        if: steps.node_setup.outcome == 'success'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/agent-workspace-idempotency
+          key: agent-workspace-dispatch-${{ github.event.issue.id || github.run_id }}-${{ github.event.issue.updated_at || github.run_id }}
+
+      - name: Record this dispatch revision
+        if: steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
+        env:
+          IDEMPOTENCY_DIR: ${{ runner.temp }}/agent-workspace-idempotency
+          ISSUE_ID: ${{ github.event.issue.id }}
+          ISSUE_UPDATED_AT: ${{ github.event.issue.updated_at }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          mkdir -p "$IDEMPOTENCY_DIR"
+          node -e 'const fs=require("node:fs");const p=process.env.IDEMPOTENCY_DIR+"/dispatch.json";fs.writeFileSync(p,JSON.stringify({issueId:process.env.ISSUE_ID||null,issueUpdatedAt:process.env.ISSUE_UPDATED_AT||null,runId:process.env.RUN_ID,runAttempt:Number(process.env.RUN_ATTEMPT),recordedAt:new Date().toISOString()})+"\\n");'
+
+      - name: Skip an already processed issue revision
+        if: steps.idempotency.outputs.cache-hit == 'true'
+        run: echo "This exact issue revision has already been processed; no second execution was started."
+
       - name: Validate and materialize the request
         id: request
-        if: steps.node_setup.outcome == 'success'
+        if: steps.node_setup.outcome == 'success' && steps.idempotency.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -99,7 +124,7 @@ jobs:
 
       - name: Check out the exact requested source commit
         id: target_checkout
-        if: steps.request.outputs.valid == 'true'
+        if: steps.request.outputs.valid == 'true' && steps.idempotency.outputs.cache-hit != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         continue-on-error: true
         with:
@@ -185,7 +210,7 @@ jobs:
         run: node ../control-plane/scripts/agent-workspace/execute.js
 
       - name: Finalize machine-readable result
-        if: always()
+        if: always() && steps.idempotency.outputs.cache-hit != 'true'
         env:
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
           STEP_CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
@@ -207,7 +232,7 @@ jobs:
 
       - name: Create durable per-iteration checkpoint
         id: checkpoint
-        if: always() && steps.control_checkout.outcome == 'success'
+        if: always() && steps.control_checkout.outcome == 'success' && steps.idempotency.outputs.cache-hit != 'true'
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -229,7 +254,7 @@ jobs:
         run: node control-plane/scripts/agent-workspace/verify-checkpoint.js
 
       - name: Upload request, result, patch, logs and approved evidence
-        if: always()
+        if: always() && steps.idempotency.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: agent-workspace-${{ github.run_id }}-${{ github.run_attempt }}
@@ -239,8 +264,9 @@ jobs:
           compression-level: 6
 
       - name: Fail the run when validation or execution failed
-        if: always()
+        if: always() && steps.idempotency.outputs.cache-hit != 'true'
         env:
+          IDEMPOTENCY: ${{ steps.idempotency.outcome }}
           REQUEST_VALID: ${{ steps.request.outputs.valid }}
           CONTROL_CHECKOUT: ${{ steps.control_checkout.outcome }}
           NODE_SETUP: ${{ steps.node_setup.outcome }}
@@ -256,7 +282,7 @@ jobs:
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$IDEMPOTENCY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
