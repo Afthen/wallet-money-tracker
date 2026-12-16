@@ -28,12 +28,12 @@
           <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
           <div class="hero-total" id="totalBalance">₱0.00</div>
           <div class="hero-composition" role="group" aria-label="Balance composition">
-            <div><small>Physical cash</small><strong id="totalCashBalance">₱0.00</strong></div>
-            <div><small>Digital</small><strong id="totalDigitalBalance">₱0.00</strong></div>
+            <div><strong id="totalCashBalance">₱0.00</strong></div>
+            <div><strong id="totalDigitalBalance">₱0.00</strong></div>
           </div>
           <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
         </article>
-        <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
+        <div class="section-title"><h2>Partitions</h2></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
@@ -85,7 +85,7 @@
               <p class="form-error" id="transferError" role="alert"></p>
             </div>
           </div>
-          <div class="section-title form-section-title"><h2>Movements</h2><span>Any partition type</span></div>
+          <div class="section-title form-section-title"><h2>Movements</h2></div>
           <div class="movement-tabs" id="movementTabs" role="group" aria-label="Add a partition"></div>
           <div id="movementRows"></div>
           <div class="entry-total"><span>Net</span><strong id="entryNet">₱0.00</strong></div>
@@ -143,7 +143,7 @@
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<span class="date-input-wrap"><svg class="octicon date-icon" aria-hidden="true"><use href="#calendar-16"></use></svg><input id="editDate" type="date" required></span></label>
-      <div class="section-title form-section-title"><h2>Movements</h2><span>Edit each movement below</span></div>
+      <div class="section-title form-section-title"><h2>Movements</h2></div>
       <div class="movement-tabs" id="editMovementTabs" role="group" aria-label="Select a partition to edit"></div>
       <div id="editMovementRows"></div>
       <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
@@ -159,7 +159,7 @@
       <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
       <section id="reconcileCashSection"><h3>Physical cash count</h3><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
       <section id="reconcileDigitalSection" class="reconcile-digital-section"><h3>Digital balance count</h3><label class="field-label">Digital amount counted (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>
-      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
+      <div class="reconcile-result" id="reconcileResult" aria-live="polite"></div>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
     </form>
   </dialog>
