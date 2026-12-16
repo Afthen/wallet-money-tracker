@@ -34,12 +34,14 @@ var WalletMovementForm;
         const value = Number(raw);
         if (!Number.isFinite(value))
             throw new Error(label + " must be a valid number.");
-        if (kind === "count" && !Number.isSafeInteger(value))
+        if (kind === "count" && !Number.isSafeInteger(value)) {
             throw new Error(label + " must be a whole number.");
+        }
         if (kind === "digital") {
             const cents = Math.round(value * 100);
-            if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-7)
+            if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-7) {
                 throw new Error("Digital amounts must use whole cents and stay within the safe precision range.");
+            }
         }
         return value;
     }
