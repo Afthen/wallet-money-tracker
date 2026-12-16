@@ -22,7 +22,7 @@
       <section class="screen active" id="dashboardScreen">
         <div class="screen-heading">
           <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
-          <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
+          <div class="screen-heading-actions"><span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span><details class="appearance-menu"><summary aria-label="Appearance settings" title="Appearance settings"><svg class="octicon" aria-hidden="true"><use href="#gear-16"></use></svg></summary><label class="theme-control"><span>Appearance</span><select id="themePreference" aria-label="Appearance"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label></details></div>
         </div>
         <article class="hero-card">
           <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
@@ -96,7 +96,7 @@
       </section>
 
       <section class="screen" id="accountsScreen">
-        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><div class="screen-heading-actions"><details class="appearance-menu"><summary aria-label="Appearance settings" title="Appearance settings"><svg class="octicon" aria-hidden="true"><use href="#gear-16"></use></svg></summary><label class="theme-control"><span>Appearance</span><select id="themePreference" aria-label="Appearance"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label></details><button class="text-button" id="managePartitionsButton" type="button">Manage</button><button class="text-button" id="reconcileButton" type="button">Reconcile balances</button></div></div>
+        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><div class="screen-heading-actions"><button class="text-button" id="managePartitionsButton" type="button">Manage</button><button class="text-button" id="reconcileButton" type="button">Reconcile balances</button></div></div>
         <div id="allAccounts" class="account-detail-list"></div>
         <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
       </section>
