@@ -90,13 +90,17 @@ function normalizeRequest(input) {
   if (typeof input.sourceSha !== "string" || !isHexSha(input.sourceSha.toLowerCase())) {
     throw new Error("sourceSha must be an exact 40- or 64-character hexadecimal commit SHA.");
   }
+  const targetBranchSha = input.targetBranchSha === undefined ? input.sourceSha : input.targetBranchSha;
+  if (typeof targetBranchSha !== "string" || !isHexSha(targetBranchSha.toLowerCase())) {
+    throw new Error("targetBranchSha must be an exact 40- or 64-character hexadecimal commit SHA.");
+  }
   const writeSet = normalizePaths(input.writeSet || []);
   const sharedResources = normalizeResources(input.sharedResources || []);
   if (writeSet.length === 0 && sharedResources.length === 0) {
     throw new Error("a lease must reserve at least one write path or shared resource.");
   }
   const branch = normalizeBranch(input.branch);
-  const payload = { taskId, executionId, workflowRunId, branch, sourceSha: input.sourceSha.toLowerCase(), writeSet, sharedResources };
+  const payload = { taskId, executionId, workflowRunId, branch, sourceSha: input.sourceSha.toLowerCase(), targetBranchSha: targetBranchSha.toLowerCase(), writeSet, sharedResources };
   const requestDigest = crypto.createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
   if (input.requestDigest !== undefined && input.requestDigest !== requestDigest) {
     throw new Error("requestDigest does not match the canonical lease request.");
