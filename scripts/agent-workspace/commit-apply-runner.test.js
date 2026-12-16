@@ -76,9 +76,12 @@ test("rejects symbolic links in artifact ZIP before extraction", () => {
 test("commit writer is separate, owner-gated and least-privilege; lease watcher waits for it", () => {
   const workflowPath = path.resolve(process.env.GITHUB_WORKSPACE || process.cwd(), ".github/workflows/agent-workspace.yml");
   const workflow = fs.readFileSync(workflowPath, "utf8");
-  const writerMatch = workflow.match(/^  commit_apply:\r?\n([\s\S]*?)(?=^  [a-z_]+:|\s*$)/m);
-  assert.ok(writerMatch, "trusted commit_apply job must exist in the checked-out workflow");
-  const writer = writerMatch[0];
+  const jobHeaders = [...workflow.matchAll(/^  ([a-z_]+):\r?$/gm)];
+  const writerIndex = jobHeaders.findIndex(match => match[1] === "commit_apply");
+  assert.ok(writerIndex >= 0, "trusted commit_apply job must exist in the checked-out workflow");
+  const writerStart = jobHeaders[writerIndex].index;
+  const writerEnd = jobHeaders[writerIndex + 1]?.index ?? workflow.length;
+  const writer = workflow.slice(writerStart, writerEnd);
   assert.match(writer, /name: Apply verified workspace commit/);
   assert.match(writer, /contents: write/);
   assert.match(writer, /actions: read/);
