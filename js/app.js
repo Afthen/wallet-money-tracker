@@ -1,3 +1,34 @@
+const APPEARANCE_KEY = "wallet-appearance";
+let appearancePreference = "dark";
+function applyAppearancePreference(preference) {
+  const systemDark = preference === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const dark = preference === "dark" || systemDark;
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = dark ? "#000000" : "#f5f7fb";
+}
+function initAppearancePreference() {
+  const select = $("themePreference");
+  try {
+    const stored = localStorage.getItem(APPEARANCE_KEY);
+    appearancePreference = ["system", "dark", "light"].includes(stored) ? stored : "dark";
+  } catch {
+    appearancePreference = "dark";
+  }
+  applyAppearancePreference(appearancePreference);
+  if (select) {
+    select.value = appearancePreference;
+    select.addEventListener("change", () => {
+      appearancePreference = select.value;
+      try { localStorage.setItem(APPEARANCE_KEY, appearancePreference); } catch {}
+      applyAppearancePreference(appearancePreference);
+    });
+  }
+  const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+  media?.addEventListener?.("change", () => {
+    if (appearancePreference === "system") applyAppearancePreference("system");
+  });
+}
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
   : globalThis.WalletDomain;
@@ -50,14 +81,29 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
+function isBalancedTransfer(entries) {
+  if (!Array.isArray(entries) || entries.length !== 2) return false;
+  const [source, destination] = entries;
+  const cashIsZero = entry => Array.isArray(entry.counts) && entry.counts.every(value => numeric(value) === 0);
+  const amount = entry => DENOMINATIONS.reduce((sum, denomination, index) =>
+    sum + numeric(entry.counts?.[index]) * denomination, numeric(entry.digital));
+  const sourceAmount = amount(source);
+  const destinationAmount = amount(destination);
+  return Boolean(source.account && destination.account &&
+    canonicalPartitionKey(source.account) !== canonicalPartitionKey(destination.account) &&
+    cashIsZero(source) && cashIsZero(destination) &&
+    sourceAmount < 0 && destinationAmount > 0 &&
+    Math.abs(sourceAmount + destinationAmount) < 0.005);
+}
 function validatePartitionMovements(entries) {
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  const transfer = isBalancedTransfer(entries);
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
     if (!account) throw new Error("Every movement needs a partition name.");
     const partition = registry.get(account);
-    if (!partition) throw new Error("Create this partition first and choose its type.");
-    domainFunctions.validateMovementType(partition.type, entry);
+    if (!partition) throw new Error("Create this partition first.");
+    if (!transfer) domainFunctions.validateMovementType(partition.type, entry);
   }
 }
 function withoutPartitionType(entry) {
@@ -65,6 +111,7 @@ function withoutPartitionType(entry) {
   return movement;
 }
 async function ensurePartitionRegistry(entries) {
+  const transfer = isBalancedTransfer(entries);
   const seen = new Set();
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
@@ -76,7 +123,7 @@ async function ensurePartitionRegistry(entries) {
       partition = await storageFunctions.createPartition(entry.account, type);
       partitionRegistry = [...partitionRegistry, partition];
     }
-    domainFunctions.validateMovementType(partition.type, entry);
+    if (!transfer) domainFunctions.validateMovementType(partition.type, entry);
   }
 }
 const transactionController = transactionControllerFunctions.create({
