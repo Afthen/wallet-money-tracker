@@ -110,7 +110,7 @@
       }
     },
     "updateStrategy": {
-      "const": "fast-forward-only"
+      "const": "exact-old-sha"
     },
     "patch": {
       "type": "string",
