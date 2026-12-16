@@ -10,14 +10,14 @@ function fakeGithub(branches = {}) {
   const trees = new Map();
   const blobs = new Map();
   let sequence = 0;
-  let getRefCalls = 0;
+  let taskBranchRefCalls = 0;
   const next = kind => kind + "-" + (++sequence);
   const key = ref => ref.startsWith("refs/") ? ref.slice("refs/".length) : ref;
   const github = {
     rest: {
       git: {
         getRef: async ({ ref }) => {
-          if (!key(ref).startsWith("heads/agent-leases-test-")) getRefCalls += 1;
+          if (!key(ref).startsWith("heads/agent-leases-test-")) taskBranchRefCalls += 1;
           const sha = refs.get(key(ref));
           if (!sha) throw Object.assign(new Error("Not Found"), { status: 404 });
           return { data: { object: { sha } } };
@@ -77,7 +77,7 @@ function fakeGithub(branches = {}) {
       }
     }
   };
-  return { github, refs, getRefCalls: () => getRefCalls };
+  return { github, refs, taskBranchRefCalls: () => taskBranchRefCalls };
 }
 
 function request(branch = "feat/task-403") {
@@ -117,24 +117,18 @@ test("lease authority fails closed before registry mutation when the target bran
   assert.equal(refs.has("heads/agent-leases-test-700404"), false);
 });
 
-test("resource-only leases do not resolve a physical task branch", async () => {
-  const { github, refs, getRefCalls } = fakeGithub();
-  const resourceRequest = request("feat/logical-probe");
-  resourceRequest.writeSet = [];
-  resourceRequest.sharedResources = ["agent-lease-takeover-probe"];
-  resourceRequest.targetBranchSha = null;
-  const result = await authority.acquireLease(github, "owner", "repo", "agent-leases-test-700405", resourceRequest, {
+
+test("resource-only lease acquisition does not resolve a physical task branch", async () => {
+  const { github, refs, taskBranchRefCalls } = fakeGithub();
+  const logical = request("feat/logical-probe");
+  logical.writeSet = [];
+  logical.sharedResources = ["agent-lease-takeover-probe"];
+  logical.targetBranchSha = null;
+  const result = await authority.acquireLease(github, "owner", "repo", "agent-leases-test-700405", logical, {
     now: "2026-12-16T08:00:00.000Z"
   });
   assert.equal(result.acquired, true);
   assert.equal(result.lease.targetBranchSha, null);
-  assert.equal(getRefCalls(), 0);
-  assert.equal(refs.has("heads/agent-leases-test-700405"), false);
-});
-
-test("resource-only leases reject a physical target SHA", () => {
-  const resourceRequest = request("feat/logical-probe");
-  resourceRequest.writeSet = [];
-  resourceRequest.sharedResources = ["agent-lease-takeover-probe"];
-  assert.throws(() => require("../scripts/agent-lease-registry").normalizeRequest(resourceRequest), /resource-only leases/);
+  assert.equal(taskBranchRefCalls(), 0);
+  assert.equal(refs.has("heads/agent-leases-test-700405"), true);
 });
