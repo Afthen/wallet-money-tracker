@@ -1600,7 +1600,7 @@ const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const TRAILER_ACTIVATION_SHA = "a".repeat(64);
 const TARGET_MERGE_SHA = "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c";
 const TARGET_HEAD_SHA = "b".repeat(64);
-const CUTOFF = "2026-12-16T01:00:22Z";
+const CUTOFF = "2026-12-16T07:47:56Z";
 const targetMetadata = { taskId:"issue-442", executionId:"exec-api-budget-442-pr-open", eventId:"evt-pr-api-budget-442-open", occurredAt:"2026-12-15T07:57:57Z", runId:null };
 const leaseWorkflowMetadata = { taskId:"issue-477", executionId:"exec-lease-defaults-477-pr-open", eventId:"evt-lease-defaults-477-pr-opened", occurredAt:"2026-12-15T22:15:49Z", runId:null };
 function eventBody(metadata) { return "<!-- authored-by:assistant -->\n" + renderEventMetadata(metadata); }
@@ -1626,7 +1626,9 @@ function fixture() {
   const leaseWorkflow=pr(477,leaseWorkflowMetadata,{mergedAt:"2026-12-15T22:26:03Z",mergeCommitSha:"f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca",committedAt:"2026-12-15T22:26:03Z",mergeMessage:"GitHub-created merge commit without event trailers",headCommittedAt:"2026-12-15T22:25:00Z"});
   const bootstrapMetadata={taskId:"issue-490",executionId:"exec-490-event-correlation",eventId:"evt-pr-491-opened",occurredAt:"2026-12-16T00:48:51Z",runId:null,recordedAt:"2026-12-16T00:54:10Z"};
   const bootstrap=pr(491,bootstrapMetadata,{mergedAt:"2026-12-16T01:00:22Z",mergeCommitSha:"41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",committedAt:"2026-12-16T01:00:21Z",mergeMessage:"GitHub-created bootstrap merge commit without event trailers",headCommittedAt:"2026-12-16T00:54:04Z"});
-  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:bootstrap.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge,leaseWorkflow,bootstrap],comments:[],workflowRuns:[]};
+  const digitalRowMetadata={taskId:"issue-521",executionId:"exec-521-aligned-digital-row-pr-open",eventId:"evt-521-digital-row-pr-updated",occurredAt:"2026-12-16T06:52:53Z",runId:null,recordedAt:"2026-12-16T07:21:36Z"};
+  const digitalRow=pr(524,digitalRowMetadata,{headSha:"47c9718bf4ec55d5568b645b821bd99155f18fbc0de36261b2dbf57f38f66314",mergedAt:"2026-12-16T07:47:56Z",mergeCommitSha:"f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc",committedAt:"2026-12-16T07:47:56Z",mergeMessage:"feat: align Digital reconciliation row with cash denominations",headCommittedAt:"2026-12-16T07:26:50Z"});
+  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:digitalRow.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge,leaseWorkflow,bootstrap,digitalRow],comments:[],workflowRuns:[]};
 }
 function manifest(overrides={}) {
   const records = [
@@ -1636,7 +1638,8 @@ function manifest(overrides={}) {
     {pullRequest:460,mergeCommitSha:"9b243499c3ee97217f91d185082a559ee67b1a3e69a87c09d936c698d4ed4c01",reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-459",executionId:"exec-m11-remediation-459",eventId:"evt-m11-remediation-459-pr-open",occurredAt:"2026-12-15T11:50:21Z",runId:null}},
     {pullRequest:461,mergeCommitSha:"9044f62839870ba21ddb3fe655cf869d3b6726b5017ee9cbb3a7aace3af02bb0",reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-459",executionId:"exec-audit-workflow-isolation-459",eventId:"evt-audit-workflow-isolation-pr-open",occurredAt:"2026-12-15T12:09:12Z",runId:null}},
     {pullRequest:477,mergeCommitSha:"f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca",reason:"Owner-directed remediation; preserve original merge commit.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-477",executionId:"exec-lease-defaults-477-pr-open",eventId:"evt-lease-defaults-477-pr-opened",occurredAt:"2026-12-15T22:15:49Z",runId:null}},
-    {pullRequest:491,mergeCommitSha:"41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",reason:"Standing owner-authorized governance bootstrap exception; preserve immutable merge commit and bind to exact PR event.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-490",executionId:"exec-490-event-correlation",eventId:"evt-pr-491-opened",occurredAt:"2026-12-16T00:48:51Z",runId:null,recordedAt:"2026-12-16T00:54:10Z"}}
+    {pullRequest:491,mergeCommitSha:"41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",reason:"Standing owner-authorized governance bootstrap exception; preserve immutable merge commit and bind to exact PR event.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-490",executionId:"exec-490-event-correlation",eventId:"evt-pr-491-opened",occurredAt:"2026-12-16T00:48:51Z",runId:null,recordedAt:"2026-12-16T00:54:10Z"}},
+    {pullRequest:524,mergeCommitSha:"f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc",reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation; retain immutable GitHub squash merge and bind only to the existing source-native PR event.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-521",executionId:"exec-521-aligned-digital-row-pr-open",eventId:"evt-521-digital-row-pr-updated",occurredAt:"2026-12-16T06:52:53Z",runId:null,recordedAt:"2026-12-16T07:21:36Z"}}
   ];
   return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:records,...overrides};
 }
@@ -1657,7 +1660,7 @@ test("rejects a same-PR merge trailer that reuses the event ID with different me
 test("accepts an exact history-preserving remediation bound to the PR event record",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(result.ok,true,result.errors.join("\n"));
-  assert.equal(result.remediationsApplied,7);
+  assert.equal(result.remediationsApplied,8);
 });
 test("rejects bootstrap remediation when recordedAt or exact merge SHA differs",()=>{
   const changedTime=manifest();
@@ -1678,7 +1681,8 @@ test("binds every remediated PR to its exact source-native event metadata and im
     [460,["9b243499c3ee97217f91d185082a559ee67b1a3e69a87c09d936c698d4ed4c01","evt-m11-remediation-459-pr-open","2026-12-15T11:50:21Z"]],
     [461,["9044f62839870ba21ddb3fe655cf869d3b6726b5017ee9cbb3a7aace3af02bb0","evt-audit-workflow-isolation-pr-open","2026-12-15T12:09:12Z"]],
     [477,["f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca","evt-lease-defaults-477-pr-opened","2026-12-15T22:15:49Z"]],
-    [491,["41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527","evt-pr-491-opened","2026-12-16T00:48:51Z"]]
+    [491,["41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527","evt-pr-491-opened","2026-12-16T00:48:51Z"]],
+    [524,["f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc","evt-521-digital-row-pr-updated","2026-12-16T06:52:53Z"]]
   ]);
   for (const [number,[sha,eventId,occurredAt]] of expected) {
     const source=snapshot.pullRequests.find(item=>item.number===number);
@@ -1692,7 +1696,7 @@ test("binds every remediated PR to its exact source-native event metadata and im
   }
   const result=validateAgentEventSnapshot(snapshot,value);
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,7);
+  assert.equal(result.remediationsApplied,8);
 });
 test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
   const record=manifest().remediations.find(item=>item.pullRequest===477);
@@ -1703,7 +1707,7 @@ test("binds PR 477 remediation to its exact source-native PR-open event record",
 
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
-  assert.equal(CUTOFF,"2026-12-16T01:00:22Z");
+  assert.equal(CUTOFF,"2026-12-16T07:47:56Z");
   assert.equal(result.ok,true,result.errors.join("\\n"));
 });
 test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
@@ -1712,7 +1716,7 @@ test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
   assert.ok(result.errors.some(error=>error.includes("code-enforced historical cutoff")));
 });
 test("rejects a changed event identity for every remediated PR",()=>{
-  for (const number of [454,457,460,461,477,491]) {
+  for (const number of [454,457,460,461,477,491,524]) {
     const value=manifest();
     value.remediations.find(item=>item.pullRequest===number).eventMetadata.eventId="evt-forged";
     const result=validateAgentEventSnapshot(fixture(),value);
