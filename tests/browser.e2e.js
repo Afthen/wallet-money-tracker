@@ -599,7 +599,8 @@ async function main() {
     await page.locator("#totalBalance").waitFor();
     await page.evaluate(installUxInstrumentation);
     await beginUxTask("create-cash-transfer-across-partition-types");
-    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#addScreen.active").waitFor({ state: "attached" });
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
     if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
@@ -631,7 +632,8 @@ async function main() {
       throw new Error("Physical cash must transfer between partitions regardless of their stored types.");
     }
 
-    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#addScreen.active").waitFor({ state: "attached" });
     await tapAndFill(page.locator("#descriptionInput"), "E2E digital transfer");
     if (await page.locator("#guidedTransferButton").getAttribute("aria-expanded") !== "true") {
       await page.locator("#guidedTransferButton").click();
