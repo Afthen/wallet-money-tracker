@@ -6,7 +6,7 @@ const path = require("node:path");
 function createCommitIntent({ request, result, runId, runAttempt }) {
   const id = String(runId || "");
   const attempt = String(runAttempt || "1");
-  if (!/^\\d+$/.test(id) || !/^\\d+$/.test(attempt)) throw new Error("commit intent requires exact numeric workflow run and attempt IDs.");
+  if (!/^\d+$/.test(id) || !/^\d+$/.test(attempt)) throw new Error("commit intent requires exact numeric workflow run and attempt IDs.");
   if (!request || !result || result.status !== "success" || request.status !== "accepted") {
     throw new Error("commit intent can only be created for an accepted, successful workspace execution.");
   }
@@ -39,15 +39,15 @@ function main(env = process.env) {
   const intent = createCommitIntent({
     request, result, runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT
   });
-  fs.writeFileSync(path.join(outputDir, "commit-intent.json"), JSON.stringify(intent, null, 2) + "\\n");
-  process.stdout.write(JSON.stringify(intent) + "\\n");
+  fs.writeFileSync(path.join(outputDir, "commit-intent.json"), JSON.stringify(intent, null, 2) + "\n");
+  process.stdout.write(JSON.stringify(intent) + "\n");
   return intent;
 }
 
 if (require.main === module) {
   try { main(); }
   catch (error) {
-    process.stderr.write(String(error.message || error) + "\\n");
+    process.stderr.write(String(error.message || error) + "\n");
     process.exitCode = 1;
   }
 }
