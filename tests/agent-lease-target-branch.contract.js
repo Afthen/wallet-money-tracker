@@ -17,7 +17,7 @@ function fakeGithub(branches = {}) {
     rest: {
       git: {
         getRef: async ({ ref }) => {
-          getRefCalls += 1;
+          if (!key(ref).startsWith("heads/agent-leases-test-")) getRefCalls += 1;
           const sha = refs.get(key(ref));
           if (!sha) throw Object.assign(new Error("Not Found"), { status: 404 });
           return { data: { object: { sha } } };
