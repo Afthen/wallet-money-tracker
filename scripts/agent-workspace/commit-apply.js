@@ -176,7 +176,7 @@ async function buildCommitPlan(input) {
   return {
     action: "apply", branch, parentSha: targetBranchSha, sourceSha, targetBranchSha,
     expectedHeadSha: targetBranchSha, expectedTreeSha, paths: resultPaths, patch, commitTimestamp, message,
-    identity: planIdentity, artifact, updateStrategy: "fast-forward-only"
+    identity: planIdentity, artifact, updateStrategy: "exact-old-sha"
   };
 }
 module.exports = { parsePatchPaths, validateCommitMessage, buildCommitPlan, verifyCreatedCommit, assertReleaseAllowed };
