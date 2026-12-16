@@ -371,3 +371,8 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .month-step,.appearance-menu>summary{position:relative;border:0;background:transparent}
 .month-step::before,.appearance-menu>summary::before{content:"";position:absolute;inset:6px;border:1px solid var(--blue);border-radius:var(--radius-control);pointer-events:none}
 .month-step .octicon,.appearance-menu>summary .octicon{position:relative;width:12px;height:12px}
+
+/* Hide the browser's duplicate numeric steppers; denomination controls already provide explicit +/- actions. */
+.denom-field input[type="number"],.reconcile-denominations input[type="number"]{-moz-appearance:textfield;appearance:textfield}
+.denom-field input[type="number"]::-webkit-inner-spin-button,.denom-field input[type="number"]::-webkit-outer-spin-button,.reconcile-denominations input[type="number"]::-webkit-inner-spin-button,.reconcile-denominations input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.reconcile-result{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
