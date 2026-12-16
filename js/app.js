@@ -456,12 +456,12 @@ function renderMovementTabs(containerId) {
   const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
   activeMovementIndexes[containerId] = selected;
   cards.forEach((card, index) => {
-    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
+    const name = card.querySelector(".account-input").selectedOptions[0]?.textContent || "Partition " + (index + 1);
     card.hidden = index !== selected;
     card.setAttribute("aria-label", name + " composition");
   });
   tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
-    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
+    const name = card.querySelector(".account-input").selectedOptions[0]?.textContent || "Partition " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
     return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
   }).join("");
@@ -472,7 +472,8 @@ function renderMovementTabs(containerId) {
   }));
 }
 function movementTemplate(account = "") {
-  return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML, partitions: partitionRegistry.map(item => ({ account: item.account, displayName: item.displayName })) });
+  const selected = partitionRegistry.find(item => item.account === canonicalPartitionKey(account) || item.displayName === account)?.account || "";
+  return viewFunctions.renderMovementTemplate(selected, { denominations: DENOMINATIONS, escapeHTML, partitions: partitionRegistry.map(item => ({ account: item.account, displayName: item.displayName })) });
 }
 function updateMovementPartitionOptions() {
   document.querySelectorAll(".movement-card .account-input").forEach(select => {
@@ -627,7 +628,7 @@ async function submitTransaction(event) {
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
+    addMovementRow("");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
     showScreen("dashboardScreen");
@@ -665,7 +666,7 @@ async function init() {
     }
     applyHistoryPeriod("month", false);
     await refreshState();
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
+    addMovementRow("");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
