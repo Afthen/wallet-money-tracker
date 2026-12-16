@@ -773,7 +773,7 @@ async function main() {
       throw new Error("Partition cash reconciliation did not preselect the active partition.");
     }
     await page.locator("#closeReconcile").click();
-    await page.locator("#backToPartitions").click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
     await page.locator("#reconcileAccount").selectOption("everyday wallet");
