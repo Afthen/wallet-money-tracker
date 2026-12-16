@@ -4,10 +4,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const crypto = require("node:crypto");
 const lease = require("../agent-lease-registry");
 const { buildCommitPlan, verifyCreatedCommit, parsePatchPaths } = require("./commit-apply");
-const { verifyArtifact } = require("./verify-artifact");
+const { verifyArtifact, safeRelativePath } = require("./verify-artifact");
 
 function parseTaskMetadata(body) {
   if (typeof body !== "string") throw new Error("live issue body is required.");
@@ -24,17 +23,18 @@ function parseTaskMetadata(body) {
   return metadata;
 }
 
-function run(command, args, options = {}) {
-  return execFileSync(command, args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 64 * 1024 * 1024,
-    ...options
-  }).trimEnd();
-}
-
-function ghJson(repo, endpoint) {
-  return JSON.parse(run("gh", ["api", "--hostname", "github.com", "repos/" + repo + "/" + endpoint]));
+function safeExtractArchive(archivePath, destination, execute = execFileSync) {
+  const listing = execute("unzip", ["-Z", "-1", archivePath], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
+  if (!listing) throw new Error("workspace artifact ZIP is empty.");
+  for (const entry of listing.split("\\n")) {
+    const normalized = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+    if (!normalized || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) throw new Error("artifact ZIP contains an absolute path.");
+    safeRelativePath(normalized);
+  }
+  const verbose = execute("zipinfo", ["-l", archivePath], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (verbose.split("\\n").some(line => /^l[rwx-]{9}\\s/.test(line))) throw new Error("artifact ZIP contains a symbolic link.");
+  execute("unzip", ["-q", archivePath, "-d", destination], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return listing.split("\\n").length;
 }
 
 function assertActiveLease(registryValue, input) {
@@ -77,9 +77,7 @@ function parseCommit(workspace, sha) {
 
 async function main(env = process.env, deps = {}) {
   const execute = deps.execFileSync || execFileSync;
-  const command = (cmd, args, options = {}) => execute(cmd, args, {
-    encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options
-  }).trimEnd();
+  const command = (cmd, args, options = {}) => {\n    const result = execute(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });\n    return Buffer.isBuffer(result) ? result : result.trimEnd();\n  };
   const repo = env.GITHUB_REPOSITORY || "";
   const runId = String(env.GITHUB_RUN_ID || "");
   const issueNumber = Number(env.ISSUE_NUMBER);
@@ -118,7 +116,7 @@ async function main(env = process.env, deps = {}) {
   const artifact = matches[0];
   const zip = command("gh", ["api", "--hostname", "github.com", "repos/" + repo + "/actions/artifacts/" + artifact.id + "/zip"], { encoding: "buffer" });
   fs.writeFileSync(archivePath, zip);
-  command("unzip", ["-q", archivePath, "-d", artifactDirectory]);
+  safeExtractArchive(archivePath, artifactDirectory, execute);
   const verified = await verifyArtifact({
     artifactDirectory, archivePath, expectedArchiveSha256: artifact.digest
   });
@@ -129,7 +127,7 @@ async function main(env = process.env, deps = {}) {
     runId, branch, writeSet, now
   });
   if (active.targetBranchSha !== targetBranchSha) throw new Error("lease targetBranchSha differs from the acquired target SHA.");
-  const targetRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
+  const targetRef = api("git/ref/heads%2F" + encodeURIComponent(branchName));
   const currentSha = targetRef.object?.sha;
   if (currentSha !== targetBranchSha) throw new Error("target branch moved before commit application.");
   const localHead = command("git", ["-C", workspace, "rev-parse", "HEAD"]);
@@ -141,7 +139,7 @@ async function main(env = process.env, deps = {}) {
   command("git", ["-C", workspace, "apply", "--cached", "--check", path.join(artifactDirectory, "workspace.patch")]);
   command("git", ["-C", workspace, "apply", "--cached", path.join(artifactDirectory, "workspace.patch")]);
   const expectedTreeSha = command("git", ["-C", workspace, "write-tree"]);
-  const commitTimestamp = new Date().toISOString();
+  const commitTimestamp = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
   const commitEventId = "commit-" + runId + "-" + String(env.GITHUB_RUN_ATTEMPT || "1");
   const input = {
     task: {
@@ -193,4 +191,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseTaskMetadata, assertActiveLease, parseCommit, main };
+module.exports = { parseTaskMetadata, assertActiveLease, parseCommit, safeExtractArchive, main };
