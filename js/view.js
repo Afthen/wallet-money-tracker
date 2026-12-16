@@ -44,6 +44,7 @@ var WalletView;
         const emptyLabel = helpers.partitions.length ? "Choose a partition" : "Create a partition first";
         return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<select class="account-input" aria-label="Partition"><option value="">' + emptyLabel + '</option>' + options + '</select></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
     }
+    WalletView.renderMovementTemplate = renderMovementTemplate;
     function renderTransaction(item, actions, helpers) {
         const net = helpers.transactionNet(item);
         const detail = item.entries.map(entry => (entry.displayName || entry.account) + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
