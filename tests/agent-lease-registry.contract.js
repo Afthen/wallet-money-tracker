@@ -70,6 +70,27 @@ test("rejects malformed source SHAs, branch names and workflow run IDs", () => {
   assert.throws(() => lease.normalizeRequest(request({ workflowRunId: "run-1" })), /workflowRunId/);
 });
 
+
+test("resource-only leases bind a null targetBranchSha", () => {
+  const normalized = lease.normalizeRequest(request({
+    branch: "feat/logical-probe",
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"],
+    targetBranchSha: null
+  }));
+  assert.equal(normalized.targetBranchSha, null);
+  assert.equal(lease.normalizeRequest({
+    ...normalized,
+    targetBranchSha: null
+  }).requestDigest, normalized.requestDigest);
+  assert.throws(() => lease.normalizeRequest(request({
+    branch: "feat/logical-probe",
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"],
+    targetBranchSha: SHA
+  })), /resource-only leases/);
+});
+
 test("two disjoint write sets can be leased concurrently with distinct fencing tokens", () => {
   const first = acquired();
   const second = lease.acquire(first.registry, request({
