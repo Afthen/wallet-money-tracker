@@ -138,5 +138,28 @@
         "runId": null
       }
     }
+  ],
+  "pr513SourceCommitRemediationCutoffAt": "2026-12-16T05:11:48Z",
+  "pr513SourceCommitRemediations": [
+    {
+      "pullRequest": 513,
+      "commitSha": "cec75b2822dacc03387cb09573d03f3dc4813884e223bc1c2c6061d563f8ca64",
+      "sourceCommittedAt": "2026-12-16T05:11:48Z",
+      "reason": "Standing owner-authorized, exact-source, history-preserving correction. Preserve the immutable PR #513 source commit and change only Occurred-At to GitHub's independently retrieved source-native committer timestamp. Keep the PR #481 cohort and cutoff unchanged.",
+      "originalEventMetadata": {
+        "taskId": "issue-511",
+        "executionId": "exec-511-strict-movement-input-validation",
+        "eventId": "evt-511-fixture-correction",
+        "occurredAt": "2026-12-16T05:12:00Z",
+        "runId": null
+      },
+      "correctedEventMetadata": {
+        "taskId": "issue-511",
+        "executionId": "exec-511-strict-movement-input-validation",
+        "eventId": "evt-511-fixture-correction",
+        "occurredAt": "2026-12-16T05:11:48Z",
+        "runId": null
+      }
+    }
   ]
 }

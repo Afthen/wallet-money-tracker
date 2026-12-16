@@ -267,6 +267,12 @@ const SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
     ["7eb5306cdcc62c47ee87d1680d96f5311d0a05f4c149c64e6cefea6b2a550799", "2026-12-16T02:00:37Z"]
   ])]
 ]);
+const PR513_SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T05:11:48Z";
+const PR513_SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
+  [513, new Map([
+    ["cec75b2822dacc03387cb09573d03f3dc4813884e223bc1c2c6061d563f8ca64", "2026-12-16T05:11:48Z"]
+  ])]
+]);
 function isValidCommitSha(value) {
   if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
   for (const character of value) if (!((character >= "0" && character <= "9") || (character >= "a" && character <= "f"))) return false;
@@ -328,51 +334,67 @@ function parseSourceCommitRemediationManifest(manifest, errors) {
     errors.push("source-commit remediation manifest is malformed");
     return records;
   }
-  const hasCutoff = Object.hasOwn(manifest, "sourceCommitRemediationCutoffAt");
-  const hasRecords = Object.hasOwn(manifest, "sourceCommitRemediations");
-  if (!hasCutoff && !hasRecords) return records;
-  if (!hasCutoff || !hasRecords ||
-      manifest.sourceCommitRemediationCutoffAt !== SOURCE_COMMIT_REMEDIATION_CUTOFF ||
-      !Array.isArray(manifest.sourceCommitRemediations)) {
-    errors.push("source-commit remediation manifest is malformed or has a different code-enforced cutoff");
-    return records;
-  }
-  try { validateUtcTimestamp(manifest.sourceCommitRemediationCutoffAt, "source-commit remediation cutoffAt"); }
-  catch (error) { errors.push(error.message); return records; }
+  const cohorts = [
+    {
+      cutoffKey: "sourceCommitRemediationCutoffAt",
+      recordsKey: "sourceCommitRemediations",
+      cutoff: SOURCE_COMMIT_REMEDIATION_CUTOFF,
+      allowlist: SOURCE_COMMIT_REMEDIATION_ALLOWLIST,
+      label: "historical"
+    },
+    {
+      cutoffKey: "pr513SourceCommitRemediationCutoffAt",
+      recordsKey: "pr513SourceCommitRemediations",
+      cutoff: PR513_SOURCE_COMMIT_REMEDIATION_CUTOFF,
+      allowlist: PR513_SOURCE_COMMIT_REMEDIATION_ALLOWLIST,
+      label: "PR #513"
+    }
+  ];
   const seenShas = new Set();
-  for (const record of manifest.sourceCommitRemediations) {
-    const allowedKeys = ["pullRequest", "commitSha", "sourceCommittedAt", "reason", "originalEventMetadata", "correctedEventMetadata"];
-    if (!record || typeof record !== "object" || Array.isArray(record) ||
-        Object.keys(record).sort().join("|") !== allowedKeys.slice().sort().join("|") ||
-        !Number.isInteger(record.pullRequest) || !isValidCommitSha(record.commitSha) ||
-        typeof record.sourceCommittedAt !== "string" || typeof record.reason !== "string" || !record.reason.trim() ||
-        !record.originalEventMetadata || typeof record.originalEventMetadata !== "object" || Array.isArray(record.originalEventMetadata) ||
-        !record.correctedEventMetadata || typeof record.correctedEventMetadata !== "object" || Array.isArray(record.correctedEventMetadata)) {
-      errors.push("source-commit remediation contains a malformed or unexpected record"); continue;
+  for (const cohort of cohorts) {
+    const hasCutoff = Object.hasOwn(manifest, cohort.cutoffKey);
+    const hasRecords = Object.hasOwn(manifest, cohort.recordsKey);
+    if (!hasCutoff && !hasRecords) continue;
+    if (!hasCutoff || !hasRecords || manifest[cohort.cutoffKey] !== cohort.cutoff || !Array.isArray(manifest[cohort.recordsKey])) {
+      errors.push(cohort.label + " source-commit remediation manifest is malformed or has a different code-enforced cutoff");
+      continue;
     }
-    const allowedPr = SOURCE_COMMIT_REMEDIATION_ALLOWLIST.get(record.pullRequest);
-    if (!allowedPr || allowedPr.get(record.commitSha) !== record.sourceCommittedAt) {
-      errors.push("source-commit remediation is not allowlisted for this exact PR, commit SHA, and source timestamp"); continue;
+    try { validateUtcTimestamp(manifest[cohort.cutoffKey], cohort.label + " source-commit remediation cutoffAt"); }
+    catch (error) { errors.push(error.message); continue; }
+    for (const record of manifest[cohort.recordsKey]) {
+      const allowedKeys = ["pullRequest", "commitSha", "sourceCommittedAt", "reason", "originalEventMetadata", "correctedEventMetadata"];
+      if (!record || typeof record !== "object" || Array.isArray(record) ||
+          Object.keys(record).sort().join("|") !== allowedKeys.slice().sort().join("|") ||
+          !Number.isInteger(record.pullRequest) || !isValidCommitSha(record.commitSha) ||
+          typeof record.sourceCommittedAt !== "string" || typeof record.reason !== "string" || !record.reason.trim() ||
+          !record.originalEventMetadata || typeof record.originalEventMetadata !== "object" || Array.isArray(record.originalEventMetadata) ||
+          !record.correctedEventMetadata || typeof record.correctedEventMetadata !== "object" || Array.isArray(record.correctedEventMetadata)) {
+        errors.push(cohort.label + " source-commit remediation contains a malformed or unexpected record"); continue;
+      }
+      const allowedPr = cohort.allowlist.get(record.pullRequest);
+      if (!allowedPr || allowedPr.get(record.commitSha) !== record.sourceCommittedAt) {
+        errors.push(cohort.label + " source-commit remediation is not allowlisted for this exact PR, commit SHA, and source timestamp"); continue;
+      }
+      const key = record.pullRequest + ":" + record.commitSha;
+      if (records.has(key) || seenShas.has(record.commitSha)) {
+        errors.push("source-commit remediation duplicates PR #" + record.pullRequest + " commit " + record.commitSha); continue;
+      }
+      try {
+        validateEventMetadata(record.originalEventMetadata, { requireRunIdField: true });
+        validateEventMetadata(record.correctedEventMetadata, { requireRunIdField: true });
+        validateUtcTimestamp(record.sourceCommittedAt, "source-commit remediation sourceCommittedAt");
+      } catch (error) {
+        errors.push("PR #" + record.pullRequest + " source-commit remediation metadata is invalid: " + error.message); continue;
+      }
+      if (Date.parse(record.sourceCommittedAt) > Date.parse(manifest[cohort.cutoffKey]) ||
+          Date.parse(record.originalEventMetadata.occurredAt) <= Date.parse(record.sourceCommittedAt) ||
+          record.correctedEventMetadata.occurredAt !== record.sourceCommittedAt ||
+          !sameEventIdentityExceptOccurredAt(record.originalEventMetadata, record.correctedEventMetadata)) {
+        errors.push("PR #" + record.pullRequest + " source-commit remediation violates its fixed timestamp or identity-preservation policy"); continue;
+      }
+      records.set(key, record);
+      seenShas.add(record.commitSha);
     }
-    const key = record.pullRequest + ":" + record.commitSha;
-    if (records.has(key) || seenShas.has(record.commitSha)) {
-      errors.push("source-commit remediation duplicates PR #" + record.pullRequest + " commit " + record.commitSha); continue;
-    }
-    try {
-      validateEventMetadata(record.originalEventMetadata, { requireRunIdField: true });
-      validateEventMetadata(record.correctedEventMetadata, { requireRunIdField: true });
-      validateUtcTimestamp(record.sourceCommittedAt, "source-commit remediation sourceCommittedAt");
-    } catch (error) {
-      errors.push("PR #" + record.pullRequest + " source-commit remediation metadata is invalid: " + error.message); continue;
-    }
-    if (Date.parse(record.sourceCommittedAt) > Date.parse(manifest.sourceCommitRemediationCutoffAt) ||
-        Date.parse(record.originalEventMetadata.occurredAt) <= Date.parse(record.sourceCommittedAt) ||
-        record.correctedEventMetadata.occurredAt !== record.sourceCommittedAt ||
-        !sameEventIdentityExceptOccurredAt(record.originalEventMetadata, record.correctedEventMetadata)) {
-      errors.push("PR #" + record.pullRequest + " source-commit remediation violates its fixed timestamp or identity-preservation policy"); continue;
-    }
-    records.set(key, record);
-    seenShas.add(record.commitSha);
   }
   return records;
 }

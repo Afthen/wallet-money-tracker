@@ -1594,7 +1594,7 @@ test("wraps REST workflow-run calls with the same bounded retry policy", async (
 (() => {
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateAgentEventSnapshot } = require("../scripts/agent-event-audit");
+const { validateAgentEventSnapshot, parseSourceCommitRemediationManifest } = require("../scripts/agent-event-audit");
 const { renderEventMetadata } = require("../scripts/agent-event-metadata");
 const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const TRAILER_ACTIVATION_SHA = "a".repeat(64);
@@ -2041,5 +2041,41 @@ test("post-CI wrappers restore and save immutable per-PR-head success markers be
     assert.ok(workflow.includes("listWorkflowRunsForRepo"));
     assert.ok(workflow.includes("needs.preflight.outputs.should_run == 'true'"));
     assert.ok(workflow.includes("needs.audit.result == 'success'"));
+  }
+});
+
+
+test("accepts only the exact PR 513 source-commit remediation in its separate cutoff cohort", () => {
+  const value = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
+  const errors = [];
+  const parsed = parseSourceCommitRemediationManifest(value, errors);
+  assert.deepEqual(errors, []);
+  assert.equal(parsed.size, 3);
+  const record = parsed.get("513:cec75b2822dacc03387cb09573d03f3dc4813884e223bc1c2c6061d563f8ca64");
+  assert.equal(record.originalEventMetadata.occurredAt, "2026-12-16T05:12:00Z");
+  assert.equal(record.correctedEventMetadata.occurredAt, "2026-12-16T05:11:48Z");
+  assert.equal(record.originalEventMetadata.taskId, record.correctedEventMetadata.taskId);
+  assert.equal(record.originalEventMetadata.executionId, record.correctedEventMetadata.executionId);
+  assert.equal(record.originalEventMetadata.eventId, record.correctedEventMetadata.eventId);
+  assert.equal(record.originalEventMetadata.runId, record.correctedEventMetadata.runId);
+  assert.equal(value.sourceCommitRemediationCutoffAt, "2026-12-16T02:00:37Z");
+});
+
+test("rejects PR 513 source-commit remediations with altered SHA, timestamp, identity, duplicates, or cutoff", () => {
+  const original = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
+  const mutations = [
+    value => { value.pr513SourceCommitRemediations[0].commitSha = "a".repeat(64); },
+    value => { value.pr513SourceCommitRemediations[0].sourceCommittedAt = "2026-12-16T05:11:49Z"; },
+    value => { value.pr513SourceCommitRemediations[0].correctedEventMetadata.eventId = "evt-forged"; },
+    value => { value.pr513SourceCommitRemediations.push({ ...value.pr513SourceCommitRemediations[0] }); },
+    value => { value.pr513SourceCommitRemediationCutoffAt = "2026-12-16T05:11:49Z"; },
+    value => { value.pr513SourceCommitRemediations[0].unexpected = true; }
+  ];
+  for (const mutate of mutations) {
+    const value = JSON.parse(JSON.stringify(original));
+    mutate(value);
+    const errors = [];
+    parseSourceCommitRemediationManifest(value, errors);
+    assert.ok(errors.length > 0, "mutated PR 513 remediation must be rejected");
   }
 });
