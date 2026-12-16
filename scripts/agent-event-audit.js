@@ -107,7 +107,7 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
   return metadata;
 }
 
-function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null, samePrCommitScope = null) {
+function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null, samePrCommitScope = null, sourceCommitRemediation = null) {
   if (!commit || commit.unavailable) {
     if (required) errors.push(source + " is missing its source-native merge commit record");
     return null;
@@ -125,7 +125,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     return null;
   }
   const values = parsed.values;
-  const metadata = {
+  let metadata = {
     taskId: values["Task-Id"],
     executionId: values["Execution-Id"],
     eventId: values["Event-Id"],
@@ -133,6 +133,18 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     runId: values["Run-Id"] || null
   };
   if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
+  if (sourceCommitRemediation) {
+    if (!sameEventMetadata(metadata, sourceCommitRemediation.originalEventMetadata)) {
+      errors.push(source + " source-commit remediation original metadata does not exactly match its immutable commit trailers");
+    }
+    if (!sameEventIdentityExceptOccurredAt(sourceCommitRemediation.originalEventMetadata, sourceCommitRemediation.correctedEventMetadata)) {
+      errors.push(source + " source-commit remediation changes event identity fields other than Occurred-At");
+    }
+    if (sourceCommitRemediation.correctedEventMetadata.occurredAt !== commit.committedAt) {
+      errors.push(source + " source-commit remediation Occurred-At does not equal the source-native committer timestamp");
+    }
+    metadata = sourceCommitRemediation.correctedEventMetadata;
+  }
   try {
     validateEventMetadata(metadata);
   } catch (error) {
@@ -248,6 +260,19 @@ const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
   [477, "f0f949967a3ac277863899a80e349cadb2fb368726eeee4bf7cdfff0be1f9dca"],
   [491, "41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527"]
 ]);
+const SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T02:00:37Z";
+const SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
+  [481, new Map([
+    ["d4d99e081402d5f0bac7af489eebce48a0d92a089a389c85827a33b9d92d7d0e", "2026-12-16T02:00:34Z"],
+    ["7eb5306cdcc62c47ee87d1680d96f5311d0a05f4c149c64e6cefea6b2a550799", "2026-12-16T02:00:37Z"]
+  ])]
+]);
+const PR513_SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T05:11:48Z";
+const PR513_SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
+  [513, new Map([
+    ["cec75b2822dacc03387cb09573d03f3dc4813884e223bc1c2c6061d563f8ca64", "2026-12-16T05:11:48Z"]
+  ])]
+]);
 function isValidCommitSha(value) {
   if (typeof value !== "string" || (value.length !== 40 && value.length !== 64)) return false;
   for (const character of value) if (!((character >= "0" && character <= "9") || (character >= "a" && character <= "f"))) return false;
@@ -293,10 +318,93 @@ function parseRemediationManifest(manifest, errors) {
   return records;
 }
 
+function sameEventIdentityExceptOccurredAt(left, right) {
+  return !!left && !!right &&
+    left.taskId === right.taskId &&
+    left.executionId === right.executionId &&
+    left.eventId === right.eventId &&
+    (left.runId ?? null) === (right.runId ?? null) &&
+    (left.recordedAt ?? null) === (right.recordedAt ?? null);
+}
+
+function parseSourceCommitRemediationManifest(manifest, errors) {
+  const records = new Map();
+  if (manifest === null || manifest === undefined) return records;
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    errors.push("source-commit remediation manifest is malformed");
+    return records;
+  }
+  const cohorts = [
+    {
+      cutoffKey: "sourceCommitRemediationCutoffAt",
+      recordsKey: "sourceCommitRemediations",
+      cutoff: SOURCE_COMMIT_REMEDIATION_CUTOFF,
+      allowlist: SOURCE_COMMIT_REMEDIATION_ALLOWLIST,
+      label: "historical"
+    },
+    {
+      cutoffKey: "pr513SourceCommitRemediationCutoffAt",
+      recordsKey: "pr513SourceCommitRemediations",
+      cutoff: PR513_SOURCE_COMMIT_REMEDIATION_CUTOFF,
+      allowlist: PR513_SOURCE_COMMIT_REMEDIATION_ALLOWLIST,
+      label: "PR #513"
+    }
+  ];
+  const seenShas = new Set();
+  for (const cohort of cohorts) {
+    const hasCutoff = Object.hasOwn(manifest, cohort.cutoffKey);
+    const hasRecords = Object.hasOwn(manifest, cohort.recordsKey);
+    if (!hasCutoff && !hasRecords) continue;
+    if (!hasCutoff || !hasRecords || manifest[cohort.cutoffKey] !== cohort.cutoff || !Array.isArray(manifest[cohort.recordsKey])) {
+      errors.push(cohort.label + " source-commit remediation manifest is malformed or has a different code-enforced cutoff");
+      continue;
+    }
+    try { validateUtcTimestamp(manifest[cohort.cutoffKey], cohort.label + " source-commit remediation cutoffAt"); }
+    catch (error) { errors.push(error.message); continue; }
+    for (const record of manifest[cohort.recordsKey]) {
+      const allowedKeys = ["pullRequest", "commitSha", "sourceCommittedAt", "reason", "originalEventMetadata", "correctedEventMetadata"];
+      if (!record || typeof record !== "object" || Array.isArray(record) ||
+          Object.keys(record).sort().join("|") !== allowedKeys.slice().sort().join("|") ||
+          !Number.isInteger(record.pullRequest) || !isValidCommitSha(record.commitSha) ||
+          typeof record.sourceCommittedAt !== "string" || typeof record.reason !== "string" || !record.reason.trim() ||
+          !record.originalEventMetadata || typeof record.originalEventMetadata !== "object" || Array.isArray(record.originalEventMetadata) ||
+          !record.correctedEventMetadata || typeof record.correctedEventMetadata !== "object" || Array.isArray(record.correctedEventMetadata)) {
+        errors.push(cohort.label + " source-commit remediation contains a malformed or unexpected record"); continue;
+      }
+      const allowedPr = cohort.allowlist.get(record.pullRequest);
+      if (!allowedPr || allowedPr.get(record.commitSha) !== record.sourceCommittedAt) {
+        errors.push(cohort.label + " source-commit remediation is not allowlisted for this exact PR, commit SHA, and source timestamp"); continue;
+      }
+      const key = record.pullRequest + ":" + record.commitSha;
+      if (records.has(key) || seenShas.has(record.commitSha)) {
+        errors.push("source-commit remediation duplicates PR #" + record.pullRequest + " commit " + record.commitSha); continue;
+      }
+      try {
+        validateEventMetadata(record.originalEventMetadata, { requireRunIdField: true });
+        validateEventMetadata(record.correctedEventMetadata, { requireRunIdField: true });
+        validateUtcTimestamp(record.sourceCommittedAt, "source-commit remediation sourceCommittedAt");
+      } catch (error) {
+        errors.push("PR #" + record.pullRequest + " source-commit remediation metadata is invalid: " + error.message); continue;
+      }
+      if (Date.parse(record.sourceCommittedAt) > Date.parse(manifest[cohort.cutoffKey]) ||
+          Date.parse(record.originalEventMetadata.occurredAt) <= Date.parse(record.sourceCommittedAt) ||
+          record.correctedEventMetadata.occurredAt !== record.sourceCommittedAt ||
+          !sameEventIdentityExceptOccurredAt(record.originalEventMetadata, record.correctedEventMetadata)) {
+        errors.push("PR #" + record.pullRequest + " source-commit remediation violates its fixed timestamp or identity-preservation policy"); continue;
+      }
+      records.set(key, record);
+      seenShas.add(record.commitSha);
+    }
+  }
+  return records;
+}
+
 function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
   const errors = [];
   const remediations = parseRemediationManifest(remediationManifest, errors);
   const appliedRemediations = new Set();
+  const sourceCommitRemediations = parseSourceCommitRemediationManifest(remediationManifest, errors);
+  const appliedSourceCommitRemediations = new Set();
   if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.issues) ||
       !Array.isArray(snapshot.pullRequests) || !Array.isArray(snapshot.comments)) {
     return { ok: false, effectiveAt: null, issuesChecked: 0, pullRequestsChecked: 0, commitsChecked: 0, commentsChecked: 0, reviewsChecked: 0, workflowChecksChecked: 0, errors: ["event snapshot is incomplete, including its comment/review inventory"] };
@@ -360,6 +468,8 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       if (parseCommitTrailers(commit.message).values["Agent-Id"] !== undefined) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
       const parsed = parseCommitTrailers(commit.message);
       if (parsed.hasAny) {
+        const sourceRemediationKey = pr.number + ":" + commit.sha;
+        const sourceRemediation = sourceCommitRemediations.get(sourceRemediationKey) || null;
         const metadata = validateCommitMetadata(
           commit,
           "PR #" + pr.number + " commit " + commit.sha,
@@ -367,9 +477,11 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           errors,
           false,
           null,
-          "PR #" + pr.number
+          "PR #" + pr.number,
+          sourceRemediation
         );
         if (metadata) {
+          if (sourceRemediation) appliedSourceCommitRemediations.add(sourceRemediationKey);
           eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata });
           if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " commit " + commit.sha + " event Occurred-At predates M-11 activation");
         }
@@ -497,6 +609,11 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       errors.push("PR #" + number + " remediation record was not applied to its exact missing-trailer merge commit");
     }
   }
+  for (const [key, remediation] of sourceCommitRemediations) {
+    if (!appliedSourceCommitRemediations.has(key)) {
+      errors.push("PR #" + remediation.pullRequest + " source-commit remediation was not applied to its exact source-native commit");
+    }
+  }
   const workflow = validateWorkflowEvidence(snapshot, errors);
   for (const event of eventRecords) {
     const runId = event.metadata.runId;
@@ -535,6 +652,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     workflowRunsChecked: workflow.runs,
     eventRunIdsChecked: eventRecords.filter(event => event.metadata.runId !== null).length,
     remediationsApplied: appliedRemediations.size,
+    sourceCommitRemediationsApplied: appliedSourceCommitRemediations.size,
     errors
   };
 }
@@ -568,6 +686,8 @@ module.exports = {
   parseCommitTrailers,
   validateEventBody,
   validateCommitMetadata,
+  parseSourceCommitRemediationManifest,
+  sameEventIdentityExceptOccurredAt,
   validateWorkflowEvidence,
   validateAgentEventSnapshot
 };
