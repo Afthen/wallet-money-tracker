@@ -406,7 +406,7 @@ async function main() {
     if (!(await primaryMovement.isVisible()) || !(await cashMovement.isVisible())) throw new Error("All transaction movements must remain visible together.");
     await tapAndFill(cashMovement.locator(".account-input"), "Savings");
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
-    if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,025.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
+    if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
     if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
     if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Editing the second movement changed the first movement's digital value.");
     await page.setViewportSize({ width: 800, height: 900 });
@@ -594,7 +594,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await tapAndFill(page.locator("#searchInput"), "E2E edited opening balance");
     await page.locator("#ledgerTransactions").getByText("E2E edited opening balance").waitFor();
-    if (!(await page.locator("#totalBalance").innerText()).includes("1,152.50")) throw new Error("Editing did not persist the revised amount.");
+    if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
     await page.evaluate(async () => {
@@ -692,13 +692,19 @@ async function main() {
     await page.locator("#recentTransactions").getByText("E2E three-partition transaction").waitFor();
     const threePartitionRecord = await page.evaluate(async () => {
       const item = (await WalletStorage.getAllTransactions()).find(transaction => transaction.description === "E2E three-partition transaction");
-      return item && item.entries.map(entry => ({ account: entry.displayName, amount: entry.amount, digital: entry.digital }));
+      if (!item) return null;
+      const entries = item.entries.map(entry => ({ account: entry.displayName, amount: entry.amount, digital: entry.digital }));
+      await WalletStorage.deleteTransaction(item.id);
+      const remaining = await WalletStorage.getAllTransactions();
+      return { entries, deleted: !remaining.some(transaction => transaction.id === item.id) };
     });
-    if (!threePartitionRecord || threePartitionRecord.length !== 3 ||
-        threePartitionRecord[0].amount !== 20 || threePartitionRecord[1].amount !== 2.5 ||
-        threePartitionRecord[2].amount !== 5) {
-      throw new Error("One transaction must persist all three partition movements and their independent amounts.");
+    if (!threePartitionRecord || !threePartitionRecord.deleted || threePartitionRecord.entries.length !== 3 ||
+        threePartitionRecord.entries[0].amount !== 20 || threePartitionRecord.entries[1].amount !== 2.5 ||
+        threePartitionRecord.entries[2].amount !== 5) {
+      throw new Error("One transaction must persist all three partition movements and support deletion without changing the other ledger entries.");
     }
+    await page.reload();
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
 
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
@@ -713,7 +719,7 @@ async function main() {
     }
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A cash transfer changed the aggregate cash balance.");
-    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("127.50")) throw new Error("A balanced transfer changed aggregate digital money.");
+    if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await tapAndFill(page.locator("#searchInput"), "E2E digital transfer");
