@@ -679,6 +679,7 @@ async function main() {
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await tapAndFill(page.locator("#searchInput"), "E2E digital transfer");
     await page.locator("#clearDateFilters").click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     await page.locator('#accountFilters [data-account="savings"]').click();
