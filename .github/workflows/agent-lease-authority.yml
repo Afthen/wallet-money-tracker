@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - .github/workflows/agent-lease-authority.yml
+      - .github/workflows/agent-lease-takeover-probe.yml
       - .github/workflows/agent-workspace.yml
       - scripts/agent-lease-registry.js
       - scripts/agent-lease-authority.js
@@ -18,6 +19,7 @@ on:
       - tests/agent-workspace/request.test.js
       - tests/agent-lease-registry.contract.js
       - tests/agent-lease-authority.contract.js
+      - docs/agent-leases.md
       - tests/agent-workspace-lease.contract.js
   workflow_call:
     inputs:
@@ -153,6 +155,7 @@ jobs:
             require "yaml"
             authority = YAML.load_file(".github/workflows/agent-lease-authority.yml")
             workspace = YAML.load_file(".github/workflows/agent-workspace.yml")
+            takeover = YAML.load_file(".github/workflows/agent-lease-takeover-probe.yml")
             on_config = authority["on"] || authority[true]
             call_inputs = on_config.fetch("workflow_call").fetch("inputs")
             authority_source = File.read("scripts/agent-lease-authority.js")
@@ -174,6 +177,19 @@ jobs:
             raise "watcher run IDs must be passed as strings" unless workspace_jobs.fetch("lease_watch").fetch("with").fetch("workflow_run_id").include?("format(")
             raise "fencing tokens must be passed as numbers" unless workspace_jobs.fetch("lease_watch").fetch("with").fetch("fencing_token").include?("fromJSON(")
             raise "watcher must use the isolated authority workflow" unless workspace_jobs.fetch("lease_watch").fetch("uses") == "./.github/workflows/agent-lease-authority.yml"
+            takeover_on = takeover["on"] || takeover[true]
+            takeover_jobs = takeover.fetch("jobs")
+            raise "takeover probe must trigger only on issue opened" unless takeover_on.keys == ["issues"] && takeover_on.fetch("issues").fetch("types") == ["opened"]
+            raise "takeover probe must default to read-only" unless takeover.fetch("permissions").fetch("contents") == "read" && takeover.fetch("permissions").fetch("actions") == "read"
+            raise "seed and takeover phases must require repository owner and owner-authored issues" unless ["prepare_seed", "prepare_takeover"].all? { |name| takeover_jobs.fetch(name).fetch("if").include?("github.actor == github.repository_owner") && takeover_jobs.fetch(name).fetch("if").include?("github.event.issue.user.login == github.repository_owner") }
+            raise "seed must use the fixed 60-second authority acquire" unless takeover_jobs.fetch("acquire_seed").fetch("uses") == "./.github/workflows/agent-lease-authority.yml" && takeover_jobs.fetch("acquire_seed").fetch("with").fetch("operation") == "acquire" && takeover_jobs.fetch("acquire_seed").fetch("with").fetch("ttl_seconds") == 60
+            raise "takeover must use the fixed 30-minute authority acquire" unless takeover_jobs.fetch("acquire_takeover").fetch("uses") == "./.github/workflows/agent-lease-authority.yml" && takeover_jobs.fetch("acquire_takeover").fetch("with").fetch("operation") == "acquire" && takeover_jobs.fetch("acquire_takeover").fetch("with").fetch("ttl_seconds") == 1800
+            raise "takeover must wait beyond the fixed seed TTL" unless takeover_jobs.fetch("prepare_takeover").fetch("steps").any? { |step| step["run"].to_s.include?("sleep 75") }
+            raise "takeover must verify terminal ownership, takeover audit, and higher fencing" unless takeover_jobs.fetch("verify_takeover").fetch("steps").any? { |step| step["with"].to_s.include?("verified_expired_lease_takeover") && step["with"].to_s.include?("fencingToken") }
+            raise "takeover release must follow verification and use the isolated authority" unless takeover_jobs.fetch("release_takeover").fetch("needs").include?("verify_takeover") && takeover_jobs.fetch("release_takeover").fetch("uses") == "./.github/workflows/agent-lease-authority.yml" && takeover_jobs.fetch("release_takeover").fetch("with").fetch("operation") == "release"
+            raise "only reusable authority calls may receive writer permission" unless takeover_jobs.select { |_, job| job.fetch("permissions", {}).fetch("contents", "read") == "write" }.keys.sort == ["acquire_seed", "acquire_takeover", "release_takeover"]
+            raise "takeover resource must be fixed in trusted workflow" unless File.read(".github/workflows/agent-lease-takeover-probe.yml").scan("agent-leases-takeover-probe").length >= 3
+            raise "takeover must not accept workflow_dispatch or arbitrary inputs" if takeover_on.key?("workflow_dispatch") || File.read(".github/workflows/agent-lease-takeover-probe.yml").include?("inputs.resource")
             raise "workspace must default to read-only" unless workspace.fetch("permissions").fetch("contents") == "read"
           '
       - name: Run lease registry invariant tests
