@@ -78,10 +78,12 @@ namespace WalletReconciliationController {
 
     if (!account || !detail) {
       result.textContent = "Choose a partition.";
+      result.hidden = false;
       return;
     }
 
     prepareReconciliationGrid(detail.type);
+    result.hidden = false;
     try {
       const output: string[] = [];
       if (detail.type !== "digital") {
@@ -130,6 +132,7 @@ namespace WalletReconciliationController {
     getElement<HTMLDivElement>("reconcileDenominations").innerHTML = controls.denominationsHTML;
     getElement<HTMLInputElement>("reconcileDigitalCount").value = "";
     getElement<HTMLDivElement>("reconcileResult").textContent = "";
+    getElement<HTMLDivElement>("reconcileResult").hidden = true;
     const selected = dependencies.getAccountComposition()[accountSelect.value];
     prepareReconciliationGrid(selected?.type);
     getElement<HTMLDivElement>("reconcileCashSection").hidden = selected?.type === "digital";
