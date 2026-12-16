@@ -359,3 +359,9 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .partition-detail-heading{align-items:center}
 .partition-detail-heading>div{display:flex;flex-direction:column;gap:5px}
 .partition-detail-heading .partition-meta-row{margin:0}
+
+
+/* No glow, blur, or elevation shadows anywhere in the interface. */
+*{box-shadow:none!important;text-shadow:none!important}
+.bottom-nav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.movement-tab[aria-pressed="true"]{box-shadow:none!important}
