@@ -101,7 +101,7 @@ The hosted job has a six-hour hard timeout. Each command is independently timed 
 
 ## Security boundary
 
-- Workflow permissions are contents: read and issues: read; no repository write token, secrets, deployment credential, OIDC identity, PR mutation, or cross-repository access is provided.
+- The workspace execution job receives only contents: read and issues: read; it receives no repository write token, secrets, deployment credential, OIDC identity, PR mutation, or cross-repository access. The separate trusted writer is the sole exception and is described below.
 - Checkout credentials are not persisted.
 - Task subprocesses receive an explicit environment allowlist; GitHub tokens and Actions runtime credentials are not forwarded.
 - Only committed task definitions are executable. The runner uses npm run with fixed registered scripts, argument arrays, and shell disabled.
@@ -149,5 +149,6 @@ The workspace execution remains read-only and returns a verified patch artifact.
 - For code-writing leases, the trusted writer must verify that the freshly fetched target ref still equals the lease's `targetBranchSha`, apply the verified patch to that exact parent, compute the resulting Git tree SHA, and require the created commit's tree to match it.
 - Resource-only leases with an empty code write set have no commit target and must never reach this writer.
 - A commit is a separate durable event. Generate a unique commit `eventId` distinct from the workspace execution event, keep the causal `executionId` and `runId`, and use the commit timestamp as the commit event's `occurredAt`. Persist the commit event ID and timestamp before creating the commit and reuse both for idempotent retries.
-- The writer must use a server-enforced expected-old-SHA update (for example, a non-forced update with the exact expected parent or a proven `--force-with-lease` equivalent). It must hold the lease until the writer is terminal; only then may the authority release it.
-- The task subprocess never receives the writer credential. Any separate `contents:write` permission is limited to the isolated trusted writer job and remains subject to I-10 approval.
+- The writer uses a normal, non-forced fast-forward push from a commit whose sole parent is the exact leased `targetBranchSha`; a moved ref causes the push to fail. It must hold the lease until the writer is terminal; only then may the authority release it.
+- The task subprocess never receives the writer credential. Only the isolated trusted writer job receives `contents: write`, `actions: read`, and `issues: read`; workflow-wide permissions remain read-only. The repository owner has granted standing approval for this narrowly scoped workflow-permission family.
+- Production writing is disabled unless the repository variable `AGENT_COMMIT_APPLY_ENABLED` is exactly `true`. It must remain unset/false until #403 atomic leases, #500 stale-owner fencing, and #522/#534 typed event provenance are accepted. Enabling that variable is a separate production-release transition, not an automatic consequence of merging this code.
