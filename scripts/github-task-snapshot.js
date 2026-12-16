@@ -499,27 +499,32 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
   for (const id of [...ids].sort((a, b) => a - b)) {
     let run = runsById.get(id);
     try {
-      if (!run && !headShaByRunId.has(id) && restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRun === "function") {
+      // The GraphQL check-suite index is bounded and can omit historical or
+      // non-check-suite runs. Resolve every missing source-native run ID through
+      // the Actions endpoint before declaring it unavailable; never infer a run
+      // from a nearby head SHA or silently discard the recorded ID.
+      if (!run && restFallback && restFallback.actions && typeof restFallback.actions.getWorkflowRun === "function") {
         const response = await restFallback.actions.getWorkflowRun({ owner, repo, run_id: id });
         const record = response && response.data;
-        if (record && Number(record.id) === id) {
-          run = {
-            id,
-            name: record.name || null,
-            event: record.event || null,
-            headSha: record.head_sha || null,
-            status: record.status || null,
-            conclusion: record.conclusion || null,
-            createdAt: record.created_at || null,
-            updatedAt: record.updated_at || null,
-            runAttempt: Number.isInteger(record.run_attempt) ? record.run_attempt : null,
-            attempts: [],
-            workflowId: Number.isInteger(record.workflow_id) ? record.workflow_id : null,
-            actorLogin: record.actor && record.actor.login ? record.actor.login : null,
-            triggeringActorLogin: record.triggering_actor && record.triggering_actor.login ? record.triggering_actor.login : null,
-            pullRequests: Array.isArray(record.pull_requests) ? record.pull_requests.map(item => item.number).filter(Number.isInteger) : []
-          };
+        if (!record || Number(record.id) !== id) {
+          throw new Error("exact workflow-run lookup did not return the requested run ID " + id);
         }
+        run = {
+          id,
+          name: record.name || null,
+          event: record.event || null,
+          headSha: record.head_sha || null,
+          status: record.status || null,
+          conclusion: record.conclusion || null,
+          createdAt: record.created_at || null,
+          updatedAt: record.updated_at || null,
+          runAttempt: Number.isInteger(record.run_attempt) ? record.run_attempt : null,
+          attempts: [],
+          workflowId: Number.isInteger(record.workflow_id) ? record.workflow_id : null,
+          actorLogin: record.actor && record.actor.login ? record.actor.login : null,
+          triggeringActorLogin: record.triggering_actor && record.triggering_actor.login ? record.triggering_actor.login : null,
+          pullRequests: Array.isArray(record.pull_requests) ? record.pull_requests.map(item => item.number).filter(Number.isInteger) : []
+        };
       }
       if (!run) {
         runs.push({ id, unavailable: true, error: headShaByRunId.has(id)
