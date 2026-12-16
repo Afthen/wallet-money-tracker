@@ -21,11 +21,11 @@
     <main>
       <section class="screen active" id="dashboardScreen">
         <div class="screen-heading">
-          <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
+          <div><h1>Your money</h1></div>
           <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
         </div>
         <article class="hero-card">
-          <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
+          <div class="hero-top"><span>Total tracked balance</span></div>
           <div class="hero-total" id="totalBalance">₱0.00</div>
           <div class="hero-composition" role="group" aria-label="Balance composition">
             <div><strong id="totalCashBalance">₱0.00</strong></div>
@@ -40,7 +40,7 @@
       </section>
 
       <section class="screen" id="ledgerScreen">
-        <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
+        <div class="screen-heading"><div><h1>Transactions</h1></div></div>
         <label class="search-box"><svg class="octicon" aria-hidden="true"><use href="#search-16"></use></svg><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
         <div class="history-period-nav" role="group" aria-label="Navigate transaction history by period">
           <div class="history-period-presets">
@@ -66,7 +66,7 @@
       </section>
 
       <section class="screen" id="addScreen">
-        <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
+        <div class="screen-heading"><div><h1>Add transaction</h1></div></div>
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <datalist id="descriptionSuggestions"></datalist>
@@ -74,7 +74,7 @@
           <div class="transfer-helper">
             <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Transfer</button>
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
-              <p>Move value between two partitions. Both movements stay together as one transaction.</p>
+              
               <div class="transfer-fields">
                 <label class="field-label">From<input type="text" id="transferSource" list="accountNameList" placeholder="Source partition"></label>
                 <label class="field-label">To<input type="text" id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
@@ -96,7 +96,7 @@
       </section>
 
       <section class="screen" id="accountsScreen">
-        <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><div class="screen-heading-actions"><details class="appearance-menu"><summary aria-label="Appearance settings" title="Appearance settings"><svg class="octicon" aria-hidden="true"><use href="#gear-16"></use></svg></summary><label class="theme-control"><span>Appearance</span><select id="themePreference" aria-label="Appearance"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label></details><button class="text-button" id="managePartitionsButton" type="button">Manage</button><button class="text-button" id="reconcileButton" type="button">Reconcile balances</button></div></div>
+        <div class="screen-heading"><div><h1>All partitions</h1></div><div class="screen-heading-actions"><details class="appearance-menu"><summary aria-label="Appearance settings" title="Appearance settings"><svg class="octicon" aria-hidden="true"><use href="#gear-16"></use></svg></summary><label class="theme-control"><span>Appearance</span><select id="themePreference" aria-label="Appearance"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label></details><button class="text-button" id="managePartitionsButton" type="button">Manage</button><button class="text-button" id="reconcileButton" type="button">Reconcile balances</button></div></div>
         <div id="allAccounts" class="account-detail-list"></div>
         
       </section>
@@ -129,9 +129,9 @@
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
     <form id="partitionManagerForm" method="dialog">
       <h2>Manage partitions</h2>
-      <p class="form-note">Choose whether each partition is Physical, Digital, or Mixed. Hidden partitions still count toward your balance and remain available in history.</p>
+      
       <div id="partitionManagerList" class="partition-manager-list"></div>
-      <div class="section-title form-section-title"><h2>Create partition</h2><span>Choose the movement media allowed</span></div>
+      <div class="section-title form-section-title"><h2>Create partition</h2></div>
       <label class="field-label">Partition name<input id="newPartitionName" type="text" maxlength="80" autocomplete="off" required></label>
       <label class="field-label">Partition type<select id="newPartitionType"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="closePartitionManager">Close</button><button type="button" class="primary-button" id="createPartitionButton">Create partition</button></div>
@@ -155,7 +155,7 @@
   <dialog id="reconcileDialog" class="edit-dialog reconcile-dialog">
     <form id="reconcileForm" method="dialog">
       <h2>Balance reconciliation</h2>
-      <p class="form-note">Compare physical denominations and digital cents with the ledger-derived balance. This check is read-only and never changes transactions or wallet balances.</p>
+      
       <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
       <section id="reconcileCashSection"><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
       <section id="reconcileDigitalSection" class="reconcile-digital-section"><label class="field-label">Amount (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>

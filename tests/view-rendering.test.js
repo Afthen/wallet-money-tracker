@@ -92,6 +92,12 @@ test("transaction dates use one consistent compact title-case format", () => {
 });
 
 
+
+test("screen headings avoid redundant eyebrow and currency labels", () => {
+  const html = readRepoFile("index.html");
+  assert.doesNotMatch(html, /class="eyebrow"|class="hero-currency"/);
+});
+
 test("transaction date inputs share the preferred title-case display while retaining native date controls", () => {
   const html = readRepoFile("index.html");
   const app = readRepoFile("js/app.js");
@@ -658,8 +664,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v61/);
-  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v61/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v62/);
+  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v62/);
 });
 
 
