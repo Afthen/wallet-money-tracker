@@ -441,6 +441,63 @@ test("a merge commit is a PR event mirror only when every metadata field matches
   assert.ok(mismatchErrors.some(error => error.includes("duplicates eventId evt-pr-381")));
 });
 
+test("allows exact repeated event trailers across commits from one PR execution", () => {
+  const snapshot = baseSnapshot();
+  const metadata = {
+    taskId: "issue-381",
+    executionId: "exec-381-multi-commit",
+    eventId: "evt-381-multi-commit",
+    occurredAt: "2026-12-14T14:30:45Z",
+    runId: null
+  };
+  const message = [
+    "feat: one bounded execution step",
+    "",
+    "Task-Id: " + metadata.taskId,
+    "Execution-Id: " + metadata.executionId,
+    "Event-Id: " + metadata.eventId,
+    "Occurred-At: " + metadata.occurredAt
+  ].join("\n");
+  snapshot.pullRequests[1].commits = [
+    { ...snapshot.pullRequests[1].commits[0], sha: "1".repeat(64), message, committedAt: "2026-12-14T14:31:00Z" },
+    { ...snapshot.pullRequests[1].commits[0], sha: "2".repeat(64), message, committedAt: "2026-12-14T14:31:10Z" },
+    { ...snapshot.pullRequests[1].commits[0], sha: PR_HEAD, message, committedAt: "2026-12-14T14:31:20Z" }
+  ];
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.commitsChecked, 3);
+});
+
+test("rejects repeated commit event IDs across PRs or with different execution metadata", () => {
+  const makeCommit = (sha, executionId) => ({
+    sha,
+    committedAt: "2026-12-14T14:31:00Z",
+    message: [
+      "feat: bounded execution step",
+      "",
+      "Task-Id: issue-381",
+      "Execution-Id: " + executionId,
+      "Event-Id: evt-381-cross-scope",
+      "Occurred-At: 2026-12-14T14:30:45Z"
+    ].join("\n")
+  });
+  const seen = new Map();
+  const { validateCommitMetadata } = require("../scripts/agent-event-audit");
+  const errors = [];
+  validateCommitMetadata(makeCommit("4".repeat(64), "exec-381"), "PR #381 commit A", seen, errors, false, null, "PR #381");
+  validateCommitMetadata(makeCommit("5".repeat(64), "exec-381"), "PR #381 commit B", seen, errors, false, null, "PR #381");
+  assert.equal(errors.length, 0);
+
+  validateCommitMetadata(makeCommit("6".repeat(64), "exec-other"), "PR #381 commit C", seen, errors, false, null, "PR #381");
+  assert.ok(errors.some(error => error.includes("duplicates eventId evt-381-cross-scope")));
+
+  const crossPrErrors = [];
+  const crossPrSeen = new Map();
+  validateCommitMetadata(makeCommit("7".repeat(64), "exec-381"), "PR #381 commit A", crossPrSeen, crossPrErrors, false, null, "PR #381");
+  validateCommitMetadata(makeCommit("8".repeat(64), "exec-381"), "PR #382 commit A", crossPrSeen, crossPrErrors, false, null, "PR #382");
+  assert.ok(crossPrErrors.some(error => error.includes("duplicates eventId evt-381-cross-scope")));
+});
+
 test("grandfathers workflow evidence created before M-11 activation", () => {
   const snapshot = baseSnapshot();
   snapshot.workflowRuns[0] = { id: 123, legacy: true, preActivation: true };
