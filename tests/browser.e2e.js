@@ -475,7 +475,10 @@ async function main() {
     await page.locator("#dateFromFilter").fill("2026-01-01");
     await page.locator("#dateToFilter").fill("2026-01-31");
     if (await page.locator("#dateFromDisplay").innerText() !== "THU, JAN, 01" || await page.locator("#dateToDisplay").innerText() !== "SAT, JAN, 31") throw new Error("Date range display must use weekday, month, and day while retaining ISO values internally.");
-    if (await page.locator("#ledgerTransactions .transaction-breakdown").count() !== 0) throw new Error("Activity must not show a redundant Movement details disclosure.");
+    const ledgerBreakdown = page.locator("#ledgerTransactions .transaction-breakdown summary").first();
+    await ledgerBreakdown.waitFor({ state: "visible", timeout: 5000 });
+    await ledgerBreakdown.click();
+    await page.locator("#ledgerTransactions .transaction-breakdown-row").first().waitFor({ state: "visible", timeout: 5000 });
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
