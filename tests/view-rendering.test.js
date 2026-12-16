@@ -595,21 +595,21 @@ test("digital reconciliation renders exact-cent expected, counted, and variance 
 
 
 test("the app uses a single self-contained Octicons sprite for interface controls", () => {
-  const html = read("index.html");
-  const view = read("src/view.ts");
-  const app = read("js/app.js");
+  const html = readRepoFile("index.html");
+  const view = readRepoFile("src/view.ts");
+  const app = readRepoFile("js/app.js");
   const symbols = new Set([...html.matchAll(/<symbol id="([^"]+)"/g)].map(match => match[1]));
   const references = [...(html + view + app).matchAll(/href="#([a-z0-9-]+)"/g)].map(match => match[1]);
   assert.ok(symbols.size >= 12, "the shared Octicons sprite should contain the interface icon set");
   assert.ok(references.length >= 10, "navigation and movement controls should use sprite references");
   for (const reference of references) assert.ok(symbols.has(reference), "missing Octicon symbol: " + reference);
   assert.doesNotMatch(html, /[⌕⇄←⌂▤◫↗↘‹›＋]/, "navigation and date controls must not use Unicode pictograms");
-  assert.match(read("icons/OCTICONS-LICENSE.md"), /MIT License/);
+  assert.match(readRepoFile("icons/OCTICONS-LICENSE.md"), /MIT License/);
 });
 
 test("dark appearance is genuinely ink-black and typography remains compact", () => {
-  const css = read("css/app.css");
-  const html = read("index.html");
+  const css = readRepoFile("css/app.css");
+  const html = readRepoFile("index.html");
   assert.match(css, /--paper:#000/);
   assert.match(css, /--card:#080a0e/);
   assert.match(css, /--surface-soft:#101319/);
@@ -620,7 +620,7 @@ test("dark appearance is genuinely ink-black and typography remains compact", ()
 });
 
 test("date entry and transfer affordances stay neutral and accessible", () => {
-  const html = read("index.html");
+  const html = readRepoFile("index.html");
   assert.match(html, /class="date-input-wrap"/);
   assert.match(html, /id="dateInput" type="date" required/);
   assert.match(html, /id="editDate" type="date" required/);
@@ -630,9 +630,9 @@ test("date entry and transfer affordances stay neutral and accessible", () => {
 });
 
 test("entry movements are responsive columns and home activity remains compact", () => {
-  const css = read("css/app.css");
-  const app = read("js/app.js");
-  const view = read("src/view.ts");
+  const css = readRepoFile("css/app.css");
+  const app = readRepoFile("js/app.js");
+  const view = readRepoFile("src/view.ts");
   assert.match(css, /#movementRows\{display:grid/);
   assert.match(css, /@media\(min-width:680px\)\{#movementRows\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
   assert.match(app, /const showAllColumns = containerId === "movementRows"/);
@@ -641,6 +641,6 @@ test("entry movements are responsive columns and home activity remains compact",
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(read("src/service-worker.ts"), /wallet-money-tracker-v56/);
-  assert.match(read("service-worker.js"), /wallet-money-tracker-v56/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v56/);
+  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v56/);
 });
