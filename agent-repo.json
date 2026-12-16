@@ -20,7 +20,8 @@
     "benchmarkLedgerIndexedDb": "benchmark:ledger:indexeddb",
     "dev": "dev",
     "verifyLocal": "verify:local",
-    "uiQuality": "ui-quality"
+    "uiQuality": "ui-quality",
+    "workspaceLeaseRenewalProbe": "workspace:lease-renewal-probe"
   },
   "generatedArtifacts": [
     {
@@ -127,6 +128,11 @@
       "id": "deterministic-ui-quality",
       "command": "uiQuality",
       "scope": "axe accessibility, responsive geometry, screenshot regression, Lighthouse budgets, HTML/CSS and asset validation"
+    },
+    {
+      "id": "lease-renewal-probe",
+      "command": "workspaceLeaseRenewalProbe",
+      "scope": "Repeated regression runs through the real Level 1 workspace to prove production lease renewal."
     }
   ],
   "ci": {
@@ -204,7 +210,9 @@
       "tests/deploy-pages-workflow.test.js",
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
-      "tests/agentic-responsibility-contract.test.js"
+      "tests/agentic-responsibility-contract.test.js",
+      "scripts/agent-lease-renewal-probe.js",
+      "tests/agent-lease-renewal-probe.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
