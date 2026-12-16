@@ -880,12 +880,15 @@ async function main() {
     await offlinePage.locator("#newPartitionName").fill("Offline test wallet");
     await offlinePage.locator("#newPartitionType").selectOption("digital");
     await offlinePage.locator("#createPartitionButton").click();
+    await offlinePage.getByRole("option", { name: "Offline test wallet", exact: true }).waitFor({ state: "attached" });
     await offlinePage.locator("#newPartitionName").fill("Everyday wallet");
     await offlinePage.locator("#newPartitionType").selectOption("mixed");
     await offlinePage.locator("#createPartitionButton").click();
+    await offlinePage.getByRole("option", { name: "Everyday wallet", exact: true }).waitFor({ state: "attached" });
     await offlinePage.locator("#newPartitionName").fill("Savings");
     await offlinePage.locator("#newPartitionType").selectOption("digital");
     await offlinePage.locator("#createPartitionButton").click();
+    await offlinePage.getByRole("option", { name: "Savings", exact: true }).waitFor({ state: "attached" });
     await offlinePage.locator("#closePartitionManager").click();
     await offlineMovement.locator(".account-input").selectOption({ label: "Offline test wallet" });
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
