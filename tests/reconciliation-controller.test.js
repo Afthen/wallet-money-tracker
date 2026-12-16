@@ -68,7 +68,7 @@ test("open renders sorted accounts, preselects the requested partition, opens th
   assert.equal(harness.elements.reconcileAccount.value, "wallet");
   assert.equal(harness.elements.reconcileDialog.opened, true);
   assert.equal(harness.inputs[0].focused, true);
-  assert.equal(harness.elements.reconcileResult.textContent, "Enter the counted balance to compare.");
+  assert.equal(harness.elements.reconcileResult.textContent, "");
 });
 
 test("open reports the empty-account state without opening a dialog", () => {
