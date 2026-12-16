@@ -157,3 +157,6 @@ The workspace execution remains read-only and returns a verified patch artifact.
 ### Root-commit path inspection
 
 The trusted commit-apply verifier enumerates changed paths with Git's root-aware diff-tree mode. A synthetic repository whose first commit adds a file must report that file as a changed path; omitting `--root` would silently produce an empty path list and invalidate the commit's reserved-write-set comparison.
+
+
+Nested task branch refs are resolved as slash-delimited GitHub ref path segments for both the pre-commit and post-push verification reads. Both reads must address the same full ref before and after the exact-old-SHA push.
