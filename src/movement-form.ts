@@ -52,6 +52,23 @@ namespace WalletMovementForm {
     return card;
   }
 
+  function readNumericInput(input: HTMLInputElement, label: string, kind: "count" | "digital"): number {
+    const raw = input.value.trim();
+    if (!raw) return 0;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) throw new Error(label + " must be a valid number.");
+    if (kind === "count" && !Number.isSafeInteger(value)) {
+      throw new Error(label + " must be a whole number.");
+    }
+    if (kind === "digital") {
+      const cents = Math.round(value * 100);
+      if (!Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 1e-7) {
+        throw new Error("Digital amounts must use whole cents and stay within the safe precision range.");
+      }
+    }
+    return value;
+  }
+
   export function updateMovementTotals(
     container: HTMLElement,
     totalElement: HTMLElement,
@@ -59,19 +76,31 @@ namespace WalletMovementForm {
   ): void {
     const movements = Array.from(container.querySelectorAll<HTMLElement>(".movement-card"));
     let total = 0;
+    let invalid = false;
     movements.forEach(card => {
-      const entry = readMovement(card, helpers);
-      total += entry.amount;
-      card.querySelector<HTMLElement>(".movement-value")!.textContent = helpers.formatMoney(entry.amount);
+      const valueElement = card.querySelector<HTMLElement>(".movement-value")!;
+      try {
+        const entry = readMovement(card, helpers);
+        total += entry.amount;
+        card.dataset.invalid = "false";
+        card.querySelectorAll<HTMLInputElement>("[data-denom], .digital-input").forEach(input => input.removeAttribute("aria-invalid"));
+        valueElement.textContent = helpers.formatMoney(entry.amount);
+      } catch {
+        invalid = true;
+        card.dataset.invalid = "true";
+        card.querySelectorAll<HTMLInputElement>("[data-denom], .digital-input").forEach(input => input.setAttribute("aria-invalid", "true"));
+        valueElement.textContent = "Invalid amount";
+      }
     });
-    totalElement.textContent = helpers.formatMoney(total);
+    totalElement.textContent = invalid ? "Check amounts" : helpers.formatMoney(total);
   }
 
   export function readMovement(card: HTMLElement, helpers: MovementFormHelpers): MovementFormValue {
-    const counts = helpers.denominations.map(value =>
-      helpers.numeric(card.querySelector<HTMLInputElement>('[data-denom="' + value + '"]')!.value)
-    );
-    const digital = helpers.numeric(card.querySelector<HTMLInputElement>(".digital-input")!.value);
+    const counts = helpers.denominations.map(value => {
+      const input = card.querySelector<HTMLInputElement>('[data-denom="' + value + '"]')!;
+      return readNumericInput(input, "Cash denomination counts", "count");
+    });
+    const digital = readNumericInput(card.querySelector<HTMLInputElement>(".digital-input")!, "Digital amount", "digital");
     const account = card.querySelector<HTMLInputElement>(".account-input")!.value.trim();
     return { account, counts, digital, amount: helpers.entryAmount({ counts, digital }) };
   }
