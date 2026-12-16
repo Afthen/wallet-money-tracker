@@ -70,21 +70,24 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(actionable, /aria-label="Delete transaction"/);
 });
 
-test("movement-card template preserves denomination inputs and escapes the partition value", () => {
-  const account = 'Wallet <img src=x onerror=alert(1)>';
-  const html = view.renderMovementTemplate(account, helpers);
+test("movement-card template starts unselected and safely lists existing partitions", () => {
+  const html = view.renderMovementTemplate("", {
+    ...helpers,
+    partitions: [
+      { account: "wallet", displayName: 'Wallet <img src=x onerror=alert(1)>' },
+      { account: "savings", displayName: "Savings" }
+    ]
+  });
   assert.equal((html.match(/data-denom="/g) || []).length, 9);
-  assert.deepEqual([...html.matchAll(/data-denom="(\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
-  assert.equal((html.match(/value="0"/g) || []).length, 10);
-  assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;"/);
-  assert.match(html, /aria-label="Partition name"/);
-  assert.match(html, /class="partition-type-input"/);
-  assert.match(html, /option value="physical" selected>Physical/);
+  assert.deepEqual([...html.matchAll(/data-denom="(\\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
+  assert.match(html, /<select class="account-input"/);
+  assert.match(html, /<option value="">Choose a partition<\\/option>/);
+  assert.match(html, /value="wallet">Wallet &lt;img src=x onerror=alert\\(1\\)&gt;<\\/option>/);
+  assert.match(html, /value="savings">Savings<\\/option>/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
-  assert.doesNotMatch(html, /movement-mode|denom-details/);
-  assert.doesNotMatch(html, /<img/);
+  assert.doesNotMatch(html, /<input class="account-input"|partition-type-input|movement-mode|denom-details|<img/);
 });
 
 test("ledger view filters by text, inclusive dates, and account while preserving newest-first order", () => {
