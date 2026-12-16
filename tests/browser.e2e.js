@@ -597,6 +597,7 @@ async function main() {
     });
     await page.reload();
     await page.locator("#totalBalance").waitFor();
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
     await page.evaluate(installUxInstrumentation);
     await beginUxTask("create-cash-transfer-across-partition-types");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
