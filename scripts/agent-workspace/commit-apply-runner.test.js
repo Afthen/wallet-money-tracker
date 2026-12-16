@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const lease = require("../agent-lease-registry");
 const { parseTaskMetadata, assertActiveLease, safeExtractArchive } = require("./commit-apply-runner");
+const { createCommitIntent } = require("./create-commit-intent");
 
 const SHA = "a".repeat(64);
 function metadata() {
@@ -105,4 +106,21 @@ test("commit writer revalidates lease and target ref immediately before a normal
   assert.ok(revalidate >= 0 && refCheck > revalidate && push > refCheck);
   assert.doesNotMatch(runner.slice(push, runner.indexOf("\n", push)), /--force/);
   assert.ok(runner.includes("confirmedRef.object?.sha !== commitSha"));
+});
+
+
+test("commit event identity and timestamp are persisted deterministically before artifact upload", () => {
+  const request = {
+    status: "accepted",
+    execution: { executionId: "exec-508-123-1", eventId: "evt-508-123-1", runId: "123" }
+  };
+  const result = { status: "success", finishedAt: "2026-12-16T14:00:00.987Z" };
+  const first = createCommitIntent({ request, result, runId: "123", runAttempt: "1" });
+  const retry = createCommitIntent({ request, result, runId: "123", runAttempt: "1" });
+  assert.deepEqual(first, retry);
+  assert.equal(first.commitEventId, "commit-123-1");
+  assert.equal(first.sourceEventId, request.execution.eventId);
+  assert.notEqual(first.commitEventId, first.sourceEventId);
+  assert.equal(first.occurredAt, "2026-12-16T14:00:00.000Z");
+  assert.throws(() => createCommitIntent({ request, result: { ...result, status: "failure" }, runId: "123", runAttempt: "1" }), /successful workspace execution/);
 });
