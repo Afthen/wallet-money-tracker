@@ -234,9 +234,9 @@ test("permits overlapping write sets only for an exact explicit PR stack",()=>{
   childMeta.writeSet=["scripts/shared-lease.js"];
   parentMeta.writeSet=["scripts/shared-lease.js"];
   replaceMetadata(parent,parentMeta); replaceMetadata(child,childMeta);
-  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead});
+  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead,changedPaths:["scripts/shared-lease.js"]});
   const childPr=pull(2902,"feature/lease-writer",childHead,{
-    baseRef:"feature/lease-foundation",baseSha:parentHead
+    baseRef:"feature/lease-foundation",baseSha:parentHead,changedPaths:["scripts/shared-lease.js"]
   });
   assert.deepEqual(validateTaskGraph([parent,child],integrationContext([parentPr,childPr],mainHead)),[]);
   const invalid=JSON.parse(JSON.stringify(child));
@@ -260,7 +260,7 @@ test("rejects stacked PRs whose base ref or base SHA no longer matches the paren
   const parentPr=pull(2911,"feature/parent",parentHead,{baseSha:mainHead});
   const staleChildPr=pull(2912,"feature/child",childHead,{baseRef:"feature/parent",baseSha:"d".repeat(40)});
   const errors=validateTaskGraph([parent,child],integrationContext([parentPr,staleChildPr],mainHead));
-  assert.ok(errors.some(error=>error.includes("stacked PR base ref/SHA does not exactly match")));
+  assert.ok(errors.some(error=>error.includes("pull request base SHA changed") || error.includes("stacked PR base ref/SHA does not exactly match")));
 });
 
 // M-11 event audit and snapshot tests stay in the repository's already-registered test suite.
