@@ -300,7 +300,7 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .date-display-wrap:focus-within{outline:2px solid var(--blue);outline-offset:2px}
 /* stylelint-disable property-no-unknown -- corner-shape is a progressive iOS squircle enhancement. */
 @supports (corner-shape:squircle){
-  .hero-card,.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary,.entry-form,.date-display-wrap,.appearance-menu>summary,.denom-stepper button::before,.remove-movement,.transaction-actions .icon-action,.secondary-button{corner-shape:squircle}
+  .hero-card,.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary,.entry-form,.date-display-wrap,.appearance-menu>summary,.denom-stepper button::before,.remove-movement,.transaction-actions .icon-action,.secondary-button,.transaction-breakdown summary{corner-shape:squircle}
 }
 @media(max-width:420px){.entry-form{padding:0}.hero-foot{font-size:9px}.date-filter-row{gap:7px}}
 
@@ -314,3 +314,16 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
   .filter-chip,.period-chip,.month-step,.movement-tab,.movement-tab-add,.partition-type-input,.movement-top input,.movement-mode-label select,.account-field input,.digital-field input,.denom-field input,.history-month-control input,.reconcile-dialog .field-label select,.reconcile-denominations input,.partition-manager-type select,.theme-control select{corner-shape:squircle}
 }
 /* stylelint-enable property-no-unknown */
+
+/* Ledger details stay available without a text heading or a full-width extra row. */
+.transaction-breakdown{flex:0 0 44px;min-width:44px;margin-left:auto}
+.transaction-breakdown summary{display:grid;place-items:center;width:44px;min-height:44px;border:1px solid var(--blue);border-radius:var(--radius-control);background:transparent;color:var(--blue);font-size:0;list-style:none;cursor:pointer}
+.transaction-breakdown summary::-webkit-details-marker{display:none}
+.transaction-breakdown summary::marker{content:""}
+.transaction-breakdown summary .octicon{width:15px;height:15px;transform:rotate(90deg)}
+.transaction-breakdown[open]{flex-basis:100%}
+.transaction-breakdown[open] summary{margin-left:auto}
+.transaction-breakdown[open] summary .octicon{transform:rotate(-90deg)}
+.transaction-breakdown-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.transaction-breakdown-row>div{min-width:0}
+.transaction-breakdown-row small{display:block;margin-top:3px;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
