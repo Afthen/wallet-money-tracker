@@ -53,7 +53,7 @@ function loadTask(taskId, definitions = JSON.parse(fs.readFileSync(TASKS_PATH, "
   return task;
 }
 
-function taskEnvironment() {
+function taskEnvironment(taskId = null) {
   const env = {
     CI: "true",
     AGENT_WORKSPACE_TASK: "true",
@@ -65,6 +65,10 @@ function taskEnvironment() {
     npm_config_cache: path.join(process.env.HOME || "/home/runner", ".npm"),
     PLAYWRIGHT_BROWSERS_PATH: path.join(process.env.HOME || "/home/runner", ".cache", "ms-playwright")
   };
+  if (taskId !== null) {
+    if (!isTaskProfileId(taskId)) throw new Error("task environment requires a valid registered task identifier.");
+    env.AGENT_WORKSPACE_TASK_ID = taskId;
+  }
   if (process.env.LANG) env.LANG = process.env.LANG;
   return env;
 }
@@ -75,13 +79,13 @@ function killProcessGroup(child, signal) {
   catch { try { child.kill(signal); } catch {} }
 }
 
-function runCommand(command, cwd, logPath, maxLogBytes = LOG_LIMIT_BYTES) {
+function runCommand(command, cwd, logPath, maxLogBytes = LOG_LIMIT_BYTES, taskId = null) {
   return new Promise(resolve => {
     const output = fs.createWriteStream(logPath, { flags: "wx" });
     const started = Date.now();
     const child = spawn(command.argv[0], command.argv.slice(1), {
       cwd,
-      env: taskEnvironment(),
+      env: taskEnvironment(taskId),
       shell: false,
       detached: process.platform !== "win32",
       windowsHide: true,
@@ -336,7 +340,8 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
         boundedCommand,
         workspace,
         path.join(outputDir, logFile),
-        Math.min(LOG_LIMIT_BYTES, remainingOutputBytes)
+        Math.min(LOG_LIMIT_BYTES, remainingOutputBytes),
+        request.taskId
       );
       totalLogBytes += outcome.logBytes;
       commands.push({
