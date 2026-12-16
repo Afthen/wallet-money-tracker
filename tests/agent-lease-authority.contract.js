@@ -357,11 +357,16 @@ test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all w
   assert.match(workflow, /ttl_seconds: 1800/);
   assert.match(workflow, /operation: acquire/);
   assert.match(workflow, /operation: release/);
+  assert.match(workflow, /name: Verify the seed lease remains active after acquisition/);
+  assert.match(workflow, /needs: acquire_seed/);
+  assert.match(workflow, /process\.env\.ACQUIRED !== "true"/);
+  assert.match(workflow, /activeLeases/);
   assert.match(workflow, /sleep 75/);
   assert.match(workflow, /verified_expired_lease_takeover/);
   assert.match(workflow, /event\.operation === "takeover"/);
   assert.match(workflow, /event\.operation === "acquire"/);
   assert.match(workflow, /event\.operation === "release"/);
+  assert.match(workflow, /needs\.acquire_takeover\.outputs\.acquired == 'true'/);
   assert.match(workflow, /contents: read/);
   assert.match(workflow, /contents: write/);
   assert.doesNotMatch(workflow, /workflow_dispatch:/);
