@@ -10,12 +10,14 @@ function fakeGithub(branches = {}) {
   const trees = new Map();
   const blobs = new Map();
   let sequence = 0;
+  let taskBranchRefCalls = 0;
   const next = kind => kind + "-" + (++sequence);
   const key = ref => ref.startsWith("refs/") ? ref.slice("refs/".length) : ref;
   const github = {
     rest: {
       git: {
         getRef: async ({ ref }) => {
+          if (!key(ref).startsWith("heads/agent-leases-test-")) taskBranchRefCalls += 1;
           const sha = refs.get(key(ref));
           if (!sha) throw Object.assign(new Error("Not Found"), { status: 404 });
           return { data: { object: { sha } } };
@@ -75,7 +77,7 @@ function fakeGithub(branches = {}) {
       }
     }
   };
-  return { github, refs };
+  return { github, refs, taskBranchRefCalls: () => taskBranchRefCalls };
 }
 
 function request(branch = "feat/task-403") {
@@ -113,4 +115,20 @@ test("lease authority fails closed before registry mutation when the target bran
     /Not Found/
   );
   assert.equal(refs.has("heads/agent-leases-test-700404"), false);
+});
+
+
+test("resource-only lease acquisition does not resolve a physical task branch", async () => {
+  const { github, refs, taskBranchRefCalls } = fakeGithub();
+  const logical = request("feat/logical-probe");
+  logical.writeSet = [];
+  logical.sharedResources = ["agent-lease-takeover-probe"];
+  logical.targetBranchSha = null;
+  const result = await authority.acquireLease(github, "owner", "repo", "agent-leases-test-700405", logical, {
+    now: "2026-12-16T08:00:00.000Z"
+  });
+  assert.equal(result.acquired, true);
+  assert.equal(result.lease.targetBranchSha, null);
+  assert.equal(taskBranchRefCalls(), 0);
+  assert.equal(refs.has("heads/agent-leases-test-700405"), true);
 });
