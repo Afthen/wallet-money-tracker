@@ -163,7 +163,7 @@ test("commit-apply schema requires action-specific fields and includes the verif
   assert.equal(commitApplySchema.properties.patch.type, "string");
 });
 
-test("resource-only v1 lease identities remain readable and cannot authorize a commit", () => {
+test("resource-only v1 lease identities remain readable and cannot authorize a commit", async () => {
   const request = lease.normalizeRequest({
     taskId: "issue-537",
     executionId: "exec-537-resource-only",
@@ -173,10 +173,27 @@ test("resource-only v1 lease identities remain readable and cannot authorize a c
     writeSet: [],
     sharedResources: ["agent-lease-takeover-probe"]
   });
-  assert.equal(request.targetBranchSha, sourceSha);
+  assert.equal(request.targetBranchSha, null);
   const acquired = lease.acquire(lease.createEmptyRegistry(now), request, { now, ttlSeconds: 900 });
   assert.equal(lease.validateRegistry(acquired.registry), acquired.registry);
-  assert.equal(acquired.lease.targetBranchSha, sourceSha);
+  assert.equal(acquired.lease.targetBranchSha, null);
+  const f = fixture();
+  const resourceTask = {
+    ...f.input.task,
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"],
+    branch: "refs/heads/feat/logical-resource",
+    checkpoint: { branch: "refs/heads/feat/logical-resource", base: sourceSha }
+  };
+  const resourceInput = {
+    ...f.input,
+    task: resourceTask,
+    leaseRegistry: acquired.registry,
+    leaseId: acquired.lease.leaseId,
+    fencingToken: acquired.lease.fencingToken,
+    targetRef: { ref: resourceTask.branch, sha: sourceSha }
+  };
+  return assert.rejects(buildCommitPlan(resourceInput), /non-empty reserved write set/);
 });
 
 test("commit writer inspects the actual created Git commit without an undefined runner", () => {
