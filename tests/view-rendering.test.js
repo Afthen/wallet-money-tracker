@@ -639,7 +639,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
   assert.match(css, /#movementRows\{display:grid/);
   assert.match(css, /@media\(min-width:680px\)\{#movementRows\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
   assert.match(app, /const showAllColumns = containerId === "movementRows"/);
-  assert.doesNotMatch(view, /Movement details|transaction-breakdown/);
+  assert.match(view, /const breakdown = actions/);
+  assert.match(view, /<details class="transaction-breakdown"><summary>Movement details<\/summary>/);
   assert.match(view, /const metadata = actions/);
   assert.match(view, /formatTransactionDate\(item\.date, true\)/);
 });
