@@ -737,9 +737,13 @@ async function main() {
     await page.locator("#reconcileAccount").selectOption("everyday wallet");
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
-    await tapAndFill(reconciliationCounts[0], "1");
-    await tapAndFill(page.locator("#reconcileDigitalCount"), "87.50");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
+    await tapAndFill(reconciliationCounts[1], "1");
+    await tapAndFill(reconciliationCounts[2], "2");
+    await tapAndFill(reconciliationCounts[4], "1");
+    await tapAndFill(reconciliationCounts[5], "1");
+    await tapAndFill(reconciliationCounts[7], "1");
+    await tapAndFill(page.locator("#reconcileDigitalCount"), "112.50");
+    if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash and digital reconciliation did not match the post-transfer ledger composition.");
     await page.locator("#closeReconcile").click();
     await endUxTask();
 
