@@ -65,6 +65,16 @@ function buildPushArgs(branchValue, commitSha, targetBranchSha) {
   return ["push", "origin", "--force-with-lease=" + branch + ":" + targetBranchSha.toLowerCase(), commitSha.toLowerCase() + ":" + branch];
 }
 
+function run(command, args, options = {}) {
+  const result = execFileSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
+    ...options
+  });
+  return Buffer.isBuffer(result) ? result : result.trimEnd();
+}
+
 function git(workspace, args, options = {}) {
   return run("git", ["-C", workspace, ...args], options);
 }
