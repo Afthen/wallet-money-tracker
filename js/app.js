@@ -463,12 +463,14 @@ function renderMovementTabs(containerId) {
   const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
   activeMovementIndexes[containerId] = selected;
   cards.forEach((card, index) => {
-    const name = card.querySelector(".account-input").selectedOptions[0]?.textContent || "Partition " + (index + 1);
+    const select = card.querySelector(".account-input");
+    const name = select.value ? select.selectedOptions[0]?.textContent || "Movement " + (index + 1) : "Movement " + (index + 1);
     card.hidden = index !== selected;
     card.setAttribute("aria-label", name + " composition");
   });
   tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add movement">＋</button>' + cards.map((card, index) => {
-    const name = card.querySelector(".account-input").selectedOptions[0]?.textContent || "Partition " + (index + 1);
+    const select = card.querySelector(".account-input");
+    const name = select.value ? select.selectedOptions[0]?.textContent || "Movement " + (index + 1) : "Movement " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
     return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
   }).join("");
