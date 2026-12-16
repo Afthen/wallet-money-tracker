@@ -72,11 +72,17 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // #totalBalance can render before async storage hydration and nav handlers finish.
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "") {
+      throw new Error("A new movement must start with no partition selected.");
+    }
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Must choose a partition");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Choose a partition"), null, { timeout: 10000 });
     if (await page.evaluate(() => WalletStorage.getTransactionCount()) !== 0) throw new Error("A movement without a selected partition must not be saved.");
+    if ((await page.evaluate(() => WalletStorage.getPartitions())).length !== 0) {
+      throw new Error("Saving an unassigned movement must not create a partition implicitly.");
+    }
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("");
 
