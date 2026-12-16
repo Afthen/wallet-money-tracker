@@ -72,7 +72,8 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(actionable, /<summary aria-label="Toggle movement details"/);
   assert.doesNotMatch(actionable, /<summary[^>]*>Movement details<\/summary>/);
   assert.match(actionable, /transaction-breakdown-row/);
-  assert.match(actionable, /Digital -₱50\.00/);
+  assert.match(actionable, /-₱50\.00/);
+  assert.doesNotMatch(actionable, /Physical cash|Digital balance|movement-type-label/);
   assert.match(actionable, /Source \+₱-50\.00|Source -₱50\.00|Source/);
   assert.match(actionable, /&lt;from&gt;/);
   assert.match(actionable, /data-edit="transaction-1"/);
@@ -250,8 +251,8 @@ test("partition detail renders the exact missing-partition fallback", () => {
   });
   assert.equal(model.name, "Partition unavailable");
   assert.equal(model.balance, "₱0.00");
-  assert.equal(model.cashBalance, "Cash ₱0.00");
-  assert.equal(model.digitalBalance, "Digital ₱0.00");
+  assert.equal(model.cashBalance, "₱0.00");
+  assert.equal(model.digitalBalance, "₱0.00");
   assert.equal(model.denominationsHTML, '<p class="composition-empty">This partition is no longer in the ledger.</p>');
   assert.equal(model.activityHTML, '<div class="empty-state">No activity available.</div>');
   assert.equal(model.seeAllHidden, true);
@@ -271,8 +272,8 @@ test("partition detail formats cash, digital, and non-zero denominations", () =>
   });
   assert.equal(model.name, "Wallet");
   assert.equal(model.balance, "₱1525.50");
-  assert.equal(model.cashBalance, "Cash ₱1500.00");
-  assert.equal(model.digitalBalance, "Digital ₱25.50");
+  assert.equal(model.cashBalance, "₱1500.00");
+  assert.equal(model.digitalBalance, "₱25.50");
   assert.equal(model.denominationsHTML, '<span>1 × ₱1000</span><span>1 × ₱500</span>');
   assert.equal(model.activityHTML, '<div class="empty-state">No transactions for this partition yet.</div>');
   assert.equal(model.seeAllHidden, true);
@@ -645,7 +646,7 @@ test("entry movements are responsive columns and home and Activity rows remain c
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v58/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v59/);
   assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v58/);
 });
 
