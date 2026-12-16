@@ -424,9 +424,26 @@ async function renderLedger() {
     more.textContent = "Load more (" + Math.max(0, result.total - transactions.length).toLocaleString() + " remaining)";
   }
 }
+function formatDateFilterDisplay(value) {
+  if (!value) return "Select date";
+  const date = new Date(String(value) + "T00:00:00Z");
+  if (Number.isNaN(date.getTime())) return "Select date";
+  const parts = new Intl.DateTimeFormat("en", {
+    weekday: "short", month: "short", day: "2-digit", timeZone: "UTC"
+  }).formatToParts(date);
+  const part = type => parts.find(item => item.type === type)?.value || "";
+  return [part("weekday"), part("month"), part("day")].join(", ").toUpperCase();
+}
+function syncDateFilterDisplays() {
+  ["dateFromFilter", "dateToFilter"].forEach(id => {
+    const display = $(id.replace("Filter", "Display"));
+    if (display) display.textContent = formatDateFilterDisplay($(id).value);
+  });
+}
 function setHistoryRange(start, end, month, activePeriod, shouldRender = true) {
   $("dateFromFilter").value = start;
   $("dateToFilter").value = end;
+  syncDateFilterDisplays();
   $("historyMonth").value = month || "";
   document.querySelectorAll("[data-history-period]").forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === activePeriod));
@@ -735,11 +752,15 @@ async function init() {
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
-    ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
+    ["dateFromFilter", "dateToFilter"].forEach(id => {
+      $(id).addEventListener("input", syncDateFilterDisplays);
+      $(id).addEventListener("change", () => {
+      syncDateFilterDisplays();
       syncHistoryNavigationFromCustomRange();
       ledgerLimit = 50;
       renderLedger();
-    }));
+      });
+    });
     document.querySelectorAll("[data-history-period]").forEach(button => button.addEventListener("click", () => applyHistoryPeriod(button.dataset.historyPeriod)));
     $("historyMonth").addEventListener("change", event => applyHistoryMonth(event.target.value));
     $("previousHistoryMonth").addEventListener("click", () => shiftHistoryMonth(-1));
