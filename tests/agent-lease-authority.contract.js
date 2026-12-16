@@ -345,57 +345,14 @@ test("test registry cleanup refuses active leases and deletes an empty test ref"
 
 
 
-test("stale-owner takeover workflow parses as YAML on CI", () => {
-  const workflowPath = path.join(__dirname, "../.github/workflows/agent-lease-takeover-probe.yml");
-  try {
-    execFileSync("ruby", ["-e", "require 'yaml'; YAML.load_file(ARGV.fetch(0))", workflowPath], { stdio: "pipe" });
-  } catch (error) {
-    if (error.code === "ENOENT") return;
-    throw error;
-  }
-});
-
-test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all writes", () => {
-  const workflow = fs.readFileSync(
-    path.join(__dirname, "../.github/workflows/agent-lease-takeover-probe.yml"),
-    "utf8"
-  );
-  assert.match(workflow, /types: \[opened\]/);
-  assert.match(workflow, /group: agent-lease-takeover-probe/);
-  assert.match(workflow, /name: Require globally empty active lease set before seed mutation/);
-  assert.ok(workflow.includes("(registry.activeLeases || []).length !== 0"));
-  assert.match(workflow, /name: Read-only exact seed preflight before authority mutation/);
-  assert.match(workflow, /seed\.expiresAt !== seedExpiresAt/);
-  assert.match(workflow, /needs: \[prepare_takeover, preflight_takeover\]/);
-  assert.match(workflow, /active\.length !== 1/);
-  assert.match(workflow, /acquireIndex !== takeoverIndex \+ 1/);
-  assert.match(workflow, /activeAfterRelease\.length !== 0/);
-  assert.match(workflow, /ordered\.some/);
-  assert.match(workflow, /github\.actor == github\.repository_owner/);
-  assert.match(workflow, /github\.event\.issue\.user\.login == github\.repository_owner/);
-  assert.match(workflow, /agent-leases-takeover-probe/);
-  assert.match(workflow, /ttl_seconds: 60/);
-  assert.match(workflow, /ttl_seconds: 1800/);
-  assert.match(workflow, /operation: acquire/);
-  assert.match(workflow, /operation: release/);
-  assert.match(workflow, /name: Verify the seed lease remains active after acquisition/);
-  assert.match(workflow, /needs: acquire_seed/);
-  assert.match(workflow, /process\.env\.ACQUIRED !== "true"/);
-  assert.match(workflow, /activeLeases/);
-  assert.match(workflow, /core\.summary/);
-  assert.match(workflow, /workflowRunId: String\(context\.runId\)/);
-  assert.match(workflow, /expiresAt: lease\.expiresAt/);
-  assert.match(workflow, /sleep 75/);
-  assert.match(workflow, /verified_expired_lease_takeover/);
-  assert.match(workflow, /event\.operation === "takeover"/);
-  assert.match(workflow, /event\.operation === "acquire"/);
-  assert.match(workflow, /event\.operation === "release"/);
-  assert.match(workflow, /needs\.acquire_takeover\.outputs\.acquired == 'true'/);
-  assert.match(workflow, /contents: read/);
-  assert.match(workflow, /contents: write/);
-  assert.doesNotMatch(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /inputs\.resource/);
-  assert.doesNotMatch(workflow, /inputs\.ttl_seconds/);
-  const seedSection = workflow.split("  acquire_seed:")[1].split("  prepare_takeover:")[0];
-  assert.doesNotMatch(seedSection, /operation: release|operation: watch/);
+test("takeover workflow is a thin JSON-policy and JavaScript adapter",()=>{
+ const w=fs.readFileSync(path.join(__dirname,"../.github/workflows/agent-lease-takeover-probe.yml"),"utf8"),policy=require("../config/agent-lease-takeover-probe.v1.json");
+ assert.match(w,/types: \[opened\]/);assert.match(w,/group: agent-lease-takeover-probe/);
+ assert.match(w,/github\.actor == github\.repository_owner/);assert.match(w,/github\.event\.issue\.user\.login == github\.repository_owner/);
+ assert.match(w,/needs: \[prepare_takeover, preflight_takeover\]/);
+ assert.match(w,/agent-lease-takeover-probe\.js seed-request/);assert.match(w,/agent-lease-takeover-probe\.js takeover-request/);
+ assert.match(w,/require\("\.\/scripts\/agent-lease-takeover-probe"\)/);
+ assert.equal(policy.seedTtlSeconds,60);assert.equal(policy.takeoverTtlSeconds,1800);assert.equal(policy.seedExpiryWaitSeconds,75);
+ assert.doesNotMatch(w,/script:\s*\|\n\s+const owner/);assert.doesNotMatch(w,/workflow_dispatch:/);
+ assert.ok(w.split("\n").length<230,"workflow should contain orchestration only");
 });
