@@ -153,6 +153,7 @@ jobs:
         run: |
           ruby -e '
             require "yaml"
+            require "json"
             authority = YAML.load_file(".github/workflows/agent-lease-authority.yml")
             workspace = YAML.load_file(".github/workflows/agent-workspace.yml")
             takeover = YAML.load_file(".github/workflows/agent-lease-takeover-probe.yml")
