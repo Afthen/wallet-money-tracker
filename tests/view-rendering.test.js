@@ -95,7 +95,7 @@ test("movement-card template preserves denomination inputs and escapes the parti
   assert.match(html, /aria-label="Partition name"/);
   assert.match(html, /class="partition-type-input"/);
   assert.match(html, /option value="physical" selected>Physical/);
-  assert.match(html, /Digital amount/);
+  assert.match(html, /₱ Cash/);\n  assert.match(html, /▣ Digital/);\n  assert.doesNotMatch(html, /Movement total/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
   assert.doesNotMatch(html, /movement-mode|denom-details/);
