@@ -339,7 +339,7 @@ async function main() {
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     if (await page.locator("#dateInput").getAttribute("type") !== "date" ||
-        await page.locator(".date-input-wrap .date-icon").count() !== 1) {
+        await page.locator("#dateInput").evaluate(input => input.parentElement.querySelectorAll(".date-icon").length) !== 1) {
       throw new Error("Transaction date must retain a native date input with its compact calendar affordance.");
     }
     await page.locator(".appearance-menu > summary").click();
