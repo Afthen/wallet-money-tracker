@@ -461,7 +461,7 @@ test("allows exact repeated event trailers across commits from one PR execution"
   snapshot.pullRequests[1].commits = [
     { ...snapshot.pullRequests[1].commits[0], sha: "1".repeat(64), message, committedAt: "2026-12-14T14:31:00Z" },
     { ...snapshot.pullRequests[1].commits[0], sha: "2".repeat(64), message, committedAt: "2026-12-14T14:31:10Z" },
-    { ...snapshot.pullRequests[1].commits[0], sha: "3".repeat(64), message, committedAt: "2026-12-14T14:31:20Z" }
+    { ...snapshot.pullRequests[1].commits[0], sha: PR_HEAD, message, committedAt: "2026-12-14T14:31:20Z" }
   ];
   const result = validateAgentEventSnapshot(snapshot);
   assert.equal(result.ok, true, result.errors.join("\n"));
