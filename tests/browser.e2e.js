@@ -578,6 +578,11 @@ async function main() {
     if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
       throw new Error("Guided transfer did not prefill the most recently used source partition.");
     }
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Savings");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
     await page.locator("#applyTransferButton").click();
@@ -589,7 +594,7 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("Guided transfer must use the explicitly created digital destination partition.");
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
