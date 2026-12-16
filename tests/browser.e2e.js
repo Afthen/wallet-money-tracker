@@ -665,10 +665,12 @@ async function main() {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    await page.locator("#ledgerTransactions [data-edit]").first().waitFor({ state: "attached", timeout: 5000 });
-    if (await page.locator("#ledgerTransactions [data-edit]").count() !== 1 ||
-        await page.locator("#ledgerTransactions [data-delete]").count() !== 1) {
-      throw new Error("Ledger rows must retain their explicit edit/delete actions.");
+    await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "attached", timeout: 5000 });
+    const ledgerRowCount = await page.locator("#ledgerTransactions .transaction-item").count();
+    if (ledgerRowCount === 0 ||
+        await page.locator("#ledgerTransactions [data-edit]").count() !== ledgerRowCount ||
+        await page.locator("#ledgerTransactions [data-delete]").count() !== ledgerRowCount) {
+      throw new Error("Every Ledger row must retain its explicit edit/delete actions.");
     }
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A cash transfer changed the aggregate cash balance.");
