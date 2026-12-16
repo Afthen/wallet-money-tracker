@@ -51,15 +51,20 @@ function sameEventMetadata(left, right) {
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
 
-function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource = null) {
+function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource = null, samePrCommitScope = null) {
   const prior = seenEventIds.get(metadata.eventId);
   if (prior) {
     const exactSamePrMirror = expectedMirrorSource !== null &&
       prior.source === expectedMirrorSource &&
       sameEventMetadata(prior.metadata, metadata);
-    if (!exactSamePrMirror) errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior.source);
+    const exactSameExecutionCommit = samePrCommitScope !== null &&
+      prior.commitScope === samePrCommitScope &&
+      sameEventMetadata(prior.metadata, metadata);
+    if (!exactSamePrMirror && !exactSameExecutionCommit) {
+      errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior.source);
+    }
   } else {
-    seenEventIds.set(metadata.eventId, { source, metadata });
+    seenEventIds.set(metadata.eventId, { source, metadata, commitScope: samePrCommitScope });
   }
 }
 
@@ -102,7 +107,7 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
   return metadata;
 }
 
-function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null) {
+function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null, samePrCommitScope = null) {
   if (!commit || commit.unavailable) {
     if (required) errors.push(source + " is missing its source-native merge commit record");
     return null;
@@ -151,7 +156,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
       errors.push(source + " has an invalid source-native commit timestamp: " + error.message);
     }
   }
-  registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource);
+  registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource, samePrCommitScope);
   return metadata;
 }
 
@@ -354,7 +359,15 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       if (parseCommitTrailers(commit.message).values["Agent-Id"] !== undefined) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
       const parsed = parseCommitTrailers(commit.message);
       if (parsed.hasAny) {
-        const metadata = validateCommitMetadata(commit, "PR #" + pr.number + " commit " + commit.sha, seenEventIds, errors, false);
+        const metadata = validateCommitMetadata(
+          commit,
+          "PR #" + pr.number + " commit " + commit.sha,
+          seenEventIds,
+          errors,
+          false,
+          null,
+          "PR #" + pr.number
+        );
         if (metadata) {
           eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata });
           if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " commit " + commit.sha + " event Occurred-At predates M-11 activation");
