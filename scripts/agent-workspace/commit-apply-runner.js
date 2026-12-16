@@ -109,7 +109,13 @@ async function main(env = process.env, deps = {}) {
   const branch = lease.normalizeBranch(task.checkpoint?.branch);
   if (branch === "refs/heads/main" || branch === "refs/heads/agent-leases") throw new Error("protected refs cannot receive workspace commits.");
   const branchName = branch.slice("refs/heads/".length);
-  const writeSet = [...new Set(task.writeSet)].sort();
+  const requestPath = path.join(artifactDirectory, "request.json");
+  const requestArtifact = JSON.parse(fs.readFileSync(requestPath, "utf8"));
+  const taskDefinitions = JSON.parse(fs.readFileSync(path.join(__dirname, "tasks.json"), "utf8"));
+  const taskDefinition = taskDefinitions.tasks[requestArtifact.taskId];
+  if (!taskDefinition) throw new Error("artifact task profile is not registered in the trusted task manifest.");
+  const writeSet = [...new Set([...task.writeSet, ...(taskDefinition.outputPaths || [])])].sort();
+  const sharedResources = [...new Set([...(task.sharedResources || []), ...(taskDefinition.sharedResources || [])])].sort();
   const now = new Date().toISOString();
 
   const artifactList = api("actions/runs/" + runId + "/artifacts");
@@ -126,7 +132,7 @@ async function main(env = process.env, deps = {}) {
   const registryResponse = api("contents/registry.json?ref=agent-leases");
   const registry = JSON.parse(Buffer.from(registryResponse.content, "base64").toString("utf8"));
   const active = assertActiveLease(registry, {
-    leaseId, fencingToken, issue: issueNumber, executionId: JSON.parse(fs.readFileSync(path.join(artifactDirectory, "request.json"), "utf8")).execution.executionId,
+    leaseId, fencingToken, issue: issueNumber, executionId: requestArtifact.execution.executionId,
     runId, branch, writeSet, now
   });
   if (active.targetBranchSha !== targetBranchSha) throw new Error("lease targetBranchSha differs from the acquired target SHA.");
@@ -135,6 +141,7 @@ async function main(env = process.env, deps = {}) {
   if (currentSha !== targetBranchSha) throw new Error("target branch moved before commit application.");
   const localHead = command("git", ["-C", workspace, "rev-parse", "HEAD"]);
   if (localHead !== targetBranchSha) throw new Error("writer checkout is not at the exact leased target SHA.");
+  if (command("git", ["-C", workspace, "status", "--porcelain"])) throw new Error("writer checkout must be clean before applying an artifact patch.");
 
   const patch = fs.readFileSync(path.join(artifactDirectory, "workspace.patch"), "utf8");
   const patchPaths = parsePatchPaths(patch);
@@ -147,7 +154,7 @@ async function main(env = process.env, deps = {}) {
   const input = {
     task: {
       issue: issueNumber, issueState: issue.state, readiness: task.readiness, branch,
-      writeSet, sharedResources: task.sharedResources || [], checkpoint: task.checkpoint
+      writeSet, sharedResources, checkpoint: task.checkpoint
     },
     leaseRegistry: registry, leaseId, fencingToken,
     targetRef: { ref: branch, sha: currentSha },
