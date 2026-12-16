@@ -363,7 +363,7 @@ test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all w
   assert.match(workflow, /types: \[opened\]/);
   assert.match(workflow, /group: agent-lease-takeover-probe/);
   assert.match(workflow, /name: Require globally empty active lease set before seed mutation/);
-  assert.match(workflow, /activeLeases \\|\\| \\[\\]\\)\\.length !== 0/);
+  assert.ok(workflow.includes("(registry.activeLeases || []).length !== 0"));
   assert.match(workflow, /name: Read-only exact seed preflight before authority mutation/);
   assert.match(workflow, /seed\.expiresAt !== seedExpiresAt/);
   assert.match(workflow, /needs: \[prepare_takeover, preflight_takeover\]/);
