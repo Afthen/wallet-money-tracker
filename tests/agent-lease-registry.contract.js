@@ -307,19 +307,19 @@ test("lease schema is strict and includes the state-only registry contract", () 
 
 
 
-test("resource-only leases preserve their canonical target SHA without granting code-write scope", () => {
+test("resource-only leases bind a null targetBranchSha", () => {
   const normalized = lease.normalizeRequest(request({
     branch: "feat/logical-probe",
     writeSet: [],
-    sharedResources: ["agent-lease-takeover-probe"]
+    sharedResources: ["agent-lease-takeover-probe"],
+    targetBranchSha: null
   }));
-  assert.equal(normalized.targetBranchSha, "b".repeat(64));
-  assert.deepEqual(normalized.writeSet, []);
-  assert.deepEqual(normalized.sharedResources, ["agent-lease-takeover-probe"]);
+  assert.equal(normalized.targetBranchSha, null);
+  assert.equal(lease.normalizeRequest({ ...normalized, targetBranchSha: null }).requestDigest, normalized.requestDigest);
   assert.throws(() => lease.normalizeRequest(request({
     branch: "feat/logical-probe",
     writeSet: [],
     sharedResources: ["agent-lease-takeover-probe"],
-    targetBranchSha: "not-a-sha"
-  })), /targetBranchSha/);
+    targetBranchSha: SHA
+  })), /resource-only leases/);
 });
