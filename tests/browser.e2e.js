@@ -632,9 +632,11 @@ async function main() {
         transferEntries.some(entry => entry.digital !== 0)) {
       throw new Error("Physical cash must transfer between partitions regardless of their stored types.");
     }
+    await endUxTask();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#addScreen.active").waitFor({ state: "attached" });
+    await beginUxTask("create-digital-transfer");
     await tapAndFill(page.locator("#descriptionInput"), "E2E digital transfer");
     if (await page.locator("#guidedTransferButton").getAttribute("aria-expanded") !== "true") {
       await page.locator("#guidedTransferButton").click();
@@ -1293,7 +1295,7 @@ async function main() {
 
     if (failures.length) throw new Error("Browser errors: " + failures.join("; "));
     const uxMetrics = [...await page.evaluate(() => window.__uxResults), ...auxiliaryUxMetrics];
-    if (uxMetrics.length !== 10) throw new Error("Expected ten instrumented UX tasks, including inactive-partition history/reactivation; received " + uxMetrics.length);
+    if (uxMetrics.length !== 11) throw new Error("Expected eleven instrumented UX tasks, including separate cash/digital transfers and inactive-partition history/reactivation; received " + uxMetrics.length);
     if (uxMetrics.some(metric => !metric.completed || !Number.isFinite(metric.taps) ||
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
