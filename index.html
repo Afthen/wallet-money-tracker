@@ -70,7 +70,7 @@
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <datalist id="descriptionSuggestions"></datalist>
-          <label class="field-label">Date<span class="date-input-wrap"><svg class="octicon date-icon" aria-hidden="true"><use href="#calendar-16"></use></svg><input id="dateInput" type="date" required></span></label>
+          <label class="field-label">Date<span class="date-input-wrap"><svg class="octicon date-icon" aria-hidden="true"><use href="#calendar-16"></use></svg><span class="date-display" id="dateInputDisplay">Select date</span><input id="dateInput" type="date" required aria-label="Transaction date"></span></label>
           <div class="transfer-helper">
             <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Transfer</button>
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
@@ -142,7 +142,7 @@
     <form id="editForm" method="dialog">
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
-      <label class="field-label">Date<span class="date-input-wrap"><svg class="octicon date-icon" aria-hidden="true"><use href="#calendar-16"></use></svg><input id="editDate" type="date" required></span></label>
+      <label class="field-label">Date<span class="date-input-wrap"><svg class="octicon date-icon" aria-hidden="true"><use href="#calendar-16"></use></svg><span class="date-display" id="editDateDisplay">Select date</span><input id="editDate" type="date" required aria-label="Transaction date"></span></label>
       <div class="section-title form-section-title"><h2>Movements</h2></div>
       <div class="movement-tabs" id="editMovementTabs" role="group" aria-label="Select a partition to edit"></div>
       <div id="editMovementRows"></div>

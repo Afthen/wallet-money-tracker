@@ -91,6 +91,18 @@ test("transaction dates use one consistent compact title-case format", () => {
   assert.equal(view.formatTransactionDate("not-a-date"), "not-a-date");
 });
 
+
+test("transaction date inputs share the preferred title-case display while retaining native date controls", () => {
+  const html = readRepoFile("index.html");
+  const app = readRepoFile("js/app.js");
+  assert.match(html, /id="dateInputDisplay"/);
+  assert.match(html, /id="editDateDisplay"/);
+  assert.match(html, /id="dateInput" type="date"/);
+  assert.match(html, /id="editDate" type="date"/);
+  assert.match(app, /function syncTransactionDateDisplays\(\)/);
+  assert.match(app, /formatDateFilterDisplay\(input\.value\)/);
+});
+
 test("movement-card template preserves denomination inputs and escapes the partition value", () => {
   const account = 'Wallet <img src=x onerror=alert(1)>';
   const html = view.renderMovementTemplate(account, helpers);
@@ -646,8 +658,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v59/);
-  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v59/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v60/);
+  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v60/);
 });
 
 

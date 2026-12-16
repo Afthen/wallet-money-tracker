@@ -440,6 +440,13 @@ function syncDateFilterDisplays() {
     if (display) display.textContent = formatDateFilterDisplay($(id).value);
   });
 }
+function syncTransactionDateDisplays() {
+  ["dateInput", "editDate"].forEach(id => {
+    const input = $(id);
+    const display = $(id + "Display");
+    if (input && display) display.textContent = formatDateFilterDisplay(input.value);
+  });
+}
 function setHistoryRange(start, end, month, activePeriod, shouldRender = true) {
   $("dateFromFilter").value = start;
   $("dateToFilter").value = end;
@@ -608,6 +615,7 @@ async function openTransactionEditor(id) {
   editingTransactionId = id;
   $("editDescription").value = item.description;
   $("editDate").value = item.date;
+  syncTransactionDateDisplays();
   $("editMovementRows").innerHTML = "";
   $("editMovementTabs").innerHTML = "";
   activeMovementIndexes.editMovementRows = 0;
@@ -711,6 +719,7 @@ async function submitTransaction(event) {
     $("movementRows").innerHTML = "";
     addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
     $("dateInput").value = localDateString();
+    syncTransactionDateDisplays();
     $("formError").textContent = "";
     showScreen("dashboardScreen");
     toast("Transaction saved on this device");
@@ -814,6 +823,11 @@ async function init() {
       }
     });
     $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
+    $("dateInput").addEventListener("input", syncTransactionDateDisplays);
+    $("dateInput").addEventListener("change", syncTransactionDateDisplays);
+    $("editDate").addEventListener("input", syncTransactionDateDisplays);
+    $("editDate").addEventListener("change", syncTransactionDateDisplays);
+    syncTransactionDateDisplays();
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");

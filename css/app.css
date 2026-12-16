@@ -385,3 +385,8 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .ledger-list .transaction-item{border-color:var(--line)!important}
 
 #ledgerScreen .filter-chip.selected,#ledgerScreen .period-chip[aria-pressed="true"],#ledgerScreen .month-step,#ledgerScreen .search-box,#ledgerScreen .transaction-item{border-color:var(--line)!important;box-shadow:none!important}
+
+.date-input-wrap{min-height:45px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--input);color:var(--ink)}
+.date-input-wrap .date-display{position:absolute;inset:0;display:flex;align-items:center;padding-left:38px;z-index:1;font:11px var(--font-body);font-variant-numeric:tabular-nums;pointer-events:none}
+.date-input-wrap input{position:absolute!important;inset:0;width:100%;height:100%;min-height:45px;margin:0!important;padding:0!important;opacity:0;cursor:pointer}
+.date-input-wrap:focus-within{outline:2px solid var(--blue);outline-offset:2px}
