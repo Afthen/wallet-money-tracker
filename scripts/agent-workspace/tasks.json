@@ -170,6 +170,23 @@
         "artifacts/agent-browser"
       ],
       "outputPaths": []
+    },
+    "lease-renewal-probe": {
+      "description": "Run the complete Node regression suite with the lease-renewal probe enabled for at least 11 minutes, keeping the real Level 1 execution alive across the 10-minute renewal interval.",
+      "requiresChromium": false,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "lease-renewal-probe",
+          "argv": [
+            "npm",
+            "run",
+            "test"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "outputPaths": []
     }
   }
 }
