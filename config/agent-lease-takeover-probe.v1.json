@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "trigger": {
+    "issueTitlePrefixes": {
+      "seed": "[AGENT LEASE TAKEOVER PROBE] SEED",
+      "takeover": "[AGENT LEASE TAKEOVER PROBE] TAKEOVER"
+    },
+    "markers": {
+      "request": "<!-- agent-lease-takeover-probe:v1 -->",
+      "seedEvidence": "<!-- agent-lease-takeover-seed:v1 -->"
+    }
+  },
+  "resource": "agent-leases-takeover-probe",
+  "writeSet": [],
+  "seedTtlSeconds": 60,
+  "takeoverTtlSeconds": 1800,
+  "seedExpiryWaitSeconds": 75,
+  "concurrencyGroup": "agent-lease-takeover-probe",
+  "invariants": {
+    "seedRequiresGloballyEmptyRegistry": true,
+    "takeoverRequiresExactExpiredSoleActiveSeed": true,
+    "postTakeoverActiveLeaseCount": 1,
+    "postReleaseActiveLeaseCount": 0,
+    "requireOrderedUniqueAuditEvents": [
+      "takeover",
+      "acquire",
+      "release"
+    ]
+  }
+}
