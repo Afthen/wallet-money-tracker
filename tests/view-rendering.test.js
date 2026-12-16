@@ -658,8 +658,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v60/);
-  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v60/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v61/);
+  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v61/);
 });
 
 
