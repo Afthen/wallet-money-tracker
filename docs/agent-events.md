@@ -10,7 +10,7 @@ The audit derives this timestamp from PR #380 on every run. If that source recor
 
 - `taskId` identifies the durable work item. It remains stable when execution is retried, resumed, or transferred.
 - `executionId` identifies one bounded execution attempt. A later attempt gets a fresh value. Multiple events produced by the same attempt may share it.
-- `eventId` identifies one event and must be globally unique across audited records.
+- `eventId` identifies one event and must be globally unique across audited records, except that identical metadata may be repeated on multiple intermediate commits from the same PR and execution.
 - `runId` identifies the applicable external GitHub Actions run. It is `null` when the event did not originate from a workflow run.
 - `agentId` is forbidden. No persistent worker identity is generated, accepted, or used for task ownership or concurrency control.
 
@@ -72,7 +72,7 @@ Canonical PR merge commits for assistant-authored PRs must carry these trailers 
 
 `Run-Id` and `Recorded-At` are included when applicable. Trailer values use the same identifier and UTC timestamp validation as issue/PR event blocks. A merge commit may mirror the exact event metadata from its own PR body: this is the same source event represented in two places, not a second event. The audit permits that mirror only when task ID, execution ID, event ID, occurred-at, run ID, and recorded-at values match exactly and the prior record belongs to that same PR. Reusing an event ID across any other source record or with mismatched metadata remains an error.
 
-Intermediate commits may be correlated through their containing pull request, provided the snapshot retains the PR-to-commit link and each commit's source-native author/committer timestamps. If an intermediate commit includes any M-11 trailer, the full required trailer set must be valid; partial or duplicate sets fail.
+Intermediate commits may be correlated through their containing pull request, provided the snapshot retains the PR-to-commit link and each commit's source-native author/committer timestamps. If an intermediate commit includes any M-11 trailer, the full required trailer set must be valid; partial or duplicate trailer keys fail. Multiple commits from the same PR may repeat one event ID only when they carry the exact same taskId, executionId, eventId, occurredAt, runId, and recordedAt tuple. This models one execution event represented on several commits, not several new events. The allowance is scoped to the same PR's intermediate commits; reuse in another PR or issue/PR/comment/review record, a different execution, or any mismatched metadata remains a duplicate-event error. A PR-body event and its merge-commit mirror retain their separate exact-match rule.
 
 ## Workflow-run correlation
 
