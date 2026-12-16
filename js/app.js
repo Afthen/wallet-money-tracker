@@ -503,17 +503,19 @@ function renderMovementTabs(containerId) {
   const tabs = $(containerId === "editMovementRows" ? "editMovementTabs" : "movementTabs");
   const cards = [...rows.querySelectorAll(".movement-card")];
   const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
+  const showAllColumns = containerId === "movementRows";
   activeMovementIndexes[containerId] = selected;
   cards.forEach((card, index) => {
     const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
-    card.hidden = index !== selected;
+    card.hidden = !showAllColumns && index !== selected;
     card.setAttribute("aria-label", name + " composition");
   });
-  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
+  const partitionTabs = showAllColumns ? "" : cards.map((card, index) => {
     const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
     return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
   }).join("");
+  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition"><svg class="octicon" aria-hidden="true"><use href="#plus-16"></use></svg></button>' + partitionTabs;
   tabs.querySelector(".movement-tab-add").addEventListener("click", () => addMovementRow("", containerId));
   tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
     activeMovementIndexes[containerId] = Number(button.dataset.movementIndex);
@@ -659,15 +661,15 @@ function applyGuidedTransfer() {
       const type = card.querySelector(".partition-type-input");
       const account = canonicalPartitionKey(entry.account);
       if (!partitionRegistry.some(partition => partition.account === account)) {
-        type.value = "digital";
-        type.dataset.newType = "digital";
+        type.value = "physical";
+        type.dataset.newType = "physical";
       }
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
     activeMovementIndexes.movementRows = 0;
     updateEntryTotal();
-    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
+    if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " to " + entries[1].displayName;
     $("guidedTransferPanel").hidden = true;
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
     toast("Balanced transfer movements added");
@@ -699,6 +701,7 @@ async function submitTransaction(event) {
 
 
 async function init() {
+  initAppearancePreference();
   try {
     await storageFunctions.openDatabase(transactionDateKey);
     const storageStatusLabel = $("storageStatus");
