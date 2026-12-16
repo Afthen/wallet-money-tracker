@@ -702,8 +702,8 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
     if (!(await page.locator("#partitionDetailBalance").innerText()).includes("1,087.50")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
-    if (!(await page.locator("#partitionCashBalance").innerText()).includes("1,000.00")) throw new Error("Partition detail did not preserve its physical cash composition.");
-    if (!(await page.locator("#partitionDigitalBalance").innerText()).includes("87.50")) throw new Error("Partition detail did not preserve its digital composition.");
+    if (!(await page.locator("#partitionCashBalance").innerText()).includes("975.00")) throw new Error("Partition detail did not subtract the physical cash transfer from its source.");
+    if (!(await page.locator("#partitionDigitalBalance").innerText()).includes("112.50")) throw new Error("Partition detail did not subtract the digital transfer while preserving the edited opening balance.");
     await page.locator("#partitionActivity").getByText("E2E edited opening balance").waitFor();
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
     await page.locator("#partitionActivity").getByText("E2E digital transfer").waitFor();
