@@ -139,7 +139,7 @@ var WalletDomain;
         }
     }
     WalletDomain.validateMovementType = validateMovementType;
-    function buildDigitalTransfer(source, destination, amount, denominations) {
+    function buildTransfer(source, destination, amount, medium, denominations) {
         const from = validatePartitionName(source);
         const to = validatePartitionName(destination);
         const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
@@ -147,11 +147,42 @@ var WalletDomain;
             throw new Error("Source and destination must be different partitions.");
         if (!Number.isFinite(value) || value <= 0)
             throw new Error("Enter a transfer amount greater than zero.");
-        const counts = Array(denominations.length).fill(0);
+        if (medium !== "cash" && medium !== "digital")
+            throw new Error("Choose cash or digital as the transfer medium.");
+        const roundedValue = Math.round(value * 100) / 100;
+        if (Math.abs(value - roundedValue) > 0.000001)
+            throw new Error("Transfer amounts can have at most two decimal places.");
+        const emptyCounts = Array(denominations.length).fill(0);
+        if (medium === "cash") {
+            if (!Number.isSafeInteger(roundedValue))
+                throw new Error("Physical cash transfers must use whole pesos.");
+            const positiveCounts = [...emptyCounts];
+            let remaining = roundedValue;
+            for (let index = 0; index < denominations.length; index += 1) {
+                const denomination = denominations[index];
+                if (!Number.isSafeInteger(denomination) || denomination <= 0)
+                    throw new Error("Transfer denominations are invalid.");
+                const count = Math.floor(remaining / denomination);
+                positiveCounts[index] = count;
+                remaining -= count * denomination;
+            }
+            if (remaining !== 0)
+                throw new Error("This cash amount cannot be represented by the available denominations.");
+            const negativeCounts = positiveCounts.map(count => -count);
+            return [
+                { account: from.account, displayName: from.displayName, counts: negativeCounts, digital: 0, amount: -roundedValue },
+                { account: to.account, displayName: to.displayName, counts: positiveCounts, digital: 0, amount: roundedValue }
+            ];
+        }
+        const counts = [...emptyCounts];
         return [
-            { account: from.account, displayName: from.displayName, counts: [...counts], digital: -value, amount: -value },
-            { account: to.account, displayName: to.displayName, counts: [...counts], digital: value, amount: value }
+            { account: from.account, displayName: from.displayName, counts: [...counts], digital: -roundedValue, amount: -roundedValue },
+            { account: to.account, displayName: to.displayName, counts: [...counts], digital: roundedValue, amount: roundedValue }
         ];
+    }
+    WalletDomain.buildTransfer = buildTransfer;
+    function buildDigitalTransfer(source, destination, amount, denominations) {
+        return buildTransfer(source, destination, amount, "digital", denominations);
     }
     WalletDomain.buildDigitalTransfer = buildDigitalTransfer;
     function validateTransactionRecord(item, denominations) {

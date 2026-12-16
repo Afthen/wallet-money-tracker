@@ -209,10 +209,11 @@ namespace WalletDomain {
     }
   }
 
-  export function buildDigitalTransfer(
+  export function buildTransfer(
     source: unknown,
     destination: unknown,
     amount: unknown,
+    medium: unknown,
     denominations: readonly Denomination[]
   ): DigitalTransferTuple {
     const from = validatePartitionName(source);
@@ -220,11 +221,42 @@ namespace WalletDomain {
     const value = typeof amount === "number" ? amount : Number(String(amount ?? "").trim());
     if (from.account === to.account) throw new Error("Source and destination must be different partitions.");
     if (!Number.isFinite(value) || value <= 0) throw new Error("Enter a transfer amount greater than zero.");
-    const counts = Array(denominations.length).fill(0) as DenominationCountTuple;
+    if (medium !== "cash" && medium !== "digital") throw new Error("Choose cash or digital as the transfer medium.");
+    const roundedValue = Math.round(value * 100) / 100;
+    if (Math.abs(value - roundedValue) > 0.000001) throw new Error("Transfer amounts can have at most two decimal places.");
+    const emptyCounts = Array(denominations.length).fill(0) as DenominationCountTuple;
+    if (medium === "cash") {
+      if (!Number.isSafeInteger(roundedValue)) throw new Error("Physical cash transfers must use whole pesos.");
+      const positiveCounts = [...emptyCounts] as DenominationCountTuple;
+      let remaining = roundedValue;
+      for (let index = 0; index < denominations.length; index += 1) {
+        const denomination = denominations[index];
+        if (!Number.isSafeInteger(denomination) || denomination <= 0) throw new Error("Transfer denominations are invalid.");
+        const count = Math.floor(remaining / denomination);
+        positiveCounts[index] = count;
+        remaining -= count * denomination;
+      }
+      if (remaining !== 0) throw new Error("This cash amount cannot be represented by the available denominations.");
+      const negativeCounts = positiveCounts.map(count => -count) as DenominationCountTuple;
+      return [
+        { account: from.account, displayName: from.displayName, counts: negativeCounts, digital: 0, amount: -roundedValue },
+        { account: to.account, displayName: to.displayName, counts: positiveCounts, digital: 0, amount: roundedValue }
+      ];
+    }
+    const counts = [...emptyCounts] as DenominationCountTuple;
     return [
-      { account: from.account, displayName: from.displayName, counts: [...counts] as DenominationCountTuple, digital: -value, amount: -value },
-      { account: to.account, displayName: to.displayName, counts: [...counts] as DenominationCountTuple, digital: value, amount: value }
+      { account: from.account, displayName: from.displayName, counts: [...counts] as DenominationCountTuple, digital: -roundedValue, amount: -roundedValue },
+      { account: to.account, displayName: to.displayName, counts: [...counts] as DenominationCountTuple, digital: roundedValue, amount: roundedValue }
     ];
+  }
+
+  export function buildDigitalTransfer(
+    source: unknown,
+    destination: unknown,
+    amount: unknown,
+    denominations: readonly Denomination[]
+  ): DigitalTransferTuple {
+    return buildTransfer(source, destination, amount, "digital", denominations);
   }
 
   export interface ValidatedMovement extends AccountMovementLike {

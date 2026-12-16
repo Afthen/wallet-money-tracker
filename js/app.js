@@ -84,14 +84,12 @@ function transactionNet(item) {
 function isBalancedTransfer(entries) {
   if (!Array.isArray(entries) || entries.length !== 2) return false;
   const [source, destination] = entries;
-  const cashIsZero = entry => Array.isArray(entry.counts) && entry.counts.every(value => numeric(value) === 0);
   const amount = entry => DENOMINATIONS.reduce((sum, denomination, index) =>
     sum + numeric(entry.counts?.[index]) * denomination, numeric(entry.digital));
   const sourceAmount = amount(source);
   const destinationAmount = amount(destination);
   return Boolean(source.account && destination.account &&
     canonicalPartitionKey(source.account) !== canonicalPartitionKey(destination.account) &&
-    cashIsZero(source) && cashIsZero(destination) &&
     sourceAmount < 0 && destinationAmount > 0 &&
     Math.abs(sourceAmount + destinationAmount) < 0.005);
 }
@@ -136,7 +134,7 @@ const transactionController = transactionControllerFunctions.create({
     return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
   },
   validateTransactionRecord,
-  buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
+  buildTransfer: (source, destination, amount, medium) => buildTransfer(source, destination, amount, medium),
   hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
   getTransaction: id => storageFunctions.getTransaction(id),
   saveTransaction,
@@ -638,8 +636,8 @@ async function deleteTransaction(id) {
     }
   });
 }
-function buildDigitalTransfer(source, destination, amount) {
-  return domainFunctions.buildDigitalTransfer(source, destination, amount, DENOMINATIONS);
+function buildTransfer(source, destination, amount, medium) {
+  return domainFunctions.buildTransfer(source, destination, amount, medium, DENOMINATIONS);
 }
 function applyGuidedTransfer() {
   const error = $("transferError");
@@ -650,6 +648,7 @@ function applyGuidedTransfer() {
       $("transferSource").value,
       $("transferDestination").value,
       $("transferAmount").value,
+      $("transferMedium").value,
       current
     );
     if (!entries) return;
@@ -664,6 +663,10 @@ function applyGuidedTransfer() {
         type.value = "physical";
         type.dataset.newType = "physical";
       }
+      DENOMINATIONS.forEach((denomination, index) => {
+        const input = card.querySelector('[data-denom="' + denomination + '"]');
+        if (input) input.value = String(entry.counts[index] ?? 0);
+      });
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });

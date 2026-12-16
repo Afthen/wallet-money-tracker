@@ -32,10 +32,19 @@ function createHarness(options = {}) {
       if (!item || typeof item !== "object" || typeof item.id !== "string" || !Array.isArray(item.entries)) throw new Error("invalid transaction");
       return item;
     },
-    buildDigitalTransfer(source, destination, amount) {
+    buildTransfer(source, destination, amount, medium) {
       if (!String(source).trim() || !String(destination).trim() || source === destination) throw new Error("invalid transfer");
       const value = Number(amount);
       if (!Number.isFinite(value) || value <= 0) throw new Error("invalid amount");
+      if (medium === "cash") {
+        const counts = Array(9).fill(0);
+        counts[8] = value;
+        return [
+          { account: String(source), counts: counts.map(count => -count), digital: 0, amount: -value },
+          { account: String(destination), counts, digital: 0, amount: value }
+        ];
+      }
+      if (medium !== "digital") throw new Error("invalid medium");
       return [movement(String(source), -value), movement(String(destination), value)];
     },
     hasMonetaryValues: movements => movements.some(item => item.digital !== 0 || item.counts.some(value => value !== 0)),
@@ -124,19 +133,22 @@ test("undo validates the record before restoring and refreshing", async () => {
 
 test("guided transfer preserves neutrality and refuses replacement of valued movements when cancelled", () => {
   const h = createHarness({ confirm: false });
-  const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", []);
+  const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", "digital", []);
   assert.equal(transfer.length, 2);
   assert.equal(transfer[0].digital + transfer[1].digital, 0);
+  const cashTransfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20", "cash", []);
+  assert.equal(cashTransfer[0].counts[8] + cashTransfer[1].counts[8], 0);
+  assert.equal(cashTransfer[0].digital + cashTransfer[1].digital, 0);
   assert.equal(h.calls.confirmations.length, 0);
-  const cancelled = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [movement("Existing", 5)]);
+  const cancelled = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", "digital", [movement("Existing", 5)]);
   assert.equal(cancelled, null);
   assert.equal(h.calls.confirmations.length, 1);
 });
 
 test("guided transfer rejects invalid values without mutating application state", () => {
   const h = createHarness();
-  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Cash", 10, []), /invalid transfer/);
-  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Bank", 0, []), /invalid amount/);
+  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Cash", 10, "digital", []), /invalid transfer/);
+  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Bank", 0, "digital", []), /invalid amount/);
   assert.equal(h.calls.saves.length, 0);
   assert.equal(h.calls.refreshes, 0);
 });
@@ -155,7 +167,7 @@ test("failed persistence never triggers a state refresh", async () => {
     createTransactionRecord: (...args) => ({ id: args[0], date: args[1], description: args[2], entries: args[3] }),
     mergeEditedTransaction: (current, description, date, entries) => ({ ...current, description, date, entries }),
     validateTransactionRecord: item => item,
-    buildDigitalTransfer: () => [],
+    buildTransfer: () => [],
     hasMonetaryValues: movements => movements.some(item => item.digital !== 0 || item.counts.some(value => value !== 0)),
     getTransaction: async () => record("existing"),
     saveTransaction: async () => { throw new Error("storage unavailable"); },

@@ -567,7 +567,14 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
-    await beginUxTask("create-digital-transfer");
+    await page.evaluate(async () => {
+      const savings = await WalletStorage.createPartition("Savings");
+      await WalletStorage.updatePartition(savings.account, { type: "digital" });
+    });
+    await page.reload();
+    await page.locator("#totalBalance").waitFor();
+    await page.evaluate(installUxInstrumentation);
+    await beginUxTask("create-cash-transfer-across-partition-types");
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
@@ -576,6 +583,7 @@ async function main() {
     }
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
+    await page.locator("#transferMedium").selectOption("cash");
     await page.locator("#applyTransferButton").click();
     if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
       throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
@@ -585,7 +593,19 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "physical") throw new Error("A guided transfer must not force a partition to Digital type.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A cash transfer must not change the destination partition type.");
+    const transferEntries = await page.evaluate(async () => {
+      const item = (await WalletStorage.getAllTransactions()).find(transaction => transaction.description === "E2E savings transfer");
+      const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+      return item.entries.map(entry => ({
+        cash: entry.counts.reduce((sum, count, index) => sum + count * denominations[index], 0),
+        digital: entry.digital
+      }));
+    });
+    if (transferEntries.length !== 2 || transferEntries[0].cash !== -25 || transferEntries[1].cash !== 25 ||
+        transferEntries.some(entry => entry.digital !== 0)) {
+      throw new Error("Physical cash must transfer between partitions regardless of their stored types.");
+    }
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
@@ -595,7 +615,7 @@ async function main() {
       throw new Error("Ledger rows must retain their explicit edit/delete actions.");
     }
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("A balanced transfer changed the overall total.");
-    if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A digital transfer changed aggregate physical cash.");
+    if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("A cash transfer changed the aggregate cash balance.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("125.00")) throw new Error("A balanced transfer changed aggregate digital money.");
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
