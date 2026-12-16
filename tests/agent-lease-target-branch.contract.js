@@ -123,11 +123,12 @@ test("resource-only lease acquisition does not resolve a physical task branch", 
   const logical = request("feat/logical-probe");
   logical.writeSet = [];
   logical.sharedResources = ["agent-lease-takeover-probe"];
+  logical.targetBranchSha = null;
   const result = await authority.acquireLease(github, "owner", "repo", "agent-leases-test-700405", logical, {
     now: "2026-12-16T08:00:00.000Z"
   });
   assert.equal(result.acquired, true);
-  assert.equal(result.lease.targetBranchSha, logical.sourceSha);
+  assert.equal(result.lease.targetBranchSha, null);
   assert.equal(taskBranchRefCalls(), 0);
   assert.equal(refs.has("heads/agent-leases-test-700405"), true);
 });
