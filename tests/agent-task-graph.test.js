@@ -1659,6 +1659,17 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
   assert.equal(result.ok,true,result.errors.join("\n"));
   assert.equal(result.remediationsApplied,7);
 });
+test("rejects bootstrap remediation when recordedAt or exact merge SHA differs",()=>{
+  const changedTime=manifest();
+  changedTime.remediations.find(item=>item.pullRequest===491).eventMetadata.recordedAt="2026-12-16T00:55:10Z";
+  const timeResult=validateAgentEventSnapshot(fixture(),changedTime);
+  assert.ok(timeResult.errors.some(error=>error.includes("remediation metadata does not exactly match")));
+
+  const changedSha=manifest();
+  changedSha.remediations.find(item=>item.pullRequest===491).mergeCommitSha="a".repeat(64);
+  const shaResult=validateAgentEventSnapshot(fixture(),changedSha);
+  assert.ok(shaResult.errors.some(error=>error.includes("not allowlisted for this exact historical PR and merge SHA")));
+});
 test("binds every remediated PR to its exact source-native event metadata and immutable merge SHA",()=>{
   const snapshot=fixture(), value=manifest();
   const expected=new Map([
