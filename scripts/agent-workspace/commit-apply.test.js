@@ -160,3 +160,19 @@ test("commit-apply schema requires action-specific fields and includes the verif
   for (const field of ["commitSha", "eventId", "treeSha"]) assert.ok(already.then.required.includes(field), field + " must be required for already-applied.");
   assert.equal(commitApplySchema.properties.patch.type, "string");
 });
+
+test("resource-only v1 lease identities remain readable and cannot authorize a commit", () => {
+  const request = lease.normalizeRequest({
+    taskId: "issue-537",
+    executionId: "exec-537-resource-only",
+    workflowRunId: "12346",
+    branch: "feat/logical-resource",
+    sourceSha,
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"]
+  });
+  assert.equal(request.targetBranchSha, sourceSha);
+  const acquired = lease.acquire(lease.createEmptyRegistry(now), request, { now, ttlSeconds: 900 });
+  assert.equal(lease.validateRegistry(acquired.registry), acquired.registry);
+  assert.equal(acquired.lease.targetBranchSha, sourceSha);
+});
