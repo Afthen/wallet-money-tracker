@@ -61,6 +61,7 @@ jobs:
       request_id: ${{ steps.lease_request.outputs.request_id }}
       task_id: ${{ steps.lease_request.outputs.task_id }}
       commit_sha: ${{ steps.lease_request.outputs.commit_sha }}
+      branch: ${{ steps.lease_request.outputs.branch }}
       requires_chromium: ${{ steps.lease_request.outputs.requires_chromium }}
     steps:
       - name: Check out trusted control plane from the default branch
@@ -136,7 +137,83 @@ jobs:
       workflow_run_id: ${{ format('{0}', github.run_id) }}
       lease_id: ${{ needs.lease_acquire.outputs.lease_id }}
       fencing_token: ${{ fromJSON(needs.lease_acquire.outputs.fencing_token) }}
-      execute_job_name: Execute an isolated, bounded development task
+      execute_job_name: ${{ github.event_name == 'issues' && needs.lease_preflight.outputs.requires_lease == 'true' && needs.lease_preflight.outputs.branch != '' && needs.lease_preflight.outputs.branch != 'refs/heads/main' && needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases' && 'Apply verified workspace commit' || 'Execute an isolated, bounded development task' }}
+
+
+  commit_apply:
+    name: Apply verified workspace commit
+    needs: [lease_preflight, lease_acquire, execute]
+    if: >-
+      always() &&
+      github.event_name == 'issues' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      needs.lease_preflight.outputs.execute == 'true' &&
+      needs.lease_preflight.outputs.valid == 'true' &&
+      needs.lease_preflight.outputs.requires_lease == 'true' &&
+      needs.lease_acquire.result == 'success' &&
+      needs.lease_acquire.outputs.acquired == 'true' &&
+      needs.execute.result == 'success' &&
+      needs.lease_preflight.outputs.branch != '' &&
+      needs.lease_preflight.outputs.branch != 'refs/heads/main' &&
+      needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+    steps:
+      - name: Check out trusted commit controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: control-plane
+
+      - name: Check out the exact leased target branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.lease_preflight.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: true
+          token: ${{ github.token }}
+          path: workspace
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+
+      - name: Prepare isolated artifact paths
+        env:
+          ARTIFACT_DIR: ${{ runner.temp }}/commit-apply-artifact
+          ARTIFACT_ARCHIVE: ${{ runner.temp }}/commit-apply-artifact.zip
+        run: |
+          mkdir -p "$ARTIFACT_DIR"
+          : > "$ARTIFACT_ARCHIVE"
+
+      - name: Verify artifact, active lease and target ref; apply one fast-forward commit
+        working-directory: control-plane
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_STATE: ${{ github.event.issue.state }}
+          LEASE_ID: ${{ needs.lease_acquire.outputs.lease_id }}
+          FENCING_TOKEN: ${{ needs.lease_acquire.outputs.fencing_token }}
+          TARGET_BRANCH_SHA: ${{ needs.lease_acquire.outputs.target_branch_sha }}
+          WORKSPACE_DIR: ${{ github.workspace }}/workspace
+          ARTIFACT_DIR: ${{ runner.temp }}/commit-apply-artifact
+          ARTIFACT_ARCHIVE: ${{ runner.temp }}/commit-apply-artifact.zip
+        run: node scripts/agent-workspace/commit-apply-runner.js
 
   execute:
     needs: [lease_preflight, lease_acquire]
