@@ -64,6 +64,13 @@ function withoutPartitionType(entry) {
   const { partitionType, ...movement } = entry;
   return movement;
 }
+function withPartitionDisplayName(entry) {
+  const movement = withoutPartitionType(entry);
+  const partition = partitionRegistry.find(item => item.account === canonicalPartitionKey(entry.account));
+  return partition
+    ? { ...movement, account: partition.displayName, displayName: partition.displayName }
+    : movement;
+}
 async function ensurePartitionRegistry(entries) {
   const seen = new Set();
   for (const entry of entries) {
@@ -79,11 +86,11 @@ async function ensurePartitionRegistry(entries) {
 const transactionController = transactionControllerFunctions.create({
   createTransactionRecord: (id, date, description, entries, createdAt) => {
     validatePartitionMovements(entries);
-    return createTransactionRecord(id, date, description, entries.map(withoutPartitionType), createdAt);
+    return createTransactionRecord(id, date, description, entries.map(withPartitionDisplayName), createdAt);
   },
   mergeEditedTransaction: (current, description, date, entries) => {
     validatePartitionMovements(entries);
-    return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
+    return mergeEditedTransaction(current, description, date, entries.map(withPartitionDisplayName));
   },
   validateTransactionRecord,
   buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
