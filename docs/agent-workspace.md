@@ -152,3 +152,8 @@ The workspace execution remains read-only and returns a verified patch artifact.
 - The writer uses an explicit `--force-with-lease=refs/heads/<branch>:<targetBranchSha>` compare-and-swap when pushing a commit whose sole parent is the exact leased `targetBranchSha`. This is not an arbitrary force update: GitHub must still have the exact leased old SHA, so both forward movement and rollback/movement to an ancestor are rejected atomically. It must hold the lease until the writer is terminal; only then may the authority release it.
 - The task subprocess never receives the writer credential. Only the isolated trusted writer job receives `contents: write`, `actions: read`, and `issues: read`; workflow-wide permissions remain read-only. The repository owner has granted standing approval for this narrowly scoped workflow-permission family.
 - Production writing is disabled unless the repository variable `AGENT_COMMIT_APPLY_ENABLED` is exactly `true`. It must remain unset/false until #403 atomic leases, #500 stale-owner fencing, and #522/#534 typed event provenance are accepted. Enabling that variable is a separate production-release transition, not an automatic consequence of merging this code.
+
+
+### Root-commit path inspection
+
+The trusted commit-apply verifier enumerates changed paths with Git's root-aware diff-tree mode. A synthetic repository whose first commit adds a file must report that file as a changed path; omitting `--root` would silently produce an empty path list and invalidate the commit's reserved-write-set comparison.
