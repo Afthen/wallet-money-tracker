@@ -37,7 +37,7 @@ test("account rendering escapes partition names and preserves balance presentati
   assert.doesNotMatch(detail + card, /<img/);
 });
 
-test("partition activity rendering retains movement mode and escaped content", () => {
+test("partition activity rendering omits redundant mode chips and escapes content", () => {
   const item = {
     id: "activity-1",
     date: "2026-01-02",
@@ -45,9 +45,9 @@ test("partition activity rendering retains movement mode and escaped content", (
     entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 25, amount: 1025 }]
   };
   const html = view.renderPartitionActivity(item, "wallet", helpers);
-  assert.match(html, /data-movement-mode="mixed"/);
+  assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /Physical cash|Cash \+ digital/);
+  assert.match(html, /1 × ₱1000 · Digital \+₱25\.00/);
   assert.match(html, /\+₱1025\.00/);
   assert.doesNotMatch(html, /<script>/);
 });
@@ -66,7 +66,7 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   const actionable = view.renderTransaction(item, true, helpers);
   assert.match(plain, /#arrow-up-right-16/);
   assert.doesNotMatch(plain, /Movement details|data-edit|data-delete/);
-  assert.match(plain, /Sat, Jan 3, 2026/);
+  assert.match(plain, /Sat, Jan 03/);
   assert.match(plain, /\+₱950\.00/);
   assert.match(actionable, /#arrow-up-right-16/);
   assert.match(actionable, /<summary aria-label="Toggle movement details"/);
@@ -81,15 +81,12 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(actionable, /aria-label="Delete transaction"/);
 });
 
-test("transaction date formatting is stable for full and compact views", () => {
+test("transaction dates use one consistent compact title-case format", () => {
   const full = view.formatTransactionDate("2026-01-03");
   const compact = view.formatTransactionDate("2026-01-03", true);
-  assert.match(full, /Saturday/);
-  assert.match(full, /January/);
-  assert.match(full, /2026/);
-  assert.match(compact, /Sat/);
-  assert.match(compact, /Jan/);
-  assert.match(compact, /2026/);
+  assert.equal(full, "Sat, Jan 03");
+  assert.equal(compact, full);
+  assert.doesNotMatch(full, /2026|SAT|JAN/);
   assert.equal(view.formatTransactionDate("not-a-date"), "not-a-date");
 });
 
