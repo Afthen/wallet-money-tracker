@@ -477,6 +477,7 @@ async function main() {
     if (await page.locator("#dateFromDisplay").innerText() !== "THU, JAN, 01" || await page.locator("#dateToDisplay").innerText() !== "SAT, JAN, 31") throw new Error("Date range display must use weekday, month, and day while retaining ISO values internally.");
     const ledgerBreakdown = page.locator("#ledgerTransactions .transaction-breakdown summary").first();
     await ledgerBreakdown.waitFor({ state: "visible", timeout: 5000 });
+    if ((await ledgerBreakdown.innerText()).trim() !== "" || await ledgerBreakdown.getAttribute("aria-label") !== "Toggle movement details") throw new Error("Ledger details must use a compact icon-only disclosure without a visible text heading.");
     await ledgerBreakdown.click();
     await page.locator("#ledgerTransactions .transaction-breakdown-row").first().waitFor({ state: "visible", timeout: 5000 });
     await endUxTask();
