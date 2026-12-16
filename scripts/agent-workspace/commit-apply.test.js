@@ -41,7 +41,7 @@ function fixture() {
     return { path: name, size: bytes.length, sha256: crypto.createHash("sha256").update(bytes).digest("hex") };
   });
   fs.writeFileSync(path.join(directory, "SHA256SUMS.json"), JSON.stringify({ schemaVersion: 1, algorithm: "sha256", files: entries }, null, 2) + "\n");
-  const normalized = lease.normalizeRequest({ taskId: "issue-537", executionId: execution.executionId, workflowRunId: execution.runId, branch, sourceSha, writeSet: paths, sharedResources });
+  const normalized = lease.normalizeRequest({ taskId: "issue-537", executionId: execution.executionId, workflowRunId: execution.runId, branch, sourceSha, targetBranchSha: targetSha, writeSet: paths, sharedResources });
   const activeLease = { ...normalized, targetBranchSha: targetSha, fencingToken: 41, acquiredAt: "2026-12-16T09:00:00.000Z", renewedAt: "2026-12-16T09:10:00.000Z", expiresAt: "2026-12-16T10:00:00.000Z" };
   const registry = { schemaVersion: 1, revision: 41, sequence: 41, updatedAt: "2026-12-16T09:10:00.000Z", activeLeases: [activeLease], audit: [] };
   const task = { issue: 537, issueState: "open", readiness: "active", branch, writeSet: paths, sharedResources, checkpoint: { branch, base: sourceSha } };
