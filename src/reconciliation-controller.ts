@@ -34,6 +34,40 @@ namespace WalletReconciliationController {
     return error instanceof Error ? error.message : String(error);
   }
 
+  function prepareReconciliationGrid(type: AccountComposition["type"] | undefined): void {
+    const form = getElement<HTMLFormElement>("reconcileForm");
+    const cashSection = getElement<HTMLElement>("reconcileCashSection");
+    const denominations = getElement<HTMLDivElement>("reconcileDenominations");
+    const digitalSection = getElement<HTMLElement>("reconcileDigitalSection");
+    const result = getElement<HTMLDivElement>("reconcileResult");
+
+    form.style.display = "grid";
+    form.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+    form.style.columnGap = "9px";
+    form.style.rowGap = "9px";
+    [
+      form.querySelector<HTMLElement>("h2"),
+      form.querySelector<HTMLElement>(".form-note"),
+      form.querySelector<HTMLElement>("label.field-label"),
+      result,
+      form.querySelector<HTMLElement>(".dialog-actions")
+    ].forEach(element => {
+      if (element) element.style.gridColumn = "1 / -1";
+    });
+
+    // Flatten the existing cash section and denomination grid into the dialog's
+    // shared grid so the nine physical rows and Digital row are true peers.
+    cashSection.style.display = type === "digital" ? "none" : "contents";
+    denominations.style.display = "contents";
+    const cashHeading = cashSection.querySelector<HTMLElement>("h3");
+    if (cashHeading) cashHeading.hidden = true;
+    const digitalHeading = digitalSection.querySelector<HTMLElement>("h3");
+    if (digitalHeading) digitalHeading.hidden = true;
+    digitalSection.style.gridColumn = "1 / -1";
+    digitalSection.style.marginTop = "0";
+    getElement<HTMLInputElement>("reconcileDigitalCount").setAttribute("aria-label", "Digital amount counted in PHP pesos");
+  }
+
   export function refresh(dependencies: Dependencies): void {
     const account = getElement<HTMLSelectElement>("reconcileAccount").value;
     const inputs = [...getElement<HTMLDivElement>("reconcileDenominations").querySelectorAll<HTMLInputElement>("[data-count-denom]")];
@@ -47,6 +81,7 @@ namespace WalletReconciliationController {
       return;
     }
 
+    prepareReconciliationGrid(detail.type);
     try {
       const output: string[] = [];
       if (detail.type !== "digital") {
@@ -94,8 +129,9 @@ namespace WalletReconciliationController {
     }
     getElement<HTMLDivElement>("reconcileDenominations").innerHTML = controls.denominationsHTML;
     getElement<HTMLInputElement>("reconcileDigitalCount").value = "";
-    getElement<HTMLDivElement>("reconcileResult").textContent = "Enter the counted balance to compare.";
+    getElement<HTMLDivElement>("reconcileResult").textContent = "";
     const selected = dependencies.getAccountComposition()[accountSelect.value];
+    prepareReconciliationGrid(selected?.type);
     getElement<HTMLDivElement>("reconcileCashSection").hidden = selected?.type === "digital";
     getElement<HTMLDivElement>("reconcileDigitalSection").hidden = selected?.type === "physical";
 
