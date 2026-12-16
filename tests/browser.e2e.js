@@ -357,6 +357,8 @@ async function main() {
     await page.locator(".appearance-menu > summary").click();
     await page.locator("#themePreference").selectOption("dark");
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== "dark") throw new Error("Dark appearance selection was not applied.");
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await page.locator("#dashboardScreen").waitFor({ state: "visible" });
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
