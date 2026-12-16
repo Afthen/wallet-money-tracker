@@ -407,10 +407,10 @@ test("commit writer is separate, owner-gated and least-privilege; lease watcher 
   assert.match(writer, /actions: read/);
   assert.match(writer, /issues: read/);
   assert.doesNotMatch(writer, /pull-requests: write|id-token: write|deployments: write|secrets:/);
-  assert.match(writer, /github\\.actor == github\\.repository_owner/);
-  assert.match(writer, /needs\\.lease_acquire\\.outputs\\.acquired == 'true'/);
-  assert.match(writer, /needs\\.execute\\.result == 'success'/);
-  assert.match(writer, /needs: \\[lease_preflight, lease_acquire, execute\\]/);
+  assert.ok(writer.includes("github.actor == github.repository_owner"));
+  assert.ok(writer.includes("needs.lease_acquire.outputs.acquired == 'true'"));
+  assert.ok(writer.includes("needs.execute.result == 'success'"));
+  assert.ok(writer.includes("needs: [lease_preflight, lease_acquire, execute]"));
   const watchStart = workflow.indexOf("\n  lease_watch:");
   const watchEnd = workflow.indexOf("\n  commit_apply:", watchStart);
   const watch = workflow.slice(watchStart, watchEnd);
@@ -429,5 +429,5 @@ test("commit writer revalidates lease and target ref immediately before a normal
   const push = runner.indexOf('command("git", ["-C", workspace, "push", "origin"');
   assert.ok(revalidate >= 0 && refCheck > revalidate && push > refCheck);
   assert.doesNotMatch(runner.slice(push, runner.indexOf("\n", push)), /--force/);
-  assert.match(runner, /confirmedRef\\.object\\?\\.sha !== commitSha/);
+  assert.ok(runner.includes("confirmedRef.object?.sha !== commitSha"));
 });
