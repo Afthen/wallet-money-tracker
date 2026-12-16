@@ -29,7 +29,10 @@ jobs:
       actions: read
     outputs:
       request_b64: ${{ steps.request.outputs.request_b64 }}
+      ttl_seconds: ${{ steps.request.outputs.ttl_seconds }}
     steps:
+      - name: Checkout policy contract
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Require globally empty active lease set before seed mutation
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         with:
@@ -51,6 +54,7 @@ jobs:
         run: |
           node - <<'NODE'
           const fs = require("node:fs");
+          const policy = require("./config/agent-lease-takeover-probe.v1.json");
           const request = {
             taskId: "issue-" + process.env.ISSUE_NUMBER,
             executionId: "exec-" + process.env.RUN_ID + "-" + process.env.RUN_ATTEMPT,
@@ -75,7 +79,7 @@ jobs:
       operation: acquire
       request_b64: ${{ needs.prepare_seed.outputs.request_b64 }}
       workflow_run_id: ${{ format('{0}', github.run_id) }}
-      ttl_seconds: 60
+      ttl_seconds: ${{ needs.prepare_seed.outputs.ttl_seconds }}
 
   verify_seed:
     name: Verify the seed lease remains active after acquisition
@@ -153,13 +157,16 @@ jobs:
       actions: read
     outputs:
       request_b64: ${{ steps.request.outputs.request_b64 }}
+      ttl_seconds: ${{ steps.request.outputs.ttl_seconds }}
       seed_run_id: ${{ steps.request.outputs.seed_run_id }}
       seed_lease_id: ${{ steps.request.outputs.seed_lease_id }}
       seed_fencing_token: ${{ steps.request.outputs.seed_fencing_token }}
       seed_expires_at: ${{ steps.request.outputs.seed_expires_at }}
     steps:
+      - name: Checkout policy contract
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Wait beyond the fixed seed TTL
-        run: sleep 75
+        run: sleep $(node -p 'require("./config/agent-lease-takeover-probe.v1.json").seedExpiryWaitSeconds')
       - name: Validate seed evidence and build fixed takeover request
         id: request
         env:
@@ -171,8 +178,9 @@ jobs:
         run: |
           node - <<'NODE'
           const fs = require("node:fs");
+          const policy = require("./config/agent-lease-takeover-probe.v1.json");
           const body = process.env.ISSUE_BODY || "";
-          const marker = "<!-- agent-lease-takeover-seed:v1 -->";
+          const marker = policy.trigger.markers.seedEvidence;
           const start = body.indexOf(marker);
           if (start < 0) throw new Error("Missing exact seed evidence marker");
           const match = body.slice(start + marker.length).match(/```json\s*([\s\S]*?)\s*```/);
@@ -189,11 +197,12 @@ jobs:
             branch: "lease-takeover-probe",
             sourceSha: process.env.SOURCE_SHA,
             writeSet: [],
-            sharedResources: ["agent-leases-takeover-probe"]
+            sharedResources: [policy.resource]
           };
           const encoded = Buffer.from(JSON.stringify(request), "utf8").toString("base64");
           fs.appendFileSync(process.env.GITHUB_OUTPUT, [
             "request_b64=" + encoded,
+            "ttl_seconds=" + policy.takeoverTtlSeconds,
             "seed_run_id=" + seed.workflowRunId,
             "seed_lease_id=" + seed.leaseId,
             "seed_fencing_token=" + seed.fencingToken,
@@ -278,7 +287,7 @@ jobs:
       operation: acquire
       request_b64: ${{ needs.prepare_takeover.outputs.request_b64 }}
       workflow_run_id: ${{ format('{0}', github.run_id) }}
-      ttl_seconds: 1800
+      ttl_seconds: ${{ needs.prepare_takeover.outputs.ttl_seconds }}
 
   verify_takeover:
     name: Verify terminal old owner, takeover audit, and higher fencing token
