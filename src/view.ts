@@ -100,7 +100,7 @@ namespace WalletView {
     const entries = item.entries.filter(entry => entry.account === accountKey);
     const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
     const counts = helpers.denominations.map((denomination, index) => entries.reduce((sum, entry) => sum + helpers.numeric(entry.counts?.[index]), 0));
-    const cashParts = counts.map((count, index) => count ? (count < 0 ? "-" : "") + (Math.abs(count) === 1 ? "" : String(Math.abs(count))) + "(" + helpers.denominations[index] + ")" : "").filter(Boolean);
+    const cashParts = counts.map((count, index) => count ? (count < 0 ? "-" : "") + (helpers.denominations[index] === 1 ? String(Math.abs(count)) : (Math.abs(count) === 1 ? "" : String(Math.abs(count))) + "(" + helpers.denominations[index] + ")") : "").filter(Boolean);
     const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
     const algebraic = cashParts.join(" ") + (digital ? (cashParts.length ? " " : "") + (digital < 0 ? "-" : "+") + Math.abs(digital) : "");
     return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (algebraic ? ' · ' + helpers.escapeHTML(algebraic) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';

@@ -42,12 +42,12 @@ test("partition activity rendering omits redundant mode chips and escapes conten
     id: "activity-1",
     date: "2026-01-02",
     description: "<script>alert(1)</script>",
-    entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 25, amount: 1025 }]
+    entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 2], digital: 25, amount: 1027 }]
   };
   const html = view.renderPartitionActivity(item, "wallet", helpers);
   assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash|Digital/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /\(1000\) \+25/);
+  assert.match(html, /\(1000\) 2 \+25/);
   assert.match(html, /\+₱1025\.00/);
   assert.doesNotMatch(html, /<script>/);
 });
