@@ -460,7 +460,7 @@ function renderMovementTabs(containerId) {
     card.hidden = index !== selected;
     card.setAttribute("aria-label", name + " composition");
   });
-  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
+  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add movement">＋</button>' + cards.map((card, index) => {
     const name = card.querySelector(".account-input").selectedOptions[0]?.textContent || "Partition " + (index + 1);
     const amount = card.querySelector(".movement-value").textContent;
     return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
