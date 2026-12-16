@@ -338,6 +338,21 @@ async function main() {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    if (await page.locator("#dateInput").getAttribute("type") !== "date" ||
+        await page.locator(".date-input-wrap .date-icon").count() !== 1) {
+      throw new Error("Transaction date must retain a native date input with its compact calendar affordance.");
+    }
+    await page.locator(".appearance-menu > summary").click();
+    const themePreference = page.locator("#themePreference");
+    if (await themePreference.inputValue() !== "dark") throw new Error("Ink-black dark appearance must be the default.");
+    await themePreference.selectOption("light");
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== "light") throw new Error("Light appearance selection was not applied.");
+    await page.reload();
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== "light") throw new Error("Appearance preference did not persist across reload.");
+    await page.locator(".appearance-menu > summary").click();
+    await page.locator("#themePreference").selectOption("dark");
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== "dark") throw new Error("Dark appearance selection was not applied.");
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
@@ -450,6 +465,9 @@ async function main() {
     const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
+    if (await page.locator("#recentTransactions .transaction-breakdown").count() !== 0) throw new Error("Home recent activity must stay compact without Movement details.");
+    await page.locator(".bottom-nav [data-screen=\"ledgerScreen\"]").click();
+    if (await page.locator("#ledgerTransactions .transaction-breakdown").count() === 0) throw new Error("Ledger must retain the full movement breakdown.");
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
@@ -683,7 +701,7 @@ async function main() {
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
     await transaction.locator(".transaction-breakdown summary").click();
-    if (await transaction.locator('[data-movement-mode="digital"]').count() !== 2) throw new Error("Grouped transfer movements should each receive a digital composition label.");
+    if (await transaction.locator('[data-movement-mode="cash"]').count() !== 2) throw new Error("Grouped cash-transfer movements should each receive a physical-cash composition label.");
     page.once("dialog", dialog => dialog.accept());
     await transaction.locator('[data-delete]').click();
     await page.getByText("Transaction deleted").waitFor();
