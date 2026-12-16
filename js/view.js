@@ -150,7 +150,7 @@ var WalletView;
             balance: helpers.formatMoney(account.total),
             cashBalance: helpers.formatMoney(account.cash),
             digitalBalance: helpers.formatMoney(account.digital),
-            denominationsHTML: denominationHTML || '<p class="composition-empty">No physical cash recorded.</p>',
+            denominationsHTML: denominationHTML || "",
             activityHTML: activity.length
                 ? activity.slice(0, 20).map(item => helpers.renderPartitionActivity(item, selectedPartition)).join('')
                 : '<div class="empty-state">No transactions for this partition yet.</div>',

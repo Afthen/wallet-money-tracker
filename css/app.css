@@ -383,3 +383,5 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .denom-stepper input::-webkit-inner-spin-button,.denom-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .denom-stepper input{-moz-appearance:textfield;appearance:textfield}
 .ledger-list .transaction-item{border-color:var(--line)!important}
+
+#ledgerScreen .filter-chip.selected,#ledgerScreen .period-chip[aria-pressed="true"],#ledgerScreen .month-step,#ledgerScreen .search-box,#ledgerScreen .transaction-item{border-color:var(--line)!important;box-shadow:none!important}

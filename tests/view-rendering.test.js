@@ -321,7 +321,7 @@ test("partition detail uses the no-cash message and hides see-all for empty acti
     formatMoney,
     renderPartitionActivity: () => ""
   });
-  assert.equal(model.denominationsHTML, '<p class="composition-empty">No physical cash recorded.</p>');
+  assert.equal(model.denominationsHTML, "");
   assert.equal(model.activityHTML, '<div class="empty-state">No transactions for this partition yet.</div>');
   assert.equal(model.seeAllHidden, true);
 });
