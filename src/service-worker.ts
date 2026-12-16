@@ -15,7 +15,6 @@ const APP_FILES = [
   "./js/transaction-controller.js",
   "./js/app.js",
   "./icons/icon.svg",
-  "./icons/octicons.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];
