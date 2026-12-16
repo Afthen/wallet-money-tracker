@@ -880,8 +880,11 @@ async function main() {
     await offlinePage.locator("#newPartitionName").fill("Offline test wallet");
     await offlinePage.locator("#newPartitionType").selectOption("digital");
     await offlinePage.locator("#createPartitionButton").click();
+    await offlinePage.locator("#newPartitionName").fill("Everyday wallet");
+    await offlinePage.locator("#newPartitionType").selectOption("mixed");
+    await offlinePage.locator("#createPartitionButton").click();
     await offlinePage.locator("#newPartitionName").fill("Savings");
-    await offlinePage.locator("#newPartitionType").selectOption("physical");
+    await offlinePage.locator("#newPartitionType").selectOption("digital");
     await offlinePage.locator("#createPartitionButton").click();
     await offlinePage.locator("#closePartitionManager").click();
     await offlineMovement.locator(".account-input").selectOption({ label: "Offline test wallet" });
@@ -906,7 +909,7 @@ async function main() {
       throw new Error("New transactions must start with no partition selected.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await cashOnlyMovement.locator(".account-input").selectOption({ label: "Offline test wallet" });
+    await cashOnlyMovement.locator(".account-input").selectOption({ label: "Everyday wallet" });
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
