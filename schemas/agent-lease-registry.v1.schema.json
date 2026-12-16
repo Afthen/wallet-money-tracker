@@ -91,7 +91,7 @@
           "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
         },
         "targetBranchSha": {
-          "type": ["string", "null"],
+          "type": "string",
           "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
         },
         "writeSet": {
@@ -149,26 +149,7 @@
           }
         }
       ],
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "writeSet": { "minItems": 1 }
-            },
-            "required": ["writeSet"]
-          },
-          "then": {
-            "properties": {
-              "targetBranchSha": { "type": "string", "pattern": "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$" }
-            }
-          },
-          "else": {
-            "properties": {
-              "targetBranchSha": { "const": null }
-            }
-          }
-        }
-      ]
+
     },
     "auditEvent": {
       "type": "object",
