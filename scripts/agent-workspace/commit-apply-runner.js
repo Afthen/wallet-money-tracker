@@ -167,7 +167,7 @@ async function main(env = process.env, deps = {}) {
     runId, branch, writeSet, now
   });
   if (active.targetBranchSha !== targetBranchSha) throw new Error("lease targetBranchSha differs from the acquired target SHA.");
-  const targetRef = api("git/ref/heads%2F" + encodeURIComponent(branchName));
+  const targetRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   const currentSha = targetRef.object?.sha;
   if (currentSha !== targetBranchSha) throw new Error("target branch moved before commit application.");
   const localHead = command("git", ["-C", workspace, "rev-parse", "HEAD"]);
