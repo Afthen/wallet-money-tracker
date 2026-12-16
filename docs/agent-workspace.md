@@ -160,3 +160,6 @@ The trusted commit-apply verifier enumerates changed paths with Git's root-aware
 
 
 Nested task branch refs are resolved as slash-delimited GitHub ref path segments for both the pre-commit and post-push verification reads. Both reads must address the same full ref before and after the exact-old-SHA push.
+
+
+Resource-only lease identities remain readable for logical coordination, but carry `targetBranchSha: null`. The commit-apply planner requires a non-empty code write set and refuses these leases before inspecting or modifying a Git ref.
