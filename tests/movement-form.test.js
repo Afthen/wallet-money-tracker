@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const domain = require("../js/domain.js");
 require("../js/movement-form.js");
+require("../js/view.js");
 
 const form = globalThis.WalletMovementForm;
 const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
@@ -146,4 +147,23 @@ test("movement row creation wires denomination steppers and protects the final r
   assert.equal(rows.children.length, 1);
   assert.equal(totalRefreshes, 5);
   assert.equal(rows.children[0], second);
+});
+
+test("movement partition selector starts empty and only offers registered partitions", () => {
+  const html = globalThis.WalletView.renderMovementTemplate("", {
+    denominations,
+    escapeHTML: value => String(value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]),
+    partitions: [
+      { account: "cash-wallet", displayName: "Cash Wallet" },
+      { account: "bank", displayName: "Bank" }
+    ]
+  });
+  assert.match(html, /<select class="account-input"/);
+  assert.match(html, /<option value="">Choose a partition<\/option>/);
+  assert.match(html, /value="cash-wallet">Cash Wallet<\/option>/);
+  assert.match(html, /value="bank">Bank<\/option>/);
+  assert.doesNotMatch(html, /<input class="account-input"/);
+  assert.doesNotMatch(html, /partition-type-input/);
 });
