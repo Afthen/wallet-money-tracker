@@ -183,21 +183,20 @@ async function verifiedRun(github, owner, repo, workflowRunId) {
 
 async function acquireLease(github, owner, repo, refName, request, options = {}) {
   const sourceRequest = lease.normalizeRequest(request);
-  const targetRef = sourceRequest.branch.slice("refs/heads/".length);
-  const liveTarget = await github.rest.git.getRef({ owner, repo, ref: "heads/" + targetRef });
-  const targetBranchSha = liveTarget && liveTarget.data && liveTarget.data.object && liveTarget.data.object.sha;
-  if (typeof targetBranchSha !== "string" || !lease.normalizeRequest({
-    ...sourceRequest,
-    targetBranchSha,
-    requestDigest: undefined
-  }).targetBranchSha) {
-    throw new Error("target branch ref did not resolve to an exact commit SHA; lease acquisition is denied.");
+  let normalizedRequest = sourceRequest;
+  if (sourceRequest.writeSet.length > 0) {
+    const targetRef = sourceRequest.branch.slice("refs/heads/".length);
+    const liveTarget = await github.rest.git.getRef({ owner, repo, ref: "heads/" + targetRef });
+    const targetBranchSha = liveTarget && liveTarget.data && liveTarget.data.object && liveTarget.data.object.sha;
+    if (typeof targetBranchSha !== "string") {
+      throw new Error("target branch ref did not resolve to an exact commit SHA; lease acquisition is denied.");
+    }
+    normalizedRequest = lease.normalizeRequest({
+      ...sourceRequest,
+      targetBranchSha,
+      requestDigest: undefined
+    });
   }
-  const normalizedRequest = lease.normalizeRequest({
-    ...sourceRequest,
-    targetBranchSha,
-    requestDigest: undefined
-  });
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_TTL_SECONDS;
   return mutateRegistry(github, owner, repo, refName, async (registry, now) => {
     try {
