@@ -1712,7 +1712,7 @@ test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
   assert.ok(result.errors.some(error=>error.includes("code-enforced historical cutoff")));
 });
 test("rejects a changed event identity for every remediated PR",()=>{
-  for (const number of [454,457,460,461,477]) {
+  for (const number of [454,457,460,461,477,491]) {
     const value=manifest();
     value.remediations.find(item=>item.pullRequest===number).eventMetadata.eventId="evt-forged";
     const result=validateAgentEventSnapshot(fixture(),value);
@@ -1724,6 +1724,20 @@ test("rejects an unallowlisted PR even when its metadata matches a real event",(
   value.remediations.push({...value.remediations[1],pullRequest:456,mergeCommitSha:"8".repeat(64)});
   const result=validateAgentEventSnapshot(fixture(),value);
   assert.ok(result.errors.some(error=>error.includes("not allowlisted for this exact historical PR and merge SHA")));
+});
+test("rejects every changed PR #491 event identity field",()=>{
+  for (const [field,value] of [
+    ["taskId","issue-491-forged"],
+    ["executionId","exec-491-forged"],
+    ["eventId","evt-pr-491-forged"],
+    ["occurredAt","2026-12-16T00:48:52Z"],
+    ["recordedAt","2026-12-16T00:55:10Z"]
+  ]) {
+    const candidate=manifest();
+    candidate.remediations.find(item=>item.pullRequest===491).eventMetadata[field]=value;
+    const result=validateAgentEventSnapshot(fixture(),candidate);
+    assert.ok(result.errors.some(error=>error.includes("PR #491 merge commit") && error.includes("remediation metadata does not exactly match")),field+": "+result.errors.join("\\n"));
+  }
 });
 test("rejects a remediation whose merge SHA is not allowlisted",()=>{
   const value=manifest(); value.remediations[0].mergeCommitSha="f".repeat(64);
