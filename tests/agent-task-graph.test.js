@@ -1731,6 +1731,7 @@ test("rejects every changed PR #491 event identity field",()=>{
     ["executionId","exec-491-forged"],
     ["eventId","evt-pr-491-forged"],
     ["occurredAt","2026-12-16T00:48:52Z"],
+    ["runId","123456"],
     ["recordedAt","2026-12-16T00:55:10Z"]
   ]) {
     const candidate=manifest();
