@@ -7,6 +7,8 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
+const { setTimeout: delay } = require("node:timers/promises");
+const leaseRequest = require("../../scripts/agent-workspace/lease-request");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand
@@ -75,7 +77,8 @@ test("subprocess environment excludes GitHub and Actions credentials", () => {
   const previous = {PATH:process.env.PATH,HOME:process.env.HOME,GITHUB_TOKEN:process.env.GITHUB_TOKEN,ACTIONS_RUNTIME_TOKEN:process.env.ACTIONS_RUNTIME_TOKEN};
   process.env.GITHUB_TOKEN = "must-not-pass";
   process.env.ACTIONS_RUNTIME_TOKEN = "must-not-pass";
-  const env = taskEnvironment();
+  const env = taskEnvironment("repository-checks");
+  assert.equal(env.AGENT_WORKSPACE_TASK_ID, "repository-checks");
   assert.equal(env.CI, "true");
   assert.equal(env.AGENT_WORKSPACE_TASK, "true");
   assert.equal(env.npm_config_cache, path.join(process.env.HOME || "/home/runner", ".npm"));
@@ -636,4 +639,40 @@ test("browser inspector validates scenario names and redacts URLs without regex 
     "failed https://example.test/a"
   );
   assert.equal(safeMessage("bad URL https://[broken"), "bad URL [invalid-url]");
+});
+
+
+test("task environment exposes only a valid registered workspace task identity", () => {
+  assert.equal(taskEnvironment("lease-renewal-probe").AGENT_WORKSPACE_TASK_ID, "lease-renewal-probe");
+  assert.throws(() => taskEnvironment("../untrusted"), /valid registered task identifier/);
+});
+
+test("live Level 1 lease renewal probe stays active across the production renewal interval", {
+  skip: process.env.AGENT_WORKSPACE_TASK_ID !== "lease-renewal-probe"
+}, async () => {
+  const started = Date.now();
+  let samples = 0;
+  while (Date.now() - started < 660_000) {
+    const reservation = leaseRequest.leaseReservation(
+      {
+        taskId: "lease-renewal-probe",
+        commitSha: "c".repeat(64),
+        execution: { executionId: "exec-lease-renewal-probe-1" },
+        files: []
+      },
+      {
+        checkpoint: { branch: "main" },
+        writeSet: [],
+        sharedResources: ["agent-leases-renewal-probe"]
+      },
+      999,
+      { GITHUB_EVENT_NAME: "issues", GITHUB_RUN_ID: process.env.GITHUB_RUN_ID || "12345" }
+    );
+    assert.equal(reservation.requiresLease, true);
+    assert.deepEqual(reservation.request.sharedResources, ["agent-leases-renewal-probe"]);
+    samples += 1;
+    const remaining = 660_000 - (Date.now() - started);
+    if (remaining > 0) await delay(Math.min(60_000, remaining));
+  }
+  assert.ok(samples >= 11, "probe must perform repeated reservation checks for at least 11 minutes");
 });
