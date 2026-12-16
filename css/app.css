@@ -298,6 +298,7 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .date-display{pointer-events:none;white-space:nowrap}
 .date-display-wrap input{position:absolute;inset:0;width:100%;height:100%;min-height:44px;margin:0!important;padding:0!important;opacity:0;cursor:pointer}
 .date-display-wrap:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+/* stylelint-disable property-no-unknown -- corner-shape is a progressive iOS squircle enhancement. */
 @supports (corner-shape:squircle){
   .hero-card,.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary,.entry-form,.date-display-wrap,.appearance-menu>summary,.denom-stepper button::before,.remove-movement,.transaction-actions .icon-action,.secondary-button{corner-shape:squircle}
 }
@@ -312,3 +313,4 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 @supports (corner-shape:squircle){
   .filter-chip,.period-chip,.month-step,.movement-tab,.movement-tab-add,.partition-type-input,.movement-top input,.movement-mode-label select,.account-field input,.digital-field input,.denom-field input,.history-month-control input,.reconcile-dialog .field-label select,.reconcile-denominations input,.partition-manager-type select,.theme-control select{corner-shape:squircle}
 }
+/* stylelint-enable property-no-unknown */
