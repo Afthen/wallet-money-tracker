@@ -82,6 +82,16 @@ namespace WalletView {
     return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-name">' + helpers.escapeHTML(account.displayName || name) + '</span><span class="account-balance">' + helpers.formatMoney(account.total) + '</span><span class="account-meta">View partition</span></button>';
   }
 
+  export function formatTransactionDate(value: string, compact = false): string {
+    if (!value) return "Date unavailable";
+    const dateKey = String(value).slice(0, 10);
+    const date = new Date(dateKey + "T12:00:00");
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleDateString(undefined, compact
+      ? { weekday: "short", year: "numeric", month: "short", day: "numeric" }
+      : { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  }
+
   export function renderPartitionActivity(
     item: ViewTransaction,
     accountKey: string,
@@ -97,7 +107,7 @@ namespace WalletView {
     const hasDigital = entries.some(entry => helpers.numeric(entry.digital) !== 0);
     const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
     const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
-    return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
+    return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
   }
 
 
@@ -105,8 +115,8 @@ namespace WalletView {
     account: string,
     helpers: Pick<ViewHelpers, "denominations" | "escapeHTML">
   ): string {
-    const denominationFields = [...helpers.denominations].reverse().map(value => '<label class="denom-field"><span>₱' + value + '</span><span class="denom-stepper"><button type="button" data-denom-step="-1" aria-label="Decrease ₱' + value + ' cash count">−</button><input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0" aria-label="₱' + value + ' cash count"><button type="button" data-denom-step="1" aria-label="Increase ₱' + value + ' cash count">+</button></span></label>').join("");
-    return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
+    const denominationFields = [...helpers.denominations].reverse().map(value => '<label class="denom-field"><span>₱' + value + '</span><span class="denom-stepper"><button type="button" data-denom-step="-1" aria-label="Decrease ₱' + value + ' cash count"><svg class="octicon" aria-hidden="true"><use href="#dash-16"></use></svg></button><input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0" aria-label="₱' + value + ' cash count"><button type="button" data-denom-step="1" aria-label="Increase ₱' + value + ' cash count"><svg class="octicon" aria-hidden="true"><use href="#plus-16"></use></svg></button></span></label>').join("");
+    return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement"><svg class="octicon" aria-hidden="true"><use href="#x-16"></use></svg></button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount"><span class="movement-value">₱0.00</span></div></section>';
   }
 
   export function renderTransaction(
@@ -116,7 +126,11 @@ namespace WalletView {
   ): string {
     const net = helpers.transactionNet(item);
     const detail = item.entries.map(entry => (entry.displayName || entry.account) + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
-    const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
+    const symbol = net > 0
+      ? '<svg class="octicon" aria-hidden="true"><use href="#arrow-up-right-16"></use></svg>'
+      : net < 0
+        ? '<svg class="octicon" aria-hidden="true"><use href="#arrow-down-left-16"></use></svg>'
+        : '<svg class="octicon" aria-hidden="true"><use href="#arrow-switch-16"></use></svg>';
     const movementDetails = item.entries.map(entry => {
       const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
       const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
@@ -124,7 +138,12 @@ namespace WalletView {
       const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
       return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
     }).join("");
-    return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(item.date) + ' · ' + helpers.escapeHTML(detail) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div><details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' + (actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '') + '</article>';
+    const metadata = actions
+      ? formatTransactionDate(item.date) + ' · ' + helpers.escapeHTML(detail)
+      : formatTransactionDate(item.date, true);
+    const breakdown = actions ? '<details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' : '';
+    const controls = actions ? '<div class="transaction-actions"><button type="button" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction">Edit</button><button type="button" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction">Delete</button></div>' : '';
+    return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(metadata) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div>' + breakdown + controls + '</article>';
   }
 
   export function renderAccountFilters(
