@@ -466,10 +466,10 @@ async function main() {
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     if (await page.locator("#recentTransactions .transaction-breakdown").count() !== 0) throw new Error("Home recent activity must stay compact without Movement details.");
+    await page.locator(".bottom-nav [data-screen=\"ledgerScreen\"]").click();
     // The app defaults History to the current month; this fixture is deliberately dated January 2026.
     await page.locator("#dateFromFilter").fill("2026-01-01");
     await page.locator("#dateToFilter").fill("2026-01-31");
-    await page.locator(".bottom-nav [data-screen=\"ledgerScreen\"]").click();
     await page.locator("#ledgerTransactions .transaction-breakdown").first().waitFor({ state: "attached", timeout: 5000 });
     if (await page.locator("#ledgerTransactions .transaction-breakdown").count() === 0) throw new Error("Ledger must retain the full movement breakdown.");
     await endUxTask();
