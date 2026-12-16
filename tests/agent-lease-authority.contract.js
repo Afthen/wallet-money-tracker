@@ -342,3 +342,31 @@ test("test registry cleanup refuses active leases and deletes an empty test ref"
   assert.equal((await authority.readRegistry(github, "owner", "repo", "agent-leases-test-1008")), null);
 });
 
+
+
+test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all writes", () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, "../.github/workflows/agent-lease-takeover-probe.yml"),
+    "utf8"
+  );
+  assert.match(workflow, /types: \[opened\]/);
+  assert.match(workflow, /github\.actor == github\.repository_owner/);
+  assert.match(workflow, /github\.event\.issue\.user\.login == github\.repository_owner/);
+  assert.match(workflow, /agent-leases-takeover-probe/);
+  assert.match(workflow, /ttl_seconds: 60/);
+  assert.match(workflow, /ttl_seconds: 1800/);
+  assert.match(workflow, /operation: acquire/);
+  assert.match(workflow, /operation: release/);
+  assert.match(workflow, /sleep 75/);
+  assert.match(workflow, /verified_expired_lease_takeover/);
+  assert.match(workflow, /event\.operation === "takeover"/);
+  assert.match(workflow, /event\.operation === "acquire"/);
+  assert.match(workflow, /event\.operation === "release"/);
+  assert.match(workflow, /contents: read/);
+  assert.match(workflow, /contents: write/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /inputs\.resource/);
+  assert.doesNotMatch(workflow, /inputs\.ttl_seconds/);
+  const seedSection = workflow.split("  acquire_seed:")[1].split("  prepare_takeover:")[0];
+  assert.doesNotMatch(seedSection, /operation: release|operation: watch/);
+});
