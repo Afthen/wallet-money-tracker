@@ -8,6 +8,31 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
+function markdownTableRows(markdown, expectedHeader) {
+  const lines = markdown.split("\n");
+  let headerIndex = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.startsWith("|") || !line.endsWith("|")) continue;
+    const cells = line.slice(1, -1).split("|").map(cell => cell.trim());
+    if (cells.length === expectedHeader.length &&
+        cells.every((cell, cellIndex) => cell === expectedHeader[cellIndex])) {
+      headerIndex = index;
+      break;
+    }
+  }
+  assert.notEqual(headerIndex, -1, "responsibility status table header must exist");
+  const rows = [];
+  for (let index = headerIndex + 2; index < lines.length && lines[index].startsWith("|"); index += 1) {
+    const line = lines[index];
+    assert.ok(line.endsWith("|"), "table row must have a closing delimiter");
+    const cells = line.slice(1, -1).split("|").map(cell => cell.trim());
+    assert.equal(cells.length, expectedHeader.length, "table row must match the header column count");
+    rows.push(cells);
+  }
+  return rows;
+}
+
 test("Level 1 responsibility matrix covers judgment, enforcement, human gates and current gaps", () => {
   const matrix = read("docs/agentic-responsibility-matrix.md");
   for (const term of [
@@ -19,12 +44,28 @@ test("Level 1 responsibility matrix covers judgment, enforcement, human gates an
     "#416", "#379", "#403", "#417", "#419", "#426"
   ]) assert.ok(matrix.includes(term), "responsibility matrix must cover " + term);
 
-  assert.match(matrix, /#416[\s\S]*?Implemented and merged/);
-  assert.match(matrix, /#379[\s\S]*?Implemented in/);
-  assert.match(matrix, /#403[\s\S]*?Not implemented/);
-  assert.match(matrix, /#417[\s\S]*?must extend/);
-  assert.doesNotMatch(matrix, /#416[^\n]*\|[^\n]*Owner/);
-  assert.doesNotMatch(matrix, /#379[^\n]*\|[^\n]*Owner/);
+  const rows = markdownTableRows(matrix, ["Area", "Current verified status", "Remaining work"]);
+  const byArea = new Map(rows.map(([area, status, remaining]) => [area, { status, remaining }]));
+  const eventAudit = byArea.get("M-11 issue/PR body, commit and workflow evidence");
+  assert.ok(eventAudit, "M-11 status row must exist");
+  assert.ok(eventAudit.status.includes("#379") && eventAudit.status.includes("#417"));
+  assert.ok(eventAudit.status.includes("Implemented"));
+  assert.ok(!eventAudit.remaining.includes("must extend"));
+
+  const leases = byArea.get("Atomic write-set/shared-resource leases");
+  assert.ok(leases, "lease status row must exist");
+  assert.ok(leases.status.includes("#403") && leases.status.includes("PR #476"));
+  assert.ok(leases.status.includes("CAS"));
+  assert.ok(leases.status.includes("49669343688"));
+  assert.ok(leases.remaining.includes("600-second renewal interval"));
+  assert.ok(leases.status.includes("49670479750"));
+  assert.ok(leases.status.includes("1→2"));
+  assert.ok(leases.remaining.includes("No renewal"));
+  assert.ok(leases.remaining.includes("verified takeover"));
+  assert.ok(leases.remaining.includes("execution-path enforcement"));
+
+  assert.ok(!matrix.includes("#417 is the remaining comments/reviews extension"));
+  assert.ok(!matrix.includes("#403 remains blocked. Prove an atomic backend"));
 });
 
 test("dispatch serialization and authorization are enforced by the workflow", () => {
