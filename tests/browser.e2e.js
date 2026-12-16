@@ -554,6 +554,9 @@ async function main() {
     await opening.locator("[data-edit]").click();
     await page.locator("#editDialog[open]").waitFor();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
+    if (await editedMovement.locator(".account-input").inputValue() !== "everyday wallet") {
+      throw new Error("Editing a transaction must retain its existing partition selection.");
+    }
     if (await editedMovement.locator(".movement-mode").count()) throw new Error("Edit flow must use the same unified composition editor.");
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
         !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
