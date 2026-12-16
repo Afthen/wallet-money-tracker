@@ -29,6 +29,21 @@ function pathsOverlap(left, right) {
   const a = trim(left), b = trim(right);
   return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 }
+function explicitlyStacked(childId, child, parentId, parent, context) {
+  if (!Array.isArray(child.metadata.dependencies) || !child.metadata.dependencies.includes(parentId)) return false;
+  const childIntegration = child.metadata.integration;
+  const parentIntegration = parent.metadata.integration;
+  if (!childIntegration || !parentIntegration || childIntegration.stackedOn !== parentIntegration.pullRequest) return false;
+  const pulls = new Map((context?.pullRequests || []).filter(pr => pr && Number.isInteger(pr.number)).map(pr => [pr.number, pr]));
+  const childPr = pulls.get(childIntegration.pullRequest);
+  const parentPr = pulls.get(parentIntegration.pullRequest);
+  if (!childPr || !parentPr || childPr.state !== "open" || parentPr.state !== "open") return false;
+  return childPr.headRef === child.metadata.checkpoint?.branch &&
+    parentPr.headRef === parent.metadata.checkpoint?.branch &&
+    childPr.baseRef === parentPr.headRef &&
+    childPr.baseSha === parentPr.headSha &&
+    childIntegration.baseSha === parentPr.headSha;
+}
 function validateIntegrationQueue(nodes, context) {
   const errors = [], candidates = [], held = [];
   const policy = context && context.policy;
@@ -82,17 +97,36 @@ function validateIntegrationQueue(nodes, context) {
     seenPullRequests.add(integration.pullRequest);
     const pr = pullRequests.get(integration.pullRequest);
     const staleReasons = [];
+    const stackedOn = integration.stackedOn === undefined ? null : integration.stackedOn;
+    if (stackedOn !== null && (!Number.isInteger(stackedOn) || stackedOn < 1)) errors.push(prefix + "stackedOn must be a positive parent pull-request number");
     if (!pr) staleReasons.push("pull request record is missing");
     else {
-      if (pr.baseRef !== policy.targetBranch) staleReasons.push("pull request targets " + String(pr.baseRef) + " instead of " + policy.targetBranch);
       if (pr.baseSha !== integration.baseSha) staleReasons.push("pull request base SHA changed");
       if (pr.headSha !== integration.headSha) staleReasons.push("pull request head SHA changed");
       if (pr.headRef !== node.metadata.checkpoint.branch) staleReasons.push("pull request branch does not match the task checkpoint");
       if (pr.state !== "open" && integration.status !== "merged") staleReasons.push("pull request is not open");
       if (integration.status !== "merged" && pr.draft === true) staleReasons.push("pull request is draft");
       if (integration.status !== "merged" && pr.mergeable !== true) staleReasons.push("pull request is not confirmed mergeable");
+      if (stackedOn === null && pr.baseRef !== policy.targetBranch) staleReasons.push("pull request targets " + String(pr.baseRef) + " instead of " + policy.targetBranch);
+      if (stackedOn !== null) {
+        const parentEntry = [...nodes.entries()].find(([, candidate]) => candidate.metadata.integration?.pullRequest === stackedOn);
+        const parentPr = pullRequests.get(stackedOn);
+        if (!parentEntry || !parentPr) staleReasons.push("stack parent PR #" + stackedOn + " is missing its tracked task/integration record");
+        else {
+          const [parentIssueNumber, parentNode] = parentEntry;
+          if (!Array.isArray(node.metadata.dependencies) || !node.metadata.dependencies.includes(parentIssueNumber)) {
+            staleReasons.push("stack parent issue #" + parentIssueNumber + " is not an explicit task dependency");
+          }
+          if (parentPr.headRef !== parentNode.metadata.checkpoint?.branch ||
+              pr.baseRef !== parentPr.headRef ||
+              pr.baseSha !== parentPr.headSha ||
+              integration.baseSha !== parentPr.headSha) {
+            staleReasons.push("stacked PR base ref/SHA does not exactly match its declared parent PR head");
+          }
+        }
+      }
     }
-    if (typeof targetSha === "string" && integration.baseSha !== targetSha) staleReasons.push("target branch SHA changed");
+    if (stackedOn === null && typeof targetSha === "string" && integration.baseSha !== targetSha) staleReasons.push("target branch SHA changed");
     if (pr && pr.state === "open") {
       if (pr.changedPathsComplete !== true || !Array.isArray(pr.changedPaths)) {
         errors.push(prefix + "requires a complete pull-request changed-file list");
@@ -189,7 +223,11 @@ function validateTaskGraph(issues, integrationContext = null) {
   for (let i = 0; i < reserving.length; i++) for (let j = i + 1; j < reserving.length; j++) {
     const [leftId, left] = reserving[i], [rightId, right] = reserving[j];
     const lp = Array.isArray(left.metadata.writeSet) ? left.metadata.writeSet : [], rp = Array.isArray(right.metadata.writeSet) ? right.metadata.writeSet : [];
-    for (const a of lp) for (const b of rp) if (safeWritePath(a) && safeWritePath(b) && pathsOverlap(a, b)) errors.push("write-set collision between issues #" + leftId + " and #" + rightId + ": " + a + " <> " + b);
+    const validStack = explicitlyStacked(leftId, left, rightId, right, integrationContext) ||
+      explicitlyStacked(rightId, right, leftId, left, integrationContext);
+    for (const a of lp) for (const b of rp) if (safeWritePath(a) && safeWritePath(b) && pathsOverlap(a, b) && !validStack) {
+      errors.push("write-set collision between issues #" + leftId + " and #" + rightId + ": " + a + " <> " + b);
+    }
     const ls = Array.isArray(left.metadata.sharedResources) ? left.metadata.sharedResources : [], rs = Array.isArray(right.metadata.sharedResources) ? right.metadata.sharedResources : [];
     for (const a of ls) for (const b of rs) if (typeof a === "string" && a && a === b) errors.push("shared-resource collision between issues #" + leftId + " and #" + rightId + ": " + a);
   }
