@@ -476,7 +476,7 @@ async function main() {
     // The app defaults History to the current month; this fixture is deliberately dated January 2026.
     await page.locator("#dateFromFilter").fill("2026-01-01");
     await page.locator("#dateToFilter").fill("2026-01-31");
-    if (await page.locator("#dateFromDisplay").innerText() !== "THU, JAN, 01" || await page.locator("#dateToDisplay").innerText() !== "SAT, JAN, 31") throw new Error("Date range display must use weekday, month, and day while retaining ISO values internally.");
+    if (await page.locator("#dateFromDisplay").innerText() !== "Thu, Jan 01" || await page.locator("#dateToDisplay").innerText() !== "Sat, Jan 31") throw new Error("Date range display must use weekday, month, and day while retaining ISO values internally.");
     const ledgerBreakdown = page.locator("#ledgerTransactions .transaction-breakdown summary").first();
     await ledgerBreakdown.waitFor({ state: "visible", timeout: 5000 });
     if ((await ledgerBreakdown.innerText()).trim() !== "" || await ledgerBreakdown.getAttribute("aria-label") !== "Toggle movement details") throw new Error("Ledger details must use a compact icon-only disclosure without a visible text heading.");

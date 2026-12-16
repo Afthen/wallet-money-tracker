@@ -432,7 +432,7 @@ function formatDateFilterDisplay(value) {
     weekday: "short", month: "short", day: "2-digit", timeZone: "UTC"
   }).formatToParts(date);
   const part = type => parts.find(item => item.type === type)?.value || "";
-  return [part("weekday"), part("month"), part("day")].join(", ");
+  return part("weekday") + ", " + part("month") + " " + part("day");
 }
 function syncDateFilterDisplays() {
   ["dateFromFilter", "dateToFilter"].forEach(id => {
