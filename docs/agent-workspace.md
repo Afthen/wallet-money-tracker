@@ -140,3 +140,14 @@ Run it through the existing owner-only workspace dispatch by selecting `browser-
 The inspector blocks non-loopback network requests, closes unexpected popups, and records console errors, uncaught page errors, failed requests, HTTP errors, and blocked external requests. Recorded URLs omit query strings and fragments. The run is bounded to 25 actions, 10-second per-action timeouts, 120 seconds total, five screenshots, 3 MiB per screenshot, 10 MiB for the trace, and 15 MiB combined screenshot-plus-trace evidence. It always attempts to stop the Playwright trace, close the browser context/browser, and stop the development server.
 
 The task returns `evidence/agent-browser/report.json`, screenshots, and `trace.zip` through the existing artifact manifest/checkpoint pipeline. The report is diagnostic evidence, not independent proof; inspect the trace and screenshots, then run the separate artifact and checkpoint verifiers. The checked-in smoke scenario uses only synthetic empty local state and asserts the dashboard heading and local-storage status.
+
+## Lease-held commit apply
+
+The workspace execution remains read-only and returns a verified patch artifact. A separate trusted writer may apply that artifact only while the exact task lease remains active.
+
+- Keep `sourceSha` (the checkout used to generate the patch) distinct from `targetBranchSha` (the exact live task-branch head captured by lease acquisition). The task checkpoint `base` must match `sourceSha`; it is not a substitute for the target branch head.
+- For code-writing leases, the trusted writer must verify that the freshly fetched target ref still equals the lease's `targetBranchSha`, apply the verified patch to that exact parent, compute the resulting Git tree SHA, and require the created commit's tree to match it.
+- Resource-only leases with an empty code write set have no commit target and must never reach this writer.
+- A commit is a separate durable event. Generate a unique commit `eventId` distinct from the workspace execution event, keep the causal `executionId` and `runId`, and use the commit timestamp as the commit event's `occurredAt`. Persist the commit event ID and timestamp before creating the commit and reuse both for idempotent retries.
+- The writer must use a server-enforced expected-old-SHA update (for example, a non-forced update with the exact expected parent or a proven `--force-with-lease` equivalent). It must hold the lease until the writer is terminal; only then may the authority release it.
+- The task subprocess never receives the writer credential. Any separate `contents:write` permission is limited to the isolated trusted writer job and remains subject to I-10 approval.
