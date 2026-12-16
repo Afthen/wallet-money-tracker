@@ -150,7 +150,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Digital reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
     }
     await page.locator("#closeReconcile").click();
-    await page.locator("#backToPartitions").click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
