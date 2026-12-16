@@ -365,3 +365,9 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 *{box-shadow:none!important;text-shadow:none!important}
 .bottom-nav{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .movement-tab[aria-pressed="true"]{box-shadow:none!important}
+
+
+/* Apply the same compact outlined treatment to the remaining icon-only controls. */
+.month-step,.appearance-menu>summary{position:relative;border:0;background:transparent}
+.month-step::before,.appearance-menu>summary::before{content:"";position:absolute;inset:6px;border:1px solid var(--blue);border-radius:var(--radius-control);pointer-events:none}
+.month-step .octicon,.appearance-menu>summary .octicon{position:relative;width:12px;height:12px}
