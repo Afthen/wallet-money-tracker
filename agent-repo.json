@@ -148,8 +148,6 @@
       "tests/browser.e2e.js",
       "tests/movement-form.test.js",
       "tests/view-rendering.test.js",
-      "tests/ui-design-contract.test.js",
-      "icons/OCTICONS-LICENSE.md",
       ".github/workflows/agent-task-graph.yml",
       "schemas/agent-task.v1.schema.json",
       "scripts/validate-agent-task-graph.js",
