@@ -1692,7 +1692,7 @@ test("binds every remediated PR to its exact source-native event metadata and im
   }
   const result=validateAgentEventSnapshot(snapshot,value);
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,6);
+  assert.equal(result.remediationsApplied,7);
 });
 test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
   const record=manifest().remediations.find(item=>item.pullRequest===477);
@@ -1703,7 +1703,7 @@ test("binds PR 477 remediation to its exact source-native PR-open event record",
 
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
-  assert.equal(CUTOFF,"2026-12-15T22:26:03Z");
+  assert.equal(CUTOFF,"2026-12-16T01:00:22Z");
   assert.equal(result.ok,true,result.errors.join("\\n"));
 });
 test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
