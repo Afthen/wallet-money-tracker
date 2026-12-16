@@ -73,8 +73,12 @@ async function main() {
     await page.locator("#descriptionInput").fill("Visual regression synthetic transaction");
     await page.locator("#dateInput").fill("2026-01-02");
     const movement = page.locator("#movementRows .movement-card").first();
-    await movement.locator(".account-input").fill("Visual wallet");
-    await movement.locator(".partition-type-input").selectOption("mixed");
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Visual wallet");
+    await page.locator("#newPartitionType").selectOption("mixed");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
+    await movement.locator(".account-input").selectOption({ label: "Visual wallet" });
     await movement.locator(".digital-input").fill("1250");
     await movement.locator('[data-denom="1000"]').fill("1");
     await page.locator('#transactionForm button[type="submit"]').click();
