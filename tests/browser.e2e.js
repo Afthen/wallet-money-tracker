@@ -474,7 +474,7 @@ async function main() {
     }));
     if (initialStorageState.fullLedgerReads !== 0) throw new Error("App startup or dashboard refresh materialized the entire transaction store.");
     if (initialStorageState.count !== 1 || initialStorageState.summaries.length !== 1 ||
-        initialStorageState.summaries[0].account !== "everyday wallet" || initialStorageState.summaries[0].displayName !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction.");
+        initialStorageState.summaries[0].account !== "everyday wallet" || initialStorageState.summaries[0].displayName !== "Everyday wallet") throw new Error("Indexed account summaries did not track the initial transaction: " + JSON.stringify(initialStorageState));
     if (!(await page.locator("#totalBalance").innerText()).includes("1,100.00")) throw new Error("Initial transaction did not update the total balance.");
     if (!(await page.locator("#totalCashBalance").innerText()).includes("1,000.00")) throw new Error("Home aggregate cash balance did not include the physical denomination.");
     if (!(await page.locator("#totalDigitalBalance").innerText()).includes("100.00")) throw new Error("Home aggregate digital balance did not update with the ledger.");
