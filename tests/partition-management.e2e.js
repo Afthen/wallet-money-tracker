@@ -85,6 +85,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('#accountGrid [data-open-partition="Physical Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
+    if (!(await page.locator("#reconcileResult").isHidden())) {
+      throw new Error("The empty reconciliation result panel should remain hidden until a count is entered.");
+    }
     if (await page.locator("#reconcileCashSection").isHidden() || !(await page.locator("#reconcileDigitalSection").isHidden())) {
       throw new Error("Physical-only reconciliation must show cash counts and hide digital counts.");
     }
@@ -96,6 +99,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("1");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
+    if (await page.locator("#reconcileResult").isHidden()) throw new Error("A populated reconciliation result must be visible.");
     await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("2");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱1.00"), null, { timeout: 10000 });
     const physicalAfterReconciliation = await captureWalletAccountingSnapshot(page);
@@ -136,6 +140,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
     if (!(await page.locator("#reconcileCashSection").isHidden()) || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Digital-only reconciliation must hide cash counts and show digital counts.");
+    }
+    const digitalOnlyCashDisplay = await page.locator("#reconcileCashSection").evaluate(element => getComputedStyle(element).display);
+    if (digitalOnlyCashDisplay !== "none") {
+      throw new Error("Digital-only reconciliation must remove the flattened cash section from layout.");
     }
     const digitalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     if (!digitalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
@@ -219,6 +227,30 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#reconcileDialog").waitFor({ state: "visible" });
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
+    }
+    const alignedLayout = await page.evaluate(() => {
+      const form = document.querySelector("#reconcileForm");
+      const cashSection = document.querySelector("#reconcileCashSection");
+      const denominations = document.querySelector("#reconcileDenominations");
+      const digitalSection = document.querySelector("#reconcileDigitalSection");
+      const cashInputs = [...document.querySelectorAll("#reconcileDenominations [data-count-denom]")];
+      const cashBottom = Math.max(...cashInputs.map(input => input.getBoundingClientRect().bottom));
+      const digitalRect = digitalSection.getBoundingClientRect();
+      return {
+        formDisplay: getComputedStyle(form).display,
+        cashDisplay: getComputedStyle(cashSection).display,
+        denominationsDisplay: getComputedStyle(denominations).display,
+        digitalColumn: getComputedStyle(digitalSection).gridColumn,
+        digitalTop: digitalRect.top,
+        digitalWidth: digitalRect.width,
+        formWidth: form.getBoundingClientRect().width,
+        cashBottom
+      };
+    });
+    if (alignedLayout.formDisplay !== "grid" || alignedLayout.cashDisplay !== "contents" ||
+        alignedLayout.denominationsDisplay !== "contents" || alignedLayout.digitalColumn !== "1 / -1" ||
+        alignedLayout.digitalTop < alignedLayout.cashBottom - 1 || alignedLayout.digitalWidth < alignedLayout.formWidth * 0.8) {
+      throw new Error("The Digital count must render as a full-width row aligned after the nine physical denomination rows: " + JSON.stringify(alignedLayout));
     }
     const mixedBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     if (!mixedBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Mixed account summaries do not match ledger-derived balances before reconciliation.");
