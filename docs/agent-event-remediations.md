@@ -2,7 +2,7 @@
 
 M-11 merge-commit trailers remain mandatory for every assistant-authored PR merged after PR #437.
 
-The sole remediation is bound in code and data to PR #445 and merge commit 78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c. It links to the PR's already validated source-native event record and is constrained by a fixed historical cutoff of 2026-12-15T08:41:27Z. The audit rejects duplicate entries, metadata mismatches, partial trailers, wrong SHAs, post-cutoff commits, and unlisted commits without trailers.
+Remediations are bound in code and data to an explicit exact-PR/exact-merge-SHA allowlist. Historical entries cover PRs #445, #454, #457, #460, #461, #477, and #491. A separately owner-authorized follow-up covers only PR #524 and merge commit f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc. Each record links to that PR's already validated source-native event record; no synthetic event is added and no original commit is rewritten. The code-enforced cutoff is 2026-12-16T07:47:56Z, the exact source-native merge-commit timestamp for PR #524. The audit rejects duplicate entries, metadata mismatches, partial trailers, wrong SHAs, post-cutoff commits, and unlisted commits without trailers.
 
 The original Git commit is never modified. Remediation does not add a synthetic event ID to the global event stream; it references the PR event already recorded and counted by the audit. Future merge commits remain subject to the ordinary four-trailer validation. Adding another exception requires an explicit code-policy change as well as a manifest entry.
 

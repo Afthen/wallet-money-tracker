@@ -38,7 +38,18 @@ function parse(value) {
 }
 function snapshot(commits = records.map(commitFor)) {
   const activationSha = "a".repeat(64);
+  const trailerActivationSha = "b".repeat(64);
   const prCreatedAt = "2026-12-16T01:59:00Z";
+  const pr524HeadSha = "47c9718bf4ec55d5568b645b821bd99155f18fbc0de36261b2dbf57f38f66314";
+  const pr524MergeSha = "f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc";
+  const pr524Event = {
+    taskId: "issue-521",
+    executionId: "exec-521-aligned-digital-row-pr-open",
+    eventId: "evt-521-digital-row-pr-updated",
+    occurredAt: "2026-12-16T06:52:53Z",
+    runId: null,
+    recordedAt: "2026-12-16T07:21:36Z"
+  };
   return {
     issues: [],
     comments: [],
@@ -49,6 +60,23 @@ function snapshot(commits = records.map(commitFor)) {
         mergedAt: "2026-01-01T00:00:00Z",
         mergeCommitSha: activationSha,
         mergeCommit: { sha: activationSha, committedAt: "2026-01-01T00:00:00Z", message: "" }
+      },
+      {
+        number: 437,
+        mergedAt: "2026-12-15T08:41:27Z",
+        mergeCommitSha: trailerActivationSha,
+        mergeCommit: {
+          sha: trailerActivationSha,
+          committedAt: "2026-12-15T08:41:27Z",
+          message: [
+            "governance: activate merge commit trailer checks",
+            "",
+            "Task-Id: issue-437",
+            "Execution-Id: exec-437-trailer-activation",
+            "Event-Id: evt-437-trailer-activation",
+            "Occurred-At: 2026-12-15T08:41:26Z"
+          ].join("\n")
+        }
       },
       {
         number: 481,
@@ -73,6 +101,25 @@ function snapshot(commits = records.map(commitFor)) {
         headSha: pr513Records[0].commitSha,
         body: renderEventMetadata({ taskId: "issue-516", executionId: "exec-pr513-open", eventId: "evt-pr513-open", occurredAt: "2026-12-16T05:10:00Z", runId: null }),
         commits: commits.filter(commit => pr513Records.some(record => record.commitSha === commit.sha))
+      },
+      {
+        number: 524,
+        createdAt: "2026-12-16T06:52:53Z",
+        mergedAt: "2026-12-16T07:47:56Z",
+        eventTracked: true,
+        headSha: pr524HeadSha,
+        body: renderEventMetadata(pr524Event),
+        commits: [{
+          sha: pr524HeadSha,
+          committedAt: "2026-12-16T07:26:50Z",
+          message: "Approve Digital reconciliation dialog visual baseline"
+        }],
+        mergeCommitSha: pr524MergeSha,
+        mergeCommit: {
+          sha: pr524MergeSha,
+          committedAt: "2026-12-16T07:47:56Z",
+          message: "feat: align Digital reconciliation row with cash denominations"
+        }
       }
     ]
   };
@@ -120,12 +167,29 @@ test("applies corrected metadata while preserving immutable commit event identit
   }
 });
 
-test("real snapshot counts exactly three source-commit remediations and no synthetic merge remediations", () => {
+test("real snapshot counts three source-commit remediations and the one exact PR #524 merge remediation", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 0);
+  assert.equal(result.remediationsApplied, 1);
 });
+ 
+test("PR #524 merge remediation binds only its exact SHA and source-native PR event", () => {
+  const result = validateAgentEventSnapshot(snapshot(), manifest);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.remediationsApplied, 1);
+  const changedSha = clone(manifest);
+  changedSha.remediations.find(record => record.pullRequest === 524).mergeCommitSha = "e".repeat(64);
+  const wrongSha = validateAgentEventSnapshot(snapshot(), changedSha);
+  assert.equal(wrongSha.ok, false);
+  assert.ok(wrongSha.errors.some(error => error.includes("not allowlisted")));
+  const changedEvent = clone(manifest);
+  changedEvent.remediations.find(record => record.pullRequest === 524).eventMetadata.eventId = "evt-forged";
+  const wrongEvent = validateAgentEventSnapshot(snapshot(), changedEvent);
+  assert.equal(wrongEvent.ok, false);
+  assert.ok(wrongEvent.errors.some(error => error.includes("does not exactly match")));
+});
+
 
 test("rejects wrong PR, wrong SHA, wildcard SHA, and altered source-native timestamp", () => {
   for (const mutate of [
