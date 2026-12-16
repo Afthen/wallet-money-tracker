@@ -111,17 +111,24 @@ function validateIntegrationQueue(nodes, context) {
       if (stackedOn !== null) {
         const parentEntry = [...nodes.entries()].find(([, candidate]) => candidate.metadata.integration?.pullRequest === stackedOn);
         const parentPr = pullRequests.get(stackedOn);
-        if (!parentEntry || !parentPr) staleReasons.push("stack parent PR #" + stackedOn + " is missing its tracked task/integration record");
-        else {
+        if (!parentEntry || !parentPr) {
+          const message = "stack parent PR #" + stackedOn + " is missing its tracked task/integration record";
+          errors.push(prefix + message);
+          staleReasons.push(message);
+        } else {
           const [parentIssueNumber, parentNode] = parentEntry;
           if (!Array.isArray(node.metadata.dependencies) || !node.metadata.dependencies.includes(parentIssueNumber)) {
-            staleReasons.push("stack parent issue #" + parentIssueNumber + " is not an explicit task dependency");
+            const message = "stack parent issue #" + parentIssueNumber + " is not an explicit task dependency";
+            errors.push(prefix + message);
+            staleReasons.push(message);
           }
           if (parentPr.headRef !== parentNode.metadata.checkpoint?.branch ||
               pr.baseRef !== parentPr.headRef ||
               pr.baseSha !== parentPr.headSha ||
               integration.baseSha !== parentPr.headSha) {
-            staleReasons.push("stacked PR base ref/SHA does not exactly match its declared parent PR head");
+            const message = "stacked PR base ref/SHA does not exactly match its declared parent PR head";
+            errors.push(prefix + message);
+            staleReasons.push(message);
           }
         }
       }
