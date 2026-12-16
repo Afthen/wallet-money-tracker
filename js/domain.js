@@ -160,7 +160,7 @@ var WalletDomain;
             let remaining = roundedValue;
             for (let index = 0; index < denominations.length; index += 1) {
                 const denomination = denominations[index];
-                if (!Number.isSafeInteger(denomination) || denomination <= 0)
+                if (typeof denomination !== "number" || !Number.isSafeInteger(denomination) || denomination <= 0)
                     throw new Error("Transfer denominations are invalid.");
                 const count = Math.floor(remaining / denomination);
                 positiveCounts[index] = count;
