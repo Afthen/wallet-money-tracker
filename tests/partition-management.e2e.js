@@ -72,10 +72,23 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // #totalBalance can render before async storage hydration and nav handlers finish.
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.locator("#movementRows .digital-input").first().fill("1.00");
+    await page.locator("#descriptionInput").fill("Must choose a partition");
+    await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Choose a partition"), null, { timeout: 10000 });
+    if (await page.evaluate(() => WalletStorage.getTransactionCount()) !== 0) throw new Error("A movement without a selected partition must not be saved.");
+    await page.locator("#movementRows .digital-input").first().fill("0");
+    await page.locator("#descriptionInput").fill("");
 
+
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Physical Wallet");
+    await page.locator("#newPartitionType").selectOption("physical");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
     // Physical-only reconciliation is independently read-only and hides digital inputs.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Physical Wallet");
+    await page.locator("#addScreen.active #movementRows .account-input").first().selectOption({ label: "Physical Wallet" });
     await page.locator('#movementRows [data-denom="1"]').first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
@@ -109,8 +122,12 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#closeReconcile").click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Digital Wallet");
-    await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Digital Wallet");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
+    await page.locator("#addScreen.active #movementRows .account-input").first().selectOption({ label: "Digital Wallet" });
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
@@ -119,9 +136,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
       throw new Error("A new digital partition was not persisted before its first movement.");
-    }
-    if (!(await page.locator("#movementRows .partition-type-input").first().isDisabled())) {
-      throw new Error("Existing partition type selection must be locked to its registry value.");
     }
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
@@ -184,7 +198,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#movementRows .account-input").first().fill("Digital Wallet");
+    await page.locator("#movementRows .account-input").first().selectOption({ label: "Digital Wallet" });
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Synthetic hidden partition reactivation");
     await page.locator("#movementRows [data-denom]").evaluateAll(inputs => {
@@ -214,7 +228,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("An explicitly created empty partition was not visible before its first movement.");
     }
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#movementRows .account-input").first().fill("Mixed Wallet");
+    await page.locator("#movementRows .account-input").first().selectOption({ label: "Mixed Wallet" });
     await page.locator("#movementRows [data-denom=" + '"1"' + "]").first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("5.50");
     await page.locator("#descriptionInput").fill("Synthetic mixed movement");
