@@ -631,6 +631,7 @@ async function main() {
       throw new Error("Physical cash must transfer between partitions regardless of their stored types.");
     }
 
+    await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E digital transfer");
     if (await page.locator("#guidedTransferButton").getAttribute("aria-expanded") !== "true") {
       await page.locator("#guidedTransferButton").click();
