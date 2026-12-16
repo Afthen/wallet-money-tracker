@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const authority = require("../scripts/agent-lease-authority");
 const registry = require("../scripts/agent-lease-registry");
 
@@ -343,6 +344,16 @@ test("test registry cleanup refuses active leases and deletes an empty test ref"
 });
 
 
+
+test("stale-owner takeover workflow parses as YAML on CI", () => {
+  const workflowPath = path.join(__dirname, "../.github/workflows/agent-lease-takeover-probe.yml");
+  try {
+    execFileSync("ruby", ["-e", "require 'yaml'; YAML.load_file(ARGV.fetch(0))", workflowPath], { stdio: "pipe" });
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+});
 
 test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all writes", () => {
   const workflow = fs.readFileSync(
