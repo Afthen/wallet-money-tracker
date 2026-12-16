@@ -71,7 +71,7 @@ function withPartitionDisplayName(entry) {
     ? { ...movement, account: partition.displayName, displayName: partition.displayName }
     : movement;
 }
-async function ensurePartitionRegistry(entries) {
+function validatePartitionRegistry(entries) {
   const seen = new Set();
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
@@ -641,7 +641,7 @@ async function submitTransaction(event) {
   try {
     const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
     if (!movements.length) throw new Error("Add an amount to at least one partition.");
-    await ensurePartitionRegistry(movements);
+    validatePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
