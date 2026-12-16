@@ -264,3 +264,41 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 @media(max-width:420px){.app-shell{padding-bottom:86px}main{padding-top:18px}.screen-heading{margin-bottom:16px}.screen-heading h1{font-size:21px}.hero-card{padding:18px}.hero-total{font-size:32px}.section-title{margin-top:22px}.entry-form{padding:13px}.movement-card{padding:10px}.bottom-nav{height:70px}.nav-item small{font-size:9px}}
 
 .date-input-wrap input::-webkit-calendar-picker-indicator{opacity:0;cursor:pointer}
+
+
+/* Compact control language: transparent outlined actions and a consistent iOS-like shape. */
+:root{--radius-control:12px;--radius-surface:16px;--radius-card:18px;--radius-large:22px}
+.entry-form{padding:0;background:transparent;border:0;box-shadow:none}
+.field-label{margin-bottom:10px}
+.form-section-title{margin:16px 0 8px}
+.movement-card{padding:8px 0 11px}
+.search-box{height:44px;padding:0 12px;background:var(--input);border:1px solid var(--line);border-radius:var(--radius-control)}
+.search-box input{background:transparent;font:12px var(--font-body)}
+.denom-stepper button{border:0;background:transparent;border-radius:var(--radius-control)}
+.denom-stepper button::before{inset:4px;border:1.5px solid var(--red);border-radius:var(--radius-control);background:transparent}
+.denom-stepper button[data-denom-step="1"]::before{border-color:var(--green);background:transparent}
+.denom-stepper button .octicon{color:var(--red)}
+.denom-stepper button[data-denom-step="1"] .octicon{color:var(--green)}
+.remove-movement{border:1px solid var(--red);background:transparent;border-radius:var(--radius-control);color:var(--red)}
+.movement-tab-add,.secondary-button{border:1px solid var(--blue);background:transparent;color:var(--blue);border-radius:var(--radius-control)}
+.transaction-actions{gap:8px;margin:0;padding:0;border:0;background:transparent}
+.transaction-actions .icon-action{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid var(--blue);border-radius:var(--radius-control);background:transparent;color:var(--blue)}
+.transaction-actions .icon-action[data-delete]{border-color:var(--red);background:transparent;color:var(--red)}
+.transaction-actions .icon-action .octicon{width:16px;height:16px}
+.hero-card{border-radius:var(--radius-large)}
+.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary{border-radius:var(--radius-surface)}
+input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--radius-control)}
+.hero-foot{gap:12px;justify-content:flex-start;font-size:10px}
+.hero-foot span+span::before{content:"·";margin:0 8px 0 0;color:var(--muted)}
+.app-shell{padding-top:8px}
+.appearance-menu{position:relative;margin:0}
+.appearance-menu>summary{width:44px;height:44px;border:1px solid var(--blue);border-radius:var(--radius-control);background:transparent;color:var(--blue)}
+.theme-control{top:50px}
+.date-display-wrap{position:relative;display:flex;align-items:center;min-height:44px;margin-top:5px;padding:0 10px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--input);color:var(--ink);font:11px var(--font-body);font-variant-numeric:tabular-nums}
+.date-display{pointer-events:none;white-space:nowrap}
+.date-display-wrap input{position:absolute;inset:0;width:100%;height:100%;min-height:44px;margin:0!important;padding:0!important;opacity:0;cursor:pointer}
+.date-display-wrap:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+@supports (corner-shape:squircle){
+  .hero-card,.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary,.entry-form,.date-display-wrap,.appearance-menu>summary,.denom-stepper button::before,.remove-movement,.transaction-actions .icon-action,.secondary-button{corner-shape:squircle}
+}
+@media(max-width:420px){.entry-form{padding:0}.hero-foot{font-size:9px}.date-filter-row{gap:7px}}
