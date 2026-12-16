@@ -20,7 +20,8 @@
         "browser-e2e",
         "full-verification",
         "ui-quality",
-        "browser-inspection"
+        "browser-inspection",
+        "lease-renewal-probe"
       ]
     },
     "executionProfile": {
