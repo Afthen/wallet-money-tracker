@@ -735,10 +735,18 @@ async function main() {
     const balanceBeforeDormantTransfers = moneyValue(await page.locator("#totalBalance").innerText());
     const cashBeforeDormantTransfers = moneyValue(await page.locator("#totalCashBalance").innerText());
     const digitalBeforeDormantTransfers = moneyValue(await page.locator("#totalDigitalBalance").innerText());
+    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Dormant");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
     const submitDormantTransfer = async (description, source, destination, amount) => {
       await page.locator('[data-screen="addScreen"]').click();
       await tapAndFill(page.locator("#descriptionInput"), description);
-      await page.locator("#guidedTransferButton").click();
+      const transferPanel = page.locator("#guidedTransferPanel");
+      if (await transferPanel.isHidden()) await page.locator("#guidedTransferButton").click();
+      await transferPanel.waitFor({ state: "visible" });
       await tapAndFill(page.locator("#transferSource"), source);
       await tapAndFill(page.locator("#transferDestination"), destination);
       await tapAndFill(page.locator("#transferAmount"), amount);
