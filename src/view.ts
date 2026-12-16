@@ -87,9 +87,9 @@ namespace WalletView {
     const dateKey = String(value).slice(0, 10);
     const date = new Date(dateKey + "T12:00:00");
     if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleDateString(undefined, compact
-      ? { weekday: "short", year: "numeric", month: "short", day: "numeric" }
-      : { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    return new Intl.DateTimeFormat("en", {
+      weekday: "short", month: "short", day: "2-digit"
+    }).format(date);
   }
 
   export function renderPartitionActivity(
@@ -103,11 +103,7 @@ namespace WalletView {
     const cashParts = counts.map((count, index) => count ? count + ' × ₱' + helpers.denominations[index] : '').filter(Boolean);
     const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
     if (digital) cashParts.push('Digital ' + helpers.signedMoney(digital));
-    const hasCash = entries.some(entry => Array.isArray(entry.counts) && entry.counts.some(count => helpers.numeric(count) !== 0));
-    const hasDigital = entries.some(entry => helpers.numeric(entry.digital) !== 0);
-    const mode = hasCash && hasDigital ? 'mixed' : hasCash ? 'cash' : 'digital';
-    const modeLabel = mode === 'cash' ? 'Physical cash' : mode === 'mixed' ? 'Cash + digital' : 'Digital';
-    return '<article class="transaction-item partition-activity-item" data-movement-mode="' + mode + '"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + ' · <span class="movement-type-label">' + modeLabel + '</span>' + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
+    return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
   }
 
 

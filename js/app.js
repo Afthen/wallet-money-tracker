@@ -432,7 +432,7 @@ function formatDateFilterDisplay(value) {
     weekday: "short", month: "short", day: "2-digit", timeZone: "UTC"
   }).formatToParts(date);
   const part = type => parts.find(item => item.type === type)?.value || "";
-  return [part("weekday"), part("month"), part("day")].join(", ").toUpperCase();
+  return [part("weekday"), part("month"), part("day")].join(", ");
 }
 function syncDateFilterDisplays() {
   ["dateFromFilter", "dateToFilter"].forEach(id => {
@@ -784,7 +784,6 @@ async function init() {
       if (event.target.closest("[data-manage-partitions]")) openPartitionManager();
     }));
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
-    $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
     $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
     $("partitionSeeAll").addEventListener("click", async () => {
       if (!selectedPartition) return;

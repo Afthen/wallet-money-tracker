@@ -327,3 +327,35 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .transaction-breakdown-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .transaction-breakdown-row>div{min-width:0}
 .transaction-breakdown-row small{display:block;margin-top:3px;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+
+
+/* Refinement: smaller visual controls, compact alignment, and no decorative glow. */
+:where(button,.hero-card,.entry-form,.account-card,.transaction-item,.account-detail,.edit-dialog,.toast,.nav-item.add-nav>.octicon){box-shadow:none!important;text-shadow:none!important;filter:none!important}
+.denom-stepper{grid-template-columns:44px minmax(0,82px) 44px;gap:2px}
+.denom-stepper button{width:44px;height:44px;min-width:44px;border:0;border-radius:var(--radius-control);color:var(--ink)}
+.denom-stepper button::before{inset:14px;border:1px solid var(--red);border-radius:5px;background:transparent}
+.denom-stepper button[data-denom-step="1"]::before{border-color:var(--green);background:transparent}
+.denom-stepper button .octicon{width:11px;height:11px;color:var(--red)}
+.denom-stepper button[data-denom-step="1"] .octicon{color:var(--green)}
+.transaction-actions .icon-action{position:relative;width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent}
+.transaction-actions .icon-action::before{content:"";position:absolute;inset:6px;border:1px solid var(--blue);border-radius:var(--radius-control);pointer-events:none}
+.transaction-actions .icon-action[data-delete]::before{border-color:var(--red)}
+.transaction-actions .icon-action .octicon{position:relative;width:13px;height:13px}
+.transaction-breakdown summary{width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent}
+.transaction-breakdown summary::before{content:"";position:absolute;inset:6px;border:1px solid var(--blue);border-radius:var(--radius-control);pointer-events:none}
+.transaction-breakdown summary .octicon{position:relative;width:12px;height:12px}
+.remove-movement{position:relative;width:44px;height:44px;min-width:44px;min-height:44px;border:0;background:transparent}
+.remove-movement::before{content:"";position:absolute;inset:6px;border:1px solid var(--red);border-radius:var(--radius-control);pointer-events:none}
+.remove-movement .octicon{position:relative;width:12px;height:12px}
+.movement-top{align-items:flex-end;gap:6px}
+.movement-top .account-field,.movement-top .partition-type-field{flex:1 1 0;min-width:0;margin:0}
+.movement-top .account-field input,.movement-top .partition-type-field select{height:40px;margin-top:5px}
+.movement-top .remove-movement{align-self:flex-end;flex:0 0 44px;margin:0 0 0}
+.partition-denomination-list{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.partition-denomination-list span{display:inline-flex;align-items:center;white-space:nowrap;overflow-wrap:normal;word-break:keep-all;padding:6px 9px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface-soft);font-variant-numeric:tabular-nums}
+.date-display-wrap{font-size:12px}
+.date-display{text-transform:none}
+.date-filter-row .date-display{font-variant-numeric:tabular-nums}
+.partition-detail-heading{align-items:center}
+.partition-detail-heading>div{display:flex;flex-direction:column;gap:5px}
+.partition-detail-heading .partition-meta-row{margin:0}
