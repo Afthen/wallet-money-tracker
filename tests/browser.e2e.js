@@ -601,7 +601,7 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "physical") throw new Error("A transfer must not force a new destination partition to Digital.");
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
