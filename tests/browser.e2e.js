@@ -664,6 +664,8 @@ async function main() {
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerTransactions [data-edit]").first().waitFor({ state: "attached", timeout: 5000 });
     if (await page.locator("#ledgerTransactions [data-edit]").count() !== 1 ||
         await page.locator("#ledgerTransactions [data-delete]").count() !== 1) {
       throw new Error("Ledger rows must retain their explicit edit/delete actions.");
