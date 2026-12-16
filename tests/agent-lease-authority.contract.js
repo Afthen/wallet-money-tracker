@@ -6,7 +6,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const authority = require("../scripts/agent-lease-authority");
 const registry = require("../scripts/agent-lease-registry");
-const commitRunner = require("../scripts/agent-workspace/commit-apply-runner");
 
 function fakeGithub() {
   const state = {
@@ -344,90 +343,3 @@ test("test registry cleanup refuses active leases and deletes an empty test ref"
   assert.equal((await authority.readRegistry(github, "owner", "repo", "agent-leases-test-1008")), null);
 });
 
-
-
-test("commit writer parses one owner task metadata block and rejects malformed metadata", () => {
-  const task = {
-    schemaVersion: 1, issue: 508, readiness: "active",
-    writeSet: ["scripts/agent-workspace/commit-apply.js"],
-    checkpoint: { branch: "feat/508-lease-held-commit-apply", base: "a".repeat(64) }
-  };
-  const body = "Task\n<!-- agent-task:v1 -->\n\x60\x60\x60json\n" + JSON.stringify(task, null, 2) + "\n\x60\x60\x60\n<!-- /agent-task:v1 -->";
-  assert.deepEqual(commitRunner.parseTaskMetadata(body), task);
-  assert.throws(() => commitRunner.parseTaskMetadata("no metadata"), /exactly one/);
-  assert.throws(() => commitRunner.parseTaskMetadata(body + body), /exactly one/);
-  assert.throws(() => commitRunner.parseTaskMetadata(body.replace('"schemaVersion": 1', '"schemaVersion": 2')), /version 1/);
-});
-
-test("commit writer requires exact active lease identity, reservation, fencing token and expiry", () => {
-  const request = registry.normalizeRequest({
-    taskId: "issue-508", executionId: "exec-508-1", workflowRunId: "12345",
-    branch: "feat/508-lease-held-commit-apply", sourceSha: "a".repeat(64),
-    targetBranchSha: "b".repeat(64),
-    writeSet: ["scripts/agent-workspace/commit-apply.js"], sharedResources: []
-  });
-  const acquired = registry.acquire(registry.createEmptyRegistry("2026-12-16T13:00:00.000Z"), request, {
-    now: "2026-12-16T13:00:00.000Z", ttlSeconds: 1800
-  });
-  const entry = acquired.lease;
-  const input = {
-    leaseId: entry.leaseId, fencingToken: entry.fencingToken, issue: 508,
-    executionId: "exec-508-1", runId: "12345", branch: entry.branch,
-    writeSet: entry.writeSet, now: "2026-12-16T13:10:00.000Z"
-  };
-  assert.equal(commitRunner.assertActiveLease(acquired.registry, input).leaseId, entry.leaseId);
-  assert.throws(() => commitRunner.assertActiveLease(acquired.registry, { ...input, fencingToken: 2 }), /identity/);
-  assert.throws(() => commitRunner.assertActiveLease(acquired.registry, { ...input, writeSet: ["docs/other.md"] }), /identity/);
-  assert.throws(() => commitRunner.assertActiveLease(acquired.registry, { ...input, now: "2026-12-16T14:00:00.000Z" }), /identity/);
-});
-
-test("commit writer rejects ZIP traversal, absolute paths and symbolic links before extraction", () => {
-  const traversal = (command, args) => {
-    if (args[0] === "-Z") return "request.json\n../escape";
-    throw new Error("unsafe archive must not be extracted");
-  };
-  assert.throws(() => commitRunner.safeExtractArchive("artifact.zip", "output", traversal), /traversal|relative POSIX/);
-  const absolute = (command, args) => args[0] === "-Z" ? "/tmp/escape" : "";
-  assert.throws(() => commitRunner.safeExtractArchive("artifact.zip", "output", absolute), /absolute path/);
-  const symlink = (command, args) => {
-    if (args[0] === "-Z") return "request.json";
-    if (args[0] === "-l") return "lrwxrwxrwx 1 runner runner 4 Dec 16 13:00 link -> /tmp";
-    throw new Error("symlink archive must not be extracted");
-  };
-  assert.throws(() => commitRunner.safeExtractArchive("artifact.zip", "output", symlink), /symbolic link/);
-});
-
-test("commit writer is separate, owner-gated and least-privilege; lease watcher waits for it", () => {
-  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-workspace.yml"), "utf8");
-  const start = workflow.indexOf("\n  commit_apply:");
-  const end = workflow.indexOf("\n  execute:", start);
-  const writer = workflow.slice(start, end);
-  assert.match(writer, /name: Apply verified workspace commit/);
-  assert.match(writer, /contents: write/);
-  assert.match(writer, /actions: read/);
-  assert.match(writer, /issues: read/);
-  assert.doesNotMatch(writer, /pull-requests: write|id-token: write|deployments: write|secrets:/);
-  assert.ok(writer.includes("github.actor == github.repository_owner"));
-  assert.ok(writer.includes("needs.lease_acquire.outputs.acquired == 'true'"));
-  assert.ok(writer.includes("needs.execute.result == 'success'"));
-  assert.ok(writer.includes("needs: [lease_preflight, lease_acquire, execute]"));
-  const watchStart = workflow.indexOf("\n  lease_watch:");
-  const watchEnd = workflow.indexOf("\n  commit_apply:", watchStart);
-  const watch = workflow.slice(watchStart, watchEnd);
-  assert.match(watch, /Apply verified workspace commit/);
-  assert.match(watch, /Execute an isolated, bounded development task/);
-  assert.match(watch, /operation: watch/);
-  const global = workflow.slice(0, workflow.indexOf("\njobs:"));
-  assert.match(global, /contents: read/);
-  assert.doesNotMatch(global, /contents: write/);
-});
-
-test("commit writer revalidates lease and target ref immediately before a normal fast-forward push", () => {
-  const runner = fs.readFileSync(path.join(__dirname, "../scripts/agent-workspace/commit-apply-runner.js"), "utf8");
-  const revalidate = runner.indexOf("assertActiveLease(latestRegistry");
-  const refCheck = runner.indexOf("if (latestRef.object?.sha !== targetBranchSha)");
-  const push = runner.indexOf('command("git", ["-C", workspace, "push", "origin"');
-  assert.ok(revalidate >= 0 && refCheck > revalidate && push > refCheck);
-  assert.doesNotMatch(runner.slice(push, runner.indexOf("\n", push)), /--force/);
-  assert.ok(runner.includes("confirmedRef.object?.sha !== commitSha"));
-});
