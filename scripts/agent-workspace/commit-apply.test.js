@@ -60,7 +60,7 @@ test("builds a commit plan only from an intact exact lease-bound artifact", asyn
   assert.equal(plan.identity.eventId, commitEventId);
   assert.notEqual(plan.identity.eventId, f.request.execution.eventId);
   assert.equal(plan.expectedTreeSha, expectedTreeSha);
-  assert.equal(plan.updateStrategy, "fast-forward-only");
+  assert.equal(plan.updateStrategy, "exact-old-sha");
   assert.match(plan.message, /Event-Id: evt-537-commit-test/);
   assert.match(plan.message, /Occurred-At: 2026-12-16T09:29:00\.000Z/);
 });
