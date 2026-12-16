@@ -573,7 +573,7 @@ async function saveTransactionEdit(event) {
   event.preventDefault();
   try {
     const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
-    await ensurePartitionRegistry(entries);
+    validatePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
       editingTransactionId,
       $("editDescription").value,
