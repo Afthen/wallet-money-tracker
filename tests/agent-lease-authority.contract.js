@@ -361,6 +361,16 @@ test("stale-owner takeover probe is owner-only, fixed-scope, and delegates all w
     "utf8"
   );
   assert.match(workflow, /types: \[opened\]/);
+  assert.match(workflow, /group: agent-lease-takeover-probe/);
+  assert.match(workflow, /name: Require globally empty active lease set before seed mutation/);
+  assert.match(workflow, /registry\.activeLeases\.length !== 0/);
+  assert.match(workflow, /name: Read-only exact seed preflight before authority mutation/);
+  assert.match(workflow, /seed\.expiresAt !== seedExpiresAt/);
+  assert.match(workflow, /needs: \[prepare_takeover, preflight_takeover\]/);
+  assert.match(workflow, /active\.length !== 1/);
+  assert.match(workflow, /acquireIndex !== takeoverIndex \+ 1/);
+  assert.match(workflow, /activeAfterRelease\.length !== 0/);
+  assert.match(workflow, /ordered\.some/);
   assert.match(workflow, /github\.actor == github\.repository_owner/);
   assert.match(workflow, /github\.event\.issue\.user\.login == github\.repository_owner/);
   assert.match(workflow, /agent-leases-takeover-probe/);
