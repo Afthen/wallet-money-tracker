@@ -467,6 +467,7 @@ async function main() {
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     if (await page.locator("#recentTransactions .transaction-breakdown").count() !== 0) throw new Error("Home recent activity must stay compact without Movement details.");
     await page.locator(".bottom-nav [data-screen=\"ledgerScreen\"]").click();
+    await page.locator("#ledgerTransactions .transaction-breakdown").first().waitFor({ state: "attached", timeout: 5000 });
     if (await page.locator("#ledgerTransactions .transaction-breakdown").count() === 0) throw new Error("Ledger must retain the full movement breakdown.");
     await endUxTask();
     await page.waitForFunction(() => {
