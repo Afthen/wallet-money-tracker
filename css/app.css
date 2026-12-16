@@ -143,7 +143,7 @@
 /* Composition-first movement editor */
 .movement-tabs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 11px;scroll-snap-type:x proximity;scrollbar-width:thin}
 .movement-tab{flex:0 0 auto;min-width:112px;max-width:180px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-align:left;scroll-snap-align:start}
-.movement-tab-add{display:inline-flex;align-items:center;justify-content:center;position:sticky;left:0;z-index:1;flex:0 0 42px;width:42px;height:42px;align-self:center;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft);color:var(--blue);padding:0}.movement-tab-add .octicon{width:17px;height:17px}
+.movement-tab-add{display:inline-flex;align-items:center;justify-content:center;position:sticky;left:0;z-index:1;flex:0 0 44px;width:44px;height:44px;align-self:center;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft);color:var(--blue);padding:0}.movement-tab-add .octicon{width:17px;height:17px}
 .movement-tab[aria-pressed="true"]{border-color:var(--blue);background:rgba(138,180,255,.10);box-shadow:inset 0 0 0 1px var(--blue)}
 .movement-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}
 .movement-tab small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
