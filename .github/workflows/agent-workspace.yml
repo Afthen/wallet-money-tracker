@@ -137,7 +137,7 @@ jobs:
       workflow_run_id: ${{ format('{0}', github.run_id) }}
       lease_id: ${{ needs.lease_acquire.outputs.lease_id }}
       fencing_token: ${{ fromJSON(needs.lease_acquire.outputs.fencing_token) }}
-      execute_job_name: ${{ github.event_name == 'issues' && needs.lease_preflight.outputs.requires_lease == 'true' && needs.lease_preflight.outputs.branch != '' && needs.lease_preflight.outputs.branch != 'refs/heads/main' && needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases' && 'Apply verified workspace commit' || 'Execute an isolated, bounded development task' }}
+      execute_job_name: ${{ github.event_name == 'issues' && vars.AGENT_COMMIT_APPLY_ENABLED == 'true' && needs.lease_preflight.outputs.requires_lease == 'true' && needs.lease_preflight.outputs.branch != '' && needs.lease_preflight.outputs.branch != 'refs/heads/main' && needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases' && 'Apply verified workspace commit' || 'Execute an isolated, bounded development task' }}
 
 
   commit_apply:
@@ -154,6 +154,7 @@ jobs:
       needs.lease_acquire.result == 'success' &&
       needs.lease_acquire.outputs.acquired == 'true' &&
       needs.execute.result == 'success' &&
+      vars.AGENT_COMMIT_APPLY_ENABLED == 'true' &&
       needs.lease_preflight.outputs.branch != '' &&
       needs.lease_preflight.outputs.branch != 'refs/heads/main' &&
       needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases'
