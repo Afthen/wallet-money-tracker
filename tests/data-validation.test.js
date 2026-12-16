@@ -4,7 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
-const { validateMovementType, buildTransfer, buildDigitalTransfer } = require("../js/domain.js");
+const { validateMovementType } = require("../js/domain.js");
+const domain = require("../js/domain.js");
+const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",

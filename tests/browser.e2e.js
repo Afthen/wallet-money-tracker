@@ -588,6 +588,8 @@ async function main() {
     await page.evaluate(async () => {
       const savings = await WalletStorage.createPartition("Savings");
       await WalletStorage.updatePartition(savings.account, { type: "digital" });
+      const cashOnly = await WalletStorage.createPartition("Cash only");
+      await WalletStorage.updatePartition(cashOnly.account, { type: "physical" });
     });
     await page.reload();
     await page.locator("#totalBalance").waitFor();
@@ -624,6 +626,35 @@ async function main() {
         transferEntries.some(entry => entry.digital !== 0)) {
       throw new Error("Physical cash must transfer between partitions regardless of their stored types.");
     }
+
+    await tapAndFill(page.locator("#descriptionInput"), "E2E digital transfer");
+    if (await page.locator("#guidedTransferButton").getAttribute("aria-expanded") !== "true") {
+      await page.locator("#guidedTransferButton").click();
+    }
+    await tapAndFill(page.locator("#transferSource"), "Everyday wallet");
+    await tapAndFill(page.locator("#transferDestination"), "Cash only");
+    await tapAndFill(page.locator("#transferAmount"), "12.50");
+    await page.locator("#transferMedium").selectOption("digital");
+    await page.locator("#applyTransferButton").click();
+    await page.getByText("Balanced transfer movements added").waitFor();
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("E2E digital transfer").waitFor();
+    const digitalTransferEntries = await page.evaluate(async () => {
+      const item = (await WalletStorage.getAllTransactions()).find(transaction => transaction.description === "E2E digital transfer");
+      const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+      return item.entries.map(entry => ({
+        cash: entry.counts.reduce((sum, count, index) => sum + count * denominations[index], 0),
+        digital: entry.digital
+      }));
+    });
+    if (digitalTransferEntries.length !== 2 || digitalTransferEntries[0].digital !== -12.5 ||
+        digitalTransferEntries[1].digital !== 12.5 || digitalTransferEntries.some(entry => entry.cash !== 0)) {
+      throw new Error("Digital value must transfer into a physical partition without changing its stored type.");
+    }
+    const allTransferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
+    if (allTransferPartitions.find(item => item.displayName === "Cash only")?.type !== "physical") {
+      throw new Error("A digital transfer must not change the destination partition type.");
+    }
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
@@ -657,13 +688,17 @@ async function main() {
 
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
-    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("1,100.00")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
+    if (!(await page.locator("#partitionDetailBalance").innerText()).includes("1,087.50")) throw new Error("Partition detail did not show the ledger-derived post-transfer balance.");
     if (!(await page.locator("#partitionCashBalance").innerText()).includes("1,000.00")) throw new Error("Partition detail did not preserve its physical cash composition.");
-    if (!(await page.locator("#partitionDigitalBalance").innerText()).includes("100.00")) throw new Error("Partition detail did not preserve its digital composition.");
+    if (!(await page.locator("#partitionDigitalBalance").innerText()).includes("87.50")) throw new Error("Partition detail did not preserve its digital composition.");
     await page.locator("#partitionActivity").getByText("E2E edited opening balance").waitFor();
     await page.locator("#partitionActivity").getByText("E2E savings transfer").waitFor();
+    await page.locator("#partitionActivity").getByText("E2E digital transfer").waitFor();
     if (await page.locator('#partitionActivity [data-movement-mode="mixed"]').count() !== 1 ||
-        await page.locator('#partitionActivity [data-movement-mode="digital"]').count() !== 1) throw new Error("Partition activity did not distinguish mixed opening funds from the digital transfer.");
+        await page.locator('#partitionActivity [data-movement-mode="cash"]').count() !== 1 ||
+        await page.locator('#partitionActivity [data-movement-mode="digital"]').count() !== 1) {
+      throw new Error("Partition activity did not distinguish mixed opening funds, cash transfers, and digital transfers.");
+    }
     await endUxTask();
     await page.setViewportSize({ width: 360, height: 800 });
     const detailOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -690,7 +725,7 @@ async function main() {
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
     await tapAndFill(reconciliationCounts[0], "1");
-    await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
+    await tapAndFill(page.locator("#reconcileDigitalCount"), "87.50");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
     await page.locator("#closeReconcile").click();
     await endUxTask();
