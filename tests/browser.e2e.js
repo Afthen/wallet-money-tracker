@@ -674,6 +674,32 @@ async function main() {
       throw new Error("A digital transfer must not change the destination partition type.");
     }
     await endUxTask();
+
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#addScreen.active").waitFor({ state: "attached" });
+    await tapAndFill(page.locator("#descriptionInput"), "E2E three-partition transaction");
+    const movementRows = page.locator("#movementRows .movement-card");
+    await movementRows.nth(0).locator(".account-input").fill("Everyday wallet");
+    await movementRows.nth(0).locator('[data-denom="20"]').fill("1");
+    await page.locator("#movementTabs .movement-tab-add").click();
+    await movementRows.nth(1).locator(".account-input").fill("Savings");
+    await movementRows.nth(1).locator(".digital-input").fill("2.50");
+    await page.locator("#movementTabs .movement-tab-add").click();
+    await movementRows.nth(2).locator(".account-input").fill("Cash only");
+    await movementRows.nth(2).locator('[data-denom="5"]').fill("1");
+    if (await movementRows.count() !== 3) throw new Error("The entry form did not retain all three partition movements.");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#recentTransactions").getByText("E2E three-partition transaction").waitFor();
+    const threePartitionRecord = await page.evaluate(async () => {
+      const item = (await WalletStorage.getAllTransactions()).find(transaction => transaction.description === "E2E three-partition transaction");
+      return item && item.entries.map(entry => ({ account: entry.displayName, amount: entry.amount, digital: entry.digital }));
+    });
+    if (!threePartitionRecord || threePartitionRecord.length !== 3 ||
+        threePartitionRecord[0].amount !== 20 || threePartitionRecord[1].amount !== 2.5 ||
+        threePartitionRecord[2].amount !== 5) {
+      throw new Error("One transaction must persist all three partition movements and their independent amounts.");
+    }
+
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
