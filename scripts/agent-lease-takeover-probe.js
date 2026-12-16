@@ -12,7 +12,7 @@ function readSeedEvidence(body){
  return seed;
 }
 function buildRequest({issueNumber,runId,runAttempt,sourceSha,seed}){
- return {taskId:"issue-"+issueNumber,executionId:"exec-"+runId+"-"+runAttempt,workflowRunId:String(runId),branch:"lease-takeover-probe",sourceSha,writeSet:policy.writeSet,sharedResources:[policy.resource],...(seed?{seedEvidence:seed}:{})};
+ return {taskId:"issue-"+issueNumber,executionId:"exec-"+runId+"-"+runAttempt,workflowRunId:String(runId),branch:"lease-takeover-probe",sourceSha,writeSet:policy.writeSet,sharedResources:[policy.resource]};
 }
 async function readRegistry(github,context){
  const {owner,repo}=context.repo,ref=await github.rest.git.getRef({owner,repo,ref:"heads/agent-leases"});
