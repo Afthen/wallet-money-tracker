@@ -62,14 +62,23 @@ function entryAmount(entry) {
 function transactionNet(item) {
   return domainFunctions.transactionNet(item, DENOMINATIONS);
 }
+function isBalancedTransfer(entries) {
+  if (!Array.isArray(entries) || entries.length !== 2) return false;
+  const [from, to] = entries;
+  const cashIsZero = entry => Array.isArray(entry.counts) && entry.counts.every(value => numeric(value) === 0);
+  const amount = numeric(from.digital);
+  return Boolean(from.account && to.account && canonicalPartitionKey(from.account) !== canonicalPartitionKey(to.account) &&
+    cashIsZero(from) && cashIsZero(to) && amount < 0 && Math.abs(amount + numeric(to.digital)) < 0.005);
+}
 function validatePartitionMovements(entries) {
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  const transfer = isBalancedTransfer(entries);
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
     if (!account) throw new Error("Every movement needs a partition name.");
     const partition = registry.get(account);
-    if (!partition) throw new Error("Create this partition first and choose its type.");
-    domainFunctions.validateMovementType(partition.type, entry);
+    if (!partition) throw new Error("Create this partition first.");
+    if (!transfer) domainFunctions.validateMovementType(partition.type, entry);
   }
 }
 function withoutPartitionType(entry) {
@@ -78,6 +87,7 @@ function withoutPartitionType(entry) {
 }
 async function ensurePartitionRegistry(entries) {
   const seen = new Set();
+  const transfer = isBalancedTransfer(entries);
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
     if (!account || seen.has(account)) continue;
@@ -85,10 +95,10 @@ async function ensurePartitionRegistry(entries) {
     let partition = partitionRegistry.find(item => item.account === account);
     if (!partition) {
       const type = ["physical", "digital", "mixed"].includes(entry.partitionType) ? entry.partitionType : "physical";
-      partition = await storageFunctions.createPartition(entry.account, type);
+      partition = await storageFunctions.createPartition(entry.displayName || entry.account, type);
       partitionRegistry = [...partitionRegistry, partition];
     }
-    domainFunctions.validateMovementType(partition.type, entry);
+    if (!transfer) domainFunctions.validateMovementType(partition.type, entry);
   }
 }
 const transactionController = transactionControllerFunctions.create({
@@ -607,12 +617,6 @@ function applyGuidedTransfer() {
 
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
-      const type = card.querySelector(".partition-type-input");
-      const account = canonicalPartitionKey(entry.account);
-      if (!partitionRegistry.some(partition => partition.account === account)) {
-        type.value = "digital";
-        type.dataset.newType = "digital";
-      }
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
