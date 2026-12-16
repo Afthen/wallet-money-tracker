@@ -370,9 +370,6 @@ async function main() {
     await page.locator("#newPartitionName").fill("Everyday wallet");
     await page.locator("#newPartitionType").selectOption("mixed");
     await page.locator("#createPartitionButton").click();
-    await page.locator("#newPartitionName").fill("Savings");
-    await page.locator("#newPartitionType").selectOption("physical");
-    await page.locator("#createPartitionButton").click();
     await page.locator("#closePartitionManager").click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     await primaryMovement.locator(".account-input").selectOption({ label: "Everyday wallet" });
@@ -397,6 +394,11 @@ async function main() {
     if (!(await primaryMovement.isVisible())) throw new Error("Selecting a partition tab did not reveal its editor.");
     await movementTabs.nth(1).click();
     if (!(await cashMovement.isVisible())) throw new Error("Selecting the second partition tab did not reveal its editor.");
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Savings");
+    await page.locator("#newPartitionType").selectOption("physical");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
     await cashMovement.locator(".account-input").selectOption({ label: "Savings" });
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
