@@ -500,11 +500,14 @@ function inferMovementMode(entry) {
   return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card) {
+  const movement = movementFormFunctions.readMovement(card, {
+    denominations: DENOMINATIONS, numeric, entryAmount
+  });
+  const partition = partitionRegistry.find(item => item.account === canonicalPartitionKey(movement.account));
   return {
-    ...movementFormFunctions.readMovement(card, {
-      denominations: DENOMINATIONS, numeric, entryAmount
-    }),
-    partitionType: partitionRegistry.find(partition => partition.account === canonicalPartitionKey(card.querySelector(".account-input")?.value || ""))?.type || ""
+    ...movement,
+    ...(partition ? { displayName: partition.displayName } : {}),
+    partitionType: partition?.type || ""
   };
 }
 function hasMovementAmount(entry) {
