@@ -16,6 +16,7 @@ function request(overrides = {}) {
     workflowRunId: "49582727088",
     branch: "feat/task-101",
     sourceSha: SHA,
+    targetBranchSha: "b".repeat(64),
     writeSet: ["src/a.js"],
     sharedResources: [],
     ...overrides
@@ -46,6 +47,8 @@ test("normalizes task identity, exact source SHA, branch and sorted write sets",
     sharedResources: ["manifest:caller-hashes"]
   }));
   assert.equal(normalized.branch, "refs/heads/feature/task-101");
+  assert.equal(normalized.sourceSha, SHA);
+  assert.equal(normalized.targetBranchSha, "b".repeat(64));
   assert.deepEqual(normalized.writeSet, ["src/a.js", "tests/z.test.js"]);
   assert.deepEqual(normalized.sharedResources, ["manifest:caller-hashes"]);
   assert.match(normalized.leaseId, /^lease-[0-9a-f]{32}$/);
@@ -62,6 +65,7 @@ test("rejects agent identity and malformed or non-canonical write paths", () => 
 
 test("rejects malformed source SHAs, branch names and workflow run IDs", () => {
   assert.throws(() => lease.normalizeRequest(request({ sourceSha: "abc" })), /sourceSha/);
+  assert.throws(() => lease.normalizeRequest(request({ targetBranchSha: "not-a-commit" })), /targetBranchSha/);
   assert.throws(() => lease.normalizeRequest(request({ branch: "refs/heads/../main" })), /branch/);
   assert.throws(() => lease.normalizeRequest(request({ workflowRunId: "run-1" })), /workflowRunId/);
 });

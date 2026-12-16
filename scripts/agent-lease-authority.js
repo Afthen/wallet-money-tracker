@@ -182,7 +182,22 @@ async function verifiedRun(github, owner, repo, workflowRunId) {
 }
 
 async function acquireLease(github, owner, repo, refName, request, options = {}) {
-  const normalizedRequest = lease.normalizeRequest(request);
+  const sourceRequest = lease.normalizeRequest(request);
+  const targetRef = sourceRequest.branch.slice("refs/heads/".length);
+  const liveTarget = await github.rest.git.getRef({ owner, repo, ref: "heads/" + targetRef });
+  const targetBranchSha = liveTarget && liveTarget.data && liveTarget.data.object && liveTarget.data.object.sha;
+  if (typeof targetBranchSha !== "string" || !lease.normalizeRequest({
+    ...sourceRequest,
+    targetBranchSha,
+    requestDigest: undefined
+  }).targetBranchSha) {
+    throw new Error("target branch ref did not resolve to an exact commit SHA; lease acquisition is denied.");
+  }
+  const normalizedRequest = lease.normalizeRequest({
+    ...sourceRequest,
+    targetBranchSha,
+    requestDigest: undefined
+  });
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_TTL_SECONDS;
   return mutateRegistry(github, owner, repo, refName, async (registry, now) => {
     try {
@@ -335,6 +350,7 @@ async function runAuthority({ github, core, context, inputs }) {
     core.setOutput("lease_id", result.lease?.leaseId || "");
     core.setOutput("fencing_token", result.lease?.fencingToken ? String(result.lease.fencingToken) : "");
     core.setOutput("expires_at", result.lease?.expiresAt || "");
+    core.setOutput("target_branch_sha", result.lease?.targetBranchSha || "");
     core.setOutput("reason", result.reason || "");
     core.info(JSON.stringify({
       operation, acquired: result.acquired, reason: result.reason,
