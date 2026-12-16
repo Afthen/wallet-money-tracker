@@ -305,3 +305,21 @@ test("lease schema is strict and includes the state-only registry contract", () 
   assert.equal(schema.$defs.lease.properties.workflowRunId.type, "string");
 });
 
+
+
+test("resource-only leases bind a null targetBranchSha", () => {
+  const normalized = lease.normalizeRequest(request({
+    branch: "feat/logical-probe",
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"],
+    targetBranchSha: null
+  }));
+  assert.equal(normalized.targetBranchSha, null);
+  assert.equal(lease.normalizeRequest({ ...normalized, targetBranchSha: null }).requestDigest, normalized.requestDigest);
+  assert.throws(() => lease.normalizeRequest(request({
+    branch: "feat/logical-probe",
+    writeSet: [],
+    sharedResources: ["agent-lease-takeover-probe"],
+    targetBranchSha: SHA
+  })), /resource-only leases/);
+});
