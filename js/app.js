@@ -8,7 +8,7 @@ function applyAppearancePreference(preference) {
   const systemDark = preference === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = document.documentElement.dataset.theme === "dark" ? "#151b21" : "#f5f7fb";
+  if (themeColor) themeColor.content = document.documentElement.dataset.theme === "dark" ? "#080d14" : "#f5f7fb";
 }
 const domainFunctions = typeof module !== "undefined" && module.exports
   ? require("./domain.js")
