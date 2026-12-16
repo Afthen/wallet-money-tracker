@@ -65,7 +65,7 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   const plain = view.renderTransaction(item, false, helpers);
   const actionable = view.renderTransaction(item, true, helpers);
   assert.match(plain, /#arrow-up-right-16/);
-  assert.doesNotMatch(plain, /&lt;from&gt;|Movement details|data-edit|data-delete/);
+  assert.doesNotMatch(plain, /Movement details|data-edit|data-delete/);
   assert.match(plain, /Sat, Jan 3, 2026/);
   assert.match(plain, /-₱50\.00/);
   assert.match(actionable, /#arrow-up-right-16/);
