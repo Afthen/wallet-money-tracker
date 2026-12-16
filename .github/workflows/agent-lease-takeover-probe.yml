@@ -100,6 +100,17 @@ jobs:
             if (!lease || lease.expiresAt !== process.env.EXPIRES_AT) {
               throw new Error("Seed lease is not active in the persistent registry with the exact expiry");
             }
+            const evidence = {
+              workflowRunId: String(context.runId),
+              leaseId,
+              fencingToken,
+              expiresAt: lease.expiresAt
+            };
+            await core.summary
+              .addHeading("Seed evidence for the owner-only takeover probe")
+              .addRaw("Copy this exact JSON into the takeover issue under the `agent-lease-takeover-seed:v1` marker after this seed run completes. The lease remains intentionally active until its fixed 60-second TTL expires.\n\n")
+              .addCodeBlock(JSON.stringify(evidence, null, 2), "json")
+              .write();
 
   prepare_takeover:
     name: Wait beyond seed expiry and prepare exact takeover request
