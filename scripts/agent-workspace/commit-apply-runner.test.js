@@ -74,8 +74,8 @@ test("rejects symbolic links in artifact ZIP before extraction", () => {
 
 test("commit writer is separate, owner-gated and least-privilege; lease watcher waits for it", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/agent-workspace.yml"), "utf8");
-  const start = workflow.indexOf("\\n  commit_apply:");
-  const end = workflow.indexOf("\\n  execute:", start);
+  const start = workflow.indexOf("\n  commit_apply:");
+  const end = workflow.indexOf("\n  execute:", start);
   const writer = workflow.slice(start, end);
   assert.match(writer, /name: Apply verified workspace commit/);
   assert.match(writer, /contents: write/);
@@ -86,13 +86,13 @@ test("commit writer is separate, owner-gated and least-privilege; lease watcher 
   assert.ok(writer.includes("needs.lease_acquire.outputs.acquired == 'true'"));
   assert.ok(writer.includes("needs.execute.result == 'success'"));
   assert.ok(writer.includes("needs: [lease_preflight, lease_acquire, execute]"));
-  const watchStart = workflow.indexOf("\\n  lease_watch:");
-  const watchEnd = workflow.indexOf("\\n  commit_apply:", watchStart);
+  const watchStart = workflow.indexOf("\n  lease_watch:");
+  const watchEnd = workflow.indexOf("\n  commit_apply:", watchStart);
   const watch = workflow.slice(watchStart, watchEnd);
   assert.match(watch, /Apply verified workspace commit/);
   assert.match(watch, /Execute an isolated, bounded development task/);
   assert.match(watch, /operation: watch/);
-  const global = workflow.slice(0, workflow.indexOf("\\njobs:"));
+  const global = workflow.slice(0, workflow.indexOf("\njobs:"));
   assert.match(global, /contents: read/);
   assert.doesNotMatch(global, /contents: write/);
 });
@@ -103,6 +103,6 @@ test("commit writer revalidates lease and target ref immediately before a normal
   const refCheck = runner.indexOf("if (latestRef.object?.sha !== targetBranchSha)");
   const push = runner.indexOf('command("git", ["-C", workspace, "push", "origin"');
   assert.ok(revalidate >= 0 && refCheck > revalidate && push > refCheck);
-  assert.doesNotMatch(runner.slice(push, runner.indexOf("\\n", push)), /--force/);
+  assert.doesNotMatch(runner.slice(push, runner.indexOf("\n", push)), /--force/);
   assert.ok(runner.includes("confirmedRef.object?.sha !== commitSha"));
 });
