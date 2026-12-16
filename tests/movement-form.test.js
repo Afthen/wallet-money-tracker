@@ -21,7 +21,18 @@ function fakeCard({ account = " Wallet ", digital = "0", counts = {} } = {}) {
   for (const denomination of denominations) {
     controls.set('[data-denom="' + denomination + '"]', { value: String(counts[denomination] ?? 0) });
   }
-  const card = { querySelector: selector => controls.get(selector) || null };
+  const numericControls = [...controls.entries()]
+    .filter(([selector]) => selector.startsWith('[data-denom="') || selector === ".digital-input")
+    .map(([, input]) => {
+      input.setAttribute = (name, value) => { input[name] = value; };
+      input.removeAttribute = name => { delete input[name]; };
+      return input;
+    });
+  const card = {
+    dataset: {},
+    querySelector: selector => controls.get(selector) || null,
+    querySelectorAll: selector => selector === "[data-denom], .digital-input" ? numericControls : []
+  };
   return { card, controls };
 }
 
