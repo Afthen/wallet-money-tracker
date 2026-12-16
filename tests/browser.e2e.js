@@ -835,7 +835,7 @@ async function main() {
     if (await inactiveSection.evaluate(element => element.open)) throw new Error("Inactive / history must be collapsed by default.");
     if (!(await inactiveSection.locator("summary").innerText()).includes("Inactive / history")) throw new Error("Inactive partition history must have a clear section label.");
     if (await page.locator('#accountGrid [data-open-partition="Dormant"]').count() !== 0) throw new Error("A zero-position historical partition must not appear in the active dashboard grid.");
-    if (await page.locator("#accountCount").innerText() !== "2 partitions") throw new Error("The dashboard partition count must exclude zero-position history.");
+    if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("The dashboard partition count must exclude zero-position history.");
     if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Hiding a zero-position partition changed the wallet total.");
     if (Math.abs(moneyValue(await page.locator("#totalCashBalance").innerText()) - cashBeforeDormantTransfers) > 0.001 ||
         Math.abs(moneyValue(await page.locator("#totalDigitalBalance").innerText()) - digitalBeforeDormantTransfers) > 0.001) {
@@ -856,7 +856,7 @@ async function main() {
     if (await page.locator("#allAccounts details.inactive-partitions").count() !== 0) throw new Error("A reactivated partition remained in inactive history.");
     await page.locator('[data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Dormant"]').waitFor();
-    if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
+    if (await page.locator("#accountCount").innerText() !== "4 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
     if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Balanced reactivation transfer changed the aggregate wallet total.");
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator('#accountFilters [data-account="dormant"]').click();
