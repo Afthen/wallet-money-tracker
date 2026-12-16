@@ -61,6 +61,14 @@ The Level 1 workspace workflow uses a three-stage control path:
 
 The execution job independently rebuilds the normalized request and compares its request ID, task ID, source SHA, execution ID, event ID, and source-native timestamp against preflight outputs before checking out or modifying the requested source.
 
+## Verified stale-owner takeover probe
+
+The live takeover probe is a separate, owner-only issue workflow. Its seed phase acquires the fixed shared resource `agent-leases-takeover-probe` for 60 seconds and intentionally ends without release. After that workflow is terminal and the TTL has elapsed, the takeover phase waits beyond expiry and calls the existing reusable authority's `acquire` operation. The authority must verify the exact old workflow run is terminal before performing the atomic takeover and assigning a strictly higher fencing token.
+
+The probe verifies the exact old lease ID, run ID, and fencing token; the `takeover` and new `acquire` audit events; the higher token; the subsequent `release`; and an empty active-resource set. It accepts no caller-defined resource, TTL, write set, or branch. The caller workflow defaults to read-only; only its isolated reusable-authority acquire/release jobs receive `contents:write`. The seed phase deliberately has no release or watcher job.
+
+This proof is sequenced after the 660-second renewal acceptance in #497 and is tracked by #500. It is a bounded verification workflow, not a general-purpose lease-administration interface.
+
 ## Permission boundary
 
 - Only the isolated authority job in the reusable lease-authority workflow receives `contents:write` and `actions:read`. The workflow accepts calls only from an owner-triggered `main` workflow and its operational code is hard-bound to the `agent-leases` ref; arbitrary refs and test-ref operations are rejected.
@@ -71,7 +79,7 @@ The execution job independently rebuilds the normalized request and compares its
 GitHub's `GITHUB_TOKEN` permission is repository-scoped, not ref-scoped. The `agent-leases` restriction is therefore enforced by trusted control-plane code, fixed workflow inputs, and strict state-ref validation—not by claiming that GitHub issued a token limited to one ref. The reusable workflow checks out the exact caller SHA only after requiring the caller ref to be `main`; task-supplied branches never provide authority code.
 
 
-The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority operation itself has not yet been exercised against a persistent `agent-leases` ref, and the branch still requires reconciliation with current `main` plus end-to-end validation. Do not describe production execution as lease-enforced until those checks pass.
+The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority has been exercised against the persistent `agent-leases` ref: Level 1 workspace run #49679991807 verified shared-resource acquire/release. The 660-second renewal acceptance is running in #497; the verified stale-owner takeover proof is queued in #500. Do not describe the complete architecture as E2E-enforced until renewal, takeover, and execution-path acceptance all pass.
 
 ## Failure behavior
 
