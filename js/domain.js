@@ -156,11 +156,11 @@ var WalletDomain;
         if (medium === "cash") {
             if (!Number.isSafeInteger(roundedValue))
                 throw new Error("Physical cash transfers must use whole pesos.");
-            const positiveCounts = [...emptyCounts];
+            const positiveCounts = Array.from(emptyCounts);
             let remaining = roundedValue;
             for (let index = 0; index < denominations.length; index += 1) {
-                const denomination = denominations[index];
-                if (typeof denomination !== "number" || !Number.isSafeInteger(denomination) || denomination <= 0)
+                const denomination = denominations[index] ?? 0;
+                if (!Number.isSafeInteger(denomination) || denomination <= 0)
                     throw new Error("Transfer denominations are invalid.");
                 const count = Math.floor(remaining / denomination);
                 positiveCounts[index] = count;
@@ -169,9 +169,10 @@ var WalletDomain;
             if (remaining !== 0)
                 throw new Error("This cash amount cannot be represented by the available denominations.");
             const negativeCounts = positiveCounts.map(count => -count);
+            const cashCounts = positiveCounts;
             return [
                 { account: from.account, displayName: from.displayName, counts: negativeCounts, digital: 0, amount: -roundedValue },
-                { account: to.account, displayName: to.displayName, counts: positiveCounts, digital: 0, amount: roundedValue }
+                { account: to.account, displayName: to.displayName, counts: cashCounts, digital: 0, amount: roundedValue }
             ];
         }
         const counts = [...emptyCounts];
