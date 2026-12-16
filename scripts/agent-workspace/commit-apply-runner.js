@@ -14,7 +14,7 @@ function parseTaskMetadata(body) {
   const a = body.indexOf(start), b = body.indexOf(end, a + start.length);
   if (a < 0 || b < 0 || body.indexOf(start, a + start.length) >= 0) throw new Error("issue must contain exactly one task metadata block.");
   const block = body.slice(a + start.length, b);
-  const match = block.match(/^\s*```json([\s\S]*?)```\\s*$/);
+  const match = block.match(/^\s*```json([\s\S]*?)```\s*$/);
   if (!match) throw new Error("task metadata block must contain one JSON object.");
   const metadata = JSON.parse(match[1]);
   if (metadata.schemaVersion !== 1 || !Number.isSafeInteger(metadata.issue) || !Array.isArray(metadata.writeSet)) {
@@ -26,15 +26,15 @@ function parseTaskMetadata(body) {
 function safeExtractArchive(archivePath, destination, execute = execFileSync) {
   const listing = execute("unzip", ["-Z", "-1", archivePath], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
   if (!listing) throw new Error("workspace artifact ZIP is empty.");
-  for (const entry of listing.split("\\n")) {
+  for (const entry of listing.split("\n")) {
     const normalized = entry.endsWith("/") ? entry.slice(0, -1) : entry;
     if (!normalized || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) throw new Error("artifact ZIP contains an absolute path.");
     safeRelativePath(normalized);
   }
   const verbose = execute("zipinfo", ["-l", archivePath], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  if (verbose.split("\\n").some(line => /^l[rwx-]{9}\\s/.test(line))) throw new Error("artifact ZIP contains a symbolic link.");
+  if (verbose.split("\n").some(line => /^l[rwx-]{9}\s/.test(line))) throw new Error("artifact ZIP contains a symbolic link.");
   execute("unzip", ["-q", archivePath, "-d", destination], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  return listing.split("\\n").length;
+  return listing.split("\n").length;
 }
 
 function assertActiveLease(registryValue, input) {
@@ -65,7 +65,7 @@ function parseCommit(workspace, sha) {
   const tree = lines.find(line => line.startsWith("tree "))?.slice(5);
   const parents = lines.filter(line => line.startsWith("parent ")).map(line => line.slice(7));
   const committer = lines.find(line => line.startsWith("committer "));
-  const dateMatch = committer && committer.match(/> (\\d+) ([+-]\\d{4})$/);
+  const dateMatch = committer && committer.match(/> (\d+) ([+-]\d{4})$/);
   const committerDate = dateMatch
     ? new Date(Number(dateMatch[1]) * 1000).toISOString()
     : null;
@@ -87,7 +87,7 @@ async function main(env = process.env, deps = {}) {
   const leaseId = env.LEASE_ID || "";
   const fencingToken = Number(env.FENCING_TOKEN);
   const targetBranchSha = env.TARGET_BRANCH_SHA || "";
-  if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repo) || !/^\\d+$/.test(runId) ||
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !/^\d+$/.test(runId) ||
       !Number.isSafeInteger(issueNumber) || issueNumber < 1 || !workspace || !artifactDirectory ||
       !archivePath || !leaseId || !Number.isSafeInteger(fencingToken) || fencingToken < 1) {
     throw new Error("commit-apply runner identity and paths are incomplete.");
