@@ -7,6 +7,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const lease = require("../agent-lease-registry");
 const { buildCommitPlan, verifyCreatedCommit, assertReleaseAllowed, parsePatchPaths } = require("./commit-apply");
+const { parseCommit } = require("./commit-apply-runner");
+const { execFileSync } = require("node:child_process");
 const commitApplySchema = require("../../schemas/agent-workspace/commit-apply.v1.schema.json");
 
 const sourceSha = "c7491fdd6c1b1c7f0826af1abaebbafe465979ac255204b6abcda0be329d827b";
@@ -175,4 +177,25 @@ test("resource-only v1 lease identities remain readable and cannot authorize a c
   const acquired = lease.acquire(lease.createEmptyRegistry(now), request, { now, ttlSeconds: 900 });
   assert.equal(lease.validateRegistry(acquired.registry), acquired.registry);
   assert.equal(acquired.lease.targetBranchSha, sourceSha);
+});
+
+test("commit writer inspects the actual created Git commit without an undefined runner", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "commit-inspection-"));
+  const workspace = path.join(root, "workspace");
+  fs.mkdirSync(workspace);
+  const git = args => execFileSync("git", args, { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  git(["init", "--object-format=sha256", "-b", "feat/commit-inspection"]);
+  git(["config", "user.name", "Wallet Test"]);
+  git(["config", "user.email", "wallet-test@example.invalid"]);
+  fs.writeFileSync(path.join(workspace, "tracked.txt"), "verified\n");
+  git(["add", "tracked.txt"]);
+  git(["commit", "-m", "synthetic writer commit"]);
+  const sha = git(["rev-parse", "HEAD"]);
+  const parsed = parseCommit(workspace, sha);
+  assert.equal(parsed.sha, sha);
+  assert.equal(parsed.branch, "refs/heads/feat/commit-inspection");
+  assert.equal(parsed.parentShas.length, 0);
+  assert.equal(parsed.paths[0], "tracked.txt");
+  assert.match(parsed.committerDate, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(parsed.message, /synthetic writer commit/);
 });
