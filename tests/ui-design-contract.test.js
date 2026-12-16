@@ -51,6 +51,7 @@ withDesign("dark appearance uses an ink-black canvas and restrained surfaces", (
 
 withDesign("the add-entry date selector uses the shared icon and dark-native picker styling", () => {
   assert.match(html, /class="date-input-wrap"/);
+  assert.doesNotMatch(html, /id="dateInput"[^>]*aria-label=/);
   assert.match(html, /icons\/octicons\.svg#calendar-16/);
   assert.match(css, /\.date-input-wrap/);
   assert.match(css, /color-scheme:dark/);
