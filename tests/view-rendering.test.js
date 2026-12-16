@@ -69,7 +69,8 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(plain, /Sat, Jan 3, 2026/);
   assert.match(plain, /\+₱950\.00/);
   assert.match(actionable, /#arrow-up-right-16/);
-  assert.match(actionable, /Movement details/);
+  assert.match(actionable, /<summary aria-label="Toggle movement details"/);
+  assert.doesNotMatch(actionable, /<summary[^>]*>Movement details<\/summary>/);
   assert.match(actionable, /transaction-breakdown-row/);
   assert.match(actionable, /Digital -₱50\.00/);
   assert.match(actionable, /Source \+₱-50\.00|Source -₱50\.00|Source/);
@@ -640,7 +641,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
   assert.match(css, /@media\(min-width:680px\)\{#movementRows\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
   assert.match(app, /const showAllColumns = containerId === "movementRows"/);
   assert.match(view, /const breakdown = actions/);
-  assert.match(view, /<details class="transaction-breakdown"><summary>Movement details<\/summary>/);
+  assert.match(view, /<details class="transaction-breakdown"><summary aria-label="Toggle movement details"/);
+  assert.doesNotMatch(view, /<summary[^>]*>Movement details<\/summary>/);
   assert.match(view, /const metadata = actions/);
   assert.match(view, /formatTransactionDate\(item\.date, true\)/);
 });
