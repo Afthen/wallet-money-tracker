@@ -529,7 +529,15 @@ function updateEntryTotal(containerId = "movementRows") {
   renderMovementTabs(containerId);
 }
 function validateTransactionRecord(item) {
-  return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
+  if (!item || !Array.isArray(item.entries)) {
+    return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
+  }
+  const entries = item.entries.map(entry => {
+    const partition = partitionRegistry.find(candidate => candidate.account === canonicalPartitionKey(entry.account));
+    const displayName = partition?.displayName || entry.displayName || entry.account;
+    return { ...entry, account: displayName, displayName };
+  });
+  return domainFunctions.validateTransactionRecord({ ...item, entries }, DENOMINATIONS);
 }
 function mergeEditedTransaction(current, description, date, entries) {
   return domainFunctions.mergeEditedTransaction(current, description, date, entries, DENOMINATIONS);
