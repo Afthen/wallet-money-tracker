@@ -169,7 +169,8 @@ function main(env = process.env) {
       task_id: normalized.taskId,
       commit_sha: normalized.commitSha,
       requires_chromium: tasks.tasks[normalized.taskId].requiresChromium ? "true" : "false",
-      request_id: normalized.requestId
+      request_id: normalized.requestId,
+      branch: leaseRequest?.branch || taskMetadata?.checkpoint?.branch || env.GITHUB_REF_NAME || ""
     }, env);
   } catch (error) {
     const message = String(error.message || error).slice(0, 1000);
