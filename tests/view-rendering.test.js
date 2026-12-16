@@ -645,3 +645,15 @@ test("service worker source and generated runtime advance together", () => {
   assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v57/);
   assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v57/);
 });
+
+
+test("Ledger edit and delete controls are icon-only with accessible names", () => {
+  const item = {
+    id: "icon-actions", date: "2026-01-03", description: "Icon actions",
+    entries: [{ account: "wallet", displayName: "Wallet", counts: Array(9).fill(0), digital: 10 }]
+  };
+  const html = view.renderTransaction(item, true, helpers);
+  assert.match(html, /class="icon-action"[^>]*aria-label="Edit transaction"/);
+  assert.match(html, /class="icon-action"[^>]*aria-label="Delete transaction"/);
+  assert.doesNotMatch(html, />Edit<|>Delete</);
+});
