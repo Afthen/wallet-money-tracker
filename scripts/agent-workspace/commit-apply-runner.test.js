@@ -87,6 +87,7 @@ test("commit writer is separate, owner-gated and least-privilege; lease watcher 
   assert.ok(writer.includes("github.actor == github.repository_owner"));
   assert.ok(writer.includes("needs.lease_acquire.outputs.acquired == 'true'"));
   assert.ok(writer.includes("needs.execute.result == 'success'"));
+  assert.ok(writer.includes("vars.AGENT_COMMIT_APPLY_ENABLED == 'true'"), "production writer must remain opt-in until prerequisite acceptance");
   assert.ok(writer.includes("needs: [lease_preflight, lease_acquire, execute]"));
   const watchStart = workflow.indexOf("\n  lease_watch:");
   const watchEnd = workflow.indexOf("\n  commit_apply:", watchStart);
