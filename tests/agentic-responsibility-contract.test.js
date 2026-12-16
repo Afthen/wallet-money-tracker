@@ -41,7 +41,7 @@ test("Level 1 responsibility matrix covers judgment, enforcement, human gates an
     "Dispatch and retry", "Workspace and execution", "Diagnosis and iteration",
     "Deterministic verification", "Artifact trust", "Write ownership and concurrency",
     "PR and integration", "Lifecycle and recovery",
-    "#416", "#379", "#403", "#417", "#419", "#426"
+    "#416", "#379", "#403", "#417", "#419", "#426", "#497", "#500"
   ]) assert.ok(matrix.includes(term), "responsibility matrix must cover " + term);
 
   const rows = markdownTableRows(matrix, ["Area", "Current verified status", "Remaining work"]);
@@ -57,11 +57,13 @@ test("Level 1 responsibility matrix covers judgment, enforcement, human gates an
   assert.ok(leases.status.includes("#403") && leases.status.includes("PR #476"));
   assert.ok(leases.status.includes("CAS"));
   assert.ok(leases.status.includes("49669343688"));
-  assert.ok(leases.remaining.includes("600-second renewal interval"));
   assert.ok(leases.status.includes("49670479750"));
+  assert.ok(leases.status.includes("#497"));
+  assert.ok(leases.status.includes("token 11"));
+  assert.ok(leases.status.includes("600-second interval"));
   assert.ok(leases.status.includes("1→2"));
-  assert.ok(leases.remaining.includes("No renewal"));
-  assert.ok(leases.remaining.includes("verified takeover"));
+  assert.ok(leases.remaining.includes("Verified stale-owner takeover/fencing"));
+  assert.ok(leases.remaining.includes("#500"));
   assert.ok(leases.remaining.includes("execution-path enforcement"));
 
   assert.ok(!matrix.includes("#417 is the remaining comments/reviews extension"));
