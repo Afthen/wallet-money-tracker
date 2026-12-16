@@ -147,3 +147,44 @@ test("movement row creation wires denomination steppers and protects the final r
   assert.equal(totalRefreshes, 5);
   assert.equal(rows.children[0], second);
 });
+
+
+test("movement input validation rejects malformed, fractional, non-finite, and unsafe values", () => {
+  for (const digital of ["abc", "Infinity", "0.001", "90071992547410.00"]) {
+    const { card } = fakeCard({ digital });
+    assert.throws(() => form.readMovement(card, helpers), /valid number|whole cents|safe precision/);
+  }
+  for (const count of ["1.5", "abc", "Infinity", "9007199254740992"]) {
+    const { card } = fakeCard({ counts: { 1000: count } });
+    assert.throws(() => form.readMovement(card, helpers), /valid number|whole number/);
+  }
+});
+
+test("blank values remain zero and valid negative outflows retain exact values", () => {
+  const blank = fakeCard({ digital: "", counts: { 1000: "" } });
+  const movement = form.readMovement(blank.card, helpers);
+  assert.equal(movement.digital, 0);
+  assert.equal(movement.counts[0], 0);
+
+  const negative = fakeCard({ digital: "-12.34", counts: { 1000: -2 } });
+  const outflow = form.readMovement(negative.card, helpers);
+  assert.equal(outflow.digital, -12.34);
+  assert.equal(outflow.counts[0], -2);
+  assert.equal(outflow.amount, -2012.34);
+});
+
+test("invalid input is surfaced during editing without throwing from total refresh", () => {
+  const invalid = fakeCard({ digital: "not-money" });
+  const card = {
+    dataset: {},
+    querySelector: invalid.card.querySelector,
+    querySelectorAll: selector => selector === "[data-denom], .digital-input"
+      ? [{ setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; } }]
+      : []
+  };
+  const container = { querySelectorAll: selector => selector === ".movement-card" ? [card] : [] };
+  const total = { textContent: "" };
+  assert.doesNotThrow(() => form.updateMovementTotals(container, total, helpers));
+  assert.equal(card.dataset.invalid, "true");
+  assert.equal(total.textContent, "Check amounts");
+});
