@@ -55,6 +55,15 @@ function assertActiveLease(registryValue, input) {
   return active;
 }
 
+function buildPushArgs(branchValue, commitSha, targetBranchSha) {
+  const branch = lease.normalizeBranch(branchValue);
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha || "") ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(targetBranchSha || "")) {
+    throw new Error("commit push requires exact commit and expected-old SHA values.");
+  }
+  return ["push", "origin", "--force-with-lease=" + branch + ":" + targetBranchSha.toLowerCase(), commitSha.toLowerCase() + ":" + branch];
+}
+
 function git(workspace, args, options = {}) {
   return run("git", ["-C", workspace, ...args], options);
 }
@@ -195,7 +204,7 @@ async function main(env = process.env, deps = {}) {
   const latestRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (latestRef.object?.sha !== targetBranchSha) throw new Error("target branch moved during commit preparation; refusing a non-fast-forward update.");
 
-  command("git", ["-C", workspace, "push", "origin", commitSha + ":" + branch]);
+  command("git", ["-C", workspace, ...buildPushArgs(branch, commitSha, targetBranchSha)]);
   const confirmedRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (confirmedRef.object?.sha !== commitSha) throw new Error("GitHub target ref does not resolve to the exact created commit after push.");
   process.stdout.write(JSON.stringify({
@@ -212,4 +221,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseTaskMetadata, assertActiveLease, parseCommit, safeExtractArchive, main };
+module.exports = { parseTaskMetadata, assertActiveLease, parseCommit, safeExtractArchive, buildPushArgs, main };
