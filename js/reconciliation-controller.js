@@ -53,9 +53,11 @@ var WalletReconciliationController;
         const detail = dependencies.getAccountComposition()[account];
         if (!account || !detail) {
             result.textContent = "Choose a partition.";
+            result.hidden = false;
             return;
         }
         prepareReconciliationGrid(detail.type);
+        result.hidden = false;
         try {
             const output = [];
             if (detail.type !== "digital") {
@@ -107,6 +109,7 @@ var WalletReconciliationController;
         getElement("reconcileDenominations").innerHTML = controls.denominationsHTML;
         getElement("reconcileDigitalCount").value = "";
         getElement("reconcileResult").textContent = "";
+        getElement("reconcileResult").hidden = true;
         const selected = dependencies.getAccountComposition()[accountSelect.value];
         prepareReconciliationGrid(selected?.type);
         getElement("reconcileCashSection").hidden = selected?.type === "digital";
