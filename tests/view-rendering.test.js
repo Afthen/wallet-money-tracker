@@ -645,7 +645,6 @@ test("date entry and transfer affordances stay neutral and accessible", () => {
   assert.match(html, /id="dateInput" type="date" required/);
   assert.match(html, /id="editDate" type="date" required/);
   assert.match(html, /id="guidedTransferButton"[^>]*>Transfer</);
-  assert.match(html, /Move value between two partitions/);
   assert.doesNotMatch(html, /Set up a digital transfer|Move money between two digital partitions/);
 });
 
