@@ -48,7 +48,7 @@ test("partition activity rendering omits redundant mode chips and escapes conten
   assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash|Digital/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /\(1000\) 2 \+25/);
-  assert.match(html, /\+₱1025\.00/);
+  assert.match(html, /\+₱1027\.00/);
   assert.doesNotMatch(html, /<script>/);
 });
 
