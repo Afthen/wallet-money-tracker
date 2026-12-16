@@ -342,6 +342,8 @@ async function main() {
         await page.locator("#dateInput").evaluate(input => input.parentElement.querySelectorAll(".date-icon").length) !== 1) {
       throw new Error("Transaction date must retain a native date input with its compact calendar affordance.");
     }
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#accountsScreen").waitFor({ state: "visible" });
     await page.locator(".appearance-menu > summary").click();
     const themePreference = page.locator("#themePreference");
     if (await themePreference.inputValue() !== "dark") throw new Error("Ink-black dark appearance must be the default.");
@@ -350,6 +352,8 @@ async function main() {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== "light") throw new Error("Appearance preference did not persist across reload.");
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#accountsScreen").waitFor({ state: "visible" });
     await page.locator(".appearance-menu > summary").click();
     await page.locator("#themePreference").selectOption("dark");
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== "dark") throw new Error("Dark appearance selection was not applied.");
