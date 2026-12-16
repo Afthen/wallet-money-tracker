@@ -88,7 +88,7 @@ namespace WalletView {
     const date = new Date(dateKey + "T12:00:00");
     if (Number.isNaN(date.getTime())) return String(value);
     return new Intl.DateTimeFormat("en", {
-      weekday: "short", month: "short", day: "2-digit"
+      weekday: "short", month: "short", day: "numeric"
     }).format(date);
   }
 
@@ -100,10 +100,11 @@ namespace WalletView {
     const entries = item.entries.filter(entry => entry.account === accountKey);
     const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
     const counts = helpers.denominations.map((denomination, index) => entries.reduce((sum, entry) => sum + helpers.numeric(entry.counts?.[index]), 0));
-    const cashParts = counts.map((count, index) => count ? count + ' × ₱' + helpers.denominations[index] : '').filter(Boolean);
+    const cashParts = counts.map((count, index) => count * helpers.denominations[index]).filter(Boolean);
     const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
-    if (digital) cashParts.push('Digital ' + helpers.signedMoney(digital));
-    return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (cashParts.length ? ' · ' + helpers.escapeHTML(cashParts.join(' · ')) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
+    if (digital) cashParts.push(digital);
+    const algebraic = cashParts.map((value, index) => (value < 0 ? "-" : index === 0 ? "+" : "+") + Math.abs(value)).join("").replace(/^\\+/, "");
+    return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (algebraic ? ' · ' + helpers.escapeHTML(algebraic) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
   }
 
 
