@@ -338,6 +338,20 @@ async function main() {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    const appearance = page.locator("#themePreference");
+    if (await appearance.inputValue() !== "system") throw new Error("Appearance must default to the System preference.");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await page.locator(".appearance-menu > summary").click();
+    await appearance.selectOption("dark");
+    await page.reload();
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    if (await page.locator("#themePreference").inputValue() !== "dark" ||
+        await page.locator("html").getAttribute("data-theme") !== "dark") throw new Error("Dark appearance preference did not persist across reload.");
+    await page.locator(".appearance-menu > summary").click();
+    await page.locator("#themePreference").selectOption("system");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
     await page.evaluate(installUxInstrumentation);
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
@@ -380,24 +394,20 @@ async function main() {
     await primaryMovement.locator('[data-denom-step="-1"]').last().click();
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Cash decrement did not update the movement total.");
     await primaryMovement.locator('[data-denom-step="1"]').last().click();
-    await page.locator("#movementTabs .movement-tab-add").click();
+    await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
-    const movementTabs = page.locator("#movementTabs .movement-tab");
-    if (await movementTabs.count() !== 2) throw new Error("Each selected partition must have a visible tab.");
-    await movementTabs.first().click();
-    if (!(await primaryMovement.isVisible())) throw new Error("Selecting a partition tab did not reveal its editor.");
-    await movementTabs.nth(1).click();
-    if (!(await cashMovement.isVisible())) throw new Error("Selecting the second partition tab did not reveal its editor.");
+    if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Adding a partition must create a second visible column.");
+    if (!(await primaryMovement.isVisible()) || !(await cashMovement.isVisible())) throw new Error("Every partition column must remain visible together.");
+    const columnGeometry = await page.locator("#movementRows").evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
+    if (columnGeometry.scrollWidth <= columnGeometry.clientWidth) throw new Error("Multiple partition columns must be horizontally scrollable.");
     await tapAndFill(cashMovement.locator(".account-input"), "Savings");
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
     if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
-    await movementTabs.first().click();
-    if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Switching partition tabs lost the first partition's digital value.");
-    await movementTabs.nth(1).click();
-    if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("Switching partition tabs lost the second partition's cash composition.");
+    if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("The first partition's digital value was not retained beside the second column.");
+    if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("The second partition's cash composition was not retained beside the first column.");
     await cashMovement.locator(".remove-movement").click();
-    if (await page.locator("#movementTabs .movement-tab").count() !== 1) throw new Error("Removing a partition did not update the selected-partition strip.");
+    if (await page.locator("#movementRows .movement-card").count() !== 1) throw new Error("Removing a partition did not remove its column.");
     await tapAndFill(primaryMovement.locator(".digital-input"), "0");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "0");
     await page.setViewportSize({ width: 360, height: 800 });
@@ -554,7 +564,12 @@ async function main() {
     if (await editedMovement.locator(".movement-mode").count()) throw new Error("Edit flow must use the same unified composition editor.");
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
         !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
-    if (await page.locator("#editMovementTabs .movement-tab").count() !== 1) throw new Error("Edit flow did not render the selected-partition strip.");
+    if (await page.locator("#editMovementRows .movement-card").count() !== 1 || !(await editedMovement.isVisible())) throw new Error("Edit flow must render its partition as a visible column.");
+    await page.locator("#editAddMovementButton").click();
+    if (await page.locator("#editMovementRows .movement-card").count() !== 2 ||
+        !(await page.locator("#editMovementRows .movement-card").nth(1).isVisible())) throw new Error("The edit form's top-level Add partition action must append a visible column.");
+    await page.locator("#editMovementRows .movement-card").nth(1).locator(".remove-movement").click();
+    if (await page.locator("#editMovementRows .movement-card").count() !== 1) throw new Error("Removing the temporary edit partition must restore the original column set.");
     await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
@@ -568,7 +583,7 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
-    await beginUxTask("create-digital-transfer");
+    await beginUxTask("create-generic-transfer");
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     await page.locator("#guidedTransferButton").click();
@@ -586,7 +601,7 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "physical") throw new Error("A transfer must not force a new destination partition to Digital.");
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
@@ -847,12 +862,12 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const current = await caches.open("wallet-money-tracker-v55");
+      const current = await caches.open("wallet-money-tracker-v56");
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
       return { names, paths };
     });
     const requiredShell = ["/", "/index.html", "/manifest.json", "/css/app.css", "/js/domain.js", "/js/storage.js", "/js/view.js", "/js/movement-form.js", "/js/ui-controller.js", "/js/reconciliation-controller.js", "/js/transaction-controller.js", "/js/app.js", "/icons/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
-    if (!cachedShell.names.includes("wallet-money-tracker-v55")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
+    if (!cachedShell.names.includes("wallet-money-tracker-v56")) throw new Error("The expected app-shell cache was not created. Found: " + JSON.stringify(cachedShell.names));
     if (requiredShell.some(path => !cachedShell.paths.includes(path))) throw new Error("The service worker did not cache every required app-shell asset.");
     if (cachedShell.paths.some(path => path.includes("existing-google-sheets") || path.includes("historical"))) throw new Error("A historical data export was included in the app-shell cache.");
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));

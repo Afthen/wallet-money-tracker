@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b2d">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="Private, offline-first personal cash and wallet tracker.">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <script>(()=>{try{const p=localStorage.getItem("wallet-appearance");const d=p==="dark"||(p!=="light"&&window.matchMedia?.("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";}catch{}})();</script>
   <link rel="stylesheet" href="./css/app.css">
   <title>Wallet Money Tracker</title>
 </head>
@@ -16,16 +17,17 @@
     <button type="button" id="reloadAppButton">Reload app</button>
   </div>
   <div class="app-shell">
-    <header class="topbar">
-      <div class="brand-mark" aria-hidden="true">W</div>
-      <div class="brand-copy"><strong>Wallet</strong><span>Money Tracker</span></div>
-    </header>
-
     <main>
       <section class="screen active" id="dashboardScreen">
         <div class="screen-heading">
-          <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
-          <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
+          <div><h1>Your money</h1></div>
+          <div class="screen-heading-actions">
+            <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
+            <details class="appearance-menu">
+              <summary aria-label="Appearance settings" title="Appearance settings"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#gear-16"></use></svg></summary>
+              <label class="theme-control"><span>Appearance</span><select id="themePreference" aria-label="Appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            </details>
+          </div>
         </div>
         <article class="hero-card">
           <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
@@ -36,15 +38,15 @@
           </div>
           <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
         </article>
-        <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
+        <div class="section-title"><h2>Partitions</h2></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
 
       <section class="screen" id="ledgerScreen">
-        <div class="screen-heading"><div><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
-        <label class="search-box"><span>⌕</span><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
+        <div class="screen-heading"><div><h1>History</h1></div></div>
+        <label class="search-box"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#search-16"></use></svg><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
         <div class="history-period-nav" role="group" aria-label="Navigate transaction history by period">
           <div class="history-period-presets">
             <button class="period-chip" type="button" data-history-period="today" aria-pressed="false">Today</button>
@@ -52,9 +54,9 @@
             <button class="period-chip" type="button" data-history-period="month" aria-pressed="false">This month</button>
           </div>
           <div class="history-month-control">
-            <button class="month-step" id="previousHistoryMonth" type="button" aria-label="Previous month">‹</button>
+            <button class="month-step" id="previousHistoryMonth" type="button" aria-label="Previous month"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#chevron-left-16"></use></svg></button>
             <label><span class="visually-hidden">Jump to month</span><input id="historyMonth" type="month" aria-label="Jump to month"></label>
-            <button class="month-step" id="nextHistoryMonth" type="button" aria-label="Next month">›</button>
+            <button class="month-step" id="nextHistoryMonth" type="button" aria-label="Next month"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#chevron-right-16"></use></svg></button>
           </div>
         </div>
         <div class="date-filter-row" role="group" aria-label="Filter transactions by date range">
@@ -69,29 +71,29 @@
       </section>
 
       <section class="screen" id="addScreen">
-        <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
+        <div class="screen-heading"><div><h1>New entry</h1></div></div>
         <form id="transactionForm" class="entry-form">
-          <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <label class="field-label visually-hidden" for="descriptionInput">Description</label><input class="entry-description-input" type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="What was it?">
           <datalist id="descriptionSuggestions"></datalist>
-          <label class="field-label">Date<input id="dateInput" type="date" required></label>
+          <label class="field-label visually-hidden" for="dateInput">Date</label><div class="date-input-wrap"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#calendar-16"></use></svg><input id="dateInput" type="date" required aria-label="Date"></div>
           <div class="transfer-helper">
-            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Set up a digital transfer</button>
+            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#arrow-switch-16"></use></svg> Transfer</button>
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
-              <p>Move money between two digital partitions. Both sides are created together and the transfer nets to zero.</p>
+              
               <div class="transfer-fields">
-                <label class="field-label">From<input type="text" id="transferSource" list="accountNameList" placeholder="Source partition"></label>
-                <label class="field-label">To<input type="text" id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
-                <label class="field-label">Amount (₱)<input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+                <label class="field-label visually-hidden" for="transferSource">From</label><input class="transfer-input" type="text" id="transferSource" list="accountNameList" placeholder="From" aria-label="From partition">
+                <label class="field-label visually-hidden" for="transferDestination">To</label><input class="transfer-input" type="text" id="transferDestination" list="accountNameList" placeholder="To" aria-label="To partition">
+                <label class="field-label visually-hidden" for="transferAmount">Amount in pesos</label><input class="transfer-input" id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="₱ Amount" aria-label="Transfer amount in pesos">
               </div>
-              <button class="secondary-button" id="applyTransferButton" type="button">Use transfer movements</button>
+              <button class="secondary-button" id="applyTransferButton" type="button">Add transfer</button>
               <p class="form-error" id="transferError" role="alert"></p>
             </div>
           </div>
-          <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Select a partition to edit its composition</span></div>
-          <div class="movement-tabs" id="movementTabs" role="group" aria-label="Select a partition to edit"></div>
-          <div id="movementRows"></div>
+          
+          <button class="secondary-button add-partition-button" id="addMovementButton" type="button"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#plus-16"></use></svg> Partition</button>
+          <div id="movementRows" class="movement-columns" role="group" aria-label="Transaction partition columns"></div>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
-          <p class="form-note">Combine physical cash and digital value in the same partition. Add another partition for a transfer or a multi-partition transaction.</p>
+          
           <button class="primary-button" type="submit">Save transaction</button>
           <p class="form-error" id="formError" role="alert"></p>
         </form>
@@ -105,7 +107,7 @@
 
       <section class="screen" id="partitionDetailScreen">
         <div class="screen-heading partition-detail-heading">
-          <div><button class="text-button" id="backToPartitions" type="button">← All partitions</button><p class="eyebrow">PARTITION</p><h1 id="partitionDetailName">Partition</h1><div class="partition-meta-row"><span id="partitionTypeBadge" class="partition-type-badge">Physical</span><span id="partitionVisibilityLabel"></span></div></div>
+          <div><button class="text-button" id="backToPartitions" type="button"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#arrow-left-16"></use></svg> All partitions</button><p class="eyebrow">PARTITION</p><h1 id="partitionDetailName">Partition</h1><div class="partition-meta-row"><span id="partitionTypeBadge" class="partition-type-badge">Physical</span><span id="partitionVisibilityLabel"></span></div></div>
           <button class="text-button" id="partitionReconcileButton" type="button">Count cash</button>
         </div>
         <article class="hero-card partition-balance-card">
@@ -113,7 +115,7 @@
           <div class="hero-total" id="partitionDetailBalance">₱0.00</div>
           <div class="hero-foot"><span id="partitionCashBalance">Cash ₱0.00</span><span id="partitionDigitalBalance">Digital ₱0.00</span></div>
         </article>
-        <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
+        <div class="section-title"><h2>Cash</h2></div>
         <div id="partitionDenominations" class="composition-denominations partition-denomination-list"></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" id="partitionSeeAll" type="button">See all</button></div>
         <div class="transaction-list" id="partitionActivity"></div>
@@ -122,10 +124,10 @@
     </main>
 
     <nav class="bottom-nav" aria-label="Main navigation">
-      <button type="button" class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
-      <button type="button" class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
-      <button type="button" class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
-      <button type="button" class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
+      <button type="button" class="nav-item active" data-screen="dashboardScreen"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#home-16"></use></svg><small>Home</small></button>
+      <button type="button" class="nav-item" data-screen="ledgerScreen"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#history-16"></use></svg><small>History</small></button>
+      <button type="button" class="nav-item add-nav" data-screen="addScreen"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#plus-circle-16"></use></svg><small>Add</small></button>
+      <button type="button" class="nav-item" data-screen="accountsScreen"><svg class="octicon" aria-hidden="true" focusable="false"><use href="./icons/octicons.svg#stack-16"></use></svg><small>Partitions</small></button>
     </nav>
   </div>
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
@@ -145,9 +147,9 @@
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
-      <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Select a partition to edit its composition</span></div>
-      <div class="movement-tabs" id="editMovementTabs" role="group" aria-label="Select a partition to edit"></div>
-      <div id="editMovementRows"></div>
+      <div class="section-title form-section-title"><h2>Movements</h2></div>
+      <button class="secondary-button add-partition-button" id="editAddMovementButton" type="button">＋ Add partition</button>
+      <div id="editMovementRows" class="movement-columns" role="group" aria-label="Edited transaction partition columns"></div>
       <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
       <p class="form-note">Cash and digital values can be combined. Transfers remain grouped as one transaction. Existing source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>

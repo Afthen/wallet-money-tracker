@@ -60,14 +60,29 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   };
   const plain = view.renderTransaction(item, false, helpers);
   const actionable = view.renderTransaction(item, true, helpers);
-  assert.match(plain, /transaction-icon">↗/);
+  assert.match(plain, /arrow-up-right-16/);
   assert.match(plain, /&lt;from&gt;/);
-  assert.match(plain, /-₱50\.00/);
-  assert.doesNotMatch(plain, /data-edit|data-delete/);
+  assert.match(plain, /Sat, Jan 3, 2026/);
+  assert.doesNotMatch(plain, /Movement details|transaction-breakdown|data-edit|data-delete/);
+  assert.ok(actionable.includes("-₱50.00"));
+  assert.match(actionable, /Movement details/);
   assert.match(actionable, /data-edit="transaction-1"/);
   assert.match(actionable, /data-delete="transaction-1"/);
   assert.match(actionable, /aria-label="Edit transaction"/);
   assert.match(actionable, /aria-label="Delete transaction"/);
+});
+
+test("transaction dates include weekday and year in full and compact forms", () => {
+  const full = view.formatTransactionDate("2026-12-16");
+  const compact = view.formatTransactionDate("2026-12-16", true);
+  assert.match(full, /Wednesday/);
+  assert.match(full, /December/);
+  assert.match(full, /16/);
+  assert.match(full, /2026/);
+  assert.match(compact, /Wed/);
+  assert.match(compact, /Dec/);
+  assert.match(compact, /16/);
+  assert.match(compact, /2026/);
 });
 
 test("movement-card template preserves denomination inputs and escapes the partition value", () => {
@@ -80,7 +95,12 @@ test("movement-card template preserves denomination inputs and escapes the parti
   assert.match(html, /aria-label="Partition name"/);
   assert.match(html, /class="partition-type-input"/);
   assert.match(html, /option value="physical" selected>Physical/);
-  assert.match(html, /Digital amount/);
+  assert.match(html, /₱ Cash/);
+  assert.match(html, /device-mobile-16/);
+  assert.doesNotMatch(html, /Movement total/);
+  assert.match(html, /dash-16/);
+  assert.match(html, /plus-16/);
+  assert.match(html, /x-16/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
   assert.doesNotMatch(html, /movement-mode|denom-details/);

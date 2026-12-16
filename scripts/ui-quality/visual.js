@@ -32,7 +32,10 @@ async function main() {
   fs.mkdirSync(screenshotDirectory, { recursive: true });
   const report = { commit: process.env.UI_QUALITY_SHA || process.env.GITHUB_SHA || null, screenshots: [], mismatches: [] };
   const capture = async (name, viewport) => {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const currentViewport = page.viewportSize();
+    if (!currentViewport || currentViewport.width !== viewport.width || currentViewport.height !== viewport.height) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    }
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
     const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
     const pixels = PNG.sync.read(bytes);
@@ -77,16 +80,67 @@ async function main() {
     await movement.locator(".partition-type-input").selectOption("mixed");
     await movement.locator(".digital-input").fill("1250");
     await movement.locator('[data-denom="1000"]').fill("1");
+    await page.locator("#addMovementButton").click();
+    const secondMovement = page.locator("#movementRows .movement-card").nth(1);
+    await secondMovement.locator(".account-input").fill("Visual savings");
+    await secondMovement.locator(".partition-type-input").selectOption("digital");
+    await secondMovement.locator(".digital-input").fill("25");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    const homeActivity = await page.locator("#recentTransactions .transaction-item").first().evaluate(row => ({
+      description: row.querySelector(".transaction-description")?.textContent?.trim(),
+      metadata: row.querySelector(".transaction-meta")?.textContent?.trim(),
+      hasMovementDisclosure: Boolean(row.querySelector(".transaction-breakdown")),
+      amount: row.querySelector(".transaction-amount")?.textContent?.trim()
+    }));
+    const lightBalanceSurface = await page.locator("#dashboardScreen .hero-card").evaluate(element => getComputedStyle(element).backgroundColor);
+    if (homeActivity.hasMovementDisclosure || !homeActivity.metadata?.includes("Fri, Jan 2, 2026") ||
+        !homeActivity.description?.includes("Visual regression") || !homeActivity.amount ||
+        lightBalanceSurface !== "rgb(255, 255, 255)" || await page.locator(".topbar").count()) {
+      throw new Error("Compact home activity, light balance surface, or header removal regressed: " + JSON.stringify({ homeActivity, lightBalanceSurface }));
+    }
 
     for (const viewport of viewports) {
       await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
       await capture("home-populated", viewport);
       await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+      const ledgerDate = await page.locator("#ledgerTransactions .ledger-day-heading").first().textContent();
+      if (!ledgerDate?.includes("Friday") || !ledgerDate.includes("January") || !ledgerDate.includes("2026")) {
+        throw new Error("Ledger date must retain weekday, full month, and year: " + ledgerDate);
+      }
       await capture("activity-populated", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-      await capture("add-populated", viewport);
+      await page.locator("#addMovementButton").click();
+      const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
+      await secondFormMovement.locator(".account-input").fill("Visual reserve " + viewport.width);
+      const fullNameLayout = await secondFormMovement.evaluate(card => {
+        const label = card.querySelector(".account-field");
+        return { labelWidth: label.getBoundingClientRect().width, cardWidth: card.getBoundingClientRect().width };
+      });
+      if (fullNameLayout.labelWidth < fullNameLayout.cardWidth - 34) {
+        throw new Error("The complete partition name must have a full-width input row at " + viewport.width + "px: " + JSON.stringify(fullNameLayout));
+      }
+      await secondFormMovement.locator(".partition-type-input").selectOption("digital");
+      await secondFormMovement.locator(".digital-input").fill("25");
+      const columns = page.locator("#movementRows");
+      await columns.evaluate(element => { element.scrollLeft = 0; });
+      await columns.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await capture("add-populated-first-column", viewport);
+      const secondColumn = columns.locator(".movement-card").nth(1);
+      await secondColumn.scrollIntoViewIfNeeded();
+      await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await secondColumn.scrollIntoViewIfNeeded();
+      const secondColumnBounds = await secondColumn.boundingBox();
+      const columnViewportBounds = await columns.boundingBox();
+      if (!secondColumnBounds || !columnViewportBounds ||
+          secondColumnBounds.x < columnViewportBounds.x - 1 ||
+          secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
+        throw new Error("The second partition column is not fully visible in the horizontal scroll viewport.");
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await capture("add-populated-second-column", viewport);
+      await columns.evaluate(element => { element.scrollLeft = 0; });
       await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
       await capture("partitions-populated", viewport);
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
@@ -108,6 +162,78 @@ async function main() {
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconcileDialog[open]").waitFor();
     await capture("cash-reconciliation-dialog", viewports[1]);
+    await page.locator("#closeReconcile").click();
+    await page.locator("#reconcileDialog[open]").waitFor({ state: "detached" });
+
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await page.locator(".appearance-menu > summary").click();
+    await page.locator("#themePreference").selectOption("dark");
+    const darkBackground = await page.locator("body").evaluate(element => getComputedStyle(element).backgroundColor.match(/[0-9.]+/g).map(Number));
+    if (Math.max(...darkBackground) - Math.min(...darkBackground) > 20) {
+      throw new Error("Dark page background should be neutral and low-saturation: " + JSON.stringify(darkBackground));
+    }
+    const transferContrast = await page.locator("#guidedTransferButton").evaluate(button => {
+      const foreground = getComputedStyle(button).color.match(/[0-9.]+/g).map(Number);
+      const background = getComputedStyle(button.closest(".transfer-helper")).backgroundColor.match(/[0-9.]+/g).map(Number);
+      const luminance = values => {
+        const channels = values.slice(0, 3).map(value => {
+          const normalized = value / 255;
+          return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+        });
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      };
+      const a = luminance(foreground), b = luminance(background);
+      return { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), background };
+    });
+    if (transferContrast.ratio < 4.5 || Math.max(...transferContrast.background) > 80) {
+      throw new Error("Guided-transfer CTA must have accessible contrast on a dark surface: " + JSON.stringify(transferContrast));
+    }
+    for (const viewport of viewports) {
+      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await capture("home-populated-dark", viewport);
+      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await page.locator("#addMovementButton").click();
+      const secondFormMovement = page.locator("#movementRows .movement-card").nth(1);
+      await secondFormMovement.locator(".account-input").fill("Visual reserve dark " + viewport.width);
+      await secondFormMovement.locator(".partition-type-input").selectOption("digital");
+      await secondFormMovement.locator(".digital-input").fill("25");
+      const columns = page.locator("#movementRows");
+      await columns.evaluate(element => { element.scrollLeft = 0; });
+      await columns.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await capture("add-populated-dark-first-column", viewport);
+      const secondColumn = columns.locator(".movement-card").nth(1);
+      await secondColumn.scrollIntoViewIfNeeded();
+      await columns.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+      await secondColumn.scrollIntoViewIfNeeded();
+      const secondColumnBounds = await secondColumn.boundingBox();
+      const columnViewportBounds = await columns.boundingBox();
+      if (!secondColumnBounds || !columnViewportBounds ||
+          secondColumnBounds.x < columnViewportBounds.x - 1 ||
+          secondColumnBounds.x + secondColumnBounds.width > columnViewportBounds.x + columnViewportBounds.width + 1) {
+        throw new Error("The second dark-theme partition column is not fully visible in the horizontal scroll viewport.");
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await capture("add-populated-dark-second-column", viewport);
+      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
+      await page.locator("#partitionDetailScreen.active").waitFor();
+      const denominationChip = await page.locator("#partitionDenominations span").first().evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        const parent = element.parentElement.getBoundingClientRect();
+        return { width: rect.width, height: rect.height, left: rect.left, right: rect.right, parentLeft: parent.left, parentRight: parent.right, text: element.textContent.trim() };
+      });
+      if (denominationChip.width < 45 || denominationChip.height < 28 ||
+          denominationChip.left < denominationChip.parentLeft || denominationChip.right > denominationChip.parentRight + 1) {
+        throw new Error("Partition denomination chip has an invalid or clipped bounding box: " + JSON.stringify(denominationChip));
+      }
+      await capture("partition-detail-dark", viewport);
+    }
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    if (!(await page.locator(".appearance-menu").evaluate(element => element.open))) {
+      await page.locator(".appearance-menu > summary").click();
+    }
+    await page.locator("#themePreference").selectOption("system");
 
     if (process.env.UPDATE_UI_BASELINES === "1") {
       fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
