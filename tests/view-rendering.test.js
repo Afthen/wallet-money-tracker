@@ -45,9 +45,9 @@ test("partition activity rendering omits redundant mode chips and escapes conten
     entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 25, amount: 1025 }]
   };
   const html = view.renderPartitionActivity(item, "wallet", helpers);
-  assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash/);
+  assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash|Digital/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /1 × ₱1000 · Digital \+₱25\.00/);
+  assert.match(html, /\(1000\) \+25/);
   assert.match(html, /\+₱1025\.00/);
   assert.doesNotMatch(html, /<script>/);
 });

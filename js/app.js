@@ -155,7 +155,7 @@ function formatDateHeading(key) {
   if (!key) return "Date unavailable";
   const date = new Date(key + "T12:00:00");
   if (Number.isNaN(date.getTime())) return "Date unavailable";
-  return escapeHTML(date.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }));
+  return escapeHTML(new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "2-digit" }).format(date));
 }
 function matchesDateRange(value, start = "", end = "") {
   return domainFunctions.matchesDateRange(value, start, end);

@@ -63,10 +63,9 @@ var WalletView;
             : formatTransactionDate(item.date, true);
         const movementDetails = item.entries.map(entry => {
             const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
-            const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
+            const parts = cash.concat(entry.digital ? [helpers.signedMoney(entry.digital)] : []);
             const mode = helpers.inferMovementMode(entry);
-            const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
-            return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
+            return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small>' + (parts.length ? helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
         }).join("");
         const breakdown = actions
             ? '<details class="transaction-breakdown"><summary aria-label="Toggle movement details" title="Toggle movement details"><svg class="octicon" aria-hidden="true"><use href="#chevron-right-16"></use></svg></summary>' + movementDetails + '</details>'
@@ -135,8 +134,8 @@ var WalletView;
             return {
                 name: "Partition unavailable",
                 balance: helpers.formatMoney(0),
-                cashBalance: "Cash " + helpers.formatMoney(0),
-                digitalBalance: "Digital " + helpers.formatMoney(0),
+                cashBalance: helpers.formatMoney(0),
+                digitalBalance: helpers.formatMoney(0),
                 denominationsHTML: '<p class="composition-empty">This partition is no longer in the ledger.</p>',
                 activityHTML: '<div class="empty-state">No activity available.</div>',
                 seeAllHidden: true
@@ -149,8 +148,8 @@ var WalletView;
         return {
             name: account.displayName,
             balance: helpers.formatMoney(account.total),
-            cashBalance: "Cash " + helpers.formatMoney(account.cash),
-            digitalBalance: "Digital " + helpers.formatMoney(account.digital),
+            cashBalance: helpers.formatMoney(account.cash),
+            digitalBalance: helpers.formatMoney(account.digital),
             denominationsHTML: denominationHTML || '<p class="composition-empty">No physical cash recorded.</p>',
             activityHTML: activity.length
                 ? activity.slice(0, 20).map(item => helpers.renderPartitionActivity(item, selectedPartition)).join('')
