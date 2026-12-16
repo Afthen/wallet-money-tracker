@@ -131,17 +131,10 @@ namespace WalletView {
       : net < 0
         ? '<svg class="octicon" aria-hidden="true"><use href="#arrow-down-left-16"></use></svg>'
         : '<svg class="octicon" aria-hidden="true"><use href="#arrow-switch-16"></use></svg>';
-    const movementDetails = item.entries.map(entry => {
-      const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
-      const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
-      const mode = helpers.inferMovementMode(entry);
-      const modeLabel = mode === "cash" ? "Physical cash" : mode === "mixed" ? "Cash + digital" : "Digital";
-      return '<div class="transaction-breakdown-row" data-movement-mode="' + mode + '"><div><strong>' + helpers.escapeHTML(entry.displayName || entry.account) + '</strong><small><span class="movement-type-label">' + modeLabel + '</span>' + (parts.length ? ' · ' + helpers.escapeHTML(parts.join(" · ")) : '') + '</small></div><span>' + helpers.signedMoney(helpers.entryAmount(entry)) + '</span></div>';
-    }).join("");
     const metadata = actions
       ? formatTransactionDate(item.date) + ' · ' + helpers.escapeHTML(detail)
       : formatTransactionDate(item.date, true);
-    const breakdown = actions ? '<details class="transaction-breakdown"><summary>Movement details</summary>' + movementDetails + '</details>' : '';
+    const breakdown = "";
     const controls = actions ? '<div class="transaction-actions"><button type="button" class="icon-action" data-edit="' + helpers.escapeHTML(item.id) + '" aria-label="Edit transaction" title="Edit"><svg class="octicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 4 9 11.5 1.5 14.5 4.5 7 12 3 13Z"/><path d="m9.5 3.5 3 3"/></svg></button><button type="button" class="icon-action" data-delete="' + helpers.escapeHTML(item.id) + '" aria-label="Delete transaction" title="Delete"><svg class="octicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2m2 0-.6 9H4.6L4 4m2.5 2v4.5m3-4.5v4.5"/></svg></button></div>' : '';
     return '<article class="transaction-item"><div class="transaction-icon">' + symbol + '</div><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(metadata) + '</div></div><div class="transaction-amount ' + (net > 0 ? "positive" : net < 0 ? "negative" : "") + '">' + helpers.signedMoney(net) + '</div>' + breakdown + controls + '</article>';
   }
