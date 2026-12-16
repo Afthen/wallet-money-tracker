@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "authorization": "owner-directed-history-preserving-remediation",
-  "cutoffAt": "2026-12-15T22:26:03Z",
+  "cutoffAt": "2026-12-16T01:00:22Z",
   "remediations": [
     {
       "pullRequest": 445,
@@ -79,6 +79,20 @@
         "eventId": "evt-lease-defaults-477-pr-opened",
         "occurredAt": "2026-12-15T22:15:49Z",
         "runId": null
+      }
+    },
+    {
+      "pullRequest": 491,
+      "mergeCommitSha": "41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",
+      "reason": "Standing owner-authorized governance bootstrap exception. GitHub generated the immutable merge commit without trailers while integrating the trusted validator required to resolve its own historical audit blocker. Preserve the merge commit and bind it only to PR #491's existing source-native event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "taskId": "issue-490",
+        "executionId": "exec-490-event-correlation",
+        "eventId": "evt-pr-491-opened",
+        "occurredAt": "2026-12-16T00:48:51Z",
+        "runId": null,
+        "recordedAt": "2026-12-16T00:54:10Z"
       }
     }
   ]
