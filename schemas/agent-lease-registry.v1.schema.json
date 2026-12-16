@@ -148,8 +148,7 @@
             }
           }
         }
-      ],
-
+      ]
     },
     "auditEvent": {
       "type": "object",
