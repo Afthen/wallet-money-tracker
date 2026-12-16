@@ -60,7 +60,7 @@ function validateAgentRepository(rootDirectory, manifest) {
   const errors = [];
   const root = path.resolve(rootDirectory);
   const resolveRepositoryPath = relativePath => {
-    if (typeof relativePath !== "string" || relativePath.length === 0 || path.isAbsolute(relativePath) || relativePath.includes("\\\\")) return null;
+    if (typeof relativePath !== "string" || relativePath.length === 0 || path.isAbsolute(relativePath) || relativePath.includes("\\")) return null;
     const resolved = path.resolve(root, relativePath);
     return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null;
   };
@@ -70,7 +70,7 @@ function validateAgentRepository(rootDirectory, manifest) {
   };
   const isSafeRelativePath = relativePath =>
     typeof relativePath === "string" && relativePath.length > 0 &&
-    !relativePath.startsWith("/") && !relativePath.includes("\\\\") &&
+    !relativePath.startsWith("/") && !relativePath.includes("\\") &&
     relativePath.split("/").every(segment => segment && segment !== "." && segment !== "..") &&
     resolveRepositoryPath(relativePath) !== null;
   const validatePathList = (value, label, { mustExist = false, pageAssets = false } = {}) => {
