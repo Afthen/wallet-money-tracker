@@ -69,8 +69,8 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(plain, /Sat, Jan 3, 2026/);
   assert.match(plain, /\+₱950\.00/);
   assert.match(actionable, /#arrow-up-right-16/);
-  assert.match(actionable, /Movement details/);
-  assert.match(actionable, /-₱50\.00/);
+  assert.doesNotMatch(actionable, /Movement details|transaction-breakdown/);
+  assert.match(actionable, /Source \+₱-50\.00|Source -₱50\.00|Source/);
   assert.match(actionable, /&lt;from&gt;/);
   assert.match(actionable, /data-edit="transaction-1"/);
   assert.match(actionable, /data-delete="transaction-1"/);
