@@ -170,6 +170,23 @@
         "artifacts/agent-browser"
       ],
       "outputPaths": []
+    },
+    "lease-renewal-probe": {
+      "description": "Run repeated repository regression suites for at least 11 minutes through the real Level 1 workspace execution path, allowing the production lease watcher to renew once before release.",
+      "requiresChromium": false,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "lease-renewal-probe",
+          "argv": [
+            "npm",
+            "run",
+            "workspace:lease-renewal-probe"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "outputPaths": []
     }
   }
 }
