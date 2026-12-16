@@ -57,6 +57,7 @@ function assertActiveLease(registryValue, input) {
 
 function buildPushArgs(branchValue, commitSha, targetBranchSha) {
   const branch = lease.normalizeBranch(branchValue);
+  if (branch === "refs/heads/main" || branch === "refs/heads/agent-leases") throw new Error("protected branches cannot receive workspace commits.");
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha || "") ||
       !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(targetBranchSha || "")) {
     throw new Error("commit push requires exact commit and expected-old SHA values.");
