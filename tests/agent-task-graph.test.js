@@ -2043,4 +2043,3 @@ test("post-CI wrappers restore and save immutable per-PR-head success markers be
     assert.ok(workflow.includes("needs.audit.result == 'success'"));
   }
 });
-
