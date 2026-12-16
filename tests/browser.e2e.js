@@ -574,6 +574,14 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
+    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Savings");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.getByRole("option", { name: "Savings", exact: true }).waitFor({ state: "attached" });
+    await page.locator("#closePartitionManager").click();
+
     await beginUxTask("create-digital-transfer");
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
@@ -581,11 +589,6 @@ async function main() {
     if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
       throw new Error("Guided transfer did not prefill the most recently used source partition.");
     }
-    await page.locator("#newPartitionButton").click();
-    await page.locator("#newPartitionName").fill("Savings");
-    await page.locator("#newPartitionType").selectOption("digital");
-    await page.locator("#createPartitionButton").click();
-    await page.locator("#closePartitionManager").click();
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
     await page.locator("#applyTransferButton").click();
