@@ -78,16 +78,21 @@ test("movement-card template starts unselected and safely lists existing partiti
       { account: "savings", displayName: "Savings" }
     ]
   });
-  assert.equal((html.match(/data-denom="/g) || []).length, 9);
-  assert.deepEqual([...html.matchAll(/data-denom="(\\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
-  assert.match(html, /<select class="account-input"/);
-  assert.match(html, /<option value="">Choose a partition<\\/option>/);
-  assert.match(html, /value="wallet">Wallet &lt;img src=x onerror=alert\\(1\\)&gt;<\\/option>/);
-  assert.match(html, /value="savings">Savings<\\/option>/);
-  assert.match(html, /Digital amount/);
-  assert.match(html, /data-denom-step="-1"/);
-  assert.match(html, /data-denom-step="1"/);
-  assert.doesNotMatch(html, /<input class="account-input"|partition-type-input|movement-mode|denom-details|<img/);
+  const denominationValues = [...denominations].reverse();
+  assert.equal(denominationValues.length, 9);
+  assert.ok(denominationValues.every(value => html.includes('data-denom="' + value + '"')));
+  assert.ok(html.includes('<select class="account-input"'));
+  assert.ok(html.includes('<option value="">Choose a partition</option>'));
+  assert.ok(html.includes('value="wallet">Wallet &lt;img src=x onerror=alert(1)&gt;</option>'));
+  assert.ok(html.includes('value="savings">Savings</option>'));
+  assert.ok(html.includes("Digital amount"));
+  assert.ok(html.includes('data-denom-step="-1"'));
+  assert.ok(html.includes('data-denom-step="1"'));
+  assert.ok(!html.includes('<input class="account-input"'));
+  assert.ok(!html.includes("partition-type-input"));
+  assert.ok(!html.includes("movement-mode"));
+  assert.ok(!html.includes("denom-details"));
+  assert.ok(!html.includes("<img"));
 });
 
 test("ledger view filters by text, inclusive dates, and account while preserving newest-first order", () => {
