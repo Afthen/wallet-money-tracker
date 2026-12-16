@@ -471,8 +471,7 @@ async function main() {
     await page.locator("#dateFromFilter").fill("2026-01-01");
     await page.locator("#dateToFilter").fill("2026-01-31");
     if (await page.locator("#dateFromDisplay").innerText() !== "THU, JAN, 01" || await page.locator("#dateToDisplay").innerText() !== "SAT, JAN, 31") throw new Error("Date range display must use weekday, month, and day while retaining ISO values internally.");
-    await page.locator("#ledgerTransactions .transaction-breakdown").first().waitFor({ state: "attached", timeout: 5000 });
-    if (await page.locator("#ledgerTransactions .transaction-breakdown").count() === 0) throw new Error("Ledger must retain the full movement breakdown.");
+    if (await page.locator("#ledgerTransactions .transaction-breakdown").count() !== 0) throw new Error("Activity must not show a redundant Movement details disclosure.");
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
@@ -568,8 +567,6 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     await beginUxTask("edit-existing-transaction");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
-    await opening.locator(".transaction-breakdown summary").click();
-    if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
     await page.locator("#editDialog[open]").waitFor();
     const editedMovement = page.locator("#editMovementRows .movement-card").first();
@@ -755,8 +752,8 @@ async function main() {
     await tapAndFill(page.locator("#searchInput"), "E2E savings transfer");
     const transaction = page.locator("#ledgerTransactions .transaction-item");
     await transaction.waitFor();
-    await transaction.locator(".transaction-breakdown summary").click();
-    if (await transaction.locator('[data-movement-mode="cash"]').count() !== 2) throw new Error("Grouped cash-transfer movements should each receive a physical-cash composition label.");
+    const transferMeta = await transaction.locator(".transaction-meta").innerText();
+    if (!transferMeta.includes("Everyday wallet") || !transferMeta.includes("Savings")) throw new Error("The compact activity row must retain both sides of the grouped transfer.");
     page.once("dialog", dialog => dialog.accept());
     await transaction.locator('[data-delete]').click();
     await page.getByText("Transaction deleted").waitFor();
