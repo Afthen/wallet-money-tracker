@@ -793,6 +793,7 @@ async function init() {
       if (event.target.closest("[data-manage-partitions]")) openPartitionManager();
     }));
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
+    $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
     $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition));
     $("partitionSeeAll").addEventListener("click", async () => {
       if (!selectedPartition) return;
