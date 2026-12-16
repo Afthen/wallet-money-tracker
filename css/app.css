@@ -135,7 +135,7 @@
 .secondary-button{height:44px;min-height:44px}
 .remove-movement{width:44px;height:44px}
 .transaction-actions button{min-height:44px;padding:8px 12px}
-.denom-details summary,.transaction-breakdown summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
+.denom-details summary{display:flex;align-items:center;min-height:44px;cursor:pointer}
 .nav-item{min-height:44px}
 .movement-top input,.movement-mode-label select,.account-field input,.digital-field input,.denom-field input,.date-filter-row input{min-height:44px}
 
