@@ -22,8 +22,8 @@
 .account-composition{display:block;padding:0;overflow:hidden}
 .account-composition summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;cursor:pointer}
 .account-composition summary::-webkit-details-marker{display:none}
-.account-composition summary:after{content:"＋";color:var(--muted);font-size:14px}
-.account-composition[open] summary:after{content:"−"}
+.account-composition summary:after{content:"";width:10px;height:10px;background:linear-gradient(var(--muted),var(--muted)) center/10px 1px no-repeat,linear-gradient(var(--muted),var(--muted)) center/1px 10px no-repeat}
+.account-composition[open] summary:after{background:linear-gradient(var(--muted),var(--muted)) center/10px 1px no-repeat}
 .account-composition summary strong{min-width:0;overflow-wrap:anywhere}
 .account-composition summary span{white-space:nowrap}
 .composition-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;padding:0 15px 12px}
