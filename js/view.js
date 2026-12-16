@@ -43,7 +43,7 @@ var WalletView;
         const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
         if (digital)
             cashParts.push(digital);
-        const algebraic = cashParts.map((value, index) => (value < 0 ? "-" : index === 0 ? "+" : "+") + Math.abs(value)).join("").replace(/^\\+/, "");
+        const algebraic = cashParts.map((value, index) => (value < 0 ? "-" : index === 0 ? "+" : "+") + Math.abs(value)).join("").replace(/^\+/, "");
         return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (algebraic ? ' · ' + helpers.escapeHTML(algebraic) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
     }
     WalletView.renderPartitionActivity = renderPartitionActivity;
