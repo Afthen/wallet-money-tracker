@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
+const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
 const { validateMovementType } = require("../js/domain.js");
 const domain = require("../js/domain.js");
 const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
@@ -168,7 +168,7 @@ test("partition aggregation supports names that collide with Object prototype pr
 });
 
 test("guided digital transfers create equal and opposite movements", () => {
-  const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
+  const entries = buildTransfer("Everyday wallet", "Savings", "125.75", "digital");
   assert.equal(entries.length, 2);
   assert.equal(entries[0].account, "everyday wallet");
   assert.equal(entries[0].displayName, "Everyday wallet");
@@ -183,13 +183,13 @@ test("guided digital transfers create equal and opposite movements", () => {
   assert.equal(transactionNet({ entries }), 0);
 });
 test("guided digital transfers reject missing, identical, or invalid inputs", () => {
-  assert.throws(() => buildDigitalTransfer("", "Savings", 10), /partition name/);
-  assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
-  assert.throws(() => buildDigitalTransfer("  Wallet ", "wallet  ", 10), /different/);
-  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].account, "wallet");
-  assert.equal(buildDigitalTransfer("  Wallet  ", "  Savings ", 10)[0].displayName, "Wallet");
-  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", 0), /greater than zero/);
-  assert.throws(() => buildDigitalTransfer("Wallet", "Savings", "not money"), /greater than zero/);
+  assert.throws(() => buildTransfer("", "Savings", 10, "digital"), /partition name/);
+  assert.throws(() => buildTransfer("Wallet", "wallet", 10, "digital"), /different/);
+  assert.throws(() => buildTransfer("  Wallet ", "wallet  ", 10, "digital"), /different/);
+  assert.equal(buildTransfer("  Wallet  ", "  Savings ", 10, "digital")[0].account, "wallet");
+  assert.equal(buildTransfer("  Wallet  ", "  Savings ", 10, "digital")[0].displayName, "Wallet");
+  assert.throws(() => buildTransfer("Wallet", "Savings", 0, "digital"), /greater than zero/);
+  assert.throws(() => buildTransfer("Wallet", "Savings", "not money", "digital"), /greater than zero/);
 });
 
 test("cash reconciliation compares denomination counts without changing ledger data", () => {
