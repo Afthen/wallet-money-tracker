@@ -92,6 +92,9 @@ function normalizeRequest(input) {
   }
   const writeSet = normalizePaths(input.writeSet || []);
   const sharedResources = normalizeResources(input.sharedResources || []);
+  if (writeSet.length === 0 && sharedResources.length === 0) {
+    throw new Error("a lease must reserve at least one write path or shared resource.");
+  }
   const targetBranchSha = input.targetBranchSha === undefined
     ? (writeSet.length > 0 ? input.sourceSha : null)
     : input.targetBranchSha;
@@ -101,9 +104,6 @@ function normalizeRequest(input) {
     }
   } else if (targetBranchSha !== null) {
     throw new Error("resource-only leases must not identify a physical target branch SHA.");
-  }
-  if (writeSet.length === 0 && sharedResources.length === 0) {
-    throw new Error("a lease must reserve at least one write path or shared resource.");
   }
   const branch = normalizeBranch(input.branch);
   const payload = { taskId, executionId, workflowRunId, branch, sourceSha: input.sourceSha.toLowerCase(), targetBranchSha: targetBranchSha === null ? null : targetBranchSha.toLowerCase(), writeSet, sharedResources };
