@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const lease = require("../agent-lease-registry");
-const { parseTaskMetadata, assertActiveLease, safeExtractArchive } = require("./commit-apply-runner");
+const { parseTaskMetadata, assertActiveLease, safeExtractArchive, buildPushArgs } = require("./commit-apply-runner");
 const { createCommitIntent } = require("./create-commit-intent");
 
 const SHA = "a".repeat(64);
@@ -100,14 +100,19 @@ test("commit writer is separate, owner-gated and least-privilege; lease watcher 
   assert.doesNotMatch(global, /contents: write/);
 });
 
-test("commit writer revalidates lease and target ref immediately before a normal fast-forward push", () => {
+test("commit writer uses an exact expected-old-SHA lease on the target ref", () => {
   const runner = fs.readFileSync(path.join(__dirname, "commit-apply-runner.js"), "utf8");
   const revalidate = runner.indexOf("assertActiveLease(latestRegistry");
   const refCheck = runner.indexOf("if (latestRef.object?.sha !== targetBranchSha)");
-  const push = runner.indexOf('command("git", ["-C", workspace, "push", "origin"');
+  const push = runner.indexOf("buildPushArgs(branch, commitSha, targetBranchSha)");
   assert.ok(revalidate >= 0 && refCheck > revalidate && push > refCheck);
-  assert.doesNotMatch(runner.slice(push, runner.indexOf("\n", push)), /--force/);
   assert.ok(runner.includes("confirmedRef.object?.sha !== commitSha"));
+  assert.deepEqual(buildPushArgs("feat/nested/task", "a".repeat(64), "b".repeat(64)), [
+    "push", "origin", "--force-with-lease=refs/heads/feat/nested/task:" + "b".repeat(64),
+    "a".repeat(64) + ":refs/heads/feat/nested/task"
+  ]);
+  assert.throws(() => buildPushArgs("feat/task", "bad", "b".repeat(64)), /exact commit and expected-old SHA/);
+  assert.throws(() => buildPushArgs("main", "a".repeat(64), "b".repeat(64)), /protected/i);
 });
 
 
