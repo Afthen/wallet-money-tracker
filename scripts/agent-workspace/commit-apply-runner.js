@@ -77,7 +77,10 @@ function parseCommit(workspace, sha) {
 
 async function main(env = process.env, deps = {}) {
   const execute = deps.execFileSync || execFileSync;
-  const command = (cmd, args, options = {}) => {\n    const result = execute(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });\n    return Buffer.isBuffer(result) ? result : result.trimEnd();\n  };
+  const command = (cmd, args, options = {}) => {
+    const result = execute(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024, ...options });
+    return Buffer.isBuffer(result) ? result : result.trimEnd();
+  };
   const repo = env.GITHUB_REPOSITORY || "";
   const runId = String(env.GITHUB_RUN_ID || "");
   const issueNumber = Number(env.ISSUE_NUMBER);
