@@ -34,7 +34,7 @@ async function main() {
   const capture = async (name, viewport) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
-    const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
+    const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css", fullPage: true });
     const pixels = PNG.sync.read(bytes);
     const hash = crypto.createHash("sha256").update(pixels.data).digest("hex");
     const key = name + "@" + viewport.name;

@@ -109,9 +109,9 @@
         <article class="hero-card partition-balance-card">
           <div class="hero-top"><span>Current balance</span><span class="hero-currency">PHP · ₱</span></div>
           <div class="hero-total" id="partitionDetailBalance">₱0.00</div>
-          <div class="hero-foot"><span id="partitionCashBalance">Cash ₱0.00</span><span id="partitionDigitalBalance">Digital ₱0.00</span></div>
+          <div class="hero-foot"><span id="partitionCashBalance">₱0.00</span><span id="partitionDigitalBalance">₱0.00</span></div>
         </article>
-        <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
+        <div class="section-title"><h2>Cash</h2></div>
         <div id="partitionDenominations" class="composition-denominations partition-denomination-list"></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" id="partitionSeeAll" type="button">See all</button></div>
         <div class="transaction-list" id="partitionActivity"></div>
@@ -157,8 +157,8 @@
       <h2>Balance reconciliation</h2>
       <p class="form-note">Compare physical denominations and digital cents with the ledger-derived balance. This check is read-only and never changes transactions or wallet balances.</p>
       <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
-      <section id="reconcileCashSection"><h3>Physical cash count</h3><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
-      <section id="reconcileDigitalSection" class="reconcile-digital-section"><h3>Digital balance count</h3><label class="field-label">Digital amount counted (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>
+      <section id="reconcileCashSection"><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
+      <section id="reconcileDigitalSection" class="reconcile-digital-section"><label class="field-label">Amount (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>
       <div class="reconcile-result" id="reconcileResult" aria-live="polite"></div>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
     </form>

@@ -47,7 +47,7 @@
 .reconcile-dialog .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink);font:12px system-ui}
 .reconcile-denominations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
 .reconcile-denominations input{display:block;width:100%;height:38px;margin-top:5px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:12px system-ui}
-.reconcile-result{border:1px solid var(--line);border-radius:12px;padding:13px;font-size:11px;color:var(--muted);line-height:1.5}
+.reconcile-result{border:0;border-radius:0;padding:8px 0;font-size:11px;color:var(--muted);line-height:1.5}
 .reconcile-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .reconcile-totals span,.reconcile-totals b{display:block}
 .reconcile-totals span{font-size:10px;color:var(--muted)}
@@ -376,3 +376,10 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
 .denom-field input[type="number"],.reconcile-denominations input[type="number"]{-moz-appearance:textfield;appearance:textfield}
 .denom-field input[type="number"]::-webkit-inner-spin-button,.denom-field input[type="number"]::-webkit-outer-spin-button,.reconcile-denominations input[type="number"]::-webkit-inner-spin-button,.reconcile-denominations input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .reconcile-result{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+
+/* Keep emphasis functional, not decorative. */
+:root{--shadow:none!important}
+*,*::before,*::after{box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.denom-stepper input::-webkit-inner-spin-button,.denom-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.denom-stepper input{-moz-appearance:textfield;appearance:textfield}
+.ledger-list .transaction-item{border-color:var(--line)!important}

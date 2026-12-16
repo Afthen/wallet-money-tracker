@@ -31,7 +31,7 @@ var WalletView;
         if (Number.isNaN(date.getTime()))
             return String(value);
         return new Intl.DateTimeFormat("en", {
-            weekday: "short", month: "short", day: "numeric"
+            weekday: "short", month: "short", day: "2-digit"
         }).format(date);
     }
     WalletView.formatTransactionDate = formatTransactionDate;
@@ -39,17 +39,15 @@ var WalletView;
         const entries = item.entries.filter(entry => entry.account === accountKey);
         const amount = entries.reduce((sum, entry) => sum + helpers.entryAmount(entry), 0);
         const counts = helpers.denominations.map((denomination, index) => entries.reduce((sum, entry) => sum + helpers.numeric(entry.counts?.[index]), 0));
-        const cashParts = counts.map((count, index) => count * helpers.denominations[index]).filter(Boolean);
+        const cashParts = counts.map((count, index) => count ? (count < 0 ? "-" : "") + (Math.abs(count) === 1 ? "" : String(Math.abs(count))) + "(" + helpers.denominations[index] + ")" : "").filter(Boolean);
         const digital = entries.reduce((sum, entry) => sum + helpers.numeric(entry.digital), 0);
-        if (digital)
-            cashParts.push(digital);
-        const algebraic = cashParts.map((value, index) => (value < 0 ? "-" : index === 0 ? "+" : "+") + Math.abs(value)).join("").replace(/^\+/, "");
+        const algebraic = cashParts.join(" ") + (digital ? (cashParts.length ? " " : "") + (digital < 0 ? "-" : "+") + Math.abs(digital) : "");
         return '<article class="transaction-item partition-activity-item"><div class="transaction-main"><div class="transaction-description">' + helpers.escapeHTML(item.description) + '</div><div class="transaction-meta">' + helpers.escapeHTML(formatTransactionDate(item.date, true)) + (algebraic ? ' · ' + helpers.escapeHTML(algebraic) : '') + '</div></div><div class="transaction-amount ' + (amount > 0 ? 'positive' : amount < 0 ? 'negative' : '') + '">' + helpers.signedMoney(amount) + '</div></article>';
     }
     WalletView.renderPartitionActivity = renderPartitionActivity;
     function renderMovementTemplate(account, helpers) {
         const denominationFields = [...helpers.denominations].reverse().map(value => '<label class="denom-field"><span>₱' + value + '</span><span class="denom-stepper"><button type="button" data-denom-step="-1" aria-label="Decrease ₱' + value + ' cash count"><svg class="octicon" aria-hidden="true"><use href="#dash-16"></use></svg></button><input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0" aria-label="₱' + value + ' cash count"><button type="button" data-denom-step="1" aria-label="Increase ₱' + value + ' cash count"><svg class="octicon" aria-hidden="true"><use href="#plus-16"></use></svg></button></span></label>').join("");
-        return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement"><svg class="octicon" aria-hidden="true"><use href="#x-16"></use></svg></button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount"><span class="movement-value">₱0.00</span></div></section>';
+        return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement"><svg class="octicon" aria-hidden="true"><use href="#x-16"></use></svg></button></div><div class="movement-composition"><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount"><span class="movement-value">₱0.00</span></div></section>';
     }
     WalletView.renderMovementTemplate = renderMovementTemplate;
     function renderTransaction(item, actions, helpers) {
