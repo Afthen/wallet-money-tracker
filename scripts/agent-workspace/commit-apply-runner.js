@@ -91,7 +91,7 @@ function parseCommit(workspace, sha) {
     : null;
   const separator = raw.indexOf("\n\n");
   const message = separator >= 0 ? raw.slice(separator + 2).trimEnd() : "";
-  const paths = git(workspace, ["diff-tree", "--no-commit-id", "--name-only", "-r", sha]).split("\n").filter(Boolean).sort();
+  const paths = git(workspace, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha]).split("\n").filter(Boolean).sort();
   return { branch: "refs/heads/" + git(workspace, ["branch", "--show-current"]), sha, parentShas: parents, treeSha: tree, committerDate, message, paths };
 }
 
