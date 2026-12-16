@@ -630,14 +630,15 @@ test("date entry and transfer affordances stay neutral and accessible", () => {
   assert.doesNotMatch(html, /Set up a digital transfer|Move money between two digital partitions/);
 });
 
-test("entry movements are responsive columns and home activity remains compact", () => {
+test("entry movements are responsive columns and home and Activity rows remain compact", () => {
   const css = readRepoFile("css/app.css");
   const app = readRepoFile("js/app.js");
   const view = readRepoFile("src/view.ts");
   assert.match(css, /#movementRows\{display:grid/);
   assert.match(css, /@media\(min-width:680px\)\{#movementRows\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
   assert.match(app, /const showAllColumns = containerId === "movementRows"/);
-  assert.match(view, /const breakdown = actions \?/);
+  assert.doesNotMatch(view, /Movement details|transaction-breakdown/);
+  assert.match(view, /const metadata = actions/);
   assert.match(view, /formatTransactionDate\(item\.date, true\)/);
 });
 
