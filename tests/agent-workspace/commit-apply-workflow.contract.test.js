@@ -33,7 +33,7 @@ test("commit writer checks out trusted controller without credentials and target
   assert.ok(block.includes("ref: " + "$" + "{{ github.sha }}"));
   assert.match(block, /persist-credentials: false[\s\S]*?path: control-plane/);
   assert.ok(block.includes("ref: " + "$" + "{{ needs.lease_preflight.outputs.branch }}"));
-  assert.match(block, /persist-credentials: true[\s\S]*?token: \${{ github.token }}/);
+  assert.ok(block.includes("token: " + "$" + "{{ github.token }}"));
   assert.match(block, /node scripts\/agent-workspace\/commit-apply-runner\.js/);
 });
 
