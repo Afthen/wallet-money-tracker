@@ -111,6 +111,17 @@ async function main(env = process.env, deps = {}) {
   const branchName = branch.slice("refs/heads/".length);
   const requestPath = path.join(artifactDirectory, "request.json");
   const requestArtifact = JSON.parse(fs.readFileSync(requestPath, "utf8"));
+  const commitIntent = JSON.parse(fs.readFileSync(path.join(artifactDirectory, "commit-intent.json"), "utf8"));
+  if (commitIntent.schemaVersion !== 1 ||
+      String(commitIntent.runId) !== runId ||
+      String(commitIntent.runAttempt) !== String(env.GITHUB_RUN_ATTEMPT || "1") ||
+      commitIntent.executionId !== requestArtifact.execution?.executionId ||
+      commitIntent.sourceEventId !== requestArtifact.execution?.eventId ||
+      !/^commit-[0-9]+-[0-9]+$/.test(commitIntent.commitEventId) ||
+      !Number.isFinite(Date.parse(commitIntent.occurredAt)) ||
+      new Date(commitIntent.occurredAt).toISOString() !== commitIntent.occurredAt) {
+    throw new Error("persisted commit intent does not match the exact workspace execution and workflow attempt.");
+  }
   const taskDefinitions = JSON.parse(fs.readFileSync(path.join(__dirname, "tasks.json"), "utf8"));
   const taskDefinition = taskDefinitions.tasks[requestArtifact.taskId];
   if (!taskDefinition) throw new Error("artifact task profile is not registered in the trusted task manifest.");
@@ -149,8 +160,8 @@ async function main(env = process.env, deps = {}) {
   command("git", ["-C", workspace, "apply", "--cached", "--check", path.join(artifactDirectory, "workspace.patch")]);
   command("git", ["-C", workspace, "apply", "--cached", path.join(artifactDirectory, "workspace.patch")]);
   const expectedTreeSha = command("git", ["-C", workspace, "write-tree"]);
-  const commitTimestamp = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
-  const commitEventId = "commit-" + runId + "-" + String(env.GITHUB_RUN_ATTEMPT || "1");
+  const commitTimestamp = commitIntent.occurredAt;
+  const commitEventId = commitIntent.commitEventId;
   const input = {
     task: {
       issue: issueNumber, issueState: issue.state, readiness: task.readiness, branch,
