@@ -68,14 +68,11 @@ async function ensurePartitionRegistry(entries) {
   const seen = new Set();
   for (const entry of entries) {
     const account = canonicalPartitionKey(entry.account);
-    if (!account || seen.has(account)) continue;
+    if (!account) throw new Error("Choose a partition for every movement before saving.");
+    if (seen.has(account)) continue;
     seen.add(account);
-    let partition = partitionRegistry.find(item => item.account === account);
-    if (!partition) {
-      const type = ["physical", "digital", "mixed"].includes(entry.partitionType) ? entry.partitionType : "physical";
-      partition = await storageFunctions.createPartition(entry.account, type);
-      partitionRegistry = [...partitionRegistry, partition];
-    }
+    const partition = partitionRegistry.find(item => item.account === account);
+    if (!partition) throw new Error("That partition is no longer available. Refresh and choose an existing partition.");
     domainFunctions.validateMovementType(partition.type, entry);
   }
 }
@@ -304,6 +301,7 @@ function render() {
   $("transactionCount").textContent = model.transactionCount;
   $("accountGrid").innerHTML = model.accountGridHTML;
   $("accountNameList").innerHTML = model.accountNameListHTML;
+  updateMovementPartitionOptions();
   $("allAccounts").innerHTML = model.allAccountsHTML;
   renderPartitionDetail();
   renderDescriptionSuggestions();
@@ -474,22 +472,17 @@ function renderMovementTabs(containerId) {
   }));
 }
 function movementTemplate(account = "") {
-  return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
+  return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML, partitions: partitionRegistry.map(item => ({ account: item.account, displayName: item.displayName })) });
 }
-function syncMovementPartitionType(card) {
-  const name = card.querySelector(".account-input");
-  const type = card.querySelector(".partition-type-input");
-  if (!name || !type) return;
-  const key = canonicalPartitionKey(name.value);
-  const partition = partitionRegistry.find(item => item.account === key);
-  if (partition) {
-    type.value = partition.type;
-    type.disabled = true;
-    type.dataset.currentType = partition.type;
-  } else {
-    type.disabled = false;
-    type.value = type.dataset.newType || "physical";
-  }
+function updateMovementPartitionOptions() {
+  document.querySelectorAll(".movement-card .account-input").forEach(select => {
+    const selected = select.value;
+    const options = partitionRegistry.map(partition =>
+      '<option value="' + escapeHTML(partition.account) + '">' + escapeHTML(partition.displayName) + '</option>'
+    ).join("");
+    select.innerHTML = '<option value="">' + (partitionRegistry.length ? "Choose a partition" : "Create a partition first") + '</option>' + options;
+    select.value = partitionRegistry.some(partition => partition.account === selected) ? selected : "";
+  });
 }
 function addMovementRow(account, containerId = "movementRows") {
   activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
@@ -499,12 +492,7 @@ function addMovementRow(account, containerId = "movementRows") {
     renderTemplate: movementTemplate,
     updateTotals: () => updateEntryTotal(containerId)
   });
-  syncMovementPartitionType(card);
-  const name = card.querySelector(".account-input");
-  const type = card.querySelector(".partition-type-input");
-  name.addEventListener("input", () => syncMovementPartitionType(card));
-  name.addEventListener("change", () => syncMovementPartitionType(card));
-  type.addEventListener("change", () => { type.dataset.newType = type.value; });
+  card.querySelector(".account-input").addEventListener("change", () => updateEntryTotal(containerId));
   return card;
 }
 function inferMovementMode(entry) {
@@ -515,7 +503,7 @@ function readMovement(card) {
     ...movementFormFunctions.readMovement(card, {
       denominations: DENOMINATIONS, numeric, entryAmount
     }),
-    partitionType: card.querySelector(".partition-type-input")?.value || "physical"
+    partitionType: partitionRegistry.find(partition => partition.account === canonicalPartitionKey(card.querySelector(".account-input")?.value || ""))?.type || ""
   };
 }
 function hasMovementAmount(entry) {
@@ -609,12 +597,10 @@ function applyGuidedTransfer() {
     activeMovementIndexes.movementRows = 0;
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
-      const type = card.querySelector(".partition-type-input");
       const account = canonicalPartitionKey(entry.account);
-      if (!partitionRegistry.some(partition => partition.account === account)) {
-        type.value = "digital";
-        type.dataset.newType = "digital";
-      }
+      const partitionSelect = card.querySelector(".account-input");
+      if (!partitionRegistry.some(partition => partition.account === account)) throw new Error("Create both partitions first, then select them for the transfer.");
+      partitionSelect.value = account;
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
@@ -632,6 +618,7 @@ async function submitTransaction(event) {
   event.preventDefault();
   try {
     const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    if (!movements.length) throw new Error("Add an amount to at least one partition.");
     await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
@@ -696,6 +683,7 @@ async function init() {
     });
     $("loadMoreTransactions").addEventListener("click", () => { ledgerLimit += 50; renderLedger(); });
     $("managePartitionsButton").addEventListener("click", openPartitionManager);
+    $("newPartitionButton").addEventListener("click", openPartitionManager);
     $("closePartitionManager").addEventListener("click", () => $("partitionManagerDialog").close());
     $("createPartitionButton").addEventListener("click", createManagedPartition);
     $("partitionManagerList").addEventListener("change", event => {
