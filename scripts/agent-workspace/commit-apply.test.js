@@ -67,6 +67,7 @@ test("builds a commit plan only from an intact exact lease-bound artifact", asyn
 
 test("rejects missing targetBranchSha", async () => {
   const f = fixture(); delete f.activeLease.targetBranchSha;
+  f.activeLease.requestDigest = lease.normalizeRequest({ ...f.activeLease, requestDigest: undefined }).requestDigest;
   await assert.rejects(buildCommitPlan(f.input), /targetBranchSha/);
 });
 
