@@ -45,7 +45,8 @@ test("partition activity rendering omits redundant mode chips and escapes conten
     entries: [{ account: "wallet", displayName: "Wallet", counts: [1, 0, 0, 0, 0, 0, 0, 0, 2], digital: 25, amount: 1027 }]
   };
   const html = view.renderPartitionActivity(item, "wallet", helpers);
-  assert.doesNotMatch(html, /data-movement-mode|movement-type-label|Cash \+ digital|Physical cash|Digital/);
+  assert.match(html, /data-movement-mode="mixed"/);
+  assert.doesNotMatch(html, /movement-type-label|Cash \+ digital|Physical cash|Digital/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /\(1000\) 2 \+25/);
   assert.match(html, /\+₱1027\.00/);
@@ -663,8 +664,8 @@ test("entry movements are responsive columns and home and Activity rows remain c
 });
 
 test("service worker source and generated runtime advance together", () => {
-  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v63/);
-  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v63/);
+  assert.match(readRepoFile("src/service-worker.ts"), /wallet-money-tracker-v64/);
+  assert.match(readRepoFile("service-worker.js"), /wallet-money-tracker-v64/);
 });
 
 
