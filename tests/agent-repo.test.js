@@ -99,9 +99,13 @@ test("rejects overlapping CI retrieval lists and duplicate deployment paths", ()
 });
 
 test("rejects backslash paths in repository metadata", () => {
-  const changed = structuredClone(manifest);
-  changed.generatedArtifacts[0].source = "src\\\\outside.ts";
-  assert.ok(validateAgentRepository(root, changed).some(error => error.includes("source must be a repository-relative path")));
+  const singleBackslash = structuredClone(manifest);
+  singleBackslash.generatedArtifacts[0].source = "src\\outside.ts";
+  assert.ok(validateAgentRepository(root, singleBackslash).some(error => error.includes("source must be a repository-relative path")));
+
+  const doubledBackslash = structuredClone(manifest);
+  doubledBackslash.generatedArtifacts[0].source = "src\\\\outside.ts";
+  assert.ok(validateAgentRepository(root, doubledBackslash).some(error => error.includes("source must be a repository-relative path")));
 });
 
 test("manifest includes the strict UI controller runtime and Pages asset", () => {
