@@ -533,6 +533,7 @@ function validateTransactionRecord(item) {
     return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
   }
   const entries = item.entries.map(entry => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
     const partition = partitionRegistry.find(candidate => candidate.account === canonicalPartitionKey(entry.account));
     const displayName = partition?.displayName || entry.displayName || entry.account;
     return { ...entry, account: displayName, displayName };
