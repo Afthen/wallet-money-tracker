@@ -94,7 +94,7 @@ namespace WalletReconciliationController {
     }
     getElement<HTMLDivElement>("reconcileDenominations").innerHTML = controls.denominationsHTML;
     getElement<HTMLInputElement>("reconcileDigitalCount").value = "";
-    getElement<HTMLDivElement>("reconcileResult").textContent = "";
+    getElement<HTMLDivElement>("reconcileResult").textContent = "Enter the counted balance to compare.";
     const selected = dependencies.getAccountComposition()[accountSelect.value];
     getElement<HTMLDivElement>("reconcileCashSection").hidden = selected?.type === "digital";
     getElement<HTMLDivElement>("reconcileDigitalSection").hidden = selected?.type === "physical";

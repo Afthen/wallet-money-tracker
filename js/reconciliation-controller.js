@@ -71,7 +71,7 @@ var WalletReconciliationController;
         }
         getElement("reconcileDenominations").innerHTML = controls.denominationsHTML;
         getElement("reconcileDigitalCount").value = "";
-        getElement("reconcileResult").textContent = "";
+        getElement("reconcileResult").textContent = "Enter the counted balance to compare.";
         const selected = dependencies.getAccountComposition()[accountSelect.value];
         getElement("reconcileCashSection").hidden = selected?.type === "digital";
         getElement("reconcileDigitalSection").hidden = selected?.type === "physical";
