@@ -302,3 +302,7 @@ input:not([type=hidden]):not([type=file]),select,textarea{border-radius:var(--ra
   .hero-card,.account-card,.transaction-item,.account-detail,.search-box,.movement-tab,.edit-dialog,.partition-manager-row,.info-panel,.reconcile-digital-section,.reconcile-digital-summary,.entry-form,.date-display-wrap,.appearance-menu>summary,.denom-stepper button::before,.remove-movement,.transaction-actions .icon-action,.secondary-button{corner-shape:squircle}
 }
 @media(max-width:420px){.entry-form{padding:0}.hero-foot{font-size:9px}.date-filter-row{gap:7px}}
+
+/* Keep the entry total and save action as one quiet footer, without another divider or explanatory caption. */
+#transactionForm>.entry-total{margin-top:10px;padding:8px 0;border-top:0}
+#transactionForm>.form-note{display:none}
