@@ -9,7 +9,7 @@ const registry = require("../scripts/agent-lease-registry");
 
 function fakeGithub() {
   const state = {
-    refs: new Map(),
+    refs: new Map([["heads/feat/task-201", "b".repeat(64)]]),
     commits: new Map(),
     trees: new Map(),
     blobs: new Map(),
