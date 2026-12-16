@@ -5,3 +5,14 @@ M-11 merge-commit trailers remain mandatory for every assistant-authored PR merg
 The sole remediation is bound in code and data to PR #445 and merge commit 78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c. It links to the PR's already validated source-native event record and is constrained by a fixed historical cutoff of 2026-12-15T08:41:27Z. The audit rejects duplicate entries, metadata mismatches, partial trailers, wrong SHAs, post-cutoff commits, and unlisted commits without trailers.
 
 The original Git commit is never modified. Remediation does not add a synthetic event ID to the global event stream; it references the PR event already recorded and counted by the audit. Future merge commits remain subject to the ordinary four-trailer validation. Adding another exception requires an explicit code-policy change as well as a manifest entry.
+
+## Source-commit timestamp correction
+
+A separate, code-enforced cutoff of `2026-12-16T02:00:37Z` and exact PR/SHA allowlist covers only two immutable source commits in PR #481:
+
+- `d4d99e081402d5f0bac7af489eebce48a0d92a089a389c85827a33b9d92d7d0e`: original `Occurred-At` `2026-12-16T02:01:00Z`; source-native committer timestamp `2026-12-16T02:00:34Z`.
+- `7eb5306cdcc62c47ee87d1680d96f5311d0a05f4c149c64e6cefea6b2a550799`: original `Occurred-At` `2026-12-16T02:01:01Z`; source-native committer timestamp `2026-12-16T02:00:37Z`.
+
+Each record binds the PR number, exact commit SHA, independently captured source timestamp, original trailer metadata, corrected metadata, and reason. The corrected `Occurred-At` must equal the source-native committer timestamp; task, execution, event, run, and any recorded-at identity fields must remain unchanged. Code contains a separate exact-SHA and timestamp allowlist, so manifest edits cannot expand this exception. Duplicate, wrong-PR, wrong-SHA, altered metadata, altered timestamp, post-cutoff, wildcard, and unreferenced records are rejected.
+
+The audit counts each corrected source commit once under its existing event ID. It does not modify commit objects, create synthetic events, or change the historical merge-commit cutoff and policy above.
