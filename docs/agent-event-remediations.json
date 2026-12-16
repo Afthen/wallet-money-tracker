@@ -95,5 +95,48 @@
         "recordedAt": "2026-12-16T00:54:10Z"
       }
     }
+  ],
+  "sourceCommitRemediationCutoffAt": "2026-12-16T02:00:37Z",
+  "sourceCommitRemediations": [
+    {
+      "pullRequest": 481,
+      "commitSha": "d4d99e081402d5f0bac7af489eebce48a0d92a089a389c85827a33b9d92d7d0e",
+      "sourceCommittedAt": "2026-12-16T02:00:34Z",
+      "reason": "Preserve the immutable PR #481 source commit; its original Occurred-At trailer is later than GitHub's source-native committer timestamp. Correct only Occurred-At to that exact source timestamp.",
+      "originalEventMetadata": {
+        "taskId": "issue-478",
+        "executionId": "exec-478-responsibility-matrix-update",
+        "eventId": "evt-478-matrix-renewal-evidence",
+        "occurredAt": "2026-12-16T02:01:00Z",
+        "runId": null
+      },
+      "correctedEventMetadata": {
+        "taskId": "issue-478",
+        "executionId": "exec-478-responsibility-matrix-update",
+        "eventId": "evt-478-matrix-renewal-evidence",
+        "occurredAt": "2026-12-16T02:00:34Z",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 481,
+      "commitSha": "7eb5306cdcc62c47ee87d1680d96f5311d0a05f4c149c64e6cefea6b2a550799",
+      "sourceCommittedAt": "2026-12-16T02:00:37Z",
+      "reason": "Preserve the immutable PR #481 source commit; its original Occurred-At trailer is later than GitHub's source-native committer timestamp. Correct only Occurred-At to that exact source timestamp.",
+      "originalEventMetadata": {
+        "taskId": "issue-478",
+        "executionId": "exec-478-responsibility-matrix-update",
+        "eventId": "evt-478-matrix-renewal-test",
+        "occurredAt": "2026-12-16T02:01:01Z",
+        "runId": null
+      },
+      "correctedEventMetadata": {
+        "taskId": "issue-478",
+        "executionId": "exec-478-responsibility-matrix-update",
+        "eventId": "evt-478-matrix-renewal-test",
+        "occurredAt": "2026-12-16T02:00:37Z",
+        "runId": null
+      }
+    }
   ]
 }
