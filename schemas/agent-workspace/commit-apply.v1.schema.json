@@ -110,7 +110,7 @@
       }
     },
     "updateStrategy": {
-      "const": "force-with-lease"
+      "const": "fast-forward-only"
     },
     "patch": {
       "type": "string",
