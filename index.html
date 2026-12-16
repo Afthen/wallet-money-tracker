@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101b2d">
+  <meta name="theme-color" content="#080d14">
   <meta name="description" content="Private, offline-first personal cash and wallet tracker.">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
@@ -115,7 +115,7 @@
           <div class="hero-total" id="partitionDetailBalance">₱0.00</div>
           <div class="hero-foot"><span id="partitionCashBalance">Cash ₱0.00</span><span id="partitionDigitalBalance">Digital ₱0.00</span></div>
         </article>
-        <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
+        <div class="section-title"><h2>Cash</h2></div>
         <div id="partitionDenominations" class="composition-denominations partition-denomination-list"></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" id="partitionSeeAll" type="button">See all</button></div>
         <div class="transaction-list" id="partitionActivity"></div>
@@ -147,7 +147,7 @@
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
-      <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Each partition has its own column</span></div>
+      <div class="section-title form-section-title"><h2>Movements</h2></div>
       <button class="secondary-button add-partition-button" id="editAddMovementButton" type="button">＋ Add partition</button>
       <div id="editMovementRows" class="movement-columns" role="group" aria-label="Edited transaction partition columns"></div>
       <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
