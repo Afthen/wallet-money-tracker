@@ -24,8 +24,12 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
     await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
-    await movement.locator(".account-input").fill("Long custom partition name for responsive layout validation");
-    await movement.locator(".partition-type-input").selectOption("digital");
+    await page.locator("#newPartitionButton").click();
+    await page.locator("#newPartitionName").fill("Long custom partition name for responsive layout validation");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.locator("#closePartitionManager").click();
+    await movement.locator(".account-input").selectOption({ label: "Long custom partition name for responsive layout validation" });
     await movement.locator(".digital-input").fill("123456789.99");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
