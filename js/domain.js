@@ -168,7 +168,7 @@ var WalletDomain;
             }
             if (remaining !== 0)
                 throw new Error("This cash amount cannot be represented by the available denominations.");
-            const negativeCounts = positiveCounts.map(count => -count);
+            const negativeCounts = positiveCounts.map(count => count === 0 ? 0 : -count);
             const cashCounts = positiveCounts;
             return [
                 { account: from.account, displayName: from.displayName, counts: negativeCounts, digital: 0, amount: -roundedValue },
