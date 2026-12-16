@@ -9,7 +9,7 @@ const registry = require("../scripts/agent-lease-registry");
 
 function fakeGithub() {
   const state = {
-    refs: new Map([["heads/feat/task-201", "b".repeat(64)]]),
+    refs: new Map(),
     commits: new Map(),
     trees: new Map(),
     blobs: new Map(),
@@ -28,7 +28,8 @@ function fakeGithub() {
     rest: {
       git: {
         getRef: async ({ ref }) => {
-          const sha = state.refs.get(refKey(ref));
+          const key = refKey(ref);
+          const sha = state.refs.get(key) || (key === "heads/feat/task-201" ? "b".repeat(64) : null);
           if (!sha) throw Object.assign(new Error("Not Found"), { status: 404 });
           return { data: { object: { sha } } };
         },
