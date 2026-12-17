@@ -185,7 +185,7 @@ async function main(env = process.env, deps = {}) {
   const headCommit=parseCommit(workspace,currentSha);
   if(headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
      commitTrailer(headCommit.message,"Task-Id")==="issue-"+issueNumber&&commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
-     commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.commitSha&&
+     commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.sourceSha&&
      commitTrailer(headCommit.message,"Target-Branch-SHA")===targetBranchSha&&headCommit.paths.length&&headCommit.paths.every(file=>writeSet.includes(file))){
     const output={status:"already-applied",issue:issueNumber,branch,reservationId,fencingToken,commitSha:currentSha};
     process.stdout.write(JSON.stringify(output,null,2)+"\n");return output;
