@@ -217,10 +217,11 @@
       "scripts/agent-reservation-authority-action.js",
       "tests/agent-reservation-authority-action.test.js",
       ".github/workflows/reservation-migration-verification.yml",
-      "scripts/agent-workspace/lease-request.js",
       "scripts/agent-workspace/create-commit-intent.js",
       ".github/workflows/agent-commit-apply.yml",
-      "tests/agent-commit-apply-workflow.test.js"
+      "tests/agent-commit-apply-workflow.test.js",
+      "scripts/agent-workspace/reservation-preflight.js",
+      "tests/agent-workspace-reservation.contract.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
