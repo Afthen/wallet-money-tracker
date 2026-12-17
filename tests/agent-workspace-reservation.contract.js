@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
-const workspace=require("../scripts/agent-workspace/lease-request");
+const workspace=require("../scripts/agent-workspace/reservation-preflight");
 function normalized(overrides={}){return{taskId:"repository-checks",commitSha:"c".repeat(64),execution:{executionId:"exec-12345-1"},files:[],...overrides};}
 test("workspace preflight preserves source-native issue creation timestamps",()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"wallet-reservation-event-")),file=path.join(dir,"event.json");
