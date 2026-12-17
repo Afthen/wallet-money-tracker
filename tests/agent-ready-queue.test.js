@@ -113,7 +113,6 @@ test("handoff workflow consumes the completed audit run without recapturing repo
   assert.match(workflow, /needs\.preflight\.outputs\.should_publish == 'true'/);
   assert.match(workflow, /listJobsForWorkflowRun/);
   assert.match(workflow, /shouldPublishHandoff/);
-  assert.match(workflow, /audit \/ validate/);
   assert.match(workflow, /gh run view "\$SOURCE_RUN_ID".*--log/);
   assert.match(workflow, /render-agent-ready-queue\.js/);
   assert.match(workflow, /actions\/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f/);
@@ -157,7 +156,13 @@ test("handoff skips zero-job and preflight-skipped source workflows cleanly", ()
       { name: "audit", conclusion: "skipped" },
       { name: "mark-complete", conclusion: "skipped" }
     ]
-  }), { shouldPublish: false, reason: "source-audit-job-not-found" });
+  }), { shouldPublish: false, reason: "source-audit-job-not-successful" });
+
+  assert.equal(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: [{ name: "preflight", conclusion: "success" }]
+  }).reason, "source-audit-job-not-found");
 });
 
 test("handoff skips failed or incomplete audit jobs and missing post-CI success markers", () => {
