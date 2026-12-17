@@ -9,11 +9,11 @@ on:
         type: number
       source_run_id:
         description: Successful agent-workspace workflow run ID
-        required: true
+        required: false
         type: number
       source_run_attempt:
         description: Exact source workspace run attempt
-        required: true
+        required: false
         default: 1
         type: number
 
