@@ -11,6 +11,8 @@ on:
       - tests/agent-reservation-*.test.js
       - tests/agent-workspace-reservation.test.js
       - .github/workflows/durable-reservations.yml
+      - .github/workflows/agent-reservation-authority.yml
+      - scripts/agent-reservation-authority-action.js
       - agent-repo.json
   workflow_dispatch:
 
@@ -36,4 +38,4 @@ jobs:
         with:
           node-version: 22
       - name: Run durable reservation contracts
-        run: node --test tests/agent-reservation-registry.test.js tests/agent-reservation-authority.test.js tests/agent-workspace-reservation.test.js
+        run: node --test tests/agent-reservation-registry.test.js tests/agent-reservation-authority.test.js tests/agent-reservation-authority-action.test.js tests/agent-workspace-reservation.test.js
