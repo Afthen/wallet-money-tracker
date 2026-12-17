@@ -18,8 +18,9 @@ function normalizeRequest(input) {
  if (typeof input.branch !== "string" || !input.branch.trim() || input.branch !== input.branch.trim() || input.branch.includes("\\") || hasControlCharacters(input.branch)) throw new Error("branch must be valid.");
  const branch = input.branch.startsWith("refs/heads/") ? input.branch : "refs/heads/" + input.branch; if (branch.split("/").some(part => !part || part === "." || part === "..")) throw new Error("branch must be canonical.");
  if (typeof input.sourceSha !== "string" || !isHexSha(input.sourceSha.toLowerCase())) throw new Error("sourceSha must be an exact commit SHA.");
+ if (typeof input.targetBranchSha !== "string" || !isHexSha(input.targetBranchSha.toLowerCase())) throw new Error("targetBranchSha must be an exact commit SHA.");
  const writeSet = normalizePaths(input.writeSet || [], "writeSet"), sharedResources = normalizeResources(input.sharedResources || []); if (!writeSet.length && !sharedResources.length) throw new Error("reservation must cover a path or shared resource.");
- const payload = { taskId: input.taskId, ownerId: input.ownerId, branch, sourceSha: input.sourceSha.toLowerCase(), writeSet, sharedResources };
+ const payload = { taskId: input.taskId, ownerId: input.ownerId, branch, sourceSha: input.sourceSha.toLowerCase(), targetBranchSha: input.targetBranchSha.toLowerCase(), writeSet, sharedResources };
  const requestDigest = crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex"); if (input.requestDigest !== undefined && input.requestDigest !== requestDigest) throw new Error("requestDigest mismatch.");
  return { ...payload, reservationId: "reservation-" + crypto.createHash("sha256").update(input.taskId).digest("hex").slice(0, 32), requestDigest };
 }
