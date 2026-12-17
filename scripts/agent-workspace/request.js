@@ -80,9 +80,11 @@ function validateRequest(v,tasks,env=process.env){
  if(typeof v.taskId!=="string"||!isTaskProfileId(v.taskId)||!tasks.tasks||!Object.hasOwn(tasks.tasks,v.taskId))throw Error("taskId is not registered.");
  if(v.executionProfile!=="github-hosted-ephemeral")throw Error("unsupported execution profile.");
  if(v.retryReason!==undefined&&(typeof v.retryReason!=="string"||!v.retryReason.trim()||v.retryReason.length>256||hasControlCharacters(v.retryReason)))throw Error("retryReason must be non-empty bounded text without control characters.");
- const sourceSha=env.GITHUB_EVENT_NAME==="issues"?env.GITHUB_SHA:(env.COMMIT_SHA||env.GITHUB_SHA);
- if(typeof sourceSha!=="string"||!isHexSha(sourceSha.toLowerCase()))throw Error("source SHA must be derived from the triggering GitHub event or manual dispatch input.");
- const requestId=deriveRequestId(v,sourceSha);
+ const sourceSha=env.SOURCE_SHA||(env.GITHUB_EVENT_NAME==="issues"?env.GITHUB_SHA:(env.COMMIT_SHA||env.GITHUB_SHA));
+ const commitSha=env.COMMIT_SHA||sourceSha;
+ if(typeof sourceSha!=="string"||!isHexSha(sourceSha.toLowerCase()))throw Error("immutable source SHA must be derived from task metadata or the triggering GitHub event.");
+ if(typeof commitSha!=="string"||!isHexSha(commitSha.toLowerCase()))throw Error("checkout commit SHA must be an exact task-branch checkpoint.");
+ const requestId=deriveRequestId(v,sourceSha+":"+commitSha);
  const execution=normalizeExecution(v.execution,v.taskId,env);
  const files=v.files===undefined?[]:v.files;
  if(!Array.isArray(files)||files.length>execution.fileBudget)throw Error("files must not exceed the declared execution.fileBudget.");
@@ -98,7 +100,7 @@ function validateRequest(v,tasks,env=process.env){
   total+=size;if(total>192*1024)throw Error("combined file content exceeds 192 KiB.");
   return {operation:"write",path:filePath,content:f.content};
  });
- return {schemaVersion:1,requestId,taskId:v.taskId,executionProfile:v.executionProfile,commitSha:sourceSha.toLowerCase(),execution,files:normalized,...(v.retryReason?{retryReason:v.retryReason}:{})};
+ return {schemaVersion:1,requestId,taskId:v.taskId,executionProfile:v.executionProfile,sourceSha:sourceSha.toLowerCase(),commitSha:commitSha.toLowerCase(),execution,files:normalized,...(v.retryReason?{retryReason:v.retryReason}:{})};
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
 function assertAuthorizedActor(actor,owner){if(typeof actor!=="string"||typeof owner!=="string"||!actor||!owner||actor.toLowerCase()!==owner.toLowerCase())throw Error("workspace dispatch is restricted to the repository owner.");}
@@ -126,7 +128,7 @@ function main(env=process.env){
   const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
   const r=validateRequest(raw,tasks,env);
   writeJson(path.join(input,"request.json"),r);
-  writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,commitSha:r.commitSha,execution:r.execution,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
+  writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,sourceSha:r.sourceSha,commitSha:r.commitSha,execution:r.execution,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
   writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,execution:r.execution,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
   outputs({valid:"true",commit_sha:r.commitSha,task_id:r.taskId,requires_chromium:tasks.tasks[r.taskId].requiresChromium?"true":"false"});
  }catch(e){
