@@ -47,7 +47,7 @@ function verifyLiveAcceptanceState(input, expected) {
   const ops = events.map(event => event.operation);
 
   if (expected.phase === "acquire" || expected.phase === "resume") {
-    if (!active || active.status !== "active" || active.fencingToken !== 1 ||
+    if (!active || active.status !== "active" || active.fencingToken !== expected.fencingToken ||
         active.ownerId !== "afthen" || active.checkpoint.checkpointSha !== expected.checkpointSha ||
         active.sharedResources.length !== 1 || active.sharedResources[0] !== TEST_RESOURCE) {
       throw new Error("same-task reservation is not persisted with its original identity/checkpoint/token.");
@@ -63,10 +63,20 @@ function verifyLiveAcceptanceState(input, expected) {
     if (ops.join(",") !== "acquire,transfer") {
       throw new Error("transfer audit must follow exactly one acquisition.");
     }
+    if (expected.staleHolderRejected !== true ||
+        events[1].fencingToken !== 2 ||
+        events[1].previousOwnerId !== "afthen" ||
+        events[1].ownerId !== TRANSFERRED_OWNER) {
+      throw new Error("the old fencing token was not rejected or the exact owner transfer was not audited.");
+    }
   } else if (expected.phase === "release") {
     if (active) throw new Error("completed acceptance reservation remains active after explicit release.");
-    if (ops.join(",") !== "acquire,transfer,completed") {
-      throw new Error("release audit must preserve acquire, transfer, and completed ordering.");
+    if (ops.join(",") !== "acquire,transfer,completed" ||
+        events[1].fencingToken !== 2 ||
+        events[2].fencingToken !== 2 ||
+        events[2].ownerId !== TRANSFERRED_OWNER ||
+        events[2].checkpointSha !== expected.checkpointSha) {
+      throw new Error("release audit must preserve exact transfer, token, checkpoint, and terminal ordering.");
     }
   } else {
     throw new Error("unsupported live acceptance phase.");
