@@ -5,7 +5,7 @@ const { normalizeRequest, pathsOverlap }=require("../agent-reservation-registry"
 
 function reservationRequest(normalized, taskMetadata, issueNumber, env, taskDefinition={}, targetBranchSha) {
  const taskId=env.GITHUB_EVENT_NAME==="issues" ? "issue-"+String(issueNumber) : normalized.taskId;
- const ownerId=env.REPOSITORY_OWNER;
+ const ownerId=typeof env.REPOSITORY_OWNER==="string" ? env.REPOSITORY_OWNER.toLowerCase() : "";
  if(typeof ownerId!=="string"||!ownerId.trim()) throw new Error("durable reservation requires the trusted repository owner.");
  const branch=taskMetadata?.checkpoint?.branch||env.GITHUB_REF_NAME||"main";
  const writeSet=taskMetadata&&Object.hasOwn(taskMetadata,"writeSet")
