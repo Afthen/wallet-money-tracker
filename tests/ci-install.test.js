@@ -179,9 +179,10 @@ test("workflow-run enrichment resolves exact run IDs in issue and PR conversatio
   const requested = [];
   await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async ({ run_id }) => {
     requested.push(run_id);
-    return { data: { id: run_id, name: "Agent development workspace", event: "issues", head_sha: "a".repeat(40), status: "completed", conclusion: "success", pull_requests: [] } };
+    return { data: { id: run_id, name: "Agent development workspace", event: "issues", head_sha: "f".repeat(40), status: "completed", conclusion: "success", pull_requests: [] } };
   } } }, "Afthen", "wallet-money-tracker");
   assert.deepEqual(requested, [880028, 880557]);
+  assert.equal(snapshot.workflowRuns.find(run => run.id === 880557).headSha, "f".repeat(40));
   assert.deepEqual(snapshot.workflowRunLookup.errors, []);
 });
 
