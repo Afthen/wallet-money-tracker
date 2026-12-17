@@ -61,6 +61,7 @@ test("public request schema allows only caller-controlled execution options",()=
  assert.deepEqual(schema.required,["schemaVersion","taskId","executionProfile"]);
  assert.equal(Object.hasOwn(schema.properties,"requestId"),false);
  assert.equal(Object.hasOwn(schema.properties,"commitSha"),false);
+ assert.equal(Object.hasOwn(schema.properties,"sourceSha"),false);
  assert.equal(Object.hasOwn(schema.properties,"retryReason"),true);
  const execution=schema.properties.execution;
  assert.equal(execution.additionalProperties,false);
