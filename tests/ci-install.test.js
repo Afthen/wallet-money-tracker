@@ -344,3 +344,36 @@ test("rejects missing typed source identity, mixed envelopes, and preserves v1 p
   assert.equal(legacy.eventId, "evt-legacy");
   assert.deepEqual(legacyErrors, []);
 });
+
+
+test("ignores typed-event marker strings embedded inside fenced workspace dispatch JSON", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+  const occurredAt = "2026-12-16T03:08:18Z";
+  const dispatch = {
+    schemaVersion: 1,
+    files: [{ path: "scripts/example.js", content: 'const marker = "<!-- agent-event:v2 -->";' }]
+  };
+  const body = [
+    "<!-- agent-workspace:dispatch:v1 -->",
+    "```json",
+    JSON.stringify(dispatch),
+    "```",
+    "<!-- authored-by:assistant -->",
+    renderEventMetadata({ taskId: "issue-546", executionId: "exec-546-created", eventId: "evt-546-created", occurredAt, runId: null })
+  ].join("\\n");
+  const errors = [];
+  const metadata = validateEventBody(
+    { number: 546, createdAt: occurredAt, body },
+    "issue #546",
+    "2026-12-15T08:41:27Z",
+    new Map(),
+    errors,
+    true,
+    "createdAt",
+    "issue",
+    546
+  );
+  assert.deepEqual(errors, []);
+  assert.equal(metadata.eventId, "evt-546-created");
+});
