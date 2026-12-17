@@ -1251,13 +1251,17 @@ test("does not overwrite a workflow run source SHA from another commit inventory
     { name: "Regression tests", headSha: MERGE, conclusion: "success", runId: otherRunId }
   ] } }) + "\n```\n<!-- /agent-task:v1 -->" };
   const graphql = async (_query, variables) => {
-    const sha = variables.sha0;
-    const runNode = id => ({ status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z",
+    const node = id => ({ status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z",
       workflowRun: { databaseId: id, event: "pull_request", runAttempt: 1, createdAt: "2026-12-14T14:06:00Z",
         workflow: { databaseId: 9, name: "Regression tests" } } });
-    const nodes = sha === HEAD ? [runNode(RUN_ID)] : [runNode(RUN_ID), runNode(otherRunId)];
-    return { repository: { commit0: { checkSuites: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } },
-      rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 } };
+    const repository = {};
+    for (const key of Object.keys(variables).filter(key => /^sha[0-9]+$/.test(key))) {
+      const sha = variables[key];
+      const nodes = sha === HEAD ? [node(RUN_ID)] : [node(RUN_ID), node(otherRunId)];
+      const index = key.slice(3);
+      repository["commit" + index] = { checkSuites: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } };
+    }
+    return { repository, rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 } };
   };
   const runs = await captureWorkflowRuns(graphql, "owner", "repo", [firstIssue, secondIssue]);
   const first = runs.find(run => run.id === RUN_ID);
