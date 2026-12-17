@@ -73,7 +73,7 @@ function verifyLiveAcceptanceState(input, expected) {
     if (ops.join(",") !== "acquire,transfer") {
       throw new Error("transfer audit must follow exactly one acquisition.");
     }
-    if (events[1].fencingToken !== 2 ||
+    if (events[1].fencingToken !== active.fencingToken ||
         events[1].previousOwnerId !== "afthen" ||
         events[1].ownerId !== TRANSFERRED_OWNER) {
       throw new Error("the old fencing token was not rejected or the exact owner transfer was not audited.");
@@ -81,8 +81,8 @@ function verifyLiveAcceptanceState(input, expected) {
   } else if (expected.phase === "release") {
     if (active) throw new Error("completed acceptance reservation remains active after explicit release.");
     if (ops.join(",") !== "acquire,transfer,completed" ||
-        events[1].fencingToken !== active.fencingToken ||
-        events[2].fencingToken !== 2 ||
+        events[1].fencingToken !== expected.fencingToken ||
+        events[2].fencingToken !== expected.fencingToken ||
         events[2].ownerId !== TRANSFERRED_OWNER ||
         events[2].checkpointSha !== expected.checkpointSha) {
       throw new Error("release audit must preserve exact transfer, token, checkpoint, and terminal ordering.");
