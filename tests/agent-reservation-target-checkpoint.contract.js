@@ -21,6 +21,6 @@ test("durable reservation keeps immutable source SHA distinct from initial branc
  assert.deepEqual(value.checkpoint,{sourceSha,checkpointSha:targetBranchSha});
 });
 test("durable reservation rejects missing target SHA and source/checkpoint confusion",()=>{
- assert.throws(()=>makeRequest(null),/targetBranchSha/);
+ assert.throws(()=>makeRequest(null),/target branch SHA/);
  assert.throws(()=>makeRequest(targetBranchSha,"c".repeat(64)),/immutable task source SHA/);
 });
