@@ -181,7 +181,7 @@ async function main(env = process.env, deps = {}) {
   if(!sameArray(writeSet,active.writeSet)||!sameArray(sharedResources,active.sharedResources))throw new Error("artifact task profile differs from the exact durable reservation write set.");
   const verified=await verifyArtifact({artifactDirectory,archivePath,expectedArchiveSha256:artifact.digest});
   assertActiveReservation(registry,{reservationId,fencingToken,issue:issueNumber,branch,writeSet,sharedResources,
-    sourceSha:requestArtifact.commitSha,targetBranchSha,checkpointSha});
+    sourceSha:requestArtifact.sourceSha,targetBranchSha,checkpointSha});
   const headCommit=parseCommit(workspace,currentSha);
   if(headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
      commitTrailer(headCommit.message,"Task-Id")==="issue-"+issueNumber&&commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
@@ -212,7 +212,7 @@ async function main(env = process.env, deps = {}) {
   const latestRegistryResponse=api("contents/registry.json?ref=agent-reservations");
   const latestRegistry=JSON.parse(Buffer.from(latestRegistryResponse.content,"base64").toString("utf8"));
   assertActiveReservation(latestRegistry,{reservationId,fencingToken,issue:issueNumber,branch,writeSet,sharedResources,
-    sourceSha:requestArtifact.commitSha,targetBranchSha,checkpointSha});
+    sourceSha:requestArtifact.sourceSha,targetBranchSha,checkpointSha});
   const latestRef=api("git/ref/heads/"+encodeURIComponent(branchName).replaceAll("%2F","/"));
   if(latestRef.object?.sha!==checkpointSha)throw new Error("task branch moved during commit preparation; refusing a non-fast-forward update.");
   command("git",["-C",workspace,...buildPushArgs(branch,commitSha,checkpointSha)]);
@@ -220,7 +220,7 @@ async function main(env = process.env, deps = {}) {
   if(confirmedRef.object?.sha!==commitSha)throw new Error("GitHub target ref does not resolve to the exact created commit after push.");
   assertCheckpointAdvanceAllowed({writerStatus:"completed",writerConclusion:"success",expectedCheckpointSha:checkpointSha,branchHeadSha:confirmedRef.object.sha,commitSha,fencingToken});
   const output={status:"committed",issue:issueNumber,branch,parentSha:checkpointSha,commitSha,treeSha:expectedTreeSha,paths:plan.paths,
-    reservationId,fencingToken,checkpointAdvance:{sourceSha:requestArtifact.commitSha,expectedCheckpointSha:checkpointSha,checkpointSha:commitSha},
+    reservationId,fencingToken,checkpointAdvance:{sourceSha:requestArtifact.sourceSha,expectedCheckpointSha:checkpointSha,checkpointSha:commitSha},
     targetBranchSha,artifact:verified,commitEventId:commitIntent.commitEventId,sourceRunId,sourceRunAttempt};
   process.stdout.write(JSON.stringify(output,null,2)+"\n");return output;
 }
