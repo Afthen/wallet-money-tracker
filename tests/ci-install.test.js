@@ -157,3 +157,43 @@ test("UI quality tool installer pins the published netmask release", () => {
   assert.ok(installer.includes("\"netmask@2.1.2\""));
   assert.equal(installer.includes("netmask@2.1.3"), false);
 });
+
+
+test("workflow-run enrichment resolves exact run IDs in issue and PR conversation comments", async () => {
+  const { enrichWorkflowRunEvidence } = require("../scripts/agent-workflow-run-lookup");
+  const fence = String.fromCharCode(96).repeat(3);
+  const eventBody = (sourceType, sourceId, runId) => [
+    "<!-- agent-event:v1 -->", fence + "json",
+    JSON.stringify({ schemaVersion: 1, taskId: "issue-546", executionId: "exec-546-test", eventId: "evt-" + runId, occurredAt: "2026-12-17T00:00:00Z", runId: String(runId) }),
+    fence, "<!-- /agent-event:v1 -->"
+  ].join("\n");
+  const snapshot = {
+    issues: [{ number: 28, body: "" }],
+    pullRequests: [{ number: 557, headSha: "a".repeat(40), body: "" }],
+    comments: [
+      { id: 1, kind: "issue_comment", parentNumber: 28, body: eventBody("issue", "issue:28", 880028) },
+      { id: 2, kind: "issue_comment", parentNumber: 557, body: eventBody("pull_request", "pull_request:557", 880557) }
+    ],
+    workflowRuns: []
+  };
+  const requested = [];
+  await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async ({ run_id }) => {
+    requested.push(run_id);
+    return { data: { id: run_id, name: "Agent development workspace", event: "issues", head_sha: "f".repeat(40), status: "completed", conclusion: "success", pull_requests: [] } };
+  } } }, "Afthen", "wallet-money-tracker");
+  assert.deepEqual(requested, [880028, 880557]);
+  assert.equal(snapshot.workflowRuns.find(run => run.id === 880557).headSha, "f".repeat(40));
+  assert.deepEqual(snapshot.workflowRunLookup.errors, []);
+});
+
+test("workflow-run enrichment preserves fail-closed source conflicts and caps exact lookups", async () => {
+  const { enrichWorkflowRunEvidence } = require("../scripts/agent-workflow-run-lookup");
+  const fence = String.fromCharCode(96).repeat(3);
+  const body = sha => ["<!-- agent-task:v1 -->", fence + "json", JSON.stringify({ integration: { pullRequest: 10, checks: [{ runId: 880010, headSha: sha }] } }), fence, "<!-- /agent-task:v1 -->"].join("\n");
+  const snapshot = { issues: [{ number: 1, body: body("b".repeat(40)) }, { number: 2, body: body("c".repeat(40)) }], pullRequests: [{ number: 10, headSha: "b".repeat(40) }], comments: [], workflowRuns: [] };
+  let calls = 0;
+  await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async ({ run_id }) => { calls++; return { data: { id: run_id, head_sha: "d".repeat(40) } }; } } }, "Afthen", "wallet-money-tracker", { maxLookups: 1 });
+  assert.equal(calls, 0);
+  assert.equal(snapshot.workflowRuns[0].unavailable, true);
+  assert.match(snapshot.workflowRuns[0].error, /conflicting source head SHAs/);
+});
