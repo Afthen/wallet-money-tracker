@@ -23,7 +23,7 @@ A reservation is identified by the DAG `taskId`, not a workflow run or session. 
 
 ## Checkpoints, transfer, and release
 
-Checkpoint advancement requires the exact current checkpoint digest and original source SHA. A stale fencing token or stale checkpoint is rejected.
+The initial checkpoint SHA must equal the exact target branch head captured at reservation acquisition; the original source SHA remains immutable as the patch-generation input. After the isolated writer commits a verified patch to the reserved task branch, it advances the reservation checkpoint to that exact new commit SHA using the prior checkpoint SHA and current fencing token. A stale fencing token or stale checkpoint is rejected. If the branch commit succeeds but registry advancement is interrupted, the next session must reconcile the branch head by verifying the new commit is a direct descendant of the recorded checkpoint and that its changed paths are within the reservation before advancing the registry; it must never guess or overwrite.
 
 A reservation persists across interruption. There is no TTL, heartbeat, renewal, expiry, or time-based takeover. Ownership changes only through an explicit owner-authorized transfer that names the exact current checkpoint and increments the fencing token. Release requires explicit owner authorization, the exact current checkpoint, and a terminal disposition (`completed` or `abandoned`). The audit trail records every state transition.
 
