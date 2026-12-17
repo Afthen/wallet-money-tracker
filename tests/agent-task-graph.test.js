@@ -2047,3 +2047,46 @@ test("post-CI wrappers restore and save immutable per-PR-head success markers be
     assert.ok(workflow.includes("needs.audit.result == 'success'"));
   }
 });
+
+test("permits overlapping write sets only for an exact explicit PR stack",()=>{
+  const parentHead="b".repeat(40), childHead="c".repeat(40), mainHead="a".repeat(40);
+  const parent=candidate(1901,2901,"feature/lease-foundation",parentHead,{
+    status:"blocked",eligible:false,blockers:["dependent implementation is stacked above this PR"]
+  });
+  const child=candidate(1902,2902,"feature/lease-writer",childHead,{
+    status:"blocked",eligible:false,blockers:["parent PR must merge first"],
+    stackedOn:2901,baseSha:parentHead
+  });
+  const parentMeta=metadataFromIssue(parent), childMeta=metadataFromIssue(child);
+  childMeta.dependencies=[1901];
+  childMeta.writeSet=["scripts/shared-lease.js"];
+  parentMeta.writeSet=["scripts/shared-lease.js"];
+  replaceMetadata(parent,parentMeta); replaceMetadata(child,childMeta);
+  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead,changedPaths:["scripts/shared-lease.js"]});
+  const childPr=pull(2902,"feature/lease-writer",childHead,{
+    baseRef:"feature/lease-foundation",baseSha:parentHead,changedPaths:["scripts/shared-lease.js"]
+  });
+  assert.deepEqual(validateTaskGraph([parent,child],integrationContext([parentPr,childPr],mainHead)),[]);
+  const invalid=JSON.parse(JSON.stringify(child));
+  const invalidMeta=metadataFromIssue(invalid);
+  invalidMeta.dependencies=[];
+  replaceMetadata(invalid,invalidMeta);
+  const errors=validateTaskGraph([parent,invalid],integrationContext([parentPr,childPr],mainHead));
+  assert.ok(errors.some(error=>error.includes("write-set collision")));
+  assert.ok(errors.some(error=>error.includes("not an explicit task dependency")));
+});
+
+test("rejects stacked PRs whose base ref or base SHA no longer matches the parent head",()=>{
+  const parentHead="b".repeat(40), childHead="c".repeat(40), mainHead="a".repeat(40);
+  const parent=candidate(1911,2911,"feature/parent",parentHead,{
+    status:"blocked",eligible:false,blockers:["parent checks pending"]
+  });
+  const child=candidate(1912,2912,"feature/child",childHead,{
+    status:"blocked",eligible:false,blockers:["stack parent pending"],stackedOn:2911,baseSha:parentHead
+  });
+  const childMeta=metadataFromIssue(child); childMeta.dependencies=[1911]; replaceMetadata(child,childMeta);
+  const parentPr=pull(2911,"feature/parent",parentHead,{baseSha:mainHead});
+  const staleChildPr=pull(2912,"feature/child",childHead,{baseRef:"feature/parent",baseSha:"d".repeat(40)});
+  const errors=validateTaskGraph([parent,child],integrationContext([parentPr,staleChildPr],mainHead));
+  assert.ok(errors.some(error=>error.includes("pull request base SHA changed") || error.includes("stacked PR base ref/SHA does not exactly match")));
+});
