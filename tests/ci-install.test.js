@@ -296,3 +296,51 @@ test("does not overwrite a workflow run source SHA from another commit inventory
   assert.equal(runs.find(run => run.id === runA).unavailable, undefined);
   assert.equal(runs.find(run => run.id === runB).headSha, sourceB);
 });
+
+
+test("validates linked issue and PR events against their distinct native timestamps", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const issueTimestamp = "2026-12-16T03:08:18Z";
+  const prTimestamp = "2026-12-16T03:25:59Z";
+  const envelope = {
+    schemaVersion: 2,
+    events: [
+      { eventId: "evt-505-issue-created", executionId: "exec-505-linked-open", occurredAt: issueTimestamp,
+        recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "issue:505", sourceType: "issue", taskId: "issue-505" },
+      { eventId: "evt-505-pr-opened", executionId: "exec-505-linked-open", occurredAt: prTimestamp,
+        recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "pull_request:505", sourceType: "pull_request", taskId: "issue-505" }
+    ]
+  };
+  const body = "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify(envelope) + "\n```\n<!-- /agent-event:v2 -->";
+  const seen = new Map();
+  const issueErrors = [], prErrors = [];
+  const issue = validateEventBody({ number: 505, createdAt: issueTimestamp, body }, "issue #505", "2026-12-15T08:41:27Z", seen, issueErrors, true, "createdAt", "issue", 505);
+  const pr = validateEventBody({ number: 505, createdAt: prTimestamp, body }, "PR #505", "2026-12-15T08:41:27Z", seen, prErrors, true, "createdAt", "pull_request", 505);
+  assert.deepEqual(issueErrors, []);
+  assert.deepEqual(prErrors, []);
+  assert.equal(issue.eventId, "evt-505-issue-created");
+  assert.equal(pr.eventId, "evt-505-pr-opened");
+  assert.equal(seen.size, 2);
+});
+
+test("rejects missing typed source identity, mixed envelopes, and preserves v1 parsing", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+  const occurredAt = "2026-12-16T03:08:18Z";
+  const envelope = { schemaVersion: 2, events: [
+    { eventId: "evt-i", executionId: "exec-505", occurredAt, recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "issue:505", sourceType: "issue", taskId: "issue-505" },
+    { eventId: "evt-p", executionId: "exec-505", occurredAt: "2026-12-16T03:25:59Z", recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "pull_request:505", sourceType: "pull_request", taskId: "issue-505" }
+  ] };
+  const typed = "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify(envelope) + "\n```\n<!-- /agent-event:v2 -->";
+  const errors = [];
+  assert.equal(validateEventBody({ number: 506, createdAt: occurredAt, body: typed }, "issue #506", "2026-12-15T08:41:27Z", new Map(), errors, true, "createdAt", "issue", 506), null);
+  assert.match(errors.join("\n"), /exactly one event/);
+  const mixedErrors = [];
+  const mixed = typed + "\n" + renderEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", occurredAt, runId: null });
+  assert.equal(validateEventBody({ number: 505, createdAt: occurredAt, body: mixed }, "issue #505", "2026-12-15T08:41:27Z", new Map(), mixedErrors, true, "createdAt", "issue", 505), null);
+  assert.match(mixedErrors.join("\n"), /mixed v1 and v2/);
+  const legacyErrors = [];
+  const legacy = validateEventBody({ number: 505, createdAt: occurredAt, body: renderEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", occurredAt, runId: null }) }, "issue #505", "2026-12-15T08:41:27Z", new Map(), legacyErrors, true, "createdAt", "issue", 505);
+  assert.equal(legacy.eventId, "evt-legacy");
+  assert.deepEqual(legacyErrors, []);
+});
