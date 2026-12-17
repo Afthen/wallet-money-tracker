@@ -13,6 +13,6 @@ test("durable reservation authority is owner-only, trusted-main, and has no time
  assert.ok(workflow.includes("contents: write"));
  for(const legacy of ["ttl_seconds","renew_seconds","poll_seconds","operation: watch","operation: renew","expires_at"]) assert.ok(!workflow.includes(legacy),legacy+" must not exist in durable authority workflow");
  for(const legacy of ["watch","renew","expiresAt","expires_at","workflowRunId"]) assert.ok(!action.includes(legacy),legacy+" must not define durable reservation ownership");
- for(const operation of ["acquire","resume","transfer","release"]) assert.ok(action.includes('operation === "'+operation+'"'));
+ for(const operation of ["acquire","resume","transfer","release"]) assert.ok(action.includes('operation==="'+operation+'"'));
  assert.ok(!workflow.includes("actions: write"));
 });
