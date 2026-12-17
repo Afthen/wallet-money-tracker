@@ -52,7 +52,20 @@ function sourceEvents(body, sourceType, sourceNumber) {
 
 function collectReferences(snapshot) {
   const references = new Map();
+  const sourceErrors = [];
   const pullRequests = new Map((snapshot.pullRequests || []).map(pr => [pr.number, pr]));
+  const readSourceEvents = (body, sourceType, sourceNumber) => {
+    try {
+      return sourceEvents(body, sourceType, sourceNumber);
+    } catch (error) {
+      const message = String(error && error.message || error);
+      // A missing typed-v2 parser is a deployment/configuration defect; do not
+      // silently downgrade typed evidence to legacy parsing.
+      if (message.includes("typed event v2 parser is required")) throw error;
+      sourceErrors.push({ sourceType, sourceNumber, error: message });
+      return [];
+    }
+  };
 
   function add(runIdValue, metadata = {}) {
     const runId = Number(runIdValue);
@@ -98,13 +111,13 @@ function collectReferences(snapshot) {
         pullRequestNumber: integratedPr && integratedPr.number
       });
     }
-    for (const event of sourceEvents(issue.body, "issue", issue.number)) {
+    for (const event of readSourceEvents(issue.body, "issue", issue.number)) {
       if (event.runId !== null) add(event.runId);
     }
   }
 
   for (const pr of snapshot.pullRequests || []) {
-    for (const event of sourceEvents(pr.body, "pull_request", pr.number)) {
+    for (const event of readSourceEvents(pr.body, "pull_request", pr.number)) {
       if (event.runId !== null) {
         add(event.runId, { headSha: pr.headSha, pullRequestNumber: pr.number });
       }
@@ -118,7 +131,7 @@ function collectReferences(snapshot) {
     const parentIsIssue = issueNumbers.has(parentNumber);
     const parentPr = parentIsIssue ? null : pullRequests.get(parentNumber);
     const sourceType = parentIsIssue ? "issue" : "pull_request";
-    for (const event of sourceEvents(comment.body, sourceType, parentNumber)) {
+    for (const event of readSourceEvents(comment.body, sourceType, parentNumber)) {
       if (event.runId !== null) {
         // issue_comment workflows run from the repository's default branch,
         // not the PR head. Keep the parent PR association as optional evidence,
@@ -130,13 +143,15 @@ function collectReferences(snapshot) {
     }
   }
 
-  return [...references.values()]
+  const result = [...references.values()]
     .map(reference => ({
       ...reference,
       pullRequestNumbers: [...reference.pullRequestNumbers],
       conflicts: [...reference.conflicts]
     }))
     .sort((left, right) => left.runId - right.runId);
+  result.sourceErrors = sourceErrors;
+  return result;
 }
 
 function normalizeWorkflowRun(record, reference) {
@@ -234,7 +249,8 @@ async function enrichWorkflowRunEvidence(snapshot, rest, owner, repo, options = 
     requested: missing.length,
     lookedUp,
     capped,
-    errors
+    errors,
+    sourceErrors: references.sourceErrors || []
   };
   return snapshot;
 }

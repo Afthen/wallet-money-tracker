@@ -230,7 +230,7 @@ test("event audit accepts source-native conversation comments emitted after thei
     "```", "<!-- /agent-event:v1 -->"
   ].join("\n");
   const snapshot = {
-    issues: [],
+    issues: [{ number: 28, body: "", createdAt: "2020-01-01T00:00:00Z" }],
     pullRequests: [{
       number: 380,
       createdAt: "2026-12-14T14:00:00Z",
@@ -264,7 +264,7 @@ test("event audit accepts source-native conversation comments emitted after thei
       pullRequests: []
     }]
   };
-  const result = validateAgentEventSnapshot(snapshot, { schemaVersion: 1, remediations: [], sourceCommitRemediations: [] });
+  const result = validateAgentEventSnapshot(snapshot, require("../docs/agent-event-remediations.json"));
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.commentsChecked, 1);
   assert.equal(result.eventRunIdsChecked, 1);
