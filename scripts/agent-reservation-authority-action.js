@@ -19,7 +19,7 @@ async function run({github,core,context,inputs}) {
  core.setOutput("acquired",result.acquired===true?"true":"false");
  core.setOutput("resumed",result.resumed===true?"true":"false");
  core.setOutput("transferred",result.transferred===true?"true":"false");
- core.setOutput("released",result.released===true?"true":"false");
+ core.setOutput("released",result.released?"true":"false");
  core.setOutput("reservation_id",item?.reservationId||"");
  core.setOutput("fencing_token",item?.fencingToken?String(item.fencingToken):"");
  core.setOutput("checkpoint_sha",item?.checkpoint?.checkpointSha||"");
