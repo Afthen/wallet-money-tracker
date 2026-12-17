@@ -53,7 +53,7 @@ jobs:
             const match = body.match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
             if (!match) throw new Error("exact task metadata block is required.");
             const task = JSON.parse(match[1]);
-            if (task.schemaVersion !== 1 || task.issue !== issueNumber || task.readiness !== "active") throw new Error("task metadata is not active or does not match issue_number.");
+            if (task.schemaVersion !== 1 || task.issue !== issueNumber) throw new Error("task metadata does not match issue_number.");
             const branchValue = task.checkpoint?.branch;
             if (typeof branchValue !== "string" || !branchValue.trim()) throw new Error("task checkpoint must declare its branch.");
             const branchRef = branchValue.startsWith("refs/heads/") ? branchValue : "refs/heads/" + branchValue;
@@ -72,6 +72,7 @@ jobs:
                 taskPaths.some(item => !reservation.writeSet.includes(item)) ||
                 taskResources.some(item => !reservation.sharedResources.includes(item))) throw new Error("active reservation does not match task owner, branch, source SHA, or declared resources.");
             const { data: branch } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branchRef.slice("refs/heads/".length) });
+            if (task.readiness !== "active" && branch.object.sha === reservation.checkpoint.checkpointSha) throw new Error("blocked tasks cannot create new commits; only an already-pushed checkpoint may be reconciled.");
             core.setOutput("branch_ref", branchRef);
             core.setOutput("reservation_id", reservation.reservationId);
             core.setOutput("fencing_token", String(reservation.fencingToken));
