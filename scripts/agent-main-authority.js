@@ -22,7 +22,13 @@ function normalizePaths(values, label) {
   if (new Set(paths).size !== paths.length) fail(label + " contains duplicate paths.");
   return paths.sort();
 }
-function normalizeResources(values, label) {\n  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value !== value.trim())) fail(label + " must be a canonical string array.");\n  const sorted = [...new Set(values)].sort();\n  if (sorted.length !== values.length) fail(label + " contains duplicate resources.");\n  return sorted;\n}\nfunction overlaps(a, b) {
+function normalizeResources(values, label) {
+  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value !== value.trim())) fail(label + " must be a canonical string array.");
+  const sorted = [...new Set(values)].sort();
+  if (sorted.length !== values.length) fail(label + " contains duplicate resources.");
+  return sorted;
+}
+function overlaps(a, b) {
   return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 }
 function assertReservedPaths(actualPaths, reservedPaths) {
