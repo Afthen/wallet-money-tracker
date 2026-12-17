@@ -1,81 +1,38 @@
-# Agent write-set leases
+# Durable task reservations
 
-## Purpose
+## Authority and activation invariant
 
-Prevent concurrent agent executions from mutating overlapping repository resources. A lease belongs to a task execution, not to an agent identity. Disjoint write sets may run concurrently; overlapping write sets or shared resources must serialize.
+AI agent sessions are started only by explicit user activation. GitHub Actions may validate, rank, persist, publish queues, and notify; it must never activate or reactivate an agent. Sessions are disposable execution attempts. Durable ownership belongs to the DAG task.
 
-## State location
+## State separation
 
-- Canonical product code remains on `main`.
-- Lease state lives on the dedicated `agent-leases` ref.
-- The state ref contains only `registry.json`; it is not a product-development branch and must never be merged into `main`.
-- The registry is validated against `schemas/agent-lease-registry.v1.schema.json` and the pure invariants in `scripts/agent-lease-registry.js` before every transition.
-- The registry is versioned JSON, not YAML.
+- Durable task reservations use the dedicated `agent-reservations` ref, which stores only `registry.json` and is never merged into product `main`.
+- The contract is `scripts/agent-reservation-registry.js`; the persisted shape is `schemas/agent-reservation-registry.v1.schema.json`; the state-only CAS adapter is `scripts/agent-reservation-authority.js`.
+- The owner-only reusable workflow is `.github/workflows/agent-reservation-authority.yml`. It supports acquire/resume/transfer/release only. The old expiring lease schema, registry, authority module, and reusable workflow have been removed.
+- Workspace preflight now captures the exact task-branch head and acquires/resumes the durable task reservation. The workspace flow has no renewal watcher or time-based release.
+- Each registry transition reads the exact ref head, validates current state, creates a single-parent commit, and advances the ref without force. A non-fast-forward response causes a full re-read and re-evaluation; bounded retries fail closed.
 
-The registry contains a monotonically increasing `sequence` for fencing tokens, a `revision` for every committed state transition, the active lease set, and a bounded audit history.
+## Durable identity and resource ownership
 
-## Lease identity and reservation
+A reservation is identified by the DAG `taskId`, not a workflow run or session. It records the durable task owner, task branch, immutable source SHA, initial target branch SHA, canonical write paths, shared resources, request digest, fencing token, and last verified branch-commit checkpoint.
 
-A lease is bound to:
+- A repeated request for the same task and same immutable request resumes the existing reservation. Elapsed time and session identity do not change ownership.
+- A changed owner or changed resource declaration cannot silently replace an existing reservation.
+- A session may process several DAG nodes sequentially, but each node has its own reservation and write set.
+- Issue/task ownership and file/shared-resource ownership are separate concerns.
+- Exact and ancestor/descendant path overlap conflicts; matching shared resources conflict. Disjoint reservations may coexist.
+- Protected control-plane refs and `.git` metadata paths cannot be reserved as task write targets.
 
-- `taskId` and `executionId` (the stable identity; no agent ID).
-- GitHub Actions `workflowRunId`.
-- Exact branch and source commit SHA.
-- Canonical, sorted `writeSet` paths.
-- Canonical, sorted `sharedResources`.
-- A request digest, lease expiry, and monotonically increasing fencing token.
+## Checkpoints, transfer, and release
 
-Two leases conflict when their write sets contain the same path or an ancestor/descendant path, or when they reserve the same shared resource. Otherwise they may coexist.
+The initial checkpoint SHA equals the exact task-branch head captured at reservation acquisition; the original source SHA remains immutable as the patch-generation input. After the isolated writer commits a verified patch to the reserved task branch, it advances the reservation checkpoint to that exact new commit SHA using the prior checkpoint SHA and current fencing token. A stale fencing token or stale checkpoint is rejected.
 
-## Atomic state transitions
+If the branch commit succeeds but registry advancement is interrupted, the next session must reconcile the branch head by verifying the new commit is a direct descendant of the recorded checkpoint and that its changed paths are within the reservation before advancing the registry. It must never guess, overwrite, or infer ownership from elapsed time. The task branch commit is the durable checkpoint; Actions artifact retention is not a checkpoint store.
 
-Every mutation follows the same optimistic concurrency protocol:
+A reservation persists across interruption. There is no TTL, heartbeat, renewal, expiry, watcher polling, or time-based takeover. Ownership changes only through an explicit owner-authorized transfer that names the exact current checkpoint and increments the fencing token. Release requires explicit owner authorization, the exact current checkpoint, and a terminal disposition (`completed` or `abandoned`). The audit trail records every state transition.
 
-1. Read the current `agent-leases` ref head and registry.
-2. Validate the schema and re-evaluate the requested transition against that exact state.
-3. Build a candidate commit whose sole parent is the exact head just read.
-4. Advance the ref with Git Data REST `updateRef(force:false)`.
-5. If GitHub rejects the update as non-fast-forward, re-read the new head and repeat the entire validation. Never retry the stale commit and never force-update the ref.
+## Remaining integration boundary
 
-The concurrent-writer proof in workflow run [49585285545](https://github.com/Afthen/wallet-money-tracker/actions/runs/49585285545) demonstrated two sibling commits from one expected parent: exactly one non-force update succeeded, the stale sibling received HTTP 422, the ref pointed to the winner, and the temporary probe ref was removed. Artifact: `agent-lease-cas-proof-49585285545-1`.
+The workspace preflight/acquire path now uses durable reservations. The isolated commit writer (#508 / PR #541) still needs migration to verify reservation ID, current fencing token, checkpoint SHA, source SHA, target branch SHA, and actual changed paths before applying a patch; it must advance the reservation checkpoint after a successful branch commit and reconcile interruption between branch push and registry update. Production commit application remains disabled until that writer migration and exact-head acceptance checks pass.
 
-The first implementation must keep retries bounded and fail closed when the state cannot be read, validated, or safely advanced.
-
-## Lifecycle
-
-- **Acquire:** reject overlapping active reservations; allow disjoint reservations; assign `sequence + 1` as the fencing token.
-- **Renew:** require the exact lease ID and fencing token; reject expired leases and stale tokens.
-- **Release:** require the exact lease ID and fencing token; remove only that active lease and append an audit event.
-- **Takeover:** expiry alone is insufficient. Verify every owning workflow run by exact run ID and require `status=completed` with a terminal conclusion before removing expired leases. Multiple disjoint expired reservations that conflict with one new request are removed in one registry transition. The new execution receives a strictly higher fencing token.
-- **History:** retain a bounded audit trail; never reset the fencing sequence when leases are released or expired.
-
-Initial policy: 30-minute lease TTL, renewed every 10 minutes, with execution-job status polled every 5 minutes. This bounds the steady-state polling rate to 12 job-status requests per active lease per hour and reduces CAS renewal writes; the shared API-budget coordinator in #469 remains necessary before scaling concurrency aggressively. The authority workflow must stop renewing when the associated execution job completes. If the watcher is cancelled or cannot verify the owning run, the lease remains until expiry and a later verified takeover; it must not be released optimistically.
-
-## Workspace execution integration
-
-The Level 1 workspace workflow uses a three-stage control path:
-
-1. **Preflight:** on the default branch and for the repository owner only, validate the same bounded workspace request used by execution. Derive the canonical lease from issue task metadata, explicit file operations, registered generated outputs, and shared resources. The preflight exports the exact request digest and execution/event identity.
-2. **Acquire:** when the request reserves paths or shared resources, call the reusable authority workflow and require `acquired=true`. The execution job is gated on this result. Read-only requests with no declared outputs or shared resources bypass lease acquisition.
-3. **Execute and watch:** the task job remains read-only. A separate authority watcher starts alongside it, renews the lease while the exact named execution job is active, and releases only after that job completes. If the watcher is interrupted, the lease expires and later takeover still requires authoritative terminal-run verification.
-
-The execution job independently rebuilds the normalized request and compares its request ID, task ID, source SHA, execution ID, event ID, and source-native timestamp against preflight outputs before checking out or modifying the requested source.
-
-## Permission boundary
-
-- Only the isolated authority job in the reusable lease-authority workflow receives `contents:write` and `actions:read`. The workflow accepts calls only from an owner-triggered `main` workflow and its operational code is hard-bound to the `agent-leases` ref; arbitrary refs and test-ref operations are rejected.
-- The preflight job receives `contents:read` and `issues:read`.
-- The workspace execution job receives `contents:read` and `issues:read`; task subprocesses receive no GitHub token, Actions runtime token, lease-authority token, or credential-bearing environment.
-- No `issues:write`, external credentials, or broad repository administration permissions are required.
-
-GitHub's `GITHUB_TOKEN` permission is repository-scoped, not ref-scoped. The `agent-leases` restriction is therefore enforced by trusted control-plane code, fixed workflow inputs, and strict state-ref validation—not by claiming that GitHub issued a token limited to one ref. The reusable workflow checks out the exact caller SHA only after requiring the caller ref to be `main`; task-supplied branches never provide authority code.
-
-
-The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority operation itself has not yet been exercised against a persistent `agent-leases` ref, and the branch still requires reconciliation with current `main` plus end-to-end validation. Do not describe production execution as lease-enforced until those checks pass.
-
-## Failure behavior
-
-A successful execution job alone is not sufficient for integration. The complete workspace workflow run must conclude successfully, including the authority watcher. If acquisition is denied, renewal fails, the execution job cannot be authoritatively observed, or release fails, the overall run is not integration-eligible even if the task job produced a local patch artifact. Task subprocesses have no writer token, and integration must consume only artifacts from a successful whole-workflow run.
-
-
-Fail closed on malformed registry JSON, schema mismatch, unknown run status, stale fencing token, overlapping write set, exhausted CAS retries, or inability to verify the owner run. Do not treat rate-limit deferrals or cancelled workflows as successful lease operations. Preserve checkpoints and retry only after the relevant API budget reset.
+Source SHA identifies the patch-generation input; target branch SHA identifies the exact task-branch integration base. Both are bound into the immutable reservation request digest.
