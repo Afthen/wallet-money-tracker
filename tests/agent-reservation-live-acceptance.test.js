@@ -109,3 +109,26 @@ test("separate acceptance cycles use distinct task IDs while reserving one fixed
   assert.equal(acceptance.taskIdForAcceptance("cycle-one"), one.taskId);
   assert.throws(() => acceptance.taskIdForAcceptance("../unsafe"), /unique lowercase slug/);
 });
+
+test("live acceptance tolerates registry-global fencing tokens advanced by unrelated tasks", () => {
+  const seeded = reservations.createEmptyRegistry(now);
+  seeded.sequence = 41;
+  const first = reservations.acquire(seeded, request("global-sequence"), {
+    now, checkpoint: checkpoint()
+  });
+  assert.equal(first.reservation.fencingToken, 42);
+  const moved = reservations.transfer(first.registry, first.reservation.reservationId, 42,
+    acceptance.TRANSFERRED_OWNER,
+    { ownerAuthorized: true, expectedCheckpointSha: targetBranchSha }, { now });
+  assert.equal(moved.reservation.fencingToken, 43);
+  assert.equal(acceptance.verifyLiveAcceptanceState(moved.registry, {
+    phase: "transfer", reservationId: first.reservation.reservationId,
+    taskId: first.reservation.taskId, checkpointSha: targetBranchSha, fencingToken: 42
+  }), true);
+  const released = reservations.release(moved.registry, first.reservation.reservationId, 43,
+    "completed", { ownerAuthorized: true, expectedCheckpointSha: targetBranchSha }, { now });
+  assert.equal(acceptance.verifyLiveAcceptanceState(released.registry, {
+    phase: "release", reservationId: first.reservation.reservationId,
+    taskId: first.reservation.taskId, checkpointSha: targetBranchSha, fencingToken: 43
+  }), true);
+});
