@@ -6,6 +6,7 @@ const workspaceRequest = require("./request");
 const { metadataFromIssue } = require("../validate-agent-task-graph");
 const { normalizeRequest, pathsOverlap } = require("../agent-lease-registry");
 const { eventOccurredAt } = require("../agent-event-metadata");
+const { reservationRequest: durableReservationRequest } = require("./reservation-request");
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -117,14 +118,17 @@ function main(env = process.env) {
     const issue = payload.issue || null;
     const taskMetadata = issue ? metadataFromIssue(issue) : null;
     const taskDefinition = tasks.tasks[normalized.taskId];
-    const reservation = leaseReservation(normalized, taskMetadata, issue?.number, normalizedEnv, taskDefinition);
-    const leaseRequest = reservation.request;
+    const legacyLease = leaseReservation(normalized, taskMetadata, issue?.number, normalizedEnv, taskDefinition);
+    const leaseRequest = legacyLease.request;
+    const durableReservation = durableReservationRequest(normalized, taskMetadata, issue?.number, normalizedEnv, taskDefinition, env.TARGET_BRANCH_SHA);
     writeJson(path.join(inputDir, "request.json"), normalized);
     writeJson(path.join(outputDir, "lease-request.json"), leaseRequest || {
       schemaVersion: 1,
       requiresLease: false,
       reason: "read-only task has no declared write paths or shared resources."
     });
+    writeJson(path.join(outputDir, "reservation-request.json"), durableReservation.request || { schemaVersion: 1, requiresReservation: false });
+    writeJson(path.join(outputDir, "reservation-checkpoint.json"), durableReservation.checkpoint || {});
     writeJson(path.join(outputDir, "request.json"), {
       schemaVersion: 1,
       status: "accepted",
@@ -157,11 +161,14 @@ function main(env = process.env) {
       startedAt,
       finishedAt: null,
       durationMs: 0,
-      limitations: ["Workspace execution is gated by an independent write-set lease."]
+      limitations: ["Workspace execution is gated by a durable task-owned reservation."]
     });
     writeOutputs({
       valid: "true",
-      requires_lease: reservation.requiresLease ? "true" : "false",
+      requires_lease: legacyLease.requiresLease ? "true" : "false",
+      requires_reservation: durableReservation.requiresReservation ? "true" : "false",
+      reservation_request_json: durableReservation.request ? JSON.stringify(durableReservation.request) : "",
+      reservation_checkpoint_json: durableReservation.checkpoint ? JSON.stringify(durableReservation.checkpoint) : "",
       lease_request_b64: leaseRequest ? Buffer.from(JSON.stringify(leaseRequest), "utf8").toString("base64") : "",
       execution_id: normalized.execution.executionId,
       event_id: normalized.execution.eventId,
@@ -170,7 +177,7 @@ function main(env = process.env) {
       commit_sha: normalized.commitSha,
       requires_chromium: tasks.tasks[normalized.taskId].requiresChromium ? "true" : "false",
       request_id: normalized.requestId,
-      branch: leaseRequest?.branch || taskMetadata?.checkpoint?.branch || env.GITHUB_REF_NAME || ""
+      branch: durableReservation.request?.branch || leaseRequest?.branch || taskMetadata?.checkpoint?.branch || env.GITHUB_REF_NAME || ""
     }, env);
   } catch (error) {
     const message = String(error.message || error).slice(0, 1000);
