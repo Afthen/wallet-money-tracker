@@ -9,6 +9,7 @@ function escapeMarkdown(value) {
     .replace(/>/g, "&gt;")
     .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
+    .replace(/([\[\]{}()_*~!])/g, "\\$1")
     .replace(/\r?\n/g, " ")
     .replace(/\x60/g, "\\`");
 }
