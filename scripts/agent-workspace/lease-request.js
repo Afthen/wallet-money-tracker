@@ -222,4 +222,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { rawDispatchRequest, leaseReservation, executionOccurredAt, main };
+module.exports = { rawDispatchRequest, leaseReservation, durableReservationRequest, executionOccurredAt, main };
