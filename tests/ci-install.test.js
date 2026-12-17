@@ -264,7 +264,7 @@ test("event audit accepts source-native conversation comments emitted after thei
       pullRequests: []
     }]
   };
-  const result = validateAgentEventSnapshot(snapshot, require("../docs/agent-event-remediations.json"));
+  const result = validateAgentEventSnapshot(snapshot, { schemaVersion: 1, authorization: "owner-directed-history-preserving-remediation", cutoffAt: "2026-12-16T07:47:56Z", remediations: [], sourceCommitRemediationCutoffAt: "2026-12-16T02:00:37Z", sourceCommitRemediations: [], pr513SourceCommitRemediationCutoffAt: "2026-12-16T05:11:48Z", pr513SourceCommitRemediations: [] });
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.commentsChecked, 1);
   assert.equal(result.eventRunIdsChecked, 1);
