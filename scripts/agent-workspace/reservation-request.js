@@ -16,7 +16,7 @@ function reservationRequest(normalized, taskMetadata, issueNumber, env, taskDefi
  for(const file of requested) if(!writeSet.some(path=>pathsOverlap(file,path))) throw new Error("workspace request path is outside the task's declared reservation writeSet: "+file);
  if(!writeSet.length&&!sharedResources.length) return {requiresReservation:false,request:null,checkpoint:null};
  const request=normalizeRequest({taskId,ownerId,branch,sourceSha:normalized.commitSha,targetBranchSha,writeSet,sharedResources});
- return {requiresReservation:true,request,checkpoint:{sourceSha:normalized.commitSha,checkpointSha:normalized.commitSha}};
+ return {requiresReservation:true,request,checkpoint:{sourceSha:normalized.commitSha,checkpointSha:targetBranchSha}};
 }
 function fromIssue(issue, normalized, env, tasks, targetBranchSha) {
  const metadata=metadataFromIssue(issue), definition=tasks.tasks[normalized.taskId];
