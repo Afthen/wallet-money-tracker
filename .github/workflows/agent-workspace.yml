@@ -95,7 +95,7 @@ jobs:
           github-token: ${{ github.token }}
           script: |
             const body = context.payload.issue?.body || "";
-            const match = body.match(/<!-- agent-task:v1 -->\\s*`{3}json\\s*([\\s\\S]*?)\\s*`{3}/);
+            const match = body.match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
             if (!match) throw new Error("durable task metadata is required to resolve the target branch.");
             const task = JSON.parse(match[1]);
             const branch = task.checkpoint?.branch;
