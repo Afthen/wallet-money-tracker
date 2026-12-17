@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const reservation = require("../agent-reservation-registry");
-const { buildCommitPlan, verifyCreatedCommit, parsePatchPaths } = require("./commit-apply");
+const { buildCommitPlan, verifyCreatedCommit, parsePatchPaths, assertCheckpointAdvanceAllowed } = require("./commit-apply");
 const { verifyArtifact, safeRelativePath } = require("./verify-artifact");
 
 function parseTaskMetadata(body) {
@@ -204,6 +204,7 @@ async function main(env = process.env, deps = {}) {
   command("git", ["-C", workspace, ...buildPushArgs(branch, commitSha, checkpointSha)]);
   const confirmedRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (confirmedRef.object?.sha !== commitSha) throw new Error("GitHub target ref does not resolve to the exact created commit after push.");
+  assertCheckpointAdvanceAllowed({ writerStatus: "completed", writerConclusion: "success", expectedCheckpointSha: checkpointSha, branchHeadSha: confirmedRef.object.sha, commitSha, fencingToken });
   process.stdout.write(JSON.stringify({
     status: "committed", issue: issueNumber, branch, parentSha: checkpointSha,
     commitSha, treeSha: expectedTreeSha, paths: plan.paths, reservationId, fencingToken,
