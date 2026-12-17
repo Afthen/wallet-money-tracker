@@ -6,7 +6,7 @@ const sourceSha="a".repeat(64),targetBranchSha="b".repeat(64);
 function makeRequest(target=targetBranchSha,source=sourceSha){
  return reservationRequest(
   {taskId:"repository-checks",sourceSha:source,commitSha:target,files:[{operation:"write",path:"src/a.js"}]},
-  {checkpoint:{branch:"feat/task-403",base:source},writeSet:["src/a.js"],sharedResources:[]},
+  {checkpoint:{branch:"feat/task-403",base:sourceSha},writeSet:["src/a.js"],sharedResources:[]},
   403,
   {GITHUB_EVENT_NAME:"issues",REPOSITORY_OWNER:"Afthen"},
   {},
