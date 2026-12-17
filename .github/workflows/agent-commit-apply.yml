@@ -25,9 +25,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Confirm commit writer is explicitly enabled
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - name: Read the repository-level production gate
+        id: gate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          AGENT_COMMIT_APPLY_ENABLED: ${{ vars.AGENT_COMMIT_APPLY_ENABLED }}
+        with:
+          script: |
+            const enabled = process.env.AGENT_COMMIT_APPLY_ENABLED === "true";
+            core.setOutput("enabled", enabled ? "true" : "false");
+            if (!enabled) {
+              core.notice("Commit application is disabled. Set the repository variable AGENT_COMMIT_APPLY_ENABLED to the exact string true only after the reservation and provenance acceptance gates pass.");
+              await core.summary.addHeading("Commit writer disabled").addRaw("No task lookup, workspace artifact access, or repository write job will run.").write();
+            } else {
+              core.notice("Commit application explicitly enabled by repository configuration.");
+            }
+
   resolve:
     name: Resolve exact task reservation and branch checkpoint
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    needs: preflight
+    if: needs.preflight.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -82,8 +109,8 @@ jobs:
 
   commit_apply:
     name: Apply the verified artifact with an exact checkpoint compare-and-swap
-    needs: resolve
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    needs: [preflight, resolve]
+    if: needs.preflight.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
