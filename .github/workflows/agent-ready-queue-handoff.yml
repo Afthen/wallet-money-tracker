@@ -10,8 +10,51 @@ concurrency:
   group: agent-ready-queue-${{ github.repository }}-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 jobs:
+  preflight:
+    name: Require a completed successful audit job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_publish: ${{ steps.gate.outputs.should_publish }}
+      reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - name: Check out trusted default-branch validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Inspect source workflow jobs
+        id: gate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          SOURCE_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        with:
+          script: |
+            const { shouldPublishHandoff } = require("./scripts/render-agent-ready-queue.js");
+            const response = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner, repo: context.repo.repo,
+              run_id: Number(process.env.SOURCE_RUN_ID), per_page: 100
+            });
+            const decision = shouldPublishHandoff({
+              workflowName: process.env.SOURCE_WORKFLOW_NAME,
+              conclusion: process.env.SOURCE_CONCLUSION,
+              jobs: response.data.jobs
+            });
+            core.info("Ready-queue handoff preflight: " + JSON.stringify(decision));
+            core.setOutput("should_publish", decision.shouldPublish ? "true" : "false");
+            core.setOutput("reason", decision.reason);
+            if (!decision.shouldPublish) core.notice("Skipping handoff: " + decision.reason);
+
   publish:
-    if: github.event.workflow_run.conclusion == 'success'
+    name: Publish only a complete successful audit
+    needs: preflight
+    if: needs.preflight.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

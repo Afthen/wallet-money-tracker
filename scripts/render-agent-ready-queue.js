@@ -132,6 +132,32 @@ function extractQueueFromLogs(logs) {
   return matches[0];
 }
 
+function shouldPublishHandoff({ workflowName, conclusion, jobs }) {
+  if (conclusion !== "success") {
+    return { shouldPublish: false, reason: "source-workflow-did-not-succeed" };
+  }
+  if (!Array.isArray(jobs) || jobs.length === 0) {
+    return { shouldPublish: false, reason: "source-workflow-had-no-jobs" };
+  }
+  const auditJob = jobs.find(job =>
+    job && (job.name === "audit" || job.name === "audit / validate" ||
+      (typeof job.name === "string" && job.name.endsWith("/ validate")))
+  );
+  if (!auditJob) {
+    return { shouldPublish: false, reason: "source-audit-job-not-found" };
+  }
+  if (auditJob.conclusion !== "success") {
+    return { shouldPublish: false, reason: "source-audit-job-not-successful" };
+  }
+  if (workflowName === "Agent task graph audit after PR checks") {
+    const markerJob = jobs.find(job => job && job.name === "mark-complete");
+    if (!markerJob || markerJob.conclusion !== "success") {
+      return { shouldPublish: false, reason: "post-ci-success-marker-not-saved" };
+    }
+  }
+  return { shouldPublish: true, reason: "complete-successful-audit" };
+}
+
 function main(argv = process.argv.slice(2), env = process.env) {
   const [logPath, artifactPath] = argv;
   if (!logPath || !artifactPath) throw new Error("usage: render-agent-ready-queue.js <source-audit-log> <artifact-json>");
@@ -155,4 +181,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs };
+module.exports = { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs, shouldPublishHandoff };
