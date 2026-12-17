@@ -357,6 +357,14 @@ jobs:
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/create-checkpoint.js
 
+      - name: Create deterministic commit intent for verified workspace output
+        id: commit_intent
+        if: steps.execute.outcome == 'success' && steps.request.outputs.valid == 'true'
+        env:
+          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+        run: node control-plane/scripts/agent-workspace/create-commit-intent.js
+
       - name: Create deterministic artifact integrity manifest
         id: manifest
         if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
