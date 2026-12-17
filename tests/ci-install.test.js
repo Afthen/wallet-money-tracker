@@ -197,3 +197,18 @@ test("workflow-run enrichment preserves fail-closed source conflicts and caps ex
   assert.equal(snapshot.workflowRuns[0].unavailable, true);
   assert.match(snapshot.workflowRuns[0].error, /conflicting source head SHAs/);
 });
+
+
+test("malformed legacy event comments are isolated as diagnostics without aborting exact-run enrichment", async () => {
+  const { enrichWorkflowRunEvidence } = require("../scripts/agent-workflow-run-lookup");
+  const malformed = [
+    "<!-- agent-event:v1 -->", "```json",
+    JSON.stringify({ schemaVersion: 1, agentId: "legacy-agent", executionId: "exec-legacy", eventId: "evt-legacy", occurredAt: "2026-12-14T13:28:27Z", runId: null }),
+    "```", "<!-- /agent-event:v1 -->"
+  ].join("\n");
+  const snapshot = { issues: [{ number: 374, body: "" }], pullRequests: [], comments: [{ id: 7700491765, kind: "issue_comment", parentNumber: 374, body: malformed }], workflowRuns: [] };
+  await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async () => { throw new Error("no valid run reference should be requested"); } } }, "Afthen", "wallet-money-tracker");
+  assert.equal(snapshot.workflowRunLookup.requested, 0);
+  assert.equal(snapshot.workflowRunLookup.sourceErrors.length, 1);
+  assert.match(snapshot.workflowRunLookup.sourceErrors[0].error, /agentId is not part of the event contract/);
+});
