@@ -46,7 +46,7 @@ test("final integration revalidates main, task branch, reservation, checks, and 
   assert.ok(workflow.includes("vars.AGENT_MAIN_WRITE_ENABLED == 'true'"));
   assert.ok(workflow.includes('process.env.AGENT_MAIN_WRITE_ENABLED !== "true"'));
   assert.match(workflow, /branch\.object\.sha !== candidateSha/);
-  assert.match(workflow, /String\(reservation\.fencingToken\) !== process\.env\.FENCING_TOKEN/);
+  assert.match(workflow, /String\(reservation\.fencingToken\) !== process\.env\.FENCING_TOKEN/);\n  assert.match(workflow, /reservation\.sourceSha !== task\.checkpoint\?\.base/);\n  assert.match(workflow, /pull\.head\?\.ref !== process\.env\.TASK_BRANCH\.slice\(11\)/);
   assert.match(workflow, /updateRef\(\{ owner, repo, ref: "heads\/main", sha: candidateSha, force: false \}\)/);
   assert.match(workflow, /verifiedMain\.object\.sha !== candidateSha/);
 });
