@@ -2099,7 +2099,7 @@ const { parseTypedEventEnvelope, selectTypedEventMetadata, hasTypedEventMarker }
 const timestamp = "2026-12-17T12:00:00Z";
 function event(sourceType, number, eventId) { return { eventId, executionId: "exec-547-shared", occurredAt: timestamp,
   recordedAt: "2026-12-17T12:01:00Z", runId: null, sourceId: sourceType + ":" + number, sourceType, taskId: "issue-547" }; }
-function body(events) { return "<!-- agent-event:v2 -->\\n```json\\n" + JSON.stringify({ schemaVersion: 2, events }, null, 2) + "\\n```\\n<!-- /agent-event:v2 -->"; }
+function body(events) { return "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify({ schemaVersion: 2, events }, null, 2) + "\n```\n<!-- /agent-event:v2 -->"; }
 test("parses linked issue and pull-request events with exact typed fields", () => {
   const value = body([event("issue", 547, "evt-issue"), event("pull_request", 567, "evt-pr")]);
   const parsed = parseTypedEventEnvelope(value);
@@ -2111,8 +2111,8 @@ test("rejects missing, duplicated, reversed, and malformed typed markers", () =>
   const valid = body([event("issue", 547, "evt-i"), event("pull_request", 567, "evt-p")]);
   assert.throws(() => parseTypedEventEnvelope("ordinary text"), /markers/);
   assert.throws(() => parseTypedEventEnvelope(valid + valid), /markers/);
-  assert.throws(() => parseTypedEventEnvelope("<!-- /agent-event:v2 -->\\n" + valid), /markers/);
-  assert.throws(() => parseTypedEventEnvelope("<!-- agent-event:v2 -->\\nnot json\\n<!-- /agent-event:v2 -->"), /fenced JSON/);
+  assert.throws(() => parseTypedEventEnvelope("<!-- /agent-event:v2 -->\n" + valid), /markers/);
+  assert.throws(() => parseTypedEventEnvelope("<!-- agent-event:v2 -->\nnot json\n<!-- /agent-event:v2 -->"), /fenced JSON/);
 });
 test("rejects duplicate event IDs and duplicate source identities", () => {
   assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-x"), event("pull_request", 567, "evt-x")])), /eventId values must be unique/);
