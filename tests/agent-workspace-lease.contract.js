@@ -136,3 +136,39 @@ test("shared-resource-only tasks still require a lease", () => {
   assert.deepEqual(result.request.sharedResources, ["release-manifest"]);
 });
 
+
+test("durable issue reservation binds task identity, source SHA, target branch SHA, and checkpoint", () => {
+  const targetSha = "d".repeat(64);
+  const result = leaseRequest.durableReservationRequest(
+    normalized({ files: [{ operation: "write", path: "src/a.js" }] }),
+    { checkpoint: { branch: "feat/issue-42" }, writeSet: ["src/a.js", "tests/a.test.js"], sharedResources: ["task-graph"] },
+    42,
+    { GITHUB_EVENT_NAME: "issues", REPOSITORY_OWNER: "Afthen" },
+    {},
+    targetSha
+  );
+  assert.equal(result.requiresReservation, true);
+  assert.equal(result.request.taskId, "issue-42");
+  assert.equal(result.request.ownerId, "afthen");
+  assert.equal(result.request.sourceSha, "c".repeat(64));
+  assert.equal(result.request.targetBranchSha, targetSha);
+  assert.equal(result.checkpoint.sourceSha, "c".repeat(64));
+  assert.equal(result.checkpoint.checkpointSha, "c".repeat(64));
+});
+test("durable workspace writes fail closed without exact target branch SHA or on protected refs", () => {
+  const args = [normalized({ files: [{ operation: "write", path: "src/a.js" }] }), { checkpoint: { branch: "feat/issue-42" }, writeSet: ["src/a.js"], sharedResources: [] }, 42, { GITHUB_EVENT_NAME: "issues", REPOSITORY_OWNER: "Afthen" }, {}];
+  assert.throws(() => leaseRequest.durableReservationRequest(...args, undefined), /targetBranchSha/);
+  assert.throws(() => leaseRequest.durableReservationRequest(args[0], { checkpoint: { branch: "main" }, writeSet: ["src/a.js"], sharedResources: [] }, 42, args[3], {}, "d".repeat(64)), /protected control-plane refs/);
+});
+test("read-only workspace tasks do not acquire durable reservations", () => {
+  const result = leaseRequest.durableReservationRequest(
+    normalized(),
+    { checkpoint: { branch: "main" }, writeSet: [], sharedResources: [] },
+    42,
+    { GITHUB_EVENT_NAME: "issues", REPOSITORY_OWNER: "Afthen" },
+    {},
+    undefined
+  );
+  assert.equal(result.requiresReservation, false);
+  assert.equal(result.request, null);
+});
