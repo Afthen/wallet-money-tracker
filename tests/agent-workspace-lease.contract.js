@@ -13,7 +13,7 @@ test("issue reservation binds stable task identity, source and target SHA, and i
  assert.equal(result.requiresReservation,true);assert.equal(result.request.taskId,"issue-42");assert.equal(result.request.ownerId,"afthen");
  assert.equal(result.request.sourceSha,"c".repeat(64));assert.equal(result.request.targetBranchSha,target);
  assert.deepEqual(result.request.writeSet,["src/a.js","tests/a.test.js"]);
- assert.deepEqual(result.checkpoint,{sourceSha:"c".repeat(64),checkpointSha:"c".repeat(64)});
+ assert.deepEqual(result.checkpoint,{sourceSha:"c".repeat(64),checkpointSha:target});
 });
 test("request paths outside the task write set fail closed",()=>{
  assert.throws(()=>workspace.durableReservationRequest(normalized({files:[{operation:"write",path:"src/secret.js"}]}),{checkpoint:{branch:"feat/issue-42"},writeSet:["src/a.js"],sharedResources:[]},42,{GITHUB_EVENT_NAME:"issues",REPOSITORY_OWNER:"Afthen"},{}, "d".repeat(64)),/outside the task's declared reservation writeSet/);
