@@ -629,8 +629,18 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       continue;
     }
     if (run.legacy) continue;
-    if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
-    if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
+    // Issue/PR body events describe the source object that triggered the run,
+    // so their source-native timestamp must precede run creation. Conversation
+    // comments are different: assistant-authored comments can be emitted by
+    // the referenced run after it starts or completes. Their timestamp is
+    // already checked against the source-native comment.createdAt above, and
+    // runId is checked for exact existence here; imposing the trigger ordering
+    // on comments rejects valid run-authored evidence.
+    const isConversationComment = event.record && typeof event.record.kind === "string";
+    if (!isConversationComment) {
+      if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
+      if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
+    }
     const associatedPullRequest = event.record && Number.isInteger(event.record.number)
       ? event.record.number
       : event.record && typeof event.record.kind === "string" && event.record.kind.startsWith("pull_request_")

@@ -212,3 +212,60 @@ test("malformed legacy event comments are isolated as diagnostics without aborti
   assert.equal(snapshot.workflowRunLookup.sourceErrors.length, 1);
   assert.match(snapshot.workflowRunLookup.sourceErrors[0].error, /agentId is not part of the event contract/);
 });
+
+
+test("event audit accepts source-native conversation comments emitted after their authoring run starts and completes", () => {
+  const { validateAgentEventSnapshot } = require("../scripts/agent-event-audit");
+  const eventBody = [
+    "<!-- agent-event:v1 -->", "```json",
+    JSON.stringify({
+      schemaVersion: 1,
+      taskId: "issue-546",
+      executionId: "exec-comment-timestamp-semantics",
+      eventId: "evt-comment-timestamp-semantics",
+      occurredAt: "2026-12-16T09:40:00Z",
+      runId: "49765169406",
+      recordedAt: "2026-12-16T09:40:01Z"
+    }),
+    "```", "<!-- /agent-event:v1 -->"
+  ].join("\n");
+  const snapshot = {
+    issues: [],
+    pullRequests: [{
+      number: 380,
+      createdAt: "2026-12-14T14:00:00Z",
+      mergedAt: "2026-12-14T14:24:32Z",
+      mergeCommitSha: "a".repeat(40),
+      mergeCommit: { sha: "a".repeat(40), committedAt: "2026-12-14T14:24:30Z", message: "activation" },
+      commits: [],
+      body: ""
+    }],
+    comments: [{
+      id: 990001,
+      kind: "issue_comment",
+      parentNumber: 28,
+      body: eventBody,
+      createdAt: "2026-12-16T09:40:00Z"
+    }],
+    workflowRuns: [{
+      id: 49765169406,
+      name: "Agent development workspace",
+      event: "issues",
+      headSha: "c".repeat(40),
+      status: "completed",
+      conclusion: "success",
+      createdAt: "2026-12-16T09:33:45Z",
+      updatedAt: "2026-12-16T09:39:22Z",
+      runAttempt: 1,
+      attempts: [],
+      workflowId: 1,
+      actorLogin: "Afthen",
+      triggeringActorLogin: "Afthen",
+      pullRequests: []
+    }]
+  };
+  const result = validateAgentEventSnapshot(snapshot, { schemaVersion: 1, remediations: [], sourceCommitRemediations: [] });
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.commentsChecked, 1);
+  assert.equal(result.eventRunIdsChecked, 1);
+});
