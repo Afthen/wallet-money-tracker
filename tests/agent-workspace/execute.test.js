@@ -651,7 +651,7 @@ test("durable reservation identity is task-owned and has no session expiry", () 
   const targetBranchSha = "b".repeat(64);
   const reservation = reservationRequest(
     { taskId: "repository-checks", sourceSha, commitSha: targetBranchSha, files: [] },
-    { checkpoint: { branch: "main", base: sourceSha }, writeSet: [], sharedResources: ["workspace-read"] },
+    { checkpoint: { branch: "feat/reservation-contract-test", base: sourceSha }, writeSet: [], sharedResources: ["workspace-read"] },
     1,
     { GITHUB_EVENT_NAME: "workflow_dispatch", REPOSITORY_OWNER: "Afthen" },
     {},
