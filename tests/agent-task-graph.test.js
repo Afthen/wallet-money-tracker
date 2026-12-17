@@ -1243,6 +1243,29 @@ test("captures PR commits, merge commit, author classification, timestamps, and 
   assert.ok(secondQueries.every(query => !query.includes("commits(first:100") && !query.includes("checkSuites(")));
 });
 
+
+test("does not overwrite a workflow run source SHA from another commit inventory", async () => {
+  const otherRunId = RUN_ID + 1;
+  const firstIssue = { number: 1, body: taskBody() };
+  const secondIssue = { number: 2, body: "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify({ integration: { checks: [
+    { name: "Regression tests", headSha: MERGE, conclusion: "success", runId: otherRunId }
+  ] } }) + "\n```\n<!-- /agent-task:v1 -->" };
+  const graphql = async (_query, variables) => {
+    const sha = variables.sha0;
+    const runNode = id => ({ status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z",
+      workflowRun: { databaseId: id, event: "pull_request", runAttempt: 1, createdAt: "2026-12-14T14:06:00Z",
+        workflow: { databaseId: 9, name: "Regression tests" } } });
+    const nodes = sha === HEAD ? [runNode(RUN_ID)] : [runNode(RUN_ID), runNode(otherRunId)];
+    return { repository: { commit0: { checkSuites: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } },
+      rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 } };
+  };
+  const runs = await captureWorkflowRuns(graphql, "owner", "repo", [firstIssue, secondIssue]);
+  const first = runs.find(run => run.id === RUN_ID);
+  assert.equal(first.headSha, HEAD);
+  assert.equal(first.unavailable, undefined);
+  assert.equal(first.conclusion, "success");
+});
+
 test("batches referenced workflow runs through paginated repository inventories", async () => {
   const checks = Array.from({ length: 101 }, (_, index) => ({
     name: "Regression tests", headSha: HEAD, conclusion: "success", runId: index + 1
