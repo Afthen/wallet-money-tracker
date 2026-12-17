@@ -1,6 +1,42 @@
 name: Durable task reservation authority
 
 on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Explicit owner-authorized reservation transition
+        required: true
+        type: choice
+        options: [acquire, resume, transfer, release]
+      request_json:
+        description: Canonical reservation request for acquire
+        required: false
+        type: string
+      checkpoint_json:
+        description: Exact checkpoint for acquire or resume
+        required: false
+        type: string
+      reservation_id:
+        description: Existing reservation ID for resume, transfer, or release
+        required: false
+        type: string
+      fencing_token:
+        description: Current fencing token
+        required: false
+        type: number
+      new_owner_id:
+        description: New durable task owner for transfer
+        required: false
+        type: string
+      expected_checkpoint_sha:
+        description: Exact current checkpoint SHA for transfer or release
+        required: false
+        type: string
+      disposition:
+        description: Terminal release disposition
+        required: false
+        type: choice
+        options: [completed, abandoned]
   workflow_call:
     inputs:
       operation:
