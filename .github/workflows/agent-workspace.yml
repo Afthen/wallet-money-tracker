@@ -99,6 +99,7 @@ jobs:
             const match = body.match(/<!-- agent-task:v1 -->\s*\x60{3}json\s*([\s\S]*?)\s*\x60{3}/);
             if (!match) { core.setOutput("branch", ""); core.setOutput("source_sha", ""); core.setOutput("target_sha", ""); core.setOutput("checkpoint_sha", ""); core.info("No task checkpoint metadata; only read-only requests can proceed."); return; }
             const task = JSON.parse(match[1]);
+            if (task.readiness !== "active") throw new Error("workspace execution requires an active DAG task; blocked tasks may only reconcile an already-pushed checkpoint.");
             const branchValue = task.checkpoint?.branch;
             const sourceSha = task.checkpoint?.base;
             if (typeof branchValue !== "string" || !branchValue.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sourceSha || "")) throw new Error("write tasks require an exact task branch and immutable source SHA.");
