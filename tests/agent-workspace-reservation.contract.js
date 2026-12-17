@@ -27,7 +27,7 @@ test("request paths outside the task write set fail closed",()=>{
 });
 test("durable writes require exact target SHA and reject protected refs",()=>{
  const n=normalized({files:[{operation:"write",path:"src/a.js"}]}),env={GITHUB_EVENT_NAME:"issues",REPOSITORY_OWNER:"Afthen"};
- assert.throws(()=>workspace.durableReservationRequest(n,{checkpoint:{branch:"feat/issue-42"},writeSet:["src/a.js"],sharedResources:[]},42,env,{},undefined),/targetBranchSha/);
+ assert.throws(()=>workspace.durableReservationRequest(n,{checkpoint:{branch:"feat/issue-42"},writeSet:["src/a.js"],sharedResources:[]},42,env,{},undefined),/target branch SHA/);
  assert.throws(()=>workspace.durableReservationRequest(n,{checkpoint:{branch:"main"},writeSet:["src/a.js"],sharedResources:[]},42,env,{},"d".repeat(64)),/protected control-plane refs/);
 });
 test("read-only tasks do not acquire reservations",()=>{
