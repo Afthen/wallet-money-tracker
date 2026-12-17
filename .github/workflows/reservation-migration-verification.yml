@@ -11,9 +11,14 @@ on:
       - .github/workflows/reservation-migration-verification.yml
       - scripts/agent-reservation-*.js
       - scripts/agent-workspace/reservation-request.js
+      - scripts/agent-workspace/lease-request.js
+      - .github/workflows/agent-workspace.yml
+      - tests/agent-workspace-lease.contract.js
+      - tests/agent-workspace/request.test.js
+      - tests/agent-lease-authority.contract.js
       - schemas/agent-reservation-registry.v1.schema.json
       - tests/agent-reservation-*.test.js
-      - tests/agent-workspace-reservation.test.js
+      - tests/agent-workspace-reservation.test.js tests/agent-workspace-lease.contract.js tests/agent-workspace/request.test.js tests/agent-lease-authority.contract.js
   workflow_dispatch:
 
 permissions:
