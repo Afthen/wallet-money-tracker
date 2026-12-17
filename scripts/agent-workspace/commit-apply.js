@@ -26,7 +26,7 @@ function parsePatchPaths(patch){
 function sameArray(left,right){return JSON.stringify(left)===JSON.stringify(right);}
 function trailer(message,name){const found=message.split(/\r?\n/).filter(line=>line.startsWith(name+": "));if(found.length!==1)throw new Error("commit must contain exactly one "+name+" trailer.");return found[0].slice(name.length+2);}
 function validateCommitMessage(message,identity,timestamp){
- if(trailer(message,"Task-Id")!==identity.taskId||trailer(message,"Execution-Id")!==identity.executionId||trailer(message,"Event-Id")!==identity.eventId||trailer(message,"Run-Id")!==identity.runId||trailer(message,"Occurred-At")!==timestamp)throw new Error("commit trailers do not match the planned source event.");return true;
+ if(trailer(message,"Task-Id")!==identity.taskId||trailer(message,"Execution-Id")!==identity.executionId||trailer(message,"Event-Id")!==identity.eventId||trailer(message,"Run-Id")!==identity.runId||trailer(message,"Occurred-At")!==timestamp||trailer(message,"Reservation-Id")!==identity.reservationId||trailer(message,"Fencing-Token")!==String(identity.fencingToken)||trailer(message,"Source-SHA")!==identity.sourceSha||trailer(message,"Target-Branch-SHA")!==identity.targetBranchSha||trailer(message,"Checkpoint-SHA")!==identity.checkpointSha)throw new Error("commit trailers do not match the durable reservation and source event.");return true;
 }
 function verifyCreatedCommit(plan,commit){
  object(commit,"created commit");
@@ -84,9 +84,11 @@ async function buildCommitPlan(input){
  const commitTimestamp=iso(input.commitTimestamp,"commitTimestamp"),message=[
   "Apply verified workspace patch for issue #"+task.issue,"",
   "Task-Id: issue-"+task.issue,"Execution-Id: "+identity.executionId,
-  "Event-Id: "+commitEventId,"Run-Id: "+identity.runId,"Occurred-At: "+commitTimestamp
+  "Event-Id: "+commitEventId,"Run-Id: "+identity.runId,"Occurred-At: "+commitTimestamp,
+  "Reservation-Id: "+entry.reservationId,"Fencing-Token: "+entry.fencingToken,"Source-SHA: "+sourceSha,
+  "Target-Branch-SHA: "+targetBranchSha,"Checkpoint-SHA: "+expectedCheckpointSha
  ].join("\n");
- const planIdentity={taskId:"issue-"+task.issue,executionId:identity.executionId,eventId:commitEventId,runId:identity.runId};
+ const planIdentity={taskId:"issue-"+task.issue,executionId:identity.executionId,eventId:commitEventId,runId:identity.runId,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha,targetBranchSha,checkpointSha:expectedCheckpointSha};
  if(input.existingCommit){
   const existing=object(input.existingCommit,"existingCommit");
   if(existing.eventId!==commitEventId)throw new Error("idempotency lookup returned a different commit Event-Id.");
