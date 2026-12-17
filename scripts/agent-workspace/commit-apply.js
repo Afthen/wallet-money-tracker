@@ -67,8 +67,10 @@ async function buildCommitPlan(input){
  const root=path.resolve(input.artifactDirectory),request=readJson(root,"request.json"),result=readJson(root,"result.json"),checkpoint=readJson(root,"checkpoint.json");
  if(request.status!=="accepted"||result.status!=="success"||checkpoint.status!=="success")throw new Error("only a fully successful accepted workspace artifact may be committed.");
  if(request.requestId!==result.requestId||result.requestId!==checkpoint.requestId||result.taskId!==checkpoint.taskId)throw new Error("request, result, and checkpoint correlation IDs differ.");
- const sourceSha=sha(request.commitSha,"request commitSha");
- if(sha(taskCheckpoint.base,"task checkpoint base")!==sourceSha||sha(entry.sourceSha,"reservation source SHA")!==sourceSha||sha(entry.checkpoint.sourceSha,"reservation checkpoint source SHA")!==sourceSha)throw new Error("source SHA differs across task, artifact, and durable reservation.");
+ const sourceSha=sha(request.sourceSha,"request immutable sourceSha"),checkoutSha=sha(request.commitSha,"request checkout commitSha");
+ if(sha(taskCheckpoint.base,"task checkpoint base")!==sourceSha||sha(entry.sourceSha,"reservation source SHA")!==sourceSha||sha(entry.checkpoint.sourceSha,"reservation checkpoint source SHA")!==sourceSha)throw new Error("immutable source SHA differs across task, artifact, and durable reservation.");
+ if(sha(entry.checkpoint.checkpointSha,"reservation current checkpoint SHA")!==checkoutSha)throw new Error("workspace checkout SHA differs from the last verified durable checkpoint.");
+ if(sha(result.requestedCommitSha,"result requested commit SHA")!==checkoutSha||sha(result.checkedOutCommitSha,"result checked-out commit SHA")!==checkoutSha||sha(checkpoint.requestedCommitSha,"checkpoint requested commit SHA")!==checkoutSha||sha(checkpoint.checkedOutCommitSha,"checkpoint checked-out commit SHA")!==checkoutSha)throw new Error("workspace result/checkpoint was not generated from the exact current reservation checkpoint.");
  const resultBytes=fs.readFileSync(path.join(root,"result.json"));
  if(checkpoint.result?.path!=="result.json"||checkpoint.result.sha256!==crypto.createHash("sha256").update(resultBytes).digest("hex")||checkpoint.result.size!==resultBytes.length)throw new Error("checkpoint does not bind the exact finalized result bytes.");
  const identity=validateExecution(request,result,checkpoint,entry,task),commitEventId=input.commitEventId;
