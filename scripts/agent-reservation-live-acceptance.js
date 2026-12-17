@@ -1,0 +1,118 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const registry = require("./agent-reservation-registry");
+
+const TASK_ID = "issue-500-live-reservation-acceptance";
+const TEST_RESOURCE = "live-acceptance:issue-500";
+const BRANCH = "refs/heads/feat/500-durable-reservation-acceptance";
+const TRANSFERRED_OWNER = "acceptance-owner-b";
+
+function requireSha(value, name) {
+  if (typeof value !== "string" || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)) {
+    throw new Error(name + " must be an exact 40- or 64-character commit SHA.");
+  }
+  return value.toLowerCase();
+}
+
+function buildAcceptanceRequest({ sourceSha, targetBranchSha, ownerId }) {
+  return registry.normalizeRequest({
+    taskId: TASK_ID,
+    ownerId: String(ownerId || "").toLowerCase(),
+    branch: BRANCH,
+    sourceSha: requireSha(sourceSha, "sourceSha"),
+    targetBranchSha: requireSha(targetBranchSha, "targetBranchSha"),
+    writeSet: [],
+    sharedResources: [TEST_RESOURCE]
+  });
+}
+
+function buildInitialCheckpoint({ sourceSha, targetBranchSha }) {
+  return {
+    sourceSha: requireSha(sourceSha, "sourceSha"),
+    checkpointSha: requireSha(targetBranchSha, "targetBranchSha")
+  };
+}
+
+function reservationIdForTask(taskId = TASK_ID) {
+  return "reservation-" + crypto.createHash("sha256").update(taskId, "utf8").digest("hex").slice(0, 32);
+}
+
+function verifyLiveAcceptanceState(input, expected) {
+  registry.validateRegistry(input);
+  const events = input.audit.filter(event => event.taskId === TASK_ID);
+  const active = input.reservations.find(item => item.reservationId === expected.reservationId);
+  const ops = events.map(event => event.operation);
+
+  if (expected.phase === "acquire" || expected.phase === "resume") {
+    if (!active || active.status !== "active" || active.fencingToken !== 1 ||
+        active.ownerId !== "afthen" || active.checkpoint.checkpointSha !== expected.checkpointSha ||
+        active.sharedResources.length !== 1 || active.sharedResources[0] !== TEST_RESOURCE) {
+      throw new Error("same-task reservation is not persisted with its original identity/checkpoint/token.");
+    }
+    if (ops.join(",") !== "acquire") {
+      throw new Error("acquire/resume must leave exactly one acquire event and no session/expiry events.");
+    }
+  } else if (expected.phase === "transfer") {
+    if (!active || active.status !== "active" || active.fencingToken !== 2 ||
+        active.ownerId !== TRANSFERRED_OWNER || active.checkpoint.checkpointSha !== expected.checkpointSha) {
+      throw new Error("explicit transfer did not persist the new owner, exact checkpoint, and higher fencing token.");
+    }
+    if (ops.join(",") !== "acquire,transfer") {
+      throw new Error("transfer audit must follow exactly one acquisition.");
+    }
+  } else if (expected.phase === "release") {
+    if (active) throw new Error("completed acceptance reservation remains active after explicit release.");
+    if (ops.join(",") !== "acquire,transfer,completed") {
+      throw new Error("release audit must preserve acquire, transfer, and completed ordering.");
+    }
+  } else {
+    throw new Error("unsupported live acceptance phase.");
+  }
+
+  if (events.some(event => ["renew", "takeover", "heartbeat", "expire"].includes(event.operation))) {
+    throw new Error("legacy expiry lifecycle events must never appear in durable reservation acceptance.");
+  }
+  return true;
+}
+
+function prepare(env = process.env) {
+  const request = buildAcceptanceRequest({
+    sourceSha: env.SOURCE_SHA,
+    targetBranchSha: env.TARGET_BRANCH_SHA,
+    ownerId: env.REPOSITORY_OWNER
+  });
+  const checkpoint = buildInitialCheckpoint({
+    sourceSha: env.SOURCE_SHA,
+    targetBranchSha: env.TARGET_BRANCH_SHA
+  });
+  if (request.ownerId !== "afthen") throw new Error("live acceptance is restricted to the repository owner identity.");
+  const values = {
+    request_json: JSON.stringify(request),
+    checkpoint_json: JSON.stringify(checkpoint),
+    reservation_id: reservationIdForTask(),
+    expected_checkpoint_sha: checkpoint.checkpointSha
+  };
+  if (env.GITHUB_OUTPUT) {
+    fs.appendFileSync(env.GITHUB_OUTPUT, Object.entries(values).map(([key, value]) => key + "=" + value).join("\n") + "\n");
+  }
+  return values;
+}
+
+if (require.main === module) {
+  try {
+    if (process.argv[2] !== "prepare") throw new Error("supported command: prepare");
+    prepare();
+  } catch (error) {
+    process.stderr.write(String(error.message || error) + "\n");
+    process.exitCode = 1;
+  }
+}
+
+module.exports = {
+  TASK_ID, TEST_RESOURCE, BRANCH, TRANSFERRED_OWNER,
+  buildAcceptanceRequest, buildInitialCheckpoint, reservationIdForTask,
+  verifyLiveAcceptanceState, prepare
+};
