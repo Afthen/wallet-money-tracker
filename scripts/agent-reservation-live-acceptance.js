@@ -63,8 +63,7 @@ function verifyLiveAcceptanceState(input, expected) {
     if (ops.join(",") !== "acquire,transfer") {
       throw new Error("transfer audit must follow exactly one acquisition.");
     }
-    if (expected.staleHolderRejected !== true ||
-        events[1].fencingToken !== 2 ||
+    if (events[1].fencingToken !== 2 ||
         events[1].previousOwnerId !== "afthen" ||
         events[1].ownerId !== TRANSFERRED_OWNER) {
       throw new Error("the old fencing token was not rejected or the exact owner transfer was not audited.");

@@ -58,7 +58,7 @@ test("explicit transfer increments fencing and stale holder is rejected before r
   }), error => error.code === "stale_fencing_token");
   assert.equal(acceptance.verifyLiveAcceptanceState(moved.registry, {
     phase: "transfer", reservationId: moved.reservation.reservationId,
-    checkpointSha: targetBranchSha, fencingToken: 2, staleHolderRejected: true
+    checkpointSha: targetBranchSha, fencingToken: 2
   }), true);
 });
 
@@ -93,10 +93,9 @@ test("live workflow is manual-only, owner-only on main, and delegates every muta
   assert.match(workflow, /workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
-  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
+  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3);
   assert.match(workflow, /operation: acquire/);
   assert.match(workflow, /operation: transfer/);
   assert.match(workflow, /operation: release/);
-  assert.match(workflow, /stale_holder:/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });

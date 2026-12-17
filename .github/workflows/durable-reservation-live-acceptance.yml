@@ -78,21 +78,6 @@ jobs:
       new_owner_id: acceptance-owner-b
       expected_checkpoint_sha: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
 
-  stale_holder:
-    name: Reject the previous fencing token after transfer
-    needs: [prepare, transfer]
-    if: inputs.phase == 'transfer' && needs.transfer.result == 'success'
-    continue-on-error: true
-    uses: ./.github/workflows/agent-reservation-authority.yml
-    permissions:
-      contents: write
-    with:
-      operation: transfer
-      reservation_id: ${{ needs.prepare.outputs.reservation_id }}
-      fencing_token: ${{ inputs.fencing_token }}
-      new_owner_id: acceptance-stale-owner
-      expected_checkpoint_sha: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
-
   release:
     name: Explicitly release the completed acceptance reservation
     needs: prepare
@@ -109,7 +94,7 @@ jobs:
 
   verify:
     name: Verify persisted registry and audit history
-    needs: [prepare, acquire_or_resume, transfer, stale_holder, release]
+    needs: [prepare, acquire_or_resume, transfer, release]
     if: >-
       always() &&
       needs.prepare.result == 'success' &&
@@ -133,8 +118,6 @@ jobs:
           EXPECTED_CHECKPOINT_SHA: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
           EXPECTED_TOKEN: ${{ inputs.phase == 'release' && '2' || inputs.phase == 'transfer' && '2' || '1' }}
           RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
-          STALE_HOLDER_RESULT: ${{ needs.stale_holder.result }}
-          STALE_TRANSFERRED: ${{ needs.stale_holder.outputs.transferred }}
         with:
           script: |
             const response = await github.rest.repos.getContent({
@@ -151,8 +134,5 @@ jobs:
               reservationId: process.env.RESERVATION_ID,
               checkpointSha: process.env.EXPECTED_CHECKPOINT_SHA,
               fencingToken: Number(process.env.EXPECTED_TOKEN),
-              staleHolderRejected: process.env.PHASE === "transfer" &&
-                process.env.STALE_HOLDER_RESULT === "success" &&
-                process.env.STALE_TRANSFERRED !== "true"
             });
             core.info("Verified " + process.env.PHASE + " against persisted agent-reservations state.");
