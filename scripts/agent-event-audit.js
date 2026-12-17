@@ -7,10 +7,13 @@ const {
   validateUtcTimestamp
 } = require("./agent-event-metadata");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, parseKnownTrailers, isDecimalInteger } = require("./structured-text");
+const { parseTypedEventEnvelope, selectTypedEventMetadata } = require("./agent-event-metadata.v2");
 
 const AUTHORED_MARKER = "<!-- authored-by:assistant -->";
 const EVENT_START = "<!-- agent-event:v1 -->";
 const EVENT_END = "<!-- /agent-event:v1 -->";
+const EVENT_V2_START = "<!-- agent-event:v2 -->";
+const EVENT_V2_END = "<!-- /agent-event:v2 -->";
 const EFFECTIVE_PR_NUMBER = 380;
 const TRAILER_EFFECTIVE_PR_NUMBER = 437;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
@@ -33,8 +36,10 @@ function extractTopLevelEventBlock(body) {
 function isAssistantAuthored(record) {
   const body = typeof record.body === "string" ? record.body : "";
   if (body.includes(AUTHORED_MARKER)) return true;
-  try { return extractTopLevelEventBlock(body) !== null; }
-  catch { return true; }
+  try {
+    return extractTopLevelEventBlock(body) !== null ||
+      extractTopLevelMarkedBlock(body, EVENT_V2_START, EVENT_V2_END) !== null;
+  } catch { return true; }
 }
 
 function parseCommitTrailers(message) {
@@ -68,25 +73,41 @@ function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorS
   }
 }
 
-function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required, timestampLabel = "createdAt") {
+function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required, timestampLabel = "createdAt", sourceType = null, sourceNumber = null) {
   const body = typeof record.body === "string" ? record.body : "";
-  let eventBlock;
-  try {
-    eventBlock = extractTopLevelEventBlock(body);
-  } catch (error) {
-    errors.push(source + " has invalid event metadata: " + error.message);
-    return null;
-  }
-  if (eventBlock === null) {
-    if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 block");
+  const hasV1 = body.includes(EVENT_START) || body.includes(EVENT_END);
+  const hasV2 = body.includes(EVENT_V2_START) || body.includes(EVENT_V2_END);
+  if (hasV1 && hasV2) {
+    errors.push(source + " has invalid event metadata: mixed v1 and v2 event envelopes are not allowed");
     return null;
   }
   let metadata;
-  try {
-    metadata = parseEventMetadata(eventBlock);
-  } catch (error) {
-    errors.push(source + " has invalid event metadata: " + error.message);
-    return null;
+  if (hasV2) {
+    try {
+      const envelope = parseTypedEventEnvelope(body);
+      metadata = selectTypedEventMetadata(envelope, sourceType, sourceNumber);
+    } catch (error) {
+      errors.push(source + " has invalid typed event metadata: " + error.message);
+      return null;
+    }
+  } else {
+    let eventBlock;
+    try {
+      eventBlock = extractTopLevelEventBlock(body);
+    } catch (error) {
+      errors.push(source + " has invalid event metadata: " + error.message);
+      return null;
+    }
+    if (eventBlock === null) {
+      if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 or agent-event:v2 block");
+      return null;
+    }
+    try {
+      metadata = parseEventMetadata(eventBlock);
+    } catch (error) {
+      errors.push(source + " has invalid event metadata: " + error.message);
+      return null;
+    }
   }
   if (!Object.hasOwn(metadata, "runId")) errors.push(source + " event metadata must include runId (null when not applicable)");
   if (!record.createdAt) errors.push(source + " is missing its source-native " + timestampLabel + " timestamp");
@@ -436,16 +457,16 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
   for (const issue of snapshot.issues) {
     const authored = isAssistantAuthored(issue);
     const createdAfterActivation = typeof issue.createdAt === "string" && Date.parse(issue.createdAt) > Date.parse(effectiveAt);
-    if (!authored && !issue.body?.includes(EVENT_START) && !issue.body?.includes(EVENT_END)) continue;
-    const metadata = validateEventBody(issue, "issue #" + issue.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
+    if (!authored && !issue.body?.includes(EVENT_START) && !issue.body?.includes(EVENT_END) && !issue.body?.includes(EVENT_V2_START) && !issue.body?.includes(EVENT_V2_END)) continue;
+    const metadata = validateEventBody(issue, "issue #" + issue.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation, "createdAt", "issue", issue.number);
     if (metadata) { issuesChecked += 1; eventRecords.push({ source: "issue #" + issue.number, record: issue, metadata }); }
   }
 
   for (const pr of snapshot.pullRequests) {
     const authored = isAssistantAuthored(pr);
     const createdAfterActivation = typeof pr.createdAt === "string" && Date.parse(pr.createdAt) > Date.parse(effectiveAt);
-    if (!authored && !pr.body?.includes(EVENT_START) && !pr.body?.includes(EVENT_END)) continue;
-    const eventMetadata = validateEventBody(pr, "PR #" + pr.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation);
+    if (!authored && !pr.body?.includes(EVENT_START) && !pr.body?.includes(EVENT_END) && !pr.body?.includes(EVENT_V2_START) && !pr.body?.includes(EVENT_V2_END)) continue;
+    const eventMetadata = validateEventBody(pr, "PR #" + pr.number, effectiveAt, seenEventIds, errors, authored && createdAfterActivation, "createdAt", "pull_request", pr.number);
     if (eventMetadata) { pullRequestsChecked += 1; eventRecords.push({ source: "PR #" + pr.number, record: pr, metadata: eventMetadata }); }
 
     const mergedAfterActivation = authored && typeof pr.mergedAt === "string" && Date.parse(pr.mergedAt) > Date.parse(effectiveAt);
@@ -569,7 +590,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     }
     const authored = isAssistantAuthored(item);
     const hasEventMarkers = typeof item.body === "string" &&
-      (item.body.includes(EVENT_START) || item.body.includes(EVENT_END));
+      (item.body.includes(EVENT_START) || item.body.includes(EVENT_END) || item.body.includes(EVENT_V2_START) || item.body.includes(EVENT_V2_END));
     if (!authored && !hasEventMarkers) continue;
     const timestampLabel = sourceKind === "pull_request_review" ? "submittedAt" : "createdAt";
     if (!item.createdAt) {
@@ -592,7 +613,9 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       seenEventIds,
       errors,
       authored,
-      timestampLabel
+      timestampLabel,
+      sourceKind === "issue_comment" ? "issue" : "pull_request",
+      item.parentNumber
     );
     if (metadata) {
       if (sourceKind === "pull_request_review") reviewsChecked += 1;
