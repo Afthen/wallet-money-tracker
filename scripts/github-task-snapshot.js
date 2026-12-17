@@ -467,6 +467,7 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
           const workflowRun = suite && suite.workflowRun;
           const id = workflowRun && Number(workflowRun.databaseId);
           if (!Number.isInteger(id) || id < 1 || !ids.has(id)) continue;
+          if (headShaByRunId.get(id) !== sha) continue;
           const creatorLogin = suite.creator && suite.creator.login ? suite.creator.login : null;
           runsById.set(id, {
             id,
