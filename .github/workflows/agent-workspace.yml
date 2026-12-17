@@ -158,6 +158,8 @@ jobs:
     uses: ./.github/workflows/agent-reservation-authority.yml
     permissions:
       contents: write
+      actions: read
+      issues: read
     with:
       operation: acquire
       request_json: ${{ needs.reservation_preflight.outputs.reservation_request_json }}
