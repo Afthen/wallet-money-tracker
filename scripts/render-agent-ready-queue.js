@@ -40,10 +40,10 @@ function renderReadyQueue(queue, context = {}) {
     "",
     "> Derived, read-only snapshot of the authoritative GitHub issue DAG. This report is not an ownership grant or source of truth.",
     "",
-    "| Audit source | Target main | Workflow run |",
+    "| Audit trigger SHA | Target main | Source audit run |",
     "| --- | --- | --- |",
-    "| `" + shortSha(context.sourceSha) + "` | `" + shortSha(queue.targetBranchSha) + "` | " +
-      escapeMarkdown(context.workflowRunId || "unknown") + " (attempt " + escapeMarkdown(context.runAttempt || "1") + ") |",
+    "| `" + shortSha(context.triggerSha) + "` | `" + shortSha(queue.targetBranchSha) + "` | " +
+      escapeMarkdown(context.sourceRunId || "unknown") + " |",
     "",
     "**AI-agent activation: owner-only.** This workflow does not start, re-trigger, or dispatch an AI agent.",
     "",
@@ -104,22 +104,43 @@ function buildArtifact(queue, context = {}) {
     eventName: context.eventName || null,
     workflowRunId: context.workflowRunId || null,
     runAttempt: context.runAttempt || null,
-    sourceSha: context.sourceSha || null,
+    triggerSha: context.triggerSha || null,
+    sourceRunId: context.sourceRunId || null,
     targetBranchSha: queue.targetBranchSha || null,
     queue
   };
 }
 
+function extractQueueFromLogs(logs) {
+  if (typeof logs !== "string" || !logs.trim()) throw new Error("source audit logs are empty");
+  const matches = [];
+  for (const line of logs.split(/\r?\n/)) {
+    const start = line.indexOf("{");
+    if (start < 0) continue;
+    try {
+      const value = JSON.parse(line.slice(start).trim());
+      if (value && typeof value === "object" && value.ok === true &&
+          Array.isArray(value.readyCandidates) && Array.isArray(value.deferredCandidates) &&
+          Array.isArray(value.integrationCandidates) && Array.isArray(value.heldGates)) {
+        matches.push(value);
+      }
+    } catch {}
+  }
+  if (matches.length !== 1) {
+    throw new Error("expected exactly one successful complete ready-queue record in source audit logs; found " + matches.length);
+  }
+  return matches[0];
+}
+
 function main(argv = process.argv.slice(2), env = process.env) {
-  const [inputPath, artifactPath] = argv;
-  if (!inputPath || !artifactPath) throw new Error("usage: render-agent-ready-queue.js <queue-json> <artifact-json>");
-  const queue = JSON.parse(fs.readFileSync(inputPath, "utf8"));
+  const [logPath, artifactPath] = argv;
+  if (!logPath || !artifactPath) throw new Error("usage: render-agent-ready-queue.js <source-audit-log> <artifact-json>");
+  const queue = extractQueueFromLogs(fs.readFileSync(logPath, "utf8"));
   const context = {
     repository: env.GITHUB_REPOSITORY,
-    eventName: env.GITHUB_EVENT_NAME,
-    workflowRunId: env.GITHUB_RUN_ID,
-    runAttempt: env.GITHUB_RUN_ATTEMPT,
-    sourceSha: env.AUDIT_SOURCE_SHA,
+    eventName: env.SOURCE_EVENT_NAME,
+    sourceRunId: env.SOURCE_RUN_ID,
+    triggerSha: env.SOURCE_HEAD_SHA,
     generatedAt: env.AUDIT_GENERATED_AT || null
   };
   fs.writeFileSync(artifactPath, JSON.stringify(buildArtifact(queue, context), null, 2) + "\n");
@@ -134,4 +155,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { escapeMarkdown, renderReadyQueue, buildArtifact };
+module.exports = { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs };
