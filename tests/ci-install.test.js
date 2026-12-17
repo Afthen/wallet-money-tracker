@@ -377,3 +377,29 @@ test("ignores typed-event marker strings embedded inside fenced workspace dispat
   assert.deepEqual(errors, []);
   assert.equal(metadata.eventId, "evt-546-created");
 });
+
+
+test("does not treat event marker pairs embedded inside dispatch JSON as source metadata", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const body = [
+    "<!-- agent-workspace:dispatch:v1 -->",
+    "```json",
+    JSON.stringify({ schemaVersion: 1, files: [{ path: "scripts/example.js", content: 'const a = "<!-- agent-event:v1 -->"; const b = "<!-- /agent-event:v1 -->"; const c = "<!-- agent-event:v2 -->"; const d = "<!-- /agent-event:v2 -->";' }] }),
+    "```",
+    "<!-- authored-by:assistant -->"
+  ].join("\n");
+  const errors = [];
+  const metadata = validateEventBody(
+    { number: 546, createdAt: "2026-12-16T03:08:18Z", body },
+    "issue #546",
+    "2026-12-15T08:41:27Z",
+    new Map(),
+    errors,
+    true,
+    "createdAt",
+    "issue",
+    546
+  );
+  assert.equal(metadata, null);
+  assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
+});
