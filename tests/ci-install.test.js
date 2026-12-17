@@ -361,7 +361,7 @@ test("ignores typed-event marker strings embedded inside fenced workspace dispat
     "```",
     "<!-- authored-by:assistant -->",
     renderEventMetadata({ taskId: "issue-546", executionId: "exec-546-created", eventId: "evt-546-created", occurredAt, runId: null })
-  ].join("\\n");
+  ].join("\n");
   const errors = [];
   const metadata = validateEventBody(
     { number: 546, createdAt: occurredAt, body },
