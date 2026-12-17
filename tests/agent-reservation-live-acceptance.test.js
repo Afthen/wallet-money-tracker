@@ -89,11 +89,11 @@ test("live acceptance rejects malformed SHAs and never reads a production task r
 
 test("live workflow is manual-only, owner-only on main, and delegates every mutation to trusted authority", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
-  assert.match(workflow, /^"on":\\s*$/m);
+  assert.match(workflow, /^"on":\s*$/m);
   assert.match(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /^\\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
-  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/main' && github\\.actor == github\\.repository_owner/);
-  assert.equal((workflow.match(/uses: \.\\/\.github\\/workflows\\/agent-reservation-authority\\.yml/g) || []).length, 4);
+  assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
+  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
   assert.match(workflow, /operation: acquire/);
   assert.match(workflow, /operation: transfer/);
   assert.match(workflow, /operation: release/);
