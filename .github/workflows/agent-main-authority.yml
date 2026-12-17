@@ -91,7 +91,7 @@ jobs:
             if (main.object.sha !== expectedMainSha) throw new Error("main moved; rebuild the candidate against the current main SHA.");
             const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
             if (issue.state !== "open" || issue.user?.login !== owner) throw new Error("candidate must belong to an open owner-authored task issue.");
-            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\\s*`{3}json\\s*([\\s\\S]*?)\\s*`{3}/);
+            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
             if (!match) throw new Error("exact agent-task:v1 metadata is required.");
             const task = JSON.parse(match[1]);
             if (task.schemaVersion !== 1 || task.issue !== issueNumber || task.readiness !== "active") throw new Error("task metadata is stale, mismatched, or not active.");
@@ -145,7 +145,7 @@ jobs:
             core.setOutput("reservation_id", reservation.reservationId);
             core.setOutput("fencing_token", String(reservation.fencingToken));
             core.setOutput("branch", branchRef);
-            await core.summary.addHeading("Candidate validated").addRaw("Issue #" + issueNumber + "\\nCandidate " + candidateSha + "\\nExpected main " + expectedMainSha + "\\nReservation " + reservation.reservationId + " / fencing token " + reservation.fencingToken).write();
+            await core.summary.addHeading("Candidate validated").addRaw("Issue #" + issueNumber + "\nCandidate " + candidateSha + "\\nExpected main " + expectedMainSha + "\\nReservation " + reservation.reservationId + " / fencing token " + reservation.fencingToken).write();
 
   integrate:
     name: Revalidate and compare-and-swap main
@@ -184,7 +184,7 @@ jobs:
             if (main.object.sha !== expectedMainSha) throw new Error("main changed after preflight; refusing stale integration.");
             const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
             if (issue.state !== "open" || issue.user?.login !== owner) throw new Error("task issue is no longer open and owner-authored.");
-            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\\s*`{3}json\\s*([\\s\\S]*?)\\s*`{3}/);
+            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
             if (!match) throw new Error("task metadata disappeared.");
             if (process.env.AGENT_MAIN_WRITE_ENABLED !== "true") throw new Error("main-write kill switch was disabled after preflight.");
             const task = JSON.parse(match[1]);
