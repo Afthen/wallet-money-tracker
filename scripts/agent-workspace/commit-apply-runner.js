@@ -47,6 +47,7 @@ function assertActiveReservation(registryValue,input){
     active.checkpoint.checkpointSha!==input.checkpointSha)throw new Error("durable reservation identity, fencing token, checkpoint, or write set changed.");
  return active;
 }
+function sameArray(left,right){return JSON.stringify(left)===JSON.stringify(right);}
 function commitTrailer(message,name){
  const found=String(message||"").split(/\r?\n/).filter(line=>line.startsWith(name+": "));
  if(found.length!==1)throw new Error("commit must contain exactly one "+name+" trailer.");
@@ -183,7 +184,7 @@ async function main(env = process.env, deps = {}) {
     sourceSha:requestArtifact.commitSha,targetBranchSha,checkpointSha});
   const headCommit=parseCommit(workspace,currentSha);
   if(headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
-     commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
+     commitTrailer(headCommit.message,"Task-Id")==="issue-"+issueNumber&&commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
      commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.commitSha&&
      commitTrailer(headCommit.message,"Target-Branch-SHA")===targetBranchSha&&headCommit.paths.length&&headCommit.paths.every(file=>writeSet.includes(file))){
     const output={status:"already-applied",issue:issueNumber,branch,reservationId,fencingToken,commitSha:currentSha};
