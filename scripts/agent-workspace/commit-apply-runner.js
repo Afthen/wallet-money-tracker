@@ -115,8 +115,8 @@ async function main(env = process.env, deps = {}) {
     throw new Error("live issue authorization/state no longer permits commit application.");
   }
   const task = parseTaskMetadata(issue.body);
-  const branch = lease.normalizeBranch(task.checkpoint?.branch);
-  if (branch === "refs/heads/main" || branch === "refs/heads/agent-leases") throw new Error("protected refs cannot receive workspace commits.");
+  const branch = require("./commit-apply").normalizeBranch(task.checkpoint?.branch);
+  if (branch === "refs/heads/main" || branch === "refs/heads/agent-reservations") throw new Error("protected refs cannot receive workspace commits.");
   const branchName = branch.slice("refs/heads/".length);
   const requestPath = path.join(artifactDirectory, "request.json");
   const requestArtifact = JSON.parse(fs.readFileSync(requestPath, "utf8"));
@@ -136,7 +136,6 @@ async function main(env = process.env, deps = {}) {
   if (!taskDefinition) throw new Error("artifact task profile is not registered in the trusted task manifest.");
   const writeSet = [...new Set([...task.writeSet, ...(taskDefinition.outputPaths || [])])].sort();
   const sharedResources = [...new Set([...(task.sharedResources || []), ...(taskDefinition.sharedResources || [])])].sort();
-  const now = new Date().toISOString();
 
   const artifactList = api("actions/runs/" + runId + "/artifacts");
   const artifactName = "agent-workspace-" + runId + "-" + String(env.GITHUB_RUN_ATTEMPT || "1");
@@ -149,18 +148,17 @@ async function main(env = process.env, deps = {}) {
   const verified = await verifyArtifact({
     artifactDirectory, archivePath, expectedArchiveSha256: artifact.digest
   });
-  const registryResponse = api("contents/registry.json?ref=agent-leases");
+  const registryResponse = api("contents/registry.json?ref=agent-reservations");
   const registry = JSON.parse(Buffer.from(registryResponse.content, "base64").toString("utf8"));
-  const active = assertActiveLease(registry, {
-    leaseId, fencingToken, issue: issueNumber, executionId: requestArtifact.execution.executionId,
-    runId, branch, writeSet, now
+  const active = assertActiveReservation(registry, {
+    reservationId, fencingToken, issue: issueNumber, branch, writeSet, sharedResources,
+    sourceSha: requestArtifact.commitSha, targetBranchSha, checkpointSha
   });
-  if (active.targetBranchSha !== targetBranchSha) throw new Error("lease targetBranchSha differs from the acquired target SHA.");
   const targetRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   const currentSha = targetRef.object?.sha;
-  if (currentSha !== targetBranchSha) throw new Error("target branch moved before commit application.");
+  if (currentSha !== checkpointSha) throw new Error("task branch moved beyond the last verified reservation checkpoint.");
   const localHead = command("git", ["-C", workspace, "rev-parse", "HEAD"]);
-  if (localHead !== targetBranchSha) throw new Error("writer checkout is not at the exact leased target SHA.");
+  if (localHead !== checkpointSha) throw new Error("writer checkout is not at the exact durable reservation checkpoint.");
   if (command("git", ["-C", workspace, "status", "--porcelain"])) throw new Error("writer checkout must be clean before applying an artifact patch.");
 
   const patch = fs.readFileSync(path.join(artifactDirectory, "workspace.patch"), "utf8");
@@ -194,12 +192,11 @@ async function main(env = process.env, deps = {}) {
   const created = parseCommit(workspace, commitSha);
   verifyCreatedCommit({ ...plan, expectedCommitSha: commitSha }, created);
 
-  const beforePushNow = new Date().toISOString();
-  const latestRegistryResponse = api("contents/registry.json?ref=agent-leases");
+  const latestRegistryResponse = api("contents/registry.json?ref=agent-reservations");
   const latestRegistry = JSON.parse(Buffer.from(latestRegistryResponse.content, "base64").toString("utf8"));
-  assertActiveLease(latestRegistry, {
-    leaseId, fencingToken, issue: issueNumber, executionId: active.executionId,
-    runId, branch, writeSet, now: beforePushNow
+  assertActiveReservation(latestRegistry, {
+    reservationId, fencingToken, issue: issueNumber, branch, writeSet, sharedResources,
+    sourceSha: requestArtifact.commitSha, targetBranchSha, checkpointSha
   });
   const latestRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (latestRef.object?.sha !== checkpointSha) throw new Error("task branch moved during commit preparation; refusing a non-fast-forward update.");
@@ -208,9 +205,10 @@ async function main(env = process.env, deps = {}) {
   const confirmedRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (confirmedRef.object?.sha !== commitSha) throw new Error("GitHub target ref does not resolve to the exact created commit after push.");
   process.stdout.write(JSON.stringify({
-    status: "committed", issue: issueNumber, branch, parentSha: targetBranchSha,
-    commitSha, treeSha: expectedTreeSha, paths: plan.paths, leaseId, fencingToken,
-    artifact: verified, commitEventId
+    status: "committed", issue: issueNumber, branch, parentSha: checkpointSha,
+    commitSha, treeSha: expectedTreeSha, paths: plan.paths, reservationId, fencingToken,
+    checkpointAdvance: { sourceSha: requestArtifact.commitSha, expectedCheckpointSha: checkpointSha, checkpointSha: commitSha },
+    targetBranchSha, artifact: verified, commitEventId
   }, null, 2) + "\n");
 }
 
