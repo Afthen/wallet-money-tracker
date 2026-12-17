@@ -54,6 +54,10 @@ jobs:
       execute: ${{ github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true' }}
       valid: ${{ steps.lease_request.outputs.valid }}
       requires_lease: ${{ steps.lease_request.outputs.requires_lease }}
+      requires_reservation: ${{ steps.lease_request.outputs.requires_reservation }}
+      reservation_request_json: ${{ steps.lease_request.outputs.reservation_request_json }}
+      reservation_checkpoint_json: ${{ steps.lease_request.outputs.reservation_checkpoint_json }}
+      target_branch_sha: ${{ steps.target_branch.outputs.target_sha }}
       lease_request_b64: ${{ steps.lease_request.outputs.lease_request_b64 }}
       execution_id: ${{ steps.lease_request.outputs.execution_id }}
       event_id: ${{ steps.lease_request.outputs.event_id }}
@@ -83,7 +87,25 @@ jobs:
           ISSUE_ACTION: ${{ github.event.action }}
         run: |
           node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\nexecute="+String(execute)+"\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
-      - name: Validate request and derive canonical lease reservation
+      - name: Resolve exact target branch head for durable reservation
+        id: target_branch
+        if: github.event_name == 'issues' && steps.dispatch_key.outputs.execute == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const body = context.payload.issue?.body || "";
+            const match = body.match(/<!-- agent-task:v1 -->\\s*`{3}json\\s*([\\s\\S]*?)\\s*`{3}/);
+            if (!match) throw new Error("durable task metadata is required to resolve the target branch.");
+            const task = JSON.parse(match[1]);
+            const branch = task.checkpoint?.branch;
+            if (typeof branch !== "string" || !branch.trim()) throw new Error("task checkpoint must declare its exact target branch.");
+            if (["main", "agent-leases", "agent-reservations"].includes(branch)) throw new Error("protected refs cannot be workspace write targets.");
+            const { data } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branch });
+            core.setOutput("branch", branch);
+            core.setOutput("target_sha", data.object.sha);
+            core.info("Captured exact target branch SHA " + data.object.sha + " for " + branch + ".");
+      - name: Validate request and derive canonical durable reservation
         id: lease_request
         if: github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true'
         env:
@@ -102,44 +124,23 @@ jobs:
           TASK_ID: ${{ inputs.task_id }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           EXECUTION_PROFILE: ${{ inputs.execution_profile }}
+          TARGET_BRANCH_SHA: ${{ steps.target_branch.outputs.target_sha }}
         run: node control-plane/scripts/agent-workspace/lease-request.js
 
-  lease_acquire:
-    name: Acquire the write-set lease
+  reservation_acquire:
+    name: Acquire or resume the durable task reservation
     needs: lease_preflight
-    if: needs.lease_preflight.outputs.execute == 'true' && needs.lease_preflight.outputs.valid == 'true' && needs.lease_preflight.outputs.requires_lease == 'true'
-    uses: ./.github/workflows/agent-lease-authority.yml
+    if: needs.lease_preflight.outputs.execute == 'true' && needs.lease_preflight.outputs.valid == 'true' && needs.lease_preflight.outputs.requires_reservation == 'true'
+    uses: ./.github/workflows/agent-reservation-authority.yml
     permissions:
       contents: write
-      actions: read
     with:
       operation: acquire
-      request_b64: ${{ needs.lease_preflight.outputs.lease_request_b64 }}
-      workflow_run_id: ${{ format('{0}', github.run_id) }}
-
-  lease_watch:
-    name: Renew and release the write-set lease
-    needs: [lease_preflight, lease_acquire]
-    if: >-
-      always() &&
-      needs.lease_preflight.outputs.execute == 'true' &&
-      needs.lease_preflight.outputs.valid == 'true' &&
-      needs.lease_preflight.outputs.requires_lease == 'true' &&
-      needs.lease_acquire.result == 'success' &&
-      needs.lease_acquire.outputs.acquired == 'true'
-    uses: ./.github/workflows/agent-lease-authority.yml
-    permissions:
-      contents: write
-      actions: read
-    with:
-      operation: watch
-      workflow_run_id: ${{ format('{0}', github.run_id) }}
-      lease_id: ${{ needs.lease_acquire.outputs.lease_id }}
-      fencing_token: ${{ fromJSON(needs.lease_acquire.outputs.fencing_token) }}
-      execute_job_name: Execute an isolated, bounded development task
+      request_json: ${{ needs.lease_preflight.outputs.reservation_request_json }}
+      checkpoint_json: ${{ needs.lease_preflight.outputs.reservation_checkpoint_json }}
 
   execute:
-    needs: [lease_preflight, lease_acquire]
+    needs: [lease_preflight, reservation_acquire]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
@@ -153,8 +154,8 @@ jobs:
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->'))) &&
       needs.lease_preflight.outputs.execute == 'true' &&
       needs.lease_preflight.outputs.valid == 'true' &&
-      (needs.lease_preflight.outputs.requires_lease != 'true' ||
-       (needs.lease_acquire.result == 'success' && needs.lease_acquire.outputs.acquired == 'true'))
+      (needs.lease_preflight.outputs.requires_reservation != 'true' ||
+       (needs.reservation_acquire.result == 'success' && needs.reservation_acquire.outputs.acquired == 'true'))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 330
