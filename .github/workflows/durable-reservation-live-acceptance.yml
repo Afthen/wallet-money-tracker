@@ -21,10 +21,10 @@ name: Durable reservation live acceptance
         required: true
         type: string
       fencing_token:
-        description: Current token (1 for acquire/resume/transfer; 2 for release)
+        description: Current token from the previous phase; 0 for initial acquire. Tokens are globally sequenced and may skip.
         required: true
         type: number
-        default: 1
+        default: 0
 
 permissions:
   contents: read
@@ -122,7 +122,7 @@ jobs:
         env:
           PHASE: ${{ inputs.phase }}
           EXPECTED_CHECKPOINT_SHA: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
-          EXPECTED_TOKEN: ${{ inputs.phase == 'release' && '2' || inputs.phase == 'transfer' && '2' || '1' }}
+          EXPECTED_TOKEN: ${{ inputs.fencing_token }}
           RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
           TASK_ID: ${{ needs.prepare.outputs.task_id }}
         with:
@@ -143,4 +143,11 @@ jobs:
               checkpointSha: process.env.EXPECTED_CHECKPOINT_SHA,
               fencingToken: Number(process.env.EXPECTED_TOKEN),
             });
+            const active = registry.reservations.find(item => item.reservationId === process.env.RESERVATION_ID);
+            if (active) {
+              core.notice("Current fencing token: " + active.fencingToken + ". Reuse this exact token in the next phase.");
+              await core.summary.addRaw("Current fencing token: " + active.fencingToken + "\\n").write();
+            } else {
+              await core.summary.addRaw("Reservation explicitly released.\\n").write();
+            }
             core.info("Verified " + process.env.PHASE + " against persisted agent-reservations state.");

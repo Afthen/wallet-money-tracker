@@ -58,7 +58,7 @@ test("explicit transfer increments fencing and stale holder is rejected before r
   }), error => error.code === "stale_fencing_token");
   assert.equal(acceptance.verifyLiveAcceptanceState(moved.registry, {
     phase: "transfer", reservationId: moved.reservation.reservationId, taskId: moved.reservation.taskId,
-    checkpointSha: targetBranchSha, fencingToken: 2
+    checkpointSha: targetBranchSha, fencingToken: 1
   }), true);
 });
 

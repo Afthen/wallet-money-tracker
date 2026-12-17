@@ -56,7 +56,8 @@ function verifyLiveAcceptanceState(input, expected) {
   const ops = events.map(event => event.operation);
 
   if (expected.phase === "acquire" || expected.phase === "resume") {
-    if (!active || active.status !== "active" || active.fencingToken !== expected.fencingToken ||
+    if (!active || active.status !== "active" ||
+        (expected.phase === "acquire" ? (expected.fencingToken !== 0 || active.fencingToken < 1) : active.fencingToken !== expected.fencingToken) ||
         active.ownerId !== "afthen" || active.checkpoint.checkpointSha !== expected.checkpointSha ||
         active.sharedResources.length !== 1 || active.sharedResources[0] !== TEST_RESOURCE) {
       throw new Error("same-task reservation is not persisted with its original identity/checkpoint/token.");
@@ -65,7 +66,7 @@ function verifyLiveAcceptanceState(input, expected) {
       throw new Error("acquire/resume must leave exactly one acquire event and no session/expiry events.");
     }
   } else if (expected.phase === "transfer") {
-    if (!active || active.status !== "active" || active.fencingToken !== 2 ||
+    if (!active || active.status !== "active" || active.fencingToken <= expected.fencingToken ||
         active.ownerId !== TRANSFERRED_OWNER || active.checkpoint.checkpointSha !== expected.checkpointSha) {
       throw new Error("explicit transfer did not persist the new owner, exact checkpoint, and higher fencing token.");
     }
@@ -80,7 +81,7 @@ function verifyLiveAcceptanceState(input, expected) {
   } else if (expected.phase === "release") {
     if (active) throw new Error("completed acceptance reservation remains active after explicit release.");
     if (ops.join(",") !== "acquire,transfer,completed" ||
-        events[1].fencingToken !== 2 ||
+        events[1].fencingToken !== active.fencingToken ||
         events[2].fencingToken !== 2 ||
         events[2].ownerId !== TRANSFERRED_OWNER ||
         events[2].checkpointSha !== expected.checkpointSha) {
