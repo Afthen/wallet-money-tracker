@@ -84,6 +84,7 @@ function main(env = process.env) {
       requestId: normalized.requestId,
       taskId: normalized.taskId,
       executionProfile: normalized.executionProfile,
+      sourceSha: normalized.sourceSha,
       commitSha: normalized.commitSha,
       execution: normalized.execution,
       files: normalized.files.map(file => ({
@@ -121,7 +122,10 @@ function main(env = process.env) {
       event_id: normalized.execution.eventId,
       occurred_at: normalized.execution.occurredAt,
       task_id: normalized.taskId,
+      source_sha: normalized.sourceSha,
       commit_sha: normalized.commitSha,
+      checkpoint_sha: durableReservation.checkpoint?.checkpointSha || normalized.commitSha,
+      target_branch_sha: durableReservation.request?.targetBranchSha || "",
       requires_chromium: tasks.tasks[normalized.taskId].requiresChromium ? "true" : "false",
       request_id: normalized.requestId,
       branch: durableReservation.request?.branch || taskMetadata?.checkpoint?.branch || env.GITHUB_REF_NAME || ""
