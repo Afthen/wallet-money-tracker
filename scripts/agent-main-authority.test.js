@@ -8,7 +8,7 @@ const base = {
   checkpointSha: sha("1"), sourceSha: sha("2"), expectedMainSha: sha("3"), candidateSha: sha("4"),
   writeSet: ["scripts/agent-main-authority.js", "scripts/agent-main-authority.test.js"], sharedResources: ["main target mutation gate"]
 };
-const task = { ownerId: "afthen", branch: "refs/heads/feat/482-durable-reservation-main-authority", writeSet: base.writeSet };
+const task = { ownerId: "afthen", branch: "refs/heads/feat/482-durable-reservation-main-authority", writeSet: base.writeSet, sharedResources: base.sharedResources };
 const reservation = { ...base, status: "active", ownerId: "afthen", branch: task.branch, sourceSha: base.sourceSha,
   checkpoint: { checkpointSha: base.checkpointSha }, writeSet: base.writeSet };
 const registry = { schemaVersion: 1, reservations: [reservation] };
@@ -38,4 +38,10 @@ test("rejects stale main, non-descendant candidates, and missing exact-head chec
 });
 test("rejects checks from a different candidate SHA", () => {
   assert.throws(() => authority.validateChecks(checks.map(x=>({...x,head_sha:sha("9")})), base.candidateSha, checks.map(x=>x.name)), /exact-head/);
+});
+
+test("requires the task, request, and reservation to bind identical complete resource sets", () => {
+  assert.throws(() => authority.validateLiveReservation({ ...base, writeSet: [base.writeSet[0]] }, registry, task), /exact same complete write set/);
+  assert.throws(() => authority.validateLiveReservation(base, registry, { ...task, writeSet: [base.writeSet[0]] }), /exact same complete write set/);
+  assert.throws(() => authority.validateLiveReservation(base, registry, { ...task, sharedResources: [] }), /exact same complete write set/);
 });
