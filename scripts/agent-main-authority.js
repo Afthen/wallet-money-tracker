@@ -29,7 +29,7 @@ function assertReservedPaths(actualPaths, reservedPaths) {
   const reserved = normalizePaths(reservedPaths, "reservedPaths");
   for (const path of actual) {
     if (FORBIDDEN.test(path)) fail("candidate modifies a protected control-plane path: " + path);
-    if (!reserved.some(item => overlaps(path, item))) fail("candidate path is outside the durable reservation: " + path);
+    if (!reserved.some(item => path === item || path.startsWith(item + "/"))) fail("candidate path is outside the durable reservation: " + path);
   }
   return actual;
 }
