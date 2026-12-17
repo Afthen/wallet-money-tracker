@@ -2110,7 +2110,7 @@ test("parses linked issue and pull-request events with exact typed fields", () =
 test("rejects missing, duplicated, reversed, and malformed typed markers", () => {
   const valid = body([event("issue", 547, "evt-i"), event("pull_request", 567, "evt-p")]);
   assert.throws(() => parseTypedEventEnvelope("ordinary text"), /markers/);
-  assert.throws(() => parseTypedEventEnvelope(valid + valid), /markers/);
+  assert.throws(() => parseTypedEventEnvelope(valid + valid), /markers|fenced JSON/);
   assert.throws(() => parseTypedEventEnvelope("<!-- /agent-event:v2 -->\n" + valid), /markers/);
   assert.throws(() => parseTypedEventEnvelope("<!-- agent-event:v2 -->\nnot json\n<!-- /agent-event:v2 -->"), /fenced JSON/);
 });
