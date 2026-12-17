@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const lease = require("../agent-lease-registry");
+const reservation = require("../agent-reservation-registry");
 const { buildCommitPlan, verifyCreatedCommit, parsePatchPaths } = require("./commit-apply");
 const { verifyArtifact, safeRelativePath } = require("./verify-artifact");
 
@@ -37,34 +37,22 @@ function safeExtractArchive(archivePath, destination, execute = execFileSync) {
   return listing.split("\n").length;
 }
 
-function assertActiveLease(registryValue, input) {
-  const registry = lease.validateRegistry(registryValue);
-  const matches = registry.activeLeases.filter(item => item.leaseId === input.leaseId);
-  if (matches.length !== 1) throw new Error("the exact commit-apply lease is not active.");
-  const active = matches[0];
-  if (active.fencingToken !== input.fencingToken ||
-      active.taskId !== "issue-" + input.issue ||
-      active.executionId !== input.executionId ||
-      String(active.workflowRunId) !== String(input.runId) ||
-      active.branch !== input.branch ||
-      !active.writeSet.length ||
-      JSON.stringify(active.writeSet) !== JSON.stringify(input.writeSet) ||
-      Date.parse(active.expiresAt) <= Date.parse(input.now)) {
-    throw new Error("the active lease identity, fencing token, reservation, or expiry changed.");
-  }
-  return active;
+function assertActiveReservation(registryValue,input){
+ const registry=reservation.validateRegistry(registryValue),matches=registry.reservations.filter(item=>item.reservationId===input.reservationId);
+ if(matches.length!==1)throw new Error("the exact durable task reservation is not active.");
+ const active=matches[0];
+ if(active.fencingToken!==input.fencingToken||active.taskId!=="issue-"+input.issue||active.branch!==input.branch||
+    JSON.stringify(active.writeSet)!==JSON.stringify(input.writeSet)||JSON.stringify(active.sharedResources)!==JSON.stringify(input.sharedResources)||
+    active.sourceSha!==input.sourceSha||active.targetBranchSha!==input.targetBranchSha||
+    active.checkpoint.checkpointSha!==input.checkpointSha)throw new Error("durable reservation identity, fencing token, checkpoint, or write set changed.");
+ return active;
 }
-
-function buildPushArgs(branchValue, commitSha, targetBranchSha) {
-  const branch = lease.normalizeBranch(branchValue);
-  if (branch === "refs/heads/main" || branch === "refs/heads/agent-leases") throw new Error("protected branches cannot receive workspace commits.");
-  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha || "") ||
-      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(targetBranchSha || "")) {
-    throw new Error("commit push requires exact commit and expected-old SHA values.");
-  }
-  return ["push", "origin", "--force-with-lease=" + branch + ":" + targetBranchSha.toLowerCase(), commitSha.toLowerCase() + ":" + branch];
+function buildPushArgs(branchValue,commitSha,expectedHeadSha){
+ const branch=require("./commit-apply").normalizeBranch(branchValue);
+ if(branch==="refs/heads/main"||branch==="refs/heads/agent-reservations")throw new Error("protected branches cannot receive workspace commits.");
+ if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commitSha||"")||!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(expectedHeadSha||""))throw new Error("commit push requires exact commit and expected-old SHA values.");
+ return ["push","origin","--force-with-lease="+branch+":"+expectedHeadSha.toLowerCase(),commitSha.toLowerCase()+":"+branch];
 }
-
 function run(command, args, options = {}) {
   const result = execFileSync(command, args, {
     encoding: "utf8",
@@ -107,12 +95,13 @@ async function main(env = process.env, deps = {}) {
   const workspace = path.resolve(env.WORKSPACE_DIR || "");
   const artifactDirectory = path.resolve(env.ARTIFACT_DIR || "");
   const archivePath = path.resolve(env.ARTIFACT_ARCHIVE || "");
-  const leaseId = env.LEASE_ID || "";
+  const reservationId = env.RESERVATION_ID || "";
   const fencingToken = Number(env.FENCING_TOKEN);
   const targetBranchSha = env.TARGET_BRANCH_SHA || "";
+  const checkpointSha = env.CHECKPOINT_SHA || "";
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo) || !/^\d+$/.test(runId) ||
       !Number.isSafeInteger(issueNumber) || issueNumber < 1 || !workspace || !artifactDirectory ||
-      !archivePath || !leaseId || !Number.isSafeInteger(fencingToken) || fencingToken < 1) {
+      !archivePath || !reservationId || !Number.isSafeInteger(fencingToken) || fencingToken < 1 || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(checkpointSha) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(targetBranchSha)) {
     throw new Error("commit-apply runner identity and paths are incomplete.");
   }
   if (env.GITHUB_ACTOR !== env.REPOSITORY_OWNER || env.ISSUE_USER !== env.REPOSITORY_OWNER ||
@@ -187,17 +176,17 @@ async function main(env = process.env, deps = {}) {
       issue: issueNumber, issueState: issue.state, readiness: task.readiness, branch,
       writeSet, sharedResources, checkpoint: task.checkpoint
     },
-    leaseRegistry: registry, leaseId, fencingToken,
+    reservationRegistry: registry, reservationId, fencingToken,
     targetRef: { ref: branch, sha: currentSha },
     artifactDirectory, archivePath, expectedArchiveSha256: artifact.digest,
     expectedTreeSha, commitTimestamp, commitEventId, now
   };
   const plan = await buildCommitPlan(input);
-  if (plan.action !== "apply" || plan.parentSha !== targetBranchSha) throw new Error("commit plan did not authorize a new exact-parent commit.");
+  if (plan.action !== "apply" || plan.parentSha !== checkpointSha) throw new Error("commit plan did not authorize a new exact-checkpoint commit.");
 
   const messageFile = path.join(os.tmpdir(), "wallet-commit-message-" + runId);
   fs.writeFileSync(messageFile, plan.message + "\n");
-  const commitSha = command("git", ["-C", workspace, "commit-tree", expectedTreeSha, "-p", targetBranchSha, "-F", messageFile], {
+  const commitSha = command("git", ["-C", workspace, "commit-tree", expectedTreeSha, "-p", checkpointSha, "-F", messageFile], {
     env: { ...process.env, GIT_AUTHOR_NAME: "Wallet Governance", GIT_AUTHOR_EMAIL: "wallet-governance@users.noreply.github.com",
       GIT_COMMITTER_NAME: "Wallet Governance", GIT_COMMITTER_EMAIL: "wallet-governance@users.noreply.github.com",
       GIT_AUTHOR_DATE: commitTimestamp, GIT_COMMITTER_DATE: commitTimestamp }
@@ -213,9 +202,9 @@ async function main(env = process.env, deps = {}) {
     runId, branch, writeSet, now: beforePushNow
   });
   const latestRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
-  if (latestRef.object?.sha !== targetBranchSha) throw new Error("target branch moved during commit preparation; refusing a non-fast-forward update.");
+  if (latestRef.object?.sha !== checkpointSha) throw new Error("task branch moved during commit preparation; refusing a non-fast-forward update.");
 
-  command("git", ["-C", workspace, ...buildPushArgs(branch, commitSha, targetBranchSha)]);
+  command("git", ["-C", workspace, ...buildPushArgs(branch, commitSha, checkpointSha)]);
   const confirmedRef = api("git/ref/heads/" + encodeURIComponent(branchName).replaceAll("%2F", "/"));
   if (confirmedRef.object?.sha !== commitSha) throw new Error("GitHub target ref does not resolve to the exact created commit after push.");
   process.stdout.write(JSON.stringify({
@@ -232,4 +221,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseTaskMetadata, assertActiveLease, parseCommit, safeExtractArchive, buildPushArgs, main };
+module.exports = { parseTaskMetadata, assertActiveReservation, parseCommit, safeExtractArchive, buildPushArgs, main };
