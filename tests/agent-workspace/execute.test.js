@@ -7,8 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
-const { setTimeout: delay } = require("node:timers/promises");
-const leaseRequest = require("../../scripts/agent-workspace/lease-request");
+const { reservationRequest } = require("../../scripts/agent-workspace/reservation-request");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand
@@ -643,36 +642,26 @@ test("browser inspector validates scenario names and redacts URLs without regex 
 
 
 test("task environment exposes only a valid registered workspace task identity", () => {
-  assert.equal(taskEnvironment("lease-renewal-probe").AGENT_WORKSPACE_TASK_ID, "lease-renewal-probe");
+  assert.equal(taskEnvironment("repository-checks").AGENT_WORKSPACE_TASK_ID, "repository-checks");
   assert.throws(() => taskEnvironment("../untrusted"), /valid registered task identifier/);
 });
 
-test("live Level 1 lease renewal probe stays active across the production renewal interval", {
-  skip: process.env.AGENT_WORKSPACE_TASK_ID !== "lease-renewal-probe"
-}, async () => {
-  const started = Date.now();
-  let samples = 0;
-  while (Date.now() - started < 660_000) {
-    const reservation = leaseRequest.leaseReservation(
-      {
-        taskId: "lease-renewal-probe",
-        commitSha: "c".repeat(64),
-        execution: { executionId: "exec-lease-renewal-probe-1" },
-        files: []
-      },
-      {
-        checkpoint: { branch: "main" },
-        writeSet: [],
-        sharedResources: ["agent-leases-renewal-probe"]
-      },
-      999,
-      { GITHUB_EVENT_NAME: "issues", GITHUB_RUN_ID: process.env.GITHUB_RUN_ID || "12345" }
-    );
-    assert.equal(reservation.requiresLease, true);
-    assert.deepEqual(reservation.request.sharedResources, ["agent-leases-renewal-probe"]);
-    samples += 1;
-    const remaining = 660_000 - (Date.now() - started);
-    if (remaining > 0) await delay(Math.min(60_000, remaining));
+test("durable reservation identity is task-owned and has no session expiry", () => {
+  const sourceSha = "a".repeat(64);
+  const targetBranchSha = "b".repeat(64);
+  const reservation = reservationRequest(
+    { taskId: "repository-checks", sourceSha, commitSha: targetBranchSha, files: [] },
+    { checkpoint: { branch: "main", base: sourceSha }, writeSet: [], sharedResources: ["workspace-read"] },
+    1,
+    { GITHUB_EVENT_NAME: "workflow_dispatch", REPOSITORY_OWNER: "Afthen" },
+    {},
+    targetBranchSha
+  );
+  assert.equal(reservation.requiresReservation, true);
+  assert.equal(reservation.request.taskId, "repository-checks");
+  assert.equal(reservation.request.sourceSha, sourceSha);
+  assert.equal(reservation.request.targetBranchSha, targetBranchSha);
+  for (const field of ["executionId", "workflowRunId", "expiresAt", "renewedAt", "ttlSeconds"]) {
+    assert.equal(Object.hasOwn(reservation.request, field), false, field);
   }
-  assert.ok(samples >= 11, "probe must perform repeated reservation checks for at least 11 minutes");
 });
