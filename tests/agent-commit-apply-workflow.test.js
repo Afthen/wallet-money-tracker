@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const workflow=fs.readFileSync(path.resolve(__dirname,"../../.github/workflows/agent-commit-apply.yml"),"utf8");
+const workflow=fs.readFileSync(path.resolve(__dirname,"../.github/workflows/agent-commit-apply.yml"),"utf8");
 test("commit application is manually invoked only by the repository owner on trusted main",()=>{
  assert.ok(workflow.includes("workflow_dispatch:"));
  assert.ok(workflow.includes("github.ref == 'refs/heads/main' && github.actor == github.repository_owner"));
