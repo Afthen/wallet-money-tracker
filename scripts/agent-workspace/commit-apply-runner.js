@@ -126,7 +126,7 @@ async function main(env = process.env, deps = {}) {
   const issue=api("issues/"+issueNumber);
   if(issue.state!=="open"||issue.user?.login!==env.REPOSITORY_OWNER||!String(issue.title||"").startsWith("[AGENT WORKSPACE]"))throw new Error("live issue authorization/state no longer permits commit application.");
   const task=parseTaskMetadata(issue.body);
-  if(task.issue!==issueNumber||task.readiness!=="active")throw new Error("live task metadata is not active or does not match the requested issue.");
+  if(task.issue!==issueNumber)throw new Error("live task metadata does not match the requested issue.");
   const branch=normalizeBranch(task.checkpoint?.branch);
   if(branch==="refs/heads/main"||branch==="refs/heads/agent-reservations")throw new Error("protected refs cannot receive workspace commits.");
   const branchName=branch.slice("refs/heads/".length);
@@ -151,6 +151,7 @@ async function main(env = process.env, deps = {}) {
     const output={status:"checkpoint-reconciliation-required",issue:issueNumber,branch,reservationId,fencingToken,checkpointAdvance:advance};
     process.stdout.write(JSON.stringify(output,null,2)+"\n");return output;
   }
+  if(task.readiness!=="active")throw new Error("blocked tasks cannot create new commits; only an already-pushed checkpoint may be reconciled.");
   if(!sourceRunId)throw new Error("source_run_id is required when the task branch is already at its recorded checkpoint.");
   const sourceRun=api("actions/runs/"+sourceRunId);
   if(sourceRun.status!=="completed"||sourceRun.conclusion!=="success"||sourceRun.head_branch!=="main"||sourceRun.actor?.login!==env.REPOSITORY_OWNER||
