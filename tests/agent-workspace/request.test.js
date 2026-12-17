@@ -173,7 +173,7 @@ test("task execution remains read-only while isolated authority calls receive wr
  assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-reservation-authority.yml"));
  assert.ok(acquireJob.includes("operation: acquire"));
  assert.ok(!acquireJob.includes("workflow_run_id"));
- assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read"));
+ assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read\n      issues: read"));
  assert.ok(!workspaceWorkflow.includes("lease_watch"));
  assert.ok(!workspaceWorkflow.includes("operation: renew"));
  assert.ok(!workspaceWorkflow.includes("expiresAt"));
