@@ -20,15 +20,6 @@ const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurr
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
-  // Dispatch payloads can contain literal marker strings. Their authoritative
-  // event block is appended last by the controller, so select that final pair.
-  if (body.includes("<!-- agent-workspace:dispatch:v1 -->")) {
-    const start = body.lastIndexOf(EVENT_START);
-    const end = body.lastIndexOf(EVENT_END);
-    if (start < 0 && end < 0) return null;
-    if (start < 0 || end < start) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-    return body.slice(start, end + EVENT_END.length);
-  }
   try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
   catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
 }
