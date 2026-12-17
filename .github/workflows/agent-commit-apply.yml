@@ -95,10 +95,18 @@ jobs:
       fencing_token: ${{ steps.apply.outputs.fencing_token }}
       checkpoint_json: ${{ steps.apply.outputs.checkpoint_json }}
     steps:
+      - name: Check out trusted main control plane
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          path: control-plane
+          fetch-depth: 1
+          persist-credentials: false
       - name: Check out the live task branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.resolve.outputs.branch_ref }}
+          path: workspace
           fetch-depth: 0
           persist-credentials: true
       - name: Set up Node.js
@@ -119,11 +127,11 @@ jobs:
           FENCING_TOKEN: ${{ needs.resolve.outputs.fencing_token }}
           TARGET_BRANCH_SHA: ${{ needs.resolve.outputs.target_branch_sha }}
           CHECKPOINT_SHA: ${{ needs.resolve.outputs.checkpoint_sha }}
-          WORKSPACE_DIR: ${{ github.workspace }}
+          WORKSPACE_DIR: ${{ github.workspace }}/workspace
           ARTIFACT_DIR: ${{ runner.temp }}/agent-workspace-artifact
           ARTIFACT_ARCHIVE: ${{ runner.temp }}/agent-workspace.zip
         run: |
-          node scripts/agent-workspace/commit-apply-runner.js > "$RUNNER_TEMP/commit-result.json"
+          node control-plane/scripts/agent-workspace/commit-apply-runner.js > "$RUNNER_TEMP/commit-result.json"
           cat "$RUNNER_TEMP/commit-result.json"
           node -e 'const fs=require("node:fs"),r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/commit-result.json","utf8"));const out=process.env.GITHUB_OUTPUT;fs.appendFileSync(out,"status="+r.status+"\nreservation_id="+r.reservationId+"\nfencing_token="+r.fencingToken+"\ncheckpoint_json="+(r.checkpointAdvance?JSON.stringify(r.checkpointAdvance):"")+"\n");'
 
