@@ -205,6 +205,7 @@
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
       "tests/agentic-responsibility-contract.test.js",
+      "tests/agent-ready-queue.test.js",
       ".github/workflows/durable-reservations.yml",
       "schemas/agent-reservation-registry.v1.schema.json",
       "scripts/agent-reservation-registry.js",

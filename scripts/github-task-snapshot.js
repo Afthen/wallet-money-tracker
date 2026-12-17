@@ -3,6 +3,7 @@
 const { parseEventMetadata } = require("./agent-event-metadata");
 const { createEvidenceCache, getCommitInventory, putCommitInventory, getWorkflowRun, putWorkflowRun } = require("./agent-evidence-cache");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isDecimalInteger, isHexSha, parseKnownTrailers, scanIssueReferences } = require("./structured-text");
+const { enrichWorkflowRunEvidence } = require("./agent-workflow-run-lookup");
 
 const TASK_MARKER = "<!-- agent-task:v1 -->";
 const TASK_END = "<!-- /agent-task:v1 -->";
@@ -945,7 +946,16 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo, evidenceC
   })).sort((a, b) => a.number - b.number);
 
   const comments = await captureCommentReviewRecords(graphql, owner, repo, issues, pullRequests);
-  const workflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits, evidenceCache, cacheMetrics);
+  const capturedWorkflowRuns = await captureWorkflowRuns(graphql, owner, repo, normalizedIssues, pullRequests, commitsByNumber, mergeCommitsByNumber, rest, rateLimits, evidenceCache, cacheMetrics);
+  const runLookupSnapshot = {
+    issues: normalizedIssues,
+    pullRequests: pullRequests.map(pr => ({ number: pr.number, headSha: pr.headRefOid, body: pr.body || "" })),
+    comments,
+    workflowRuns: capturedWorkflowRuns
+  };
+  await enrichWorkflowRunEvidence(runLookupSnapshot, rest, owner, repo, { maxLookups: 100 });
+  const workflowRuns = runLookupSnapshot.workflowRuns;
+  const workflowRunLookup = runLookupSnapshot.workflowRunLookup;
   const normalizedPullRequests = pullRequests.map(pr => {
     const details = detailsByNumber.get(pr.number);
     return {
@@ -984,6 +994,7 @@ async function captureRepositorySnapshot({ graphql, rest, owner, repo, evidenceC
     pullRequests: normalizedPullRequests,
     comments,
     workflowRuns,
+    workflowRunLookup,
     evidenceCache,
     cacheMetrics,
     rateLimit: summarizeRateLimits(rateLimits),
