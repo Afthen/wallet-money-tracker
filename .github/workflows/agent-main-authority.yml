@@ -95,6 +95,19 @@ jobs:
             if (!match) throw new Error("exact agent-task:v1 metadata is required.");
             const task = JSON.parse(match[1]);
             if (task.schemaVersion !== 1 || task.issue !== issueNumber || task.readiness !== "active") throw new Error("task metadata is stale, mismatched, or not active.");
+            const prNumber = Number(task.integration?.pullRequest);
+            if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
+            const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.sha !== candidateSha) throw new Error("integration PR must be open against main at the exact candidate SHA.");
+            let cursor = null, unresolved = [];
+            do {
+              const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
+              const threads = page.repository?.pullRequest?.reviewThreads;
+              if (!threads) throw new Error("integration PR review-thread state is unavailable.");
+              unresolved.push(...threads.nodes.filter(thread => thread.isResolved !== true));
+              cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
+            } while (cursor);
+            if (unresolved.length) throw new Error("integration PR has unresolved review threads.");
             const branch = String(task.checkpoint?.branch || "");
             if (!branch || ["main", "refs/heads/main", "agent-reservations", "refs/heads/agent-reservations", "agent-leases", "refs/heads/agent-leases"].includes(branch)) throw new Error("task branch is missing or protected.");
             const branchRef = branch.startsWith("refs/heads/") ? branch : "refs/heads/" + branch;
@@ -113,7 +126,7 @@ jobs:
             const taskPaths = paths(task.writeSet), reservedPaths = paths(reservation.writeSet);
             const taskResources = paths(task.sharedResources), reservedResources = paths(reservation.sharedResources);
             if (reservation.ownerId !== owner.toLowerCase() || reservation.branch !== branchRef ||
-                reservation.sourceSha !== task.checkpoint?.base || reservation.checkpoint?.checkpointSha !== candidateSha ||
+                reservation.sourceSha !== task.checkpoint?.base || reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
                 JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths) ||
                 JSON.stringify(taskResources) !== JSON.stringify(reservedResources)) throw new Error("task metadata and durable reservation identity, checkpoint, or complete resource sets differ.");
             const { data: changed } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
@@ -137,7 +150,7 @@ jobs:
   integrate:
     name: Revalidate and compare-and-swap main
     needs: [preflight, resolve]
-    if: needs.preflight.outputs.enabled == 'true' && needs.resolve.result == 'success' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    if: needs.preflight.outputs.enabled == 'true' && vars.AGENT_MAIN_WRITE_ENABLED == 'true' && needs.resolve.result == 'success' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -159,6 +172,7 @@ jobs:
           RESERVATION_ID: ${{ needs.resolve.outputs.reservation_id }}
           FENCING_TOKEN: ${{ needs.resolve.outputs.fencing_token }}
           TASK_BRANCH: ${{ needs.resolve.outputs.branch }}
+          AGENT_MAIN_WRITE_ENABLED: ${{ vars.AGENT_MAIN_WRITE_ENABLED }}
         with:
           script: |
             const reservationRegistry = require("./scripts/agent-reservation-registry");
@@ -172,7 +186,21 @@ jobs:
             if (issue.state !== "open" || issue.user?.login !== owner) throw new Error("task issue is no longer open and owner-authored.");
             const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\\s*`{3}json\\s*([\\s\\S]*?)\\s*`{3}/);
             if (!match) throw new Error("task metadata disappeared.");
+            if (process.env.AGENT_MAIN_WRITE_ENABLED !== "true") throw new Error("main-write kill switch was disabled after preflight.");
             const task = JSON.parse(match[1]);
+            const prNumber = Number(task.integration?.pullRequest);
+            if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
+            const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
+            let cursor = null, unresolved = [];
+            do {
+              const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
+              const threads = page.repository?.pullRequest?.reviewThreads;
+              if (!threads) throw new Error("integration PR review-thread state is unavailable.");
+              unresolved.push(...threads.nodes.filter(thread => thread.isResolved !== true));
+              cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
+            } while (cursor);
+            if (unresolved.length) throw new Error("integration PR has unresolved review threads.");
             const taskBranch = String(task.checkpoint?.branch || "");\n            const normalizedTaskBranch = taskBranch.startsWith("refs/heads/") ? taskBranch : "refs/heads/" + taskBranch;\n            if (task.readiness !== "active" || normalizedTaskBranch !== process.env.TASK_BRANCH || task.issue !== issueNumber) throw new Error("task readiness or branch changed after preflight.");
             const { data: branch } = await github.rest.git.getRef({ owner, repo, ref: "heads/" + process.env.TASK_BRANCH.slice(11) });
             if (branch.object.sha !== candidateSha) throw new Error("task branch moved after preflight.");
@@ -184,7 +212,7 @@ jobs:
             const reservation = matches[0];
             if (reservation.status !== "active" || reservation.taskId !== "issue-" + issueNumber ||
                 String(reservation.fencingToken) !== process.env.FENCING_TOKEN || reservation.branch !== process.env.TASK_BRANCH ||
-                reservation.checkpoint?.checkpointSha !== candidateSha ||
+                reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
                 JSON.stringify([...reservation.writeSet].sort()) !== JSON.stringify([...(task.writeSet || [])].sort()) ||
                 JSON.stringify([...reservation.sharedResources].sort()) !== JSON.stringify([...(task.sharedResources || [])].sort())) throw new Error("reservation fencing or complete write-set identity changed after preflight.");
             const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
