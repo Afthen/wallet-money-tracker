@@ -23,12 +23,12 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
  const message=["Apply verified workspace patch","","Task-Id: issue-508","Execution-Id: exec-508-1","Event-Id: commit-123-1","Run-Id: 123","Occurred-At: "+occurredAt,"Reservation-Id: "+reservationId,"Fencing-Token: 7","Source-SHA: "+sourceSha,"Target-Branch-SHA: "+targetBranchSha,"Checkpoint-SHA: "+oldSha].join("\n");
  const commit={sha:newSha,parents:[{sha:oldSha}],commit:{message,committer:{name:"Wallet Governance",email:"wallet-governance@users.noreply.github.com",date:occurredAt}},files:[{filename:"scripts/agent-workspace/commit-apply.js"}]};
  const github={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:commit})}}};
- assert.equal(await verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ assert.equal(await action.verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
  const advancedReservation={...reservation,checkpoint:{sourceSha,checkpointSha:newSha}};
- assert.equal(await verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation:advancedReservation,checkpoint}),true);
- await assert.rejects(verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:oldSha}}})},repos:{getCommit:async()=>({data:commit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/exact proposed checkpoint/);
+ assert.equal(await action.verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation:advancedReservation,checkpoint}),true);
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:oldSha}}})},repos:{getCommit:async()=>({data:commit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/exact proposed checkpoint/);
  const wrongParent={...commit,parents:[{sha:"f".repeat(64)}]};
- await assert.rejects(verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongParent})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/direct child/);
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongParent})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/direct child/);
  const wrongFiles={...commit,files:[{filename:"package.json"}]};
- await assert.rejects(verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongFiles})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/outside the reserved write set/);
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongFiles})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/outside the reserved write set/);
 });
