@@ -215,7 +215,8 @@
       "tests/agent-workspace-reservation.test.js",
       ".github/workflows/agent-reservation-authority.yml",
       "scripts/agent-reservation-authority-action.js",
-      "tests/agent-reservation-authority-action.test.js"
+      "tests/agent-reservation-authority-action.test.js",
+      ".github/workflows/reservation-migration-verification.yml"
     ],
     "optionalFiles": [
       "tsconfig.json",
