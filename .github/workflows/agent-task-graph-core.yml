@@ -231,16 +231,4 @@ jobs:
           path: /tmp/agent-evidence-cache.json
           key: agent-evidence-task-graph-${{ (inputs.caller_event_name == 'pull_request' || (inputs.caller_event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request')) && 'pr' || 'repo' }}-v1-${{ github.run_id }}
       - name: Validate hierarchy, readiness, write-set ownership, merge queue, and durable event metadata
-        run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json > /tmp/agent-ready-queue.json
-      - name: Publish the owner-activation ready-queue handoff
-        env:
-          AUDIT_GENERATED_AT: ${{ github.event.workflow_run.updated_at || github.event.issue.updated_at || github.event.pull_request.updated_at || github.event.head_commit.timestamp || '' }}
-        run: |
-          AUDIT_SOURCE_SHA="$(git rev-parse HEAD)" node scripts/render-agent-ready-queue.js /tmp/agent-ready-queue.json /tmp/agent-ready-queue-artifact.json >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload machine-readable ready-queue snapshot
-        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
-        with:
-          name: agent-ready-queue-${{ github.run_id }}-${{ github.run_attempt }}
-          path: /tmp/agent-ready-queue-artifact.json
-          if-no-files-found: error
-          retention-days: 30
+        run: node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json
