@@ -145,7 +145,7 @@ jobs:
             core.setOutput("reservation_id", reservation.reservationId);
             core.setOutput("fencing_token", String(reservation.fencingToken));
             core.setOutput("branch", branchRef);
-            await core.summary.addHeading("Candidate validated").addRaw("Issue #" + issueNumber + "\nCandidate " + candidateSha + "\\nExpected main " + expectedMainSha + "\\nReservation " + reservation.reservationId + " / fencing token " + reservation.fencingToken).write();
+            await core.summary.addHeading("Candidate validated").addRaw("Issue #" + issueNumber + "\nCandidate " + candidateSha + \nExpected main " + expectedMainSha + \nReservation " + reservation.reservationId + " / fencing token " + reservation.fencingToken).write();
 
   integrate:
     name: Revalidate and compare-and-swap main
