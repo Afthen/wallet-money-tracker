@@ -61,14 +61,6 @@ The Level 1 workspace workflow uses a three-stage control path:
 
 The execution job independently rebuilds the normalized request and compares its request ID, task ID, source SHA, execution ID, event ID, and source-native timestamp against preflight outputs before checking out or modifying the requested source.
 
-## Verified stale-owner takeover probe
-
-The live takeover probe is a separate, owner-only issue workflow. Its seed phase acquires the fixed shared resource `agent-leases-takeover-probe` for 60 seconds and intentionally ends without release. After that workflow is terminal and the TTL has elapsed, the takeover phase waits beyond expiry and calls the existing reusable authority's `acquire` operation. The authority must verify the exact old workflow run is terminal before performing the atomic takeover and assigning a strictly higher fencing token.
-
-A fixed workflow-level concurrency group serializes probe runs. Before the seed mutation, a read-only preflight requires the entire global `activeLeases` array to be empty. After acquisition, the seed record is checked against its exact run ID, lease ID, fencing token, resource, and expiry. The takeover phase waits beyond the fixed TTL, then performs a second read-only pre-mutation preflight: the exact seed run must be terminal-success; the persistent lease must match the supplied IDs/token/resource/expiry and be expired; and the seed must be the only globally active lease. Any mismatch fails before the authority's acquire operation. After takeover, the registry must contain exactly the new lease, and the exact `takeover` and `acquire` audit records must be unique and adjacent in order with a strictly higher token. After release, the entire global `activeLeases` array must be empty and the exact `takeover` → `acquire` → `release` audit records must be unique and strictly ordered. It accepts no caller-defined resource, TTL, write set, or branch. The caller workflow defaults to read-only; only its isolated reusable-authority acquire/release jobs receive `contents:write`. The seed phase deliberately has no release or watcher job. Its read-only verification job prints the exact run ID, lease ID, fencing token, and expiry as copyable JSON in the Actions run summary; the owner copies that record into the separately opened takeover issue without granting the probe issue-write permission.
-
-This proof is sequenced after the 660-second renewal acceptance in #497 and is tracked by #500. It is a bounded verification workflow, not a general-purpose lease-administration interface.
-
 ## Permission boundary
 
 - Only the isolated authority job in the reusable lease-authority workflow receives `contents:write` and `actions:read`. The workflow accepts calls only from an owner-triggered `main` workflow and its operational code is hard-bound to the `agent-leases` ref; arbitrary refs and test-ref operations are rejected.
@@ -79,7 +71,7 @@ This proof is sequenced after the 660-second renewal acceptance in #497 and is t
 GitHub's `GITHUB_TOKEN` permission is repository-scoped, not ref-scoped. The `agent-leases` restriction is therefore enforced by trusted control-plane code, fixed workflow inputs, and strict state-ref validation—not by claiming that GitHub issued a token limited to one ref. The reusable workflow checks out the exact caller SHA only after requiring the caller ref to be `main`; task-supplied branches never provide authority code.
 
 
-The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority has been exercised against the persistent `agent-leases` ref: Level 1 workspace run #49679991807 verified shared-resource acquire/release. The 660-second renewal acceptance passed in #497: persistent-ref fencing token 11 was acquired, renewed after the configured 600-second interval, and released with no active lease remaining. The verified stale-owner takeover proof is queued in #500. Do not describe the complete architecture as E2E-enforced until renewal, takeover, and execution-path acceptance all pass.
+The workspace orchestration and isolated writer are implemented on `feat/403-atomic-write-set-leases` and have passed the read-only lease/workspace suite, including workflow-YAML parsing. The authority operation itself has not yet been exercised against a persistent `agent-leases` ref, and the branch still requires reconciliation with current `main` plus end-to-end validation. Do not describe production execution as lease-enforced until those checks pass.
 
 ## Failure behavior
 
