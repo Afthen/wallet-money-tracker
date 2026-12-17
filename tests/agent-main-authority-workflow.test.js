@@ -32,7 +32,7 @@ test("only the isolated final integration job receives contents write", () => {
 
 test("candidate validation binds exact reservation, complete write set, ancestry, and exact-head checks", () => {
   for (const required of [
-    "agent-reservations", "reservationId", "fencingToken", "checkpointSha",
+    "agent-reservations", "reservationRegistry.validateRegistry(registry)", "reservationId", "fencingToken", "checkpointSha",
     "JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths)",
     "JSON.stringify(taskResources) !== JSON.stringify(reservedResources)",
     "merge_base_commit?.sha !== expectedMainSha",
