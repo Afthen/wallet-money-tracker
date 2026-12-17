@@ -164,22 +164,23 @@ test("metadata-only edits skip execution artifacts while manual dispatch remains
  assert.ok(workspaceWorkflow.includes("DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}"));
 });
 
-test("task execution remains read-only while isolated authority calls receive writer scope",()=>{
+test("workspace execution uses durable task reservations without a time-based watcher",()=>{
  const preflightJob=extractWorkflowJob(workspaceWorkflow,"lease_preflight");
- const acquireJob=extractWorkflowJob(workspaceWorkflow,"lease_acquire");
- const watcherJob=extractWorkflowJob(workspaceWorkflow,"lease_watch");
+ const acquireJob=extractWorkflowJob(workspaceWorkflow,"reservation_acquire");
  const executeJob=extractWorkflowJob(workspaceWorkflow,"execute");
  assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
  assert.ok(preflightJob.includes("permissions:\n      contents: read\n      issues: read"));
- assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
- assert.ok(acquireJob.includes("workflow_run_id: ${{ format('{0}', github.run_id) }}"));
- assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read"));
- assert.ok(watcherJob.includes("uses: ./.github/workflows/agent-lease-authority.yml"));
- assert.ok(watcherJob.includes("workflow_run_id: ${{ format('{0}', github.run_id) }}"));
- assert.ok(watcherJob.includes("permissions:\n      contents: write\n      actions: read"));
+ assert.ok(preflightJob.includes("Resolve exact target branch head for durable reservation"));
+ assert.ok(preflightJob.includes("TARGET_BRANCH_SHA: ${{ steps.target_branch.outputs.target_sha }}"));
+ assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-reservation-authority.yml"));
+ assert.ok(acquireJob.includes("request_json: ${{ needs.lease_preflight.outputs.reservation_request_json }}"));
+ assert.ok(acquireJob.includes("checkpoint_json: ${{ needs.lease_preflight.outputs.reservation_checkpoint_json }}"));
+ assert.ok(acquireJob.includes("permissions:\n      contents: write"));
  assert.ok(executeJob.includes("permissions:\n      contents: read\n      issues: read"));
- assert.ok(executeJob.includes("needs: [lease_preflight, lease_acquire]"));
- assert.ok(executeJob.includes("needs.lease_acquire.outputs.acquired"));
+ assert.ok(executeJob.includes("needs: [lease_preflight, reservation_acquire]"));
+ assert.ok(executeJob.includes("needs.reservation_acquire.outputs.acquired"));
+ assert.ok(!workspaceWorkflow.includes("lease_watch"));
+ assert.ok(!workspaceWorkflow.includes("agent-lease-authority.yml"));
  assert.ok(!executeJob.includes("contents: write"));
  assert.ok(!executeJob.includes("issues: write"));
  assert.ok(!workspaceWorkflow.includes("actions: write"));
