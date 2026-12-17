@@ -99,7 +99,7 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
       return null;
     }
     if (eventBlock === null) {
-      if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 or agent-event:v2 block");
+      if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 block or agent-event:v2 block");
       return null;
     }
     try {
