@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const reservationRegistry = require("./agent-reservation-registry");
 
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const FORBIDDEN = /^(?:\.github\/|AGENTS(?:\.index)?\.json$|CORE_RULES\.md$|agent-repo\.json$|\.env(?:\/|$))/;
@@ -35,7 +36,7 @@ function assertReservedPaths(actualPaths, reservedPaths) {
 }
 function validateRequest(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("controller request must be an object.");
-  const required = ["taskId", "reservationId", "fencingToken", "checkpointSha", "sourceSha", "expectedMainSha", "candidateSha", "writeSet"];
+  const required = ["taskId", "reservationId", "fencingToken", "checkpointSha", "sourceSha", "expectedMainSha", "candidateSha", "writeSet", "sharedResources"];
   for (const key of required) if (!(key in input)) fail("controller request is missing " + key + ".");
   if (typeof input.taskId !== "string" || !/^issue-[1-9][0-9]*$/.test(input.taskId)) fail("taskId must identify a DAG issue.");
   if (typeof input.reservationId !== "string" || !/^reservation-[a-f0-9]{32}$/.test(input.reservationId)) fail("reservationId is invalid.");
@@ -48,11 +49,12 @@ function validateRequest(input) {
     sourceSha: exactSha(input.sourceSha, "sourceSha"),
     expectedMainSha: exactSha(input.expectedMainSha, "expectedMainSha"),
     candidateSha: exactSha(input.candidateSha, "candidateSha"),
-    writeSet: normalizePaths(input.writeSet, "writeSet")
+    writeSet: normalizePaths(input.writeSet, "writeSet"),
+    sharedResources: (() => { if (!Array.isArray(input.sharedResources) || input.sharedResources.some(x => typeof x !== "string" || !x || x !== x.trim())) fail("sharedResources must be a canonical string array."); return [...new Set(input.sharedResources)].sort(); })()
   };
 }
 function validateLiveReservation(request, registry, task) {
-  if (!registry || registry.schemaVersion !== 1 || !Array.isArray(registry.reservations)) fail("durable reservation registry is malformed.");
+  try { reservationRegistry.validateRegistry(registry); } catch (error) { fail("durable reservation registry is invalid: " + error.message); }
   const matches = registry.reservations.filter(item => item.reservationId === request.reservationId);
   if (matches.length !== 1) fail("exactly one active reservation must match reservationId.");
   const reservation = matches[0];
@@ -62,8 +64,11 @@ function validateLiveReservation(request, registry, task) {
       reservation.ownerId !== task.ownerId || reservation.branch !== task.branch)
     fail("live task metadata and durable reservation do not match the controller request.");
   const declared = normalizePaths(task.writeSet, "task.writeSet");
+  const taskResources = Array.isArray(task.sharedResources) ? [...new Set(task.sharedResources)].sort() : [];
   if (declared.some(path => !reservation.writeSet.includes(path)) ||
-      request.writeSet.some(path => !reservation.writeSet.includes(path)))
+      request.writeSet.some(path => !reservation.writeSet.includes(path)) ||
+      taskResources.some(resource => !reservation.sharedResources.includes(resource)) ||
+      request.sharedResources.some(resource => !reservation.sharedResources.includes(resource)))
     fail("task or controller write set exceeds the durable reservation.");
   return reservation;
 }
