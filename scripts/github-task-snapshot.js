@@ -467,6 +467,11 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
           const workflowRun = suite && suite.workflowRun;
           const id = workflowRun && Number(workflowRun.databaseId);
           if (!Number.isInteger(id) || id < 1 || !ids.has(id)) continue;
+          // A check suite can be visible from more than one queried commit
+          // (notably PR source and synthetic merge refs). Bind a run only to
+          // the exact source SHA recorded for that run; never let a later
+          // inventory overwrite the authoritative source association.
+          if (headShaByRunId.get(id) !== sha) continue;
           const creatorLogin = suite.creator && suite.creator.login ? suite.creator.login : null;
           runsById.set(id, {
             id,
