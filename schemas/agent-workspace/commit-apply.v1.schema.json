@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://afthen.github.io/wallet-money-tracker/schemas/agent-workspace/commit-apply.v1.schema.json",
+  "title": "Durable reservation-bound commit apply plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "branch",
+    "identity",
+    "artifact"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "apply",
+        "already-applied"
+      ]
+    },
+    "branch": {
+      "type": "string",
+      "pattern": "^refs/heads/(?!main$|agent-leases$|agent-reservations$).+"
+    },
+    "parentSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "sourceSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "targetBranchSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "expectedHeadSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "commitTimestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "executionId",
+        "eventId",
+        "runId",
+        "reservationId",
+        "fencingToken",
+        "sourceSha",
+        "targetBranchSha",
+        "checkpointSha"
+      ],
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "pattern": "^issue-[1-9][0-9]*$"
+        },
+        "executionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "reservationId": {
+          "type": "string",
+          "pattern": "^reservation-[a-f0-9]{32}$"
+        },
+        "fencingToken": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sourceSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+        },
+        "targetBranchSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+        },
+        "checkpointSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "fileCount",
+        "archiveSha256",
+        "archiveSize"
+      ],
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "fileCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "archiveSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "archiveSize": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "updateStrategy": {
+      "const": "exact-old-sha"
+    },
+    "patch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expectedTreeSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "commitSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "treeSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "reservationId": {
+      "type": "string",
+      "pattern": "^reservation-[a-f0-9]{32}$"
+    },
+    "fencingToken": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "checkpointSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "expectedCheckpointSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "apply"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "parentSha",
+          "sourceSha",
+          "targetBranchSha",
+          "expectedHeadSha",
+          "expectedTreeSha",
+          "paths",
+          "patch",
+          "commitTimestamp",
+          "message",
+          "updateStrategy",
+          "reservationId",
+          "fencingToken",
+          "checkpointSha",
+          "expectedCheckpointSha"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "already-applied"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "commitSha",
+          "eventId",
+          "treeSha",
+          "reservationId",
+          "fencingToken",
+          "checkpointSha",
+          "expectedCheckpointSha"
+        ]
+      }
+    }
+  ]
+}
