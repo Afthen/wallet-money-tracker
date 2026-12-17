@@ -53,12 +53,10 @@ jobs:
     outputs:
       execute: ${{ github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true' }}
       valid: ${{ steps.lease_request.outputs.valid }}
-      requires_lease: ${{ steps.lease_request.outputs.requires_lease }}
       requires_reservation: ${{ steps.lease_request.outputs.requires_reservation }}
       reservation_request_json: ${{ steps.lease_request.outputs.reservation_request_json }}
       reservation_checkpoint_json: ${{ steps.lease_request.outputs.reservation_checkpoint_json }}
       target_branch_sha: ${{ steps.target_branch.outputs.target_sha }}
-      lease_request_b64: ${{ steps.lease_request.outputs.lease_request_b64 }}
       execution_id: ${{ steps.lease_request.outputs.execution_id }}
       event_id: ${{ steps.lease_request.outputs.event_id }}
       occurred_at: ${{ steps.lease_request.outputs.occurred_at }}
@@ -96,15 +94,18 @@ jobs:
           script: |
             const body = context.payload.issue?.body || "";
             const match = body.match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
-            if (!match) throw new Error("durable task metadata is required to resolve the target branch.");
-            const task = JSON.parse(match[1]);
-            const branch = task.checkpoint?.branch;
-            if (typeof branch !== "string" || !branch.trim()) throw new Error("task checkpoint must declare its exact target branch.");
-            if (["main", "agent-leases", "agent-reservations"].includes(branch)) throw new Error("protected refs cannot be workspace write targets.");
-            const { data } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branch });
-            core.setOutput("branch", branch);
-            core.setOutput("target_sha", data.object.sha);
-            core.info("Captured exact target branch SHA " + data.object.sha + " for " + branch + ".");
+            if (!match) { core.setOutput("branch", ""); core.setOutput("target_sha", ""); core.info("No task checkpoint metadata; only read-only requests can proceed."); }
+            else {
+              const task = JSON.parse(match[1]);
+              const branch = task.checkpoint?.branch;
+              if (typeof branch !== "string" || !branch.trim()) { core.setOutput("branch", ""); core.setOutput("target_sha", ""); core.info("No target branch declared; write requests will fail closed."); }
+              else {
+                const { data } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branch });
+                core.setOutput("branch", branch);
+                core.setOutput("target_sha", data.object.sha);
+                core.info("Captured exact target branch SHA " + data.object.sha + " for " + branch + ".");
+              }
+            }
       - name: Validate request and derive canonical durable reservation
         id: lease_request
         if: github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true'
