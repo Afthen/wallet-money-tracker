@@ -1,6 +1,6 @@
 name: Durable reservation live acceptance
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       phase:

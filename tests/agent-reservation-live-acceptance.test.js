@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const reservations = require("../scripts/agent-reservation-registry");
 const acceptance = require("../scripts/agent-reservation-live-acceptance");
 
@@ -83,4 +85,18 @@ test("live acceptance rejects malformed SHAs and never reads a production task r
   assert.throws(() => acceptance.buildInitialCheckpoint({
     sourceSha, targetBranchSha: "short"
   }), /exact 40- or 64-character/);
+});
+
+test("live workflow is manual-only, owner-only on main, and delegates every mutation to trusted authority", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
+  assert.match(workflow, /^"on":\\s*$/m);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /^\\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
+  assert.match(workflow, /github\\.ref == 'refs\\/heads\\/main' && github\\.actor == github\\.repository_owner/);
+  assert.equal((workflow.match(/uses: \.\\/\.github\\/workflows\\/agent-reservation-authority\\.yml/g) || []).length, 4);
+  assert.match(workflow, /operation: acquire/);
+  assert.match(workflow, /operation: transfer/);
+  assert.match(workflow, /operation: release/);
+  assert.match(workflow, /stale_holder:/);
+  assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
