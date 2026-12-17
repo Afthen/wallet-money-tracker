@@ -21,7 +21,7 @@ The connected GitHub interface can create issues even when it does not expose th
 - The workflow retains read-only token permissions; it does not attempt to write Actions caches, issue comments, refs, or other durable receipts. Therefore it guarantees per-issue serialization and suppresses metadata-only replays, but cannot guarantee exactly-once execution if GitHub independently redelivers the same request-changing webhook event. Strong cross-delivery deduplication requires a separately approved writable coordination store.
 - Manual `workflow_dispatch` runs bypass issue-edit comparison and retain their unique run-scoped concurrency groups.
 
-Manual workflow_dispatch remains available in the GitHub UI and accepts the same request JSON. Select the source revision through the separate `commit_sha` workflow input; do not include a source SHA or request ID in the JSON payload.
+Manual workflow_dispatch remains available in the GitHub UI and accepts the same request JSON. For a task with a durable reservation, the controller resolves the current checkpoint from the reservation registry and checks it against the live task branch. For a standalone non-task request, select the source/checkout revision through the separate `commit_sha` workflow input; do not include source SHA, checkout SHA, or request ID in the JSON payload.
 
 ## Runner and action versions
 
@@ -29,7 +29,7 @@ The workflow runs on GitHub-hosted Ubuntu 24.04 and uses Node.js 22 for reposito
 
 ## Request contract
 
-The request schema is in schemas/agent-workspace/request.v1.schema.json. The caller supplies the task, bounded iteration options, optional `retryReason`, and bounded file operations. Callers must not supply `requestId` or `commitSha`: the controller derives a stable request identity from canonical payload content plus the source SHA, and derives the issue-event source SHA from `GITHUB_SHA`. For `workflow_dispatch`, the source SHA comes from the separate `commit_sha` input (or the default event SHA), never from request JSON. The normalized request and result artifacts contain the controller-generated request ID and derived source SHA. The controller also generates executionId, eventId, occurredAt, and the applicable runId. Example:
+The request schema is in schemas/agent-workspace/request.v1.schema.json. The caller supplies the task, bounded iteration options, optional `retryReason`, and bounded file operations. Callers must not supply `requestId`, `sourceSha`, or `commitSha`: the controller derives a stable request identity from canonical payload content plus both SHA values. For issue tasks, `sourceSha` is the immutable task checkpoint base, while `commitSha` is the exact current task-branch checkpoint resolved from the durable reservation and verified against the live branch. For standalone `workflow_dispatch` requests, both values derive from the separate `commit_sha` input (or the default event SHA), never from request JSON. The normalized request and result artifacts contain the controller-generated request ID, immutable `sourceSha`, and current checkout `commitSha`. The controller also generates executionId, eventId, occurredAt, and the applicable runId. Example:
 
     {
       "schemaVersion": 1,
@@ -87,7 +87,7 @@ A manifest-generation failure fails the workflow, but the workflow still attempt
 
 Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
 
-The result schema is in schemas/agent-workspace/result.v1.schema.json. It records requested and actual source SHAs, controller SHA, runner and Node versions, task/execution/event correlation, UTC event time, applicable workflow run ID, iteration ancestry and budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records the exact requested and checked-out checkpoint SHAs, controller SHA, runner and Node versions, task/execution/event correlation, UTC event time, applicable workflow run ID, iteration ancestry and budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
 
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
@@ -141,25 +141,25 @@ The inspector blocks non-loopback network requests, closes unexpected popups, an
 
 The task returns `evidence/agent-browser/report.json`, screenshots, and `trace.zip` through the existing artifact manifest/checkpoint pipeline. The report is diagnostic evidence, not independent proof; inspect the trace and screenshots, then run the separate artifact and checkpoint verifiers. The checked-in smoke scenario uses only synthetic empty local state and asserts the dashboard heading and local-storage status.
 
-## Lease-held commit apply
+## Durable reservation-bound commit apply
 
-The workspace execution remains read-only and returns a verified patch artifact. A separate trusted writer may apply that artifact only while the exact task lease remains active.
+Workspace execution remains read-only and returns a verified patch artifact. A separate owner-triggered workflow applies that artifact and advances the task's durable checkpoint. The workflow does not activate an AI session; it only performs deterministic validation and Git operations after an owner manually invokes it.
 
-- Keep `sourceSha` (the checkout used to generate the patch) distinct from `targetBranchSha` (the exact live task-branch head captured by lease acquisition). The task checkpoint `base` must match `sourceSha`; it is not a substitute for the target branch head.
-- For code-writing leases, the trusted writer must verify that the freshly fetched target ref still equals the lease's `targetBranchSha`, apply the verified patch to that exact parent, compute the resulting Git tree SHA, and require the created commit's tree to match it.
-- Resource-only leases with an empty code write set have no commit target and must never reach this writer.
-- A commit is a separate durable event. Generate a unique commit `eventId` distinct from the workspace execution event, keep the causal `executionId` and `runId`, and use the commit timestamp as the commit event's `occurredAt`. Persist the commit event ID and timestamp before creating the commit and reuse both for idempotent retries.
-- The writer uses an explicit `--force-with-lease=refs/heads/<branch>:<targetBranchSha>` compare-and-swap when pushing a commit whose sole parent is the exact leased `targetBranchSha`. This is not an arbitrary force update: GitHub must still have the exact leased old SHA, so both forward movement and rollback/movement to an ancestor are rejected atomically. It must hold the lease until the writer is terminal; only then may the authority release it.
-- The task subprocess never receives the writer credential. Only the isolated trusted writer job receives `contents: write`, `actions: read`, and `issues: read`; workflow-wide permissions remain read-only. The repository owner has granted standing approval for this narrowly scoped workflow-permission family.
-- Production writing is disabled unless the repository variable `AGENT_COMMIT_APPLY_ENABLED` is exactly `true`. It must remain unset/false until #403 atomic leases, #500 stale-owner fencing, and #522/#534 typed event provenance are accepted. Enabling that variable is a separate production-release transition, not an automatic consequence of merging this code.
-
+- A reservation belongs to the DAG task, not to a workflow run or agent session. It persists across interruption and same-task resumption. There is no TTL, heartbeat, renewal, or time-based takeover. A later manually activated session resumes the same task reservation; only an explicit owner-authorized transfer changes reservation ownership.
+- Keep three SHA values distinct: `sourceSha` is the immutable task base; `targetBranchSha` is the initial task-branch head captured when the reservation is created; `checkpointSha` is the current verified task-branch head. The workspace request's `commitSha` is the current `checkpointSha` used to generate the patch. The task metadata `checkpoint.base` must match immutable `sourceSha`.
+- On a new task reservation, `targetBranchSha` and `checkpointSha` begin at the live task-branch head. On same-task resumption, the immutable reservation identity and `targetBranchSha` remain unchanged while `checkpointSha` advances only after a verified commit. Before workspace execution, the live branch head must equal the recorded checkpoint. If it is ahead, the workspace workflow fails closed and directs the owner to checkpoint reconciliation.
+- The owner-only `.github/workflows/agent-commit-apply.yml` workflow consumes the exact artifact from a successful owner-triggered `agent-workspace.yml` run. It verifies the artifact ZIP digest and file manifest, live issue/task metadata, active reservation ID and fencing token, immutable source SHA, current checkpoint SHA, task branch, and exact reserved write set.
+- The writer applies the patch to the exact current checkpoint, computes the resulting Git tree, and creates a single-parent commit. Commit trailers bind the task ID, reservation ID, fencing token, immutable source SHA, initial target branch SHA, previous checkpoint SHA, execution/event IDs, run ID, and commit timestamp.
+- The writer pushes with `--force-with-lease=refs/heads/<branch>:<checkpointSha>`. This is an exact-old-checkpoint compare-and-swap, not an arbitrary force update. The writer verifies the remote ref resolves to the created commit before requesting checkpoint advancement.
+- The reservation authority independently verifies the remote branch head, exact direct parent, commit trailers, isolated writer identity, committer timestamp, and every changed path against the reserved write set before advancing `checkpointSha`. The reservation is not released when the writer finishes; release remains a separate explicit owner-authorized task lifecycle action.
+- If a writer stops after pushing but before the reservation checkpoint advances, the owner can invoke the same workflow without a `source_run_id`. The workflow accepts only a direct-child commit whose reservation ID, fencing token, source SHA, initial target SHA, previous checkpoint, provenance trailers, and changed paths match the active reservation. It then advances the checkpoint without needing the possibly expired artifact. Any unrelated branch movement fails closed.
+- Resource-only reservations with an empty code write set have no commit target and must never reach this writer.
+- The task subprocess never receives the writer credential. Only the isolated owner-triggered writer job receives `contents: write`, `actions: read`, and `issues: read`; workflow-wide permissions remain read-only. The repository owner has granted standing approval for this narrowly scoped permission family.
 
 ### Root-commit path inspection
 
 The trusted commit-apply verifier enumerates changed paths with Git's root-aware diff-tree mode. A synthetic repository whose first commit adds a file must report that file as a changed path; omitting `--root` would silently produce an empty path list and invalidate the commit's reserved-write-set comparison.
 
+Nested task branch refs are resolved as slash-delimited GitHub ref path segments for both the pre-commit and post-push verification reads. Both reads must address the same full ref before and after the exact-old-checkpoint push.
 
-Nested task branch refs are resolved as slash-delimited GitHub ref path segments for both the pre-commit and post-push verification reads. Both reads must address the same full ref before and after the exact-old-SHA push.
-
-
-Resource-only lease identities remain readable for logical coordination, but carry `targetBranchSha: null`. The commit-apply planner requires a non-empty code write set and refuses these leases before inspecting or modifying a Git ref.
+Resource-only reservation identities remain readable for logical coordination, but carry `targetBranchSha: null`. The commit-apply planner requires a non-empty code write set and refuses these reservations before inspecting or modifying a Git ref.
