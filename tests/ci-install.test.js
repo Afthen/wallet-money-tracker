@@ -269,3 +269,31 @@ test("event audit accepts source-native conversation comments emitted after thei
   assert.equal(result.commentsChecked, 1);
   assert.equal(result.eventRunIdsChecked, 1);
 });
+
+
+test("does not overwrite a workflow run source SHA from another commit inventory", async () => {
+  const { captureWorkflowRuns } = require("../scripts/github-task-snapshot");
+  const sourceA = "a".repeat(64), sourceB = "b".repeat(64), runA = 771, runB = 772;
+  const issueA = { number: 1, body: "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify({ integration: { checks: [
+    { name: "Regression tests", headSha: sourceA, conclusion: "success", runId: runA }
+  ] } }) + "\\n```\\n<!-- /agent-task:v1 -->" };
+  const issueB = { number: 2, body: "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify({ integration: { checks: [
+    { name: "Regression tests", headSha: sourceB, conclusion: "success", runId: runB }
+  ] } }) + "\\n```\\n<!-- /agent-task:v1 -->" };
+  const graphql = async (_query, variables) => {
+    const repository = {};
+    for (const key of Object.keys(variables).filter(key => /^sha[0-9]+$/.test(key))) {
+      const sha = variables[key], index = key.slice(3);
+      const node = id => ({ status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-14T14:06:00Z",
+        workflowRun: { databaseId: id, event: "pull_request", runAttempt: 1,
+          createdAt: "2026-12-14T14:06:00Z", workflow: { databaseId: 9, name: "Regression tests" } } });
+      const nodes = sha === sourceA ? [node(runA)] : [node(runA), node(runB)];
+      repository["commit" + index] = { checkSuites: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } };
+    }
+    return { repository, rateLimit: { remaining: 4900, resetAt: "2026-12-14T15:00:00Z", cost: 1 } };
+  };
+  const runs = await captureWorkflowRuns(graphql, "owner", "repo", [issueA, issueB]);
+  assert.equal(runs.find(run => run.id === runA).headSha, sourceA);
+  assert.equal(runs.find(run => run.id === runA).unavailable, undefined);
+  assert.equal(runs.find(run => run.id === runB).headSha, sourceB);
+});
