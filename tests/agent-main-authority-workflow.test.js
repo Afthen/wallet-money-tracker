@@ -32,7 +32,7 @@ test("only the isolated final integration job receives contents write", () => {
 
 test("candidate validation binds exact reservation, complete write set, ancestry, and exact-head checks", () => {
   for (const required of [
-    "agent-reservations", "reservationRegistry.validateRegistry(registry)", "reservationId", "fencingToken", "checkpointSha",
+    "agent-reservations", "reservationRegistry.validateRegistry(registry)", "reservationId", "fencingToken", "checkpointSha", "targetBranchSha !== expectedMainSha", "integration PR must be open against main", "unresolved review threads"
     "JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths)",
     "JSON.stringify(taskResources) !== JSON.stringify(reservedResources)",
     "merge_base_commit?.sha !== expectedMainSha",
@@ -43,6 +43,8 @@ test("candidate validation binds exact reservation, complete write set, ancestry
 
 test("final integration revalidates main, task branch, reservation, checks, and paths before non-force update", () => {
   assert.match(workflow, /main\.object\.sha !== expectedMainSha/);
+  assert.ok(workflow.includes("vars.AGENT_MAIN_WRITE_ENABLED == 'true'"));
+  assert.ok(workflow.includes('process.env.AGENT_MAIN_WRITE_ENABLED !== "true"'));
   assert.match(workflow, /branch\.object\.sha !== candidateSha/);
   assert.match(workflow, /String\(reservation\.fencingToken\) !== process\.env\.FENCING_TOKEN/);
   assert.match(workflow, /updateRef\(\{ owner, repo, ref: "heads\/main", sha: candidateSha, force: false \}\)/);
