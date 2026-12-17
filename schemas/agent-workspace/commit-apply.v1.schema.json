@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://afthen.github.io/wallet-money-tracker/schemas/agent-workspace/commit-apply.v1.schema.json",
-  "title": "Lease-held commit apply plan",
+  "title": "Durable reservation-bound commit apply plan",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,7 +19,7 @@
     },
     "branch": {
       "type": "string",
-      "pattern": "^refs/heads/(?!main$|agent-leases$).+"
+      "pattern": "^refs/heads/(?!main$|agent-leases$|agent-reservations$).+"
     },
     "parentSha": {
       "type": "string",
@@ -61,7 +61,12 @@
         "taskId",
         "executionId",
         "eventId",
-        "runId"
+        "runId",
+        "reservationId",
+        "fencingToken",
+        "sourceSha",
+        "targetBranchSha",
+        "checkpointSha"
       ],
       "properties": {
         "taskId": {
@@ -79,6 +84,26 @@
         "runId": {
           "type": "string",
           "pattern": "^[1-9][0-9]*$"
+        },
+        "reservationId": {
+          "type": "string",
+          "pattern": "^reservation-[a-f0-9]{32}$"
+        },
+        "fencingToken": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sourceSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+        },
+        "targetBranchSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+        },
+        "checkpointSha": {
+          "type": "string",
+          "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
         }
       }
     },
@@ -131,6 +156,18 @@
     "treeSha": {
       "type": "string",
       "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "reservationId": {
+      "type": "string",
+      "pattern": "^reservation-[a-f0-9]{32}$"
+    },
+    "fencingToken": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "checkpointSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     }
   },
   "allOf": [
@@ -156,7 +193,10 @@
           "patch",
           "commitTimestamp",
           "message",
-          "updateStrategy"
+          "updateStrategy",
+          "reservationId",
+          "fencingToken",
+          "checkpointSha"
         ]
       }
     },
@@ -175,7 +215,10 @@
         "required": [
           "commitSha",
           "eventId",
-          "treeSha"
+          "treeSha",
+          "reservationId",
+          "fencingToken",
+          "checkpointSha"
         ]
       }
     }
