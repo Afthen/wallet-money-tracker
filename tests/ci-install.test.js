@@ -274,12 +274,12 @@ test("event audit accepts source-native conversation comments emitted after thei
 test("does not overwrite a workflow run source SHA from another commit inventory", async () => {
   const { captureWorkflowRuns } = require("../scripts/github-task-snapshot");
   const sourceA = "a".repeat(64), sourceB = "b".repeat(64), runA = 771, runB = 772;
-  const issueA = { number: 1, body: "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify({ integration: { checks: [
+  const issueA = { number: 1, body: "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify({ integration: { checks: [
     { name: "Regression tests", headSha: sourceA, conclusion: "success", runId: runA }
-  ] } }) + "\\n```\\n<!-- /agent-task:v1 -->" };
-  const issueB = { number: 2, body: "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify({ integration: { checks: [
+  ] } }) + "\n```\n<!-- /agent-task:v1 -->" };
+  const issueB = { number: 2, body: "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify({ integration: { checks: [
     { name: "Regression tests", headSha: sourceB, conclusion: "success", runId: runB }
-  ] } }) + "\\n```\\n<!-- /agent-task:v1 -->" };
+  ] } }) + "\n```\n<!-- /agent-task:v1 -->" };
   const graphql = async (_query, variables) => {
     const repository = {};
     for (const key of Object.keys(variables).filter(key => /^sha[0-9]+$/.test(key))) {
