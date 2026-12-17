@@ -25,9 +25,8 @@ function queue(overrides = {}) {
 test("ready queue summary presents ready, deferred, integration and held-gate state", () => {
   const summary = renderReadyQueue(queue(), {
     repository: "Afthen/wallet-money-tracker",
-    sourceSha: "a".repeat(40),
-    workflowRunId: "1234",
-    runAttempt: 2
+    triggerSha: "a".repeat(40),
+    sourceRunId: "1234"
   });
   assert.match(summary, /## Ready tasks \(1\)/);
   assert.match(summary, /#554 — Ready task/);
