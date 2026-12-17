@@ -183,11 +183,14 @@ async function main(env = process.env, deps = {}) {
   const verified=await verifyArtifact({artifactDirectory,archivePath,expectedArchiveSha256:artifact.digest});
   assertActiveReservation(registry,{reservationId,fencingToken,issue:issueNumber,branch,writeSet,sharedResources,
     sourceSha:requestArtifact.sourceSha,targetBranchSha,checkpointSha});
+  if(requestArtifact.sourceSha!==active.sourceSha||requestArtifact.commitSha!==checkpointSha)throw new Error("workspace artifact source/checkpoint SHAs differ from the active durable reservation.");
   const headCommit=parseCommit(workspace,currentSha);
-  if(headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
-     commitTrailer(headCommit.message,"Task-Id")==="issue-"+issueNumber&&commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
-     commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.sourceSha&&
-     commitTrailer(headCommit.message,"Target-Branch-SHA")===targetBranchSha&&headCommit.paths.length&&headCommit.paths.every(file=>writeSet.includes(file))){
+  if(headCommit.message.includes("Event-Id: "+commitIntent.commitEventId)){
+    const alreadyApplied=headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
+      commitTrailer(headCommit.message,"Task-Id")==="issue-"+issueNumber&&commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
+      commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.sourceSha&&
+      commitTrailer(headCommit.message,"Target-Branch-SHA")===targetBranchSha&&headCommit.paths.length&&headCommit.paths.every(file=>writeSet.includes(file));
+    if(!alreadyApplied)throw new Error("same Event-Id exists at the reservation checkpoint but its commit metadata or write set differs.");
     const output={status:"already-applied",issue:issueNumber,branch,reservationId,fencingToken,commitSha:currentSha};
     process.stdout.write(JSON.stringify(output,null,2)+"\n");return output;
   }
