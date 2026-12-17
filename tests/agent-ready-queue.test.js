@@ -111,7 +111,7 @@ test("handoff workflow consumes the completed audit run without recapturing repo
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /workflows: \["Agent task graph audit"\]/);
   assert.match(workflow, /conclusion == 'success'/);
-  assert.match(workflow, /gh run view "\\$SOURCE_RUN_ID".*--log/);
+  assert.match(workflow, /gh run view "\$SOURCE_RUN_ID".*--log/);
   assert.match(workflow, /render-agent-ready-queue\\.js/);
   assert.match(workflow, /actions\\/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f/);
   assert.match(workflow, /actions: read/);
