@@ -14,10 +14,10 @@ function fixture(){
  fs.writeFileSync(archivePath,"synthetic archive bytes");
  const archiveDigest="sha256:"+crypto.createHash("sha256").update(fs.readFileSync(archivePath)).digest("hex"),directory=path.join(root,"extracted");fs.mkdirSync(directory);
  const execution={taskId:"repository-checks",executionId:"exec-537-test",eventId:"evt-537-test",occurredAt:"2026-12-16T09:00:00Z",runId:"12345",iteration:1,maxIterations:5};
- const request={schemaVersion:1,status:"accepted",requestId:"req-537-test",taskId:"repository-checks",commitSha:sourceSha,execution,files:paths.map(file=>({operation:"write",path:file,sha256:"0".repeat(64)}))};
+ const request={schemaVersion:1,status:"accepted",requestId:"req-537-test",taskId:"repository-checks",sourceSha,commitSha:targetSha,execution,files:paths.map(file=>({operation:"write",path:file,sha256:"0".repeat(64)}))};
  const patch=paths.map(file=>"diff --git a/"+file+" b/"+file+"\nnew file mode 100644\n--- /dev/null\n+++ b/"+file+"\n@@ -0,0 +1 @@\n+test\n").join("");
  fs.writeFileSync(path.join(directory,"workspace.patch"),patch);fs.writeFileSync(path.join(directory,"request.json"),JSON.stringify(request,null,2)+"\n");
- const result={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:sourceSha,checkedOutCommitSha:sourceSha,execution,changedPaths:paths,errors:[],commands:[]};
+ const result={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:targetSha,checkedOutCommitSha:targetSha,execution,changedPaths:paths,errors:[],commands:[]};
  fs.writeFileSync(path.join(directory,"result.json"),JSON.stringify(result,null,2)+"\n");
  const resultBytes=fs.readFileSync(path.join(directory,"result.json")),checkpoint={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:sourceSha,checkedOutCommitSha:sourceSha,execution,result:{path:"result.json",size:resultBytes.length,sha256:crypto.createHash("sha256").update(resultBytes).digest("hex")}};
  fs.writeFileSync(path.join(directory,"checkpoint.json"),JSON.stringify(checkpoint,null,2)+"\n");
