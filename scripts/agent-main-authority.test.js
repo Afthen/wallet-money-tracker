@@ -6,7 +6,7 @@ const sha = c => c.repeat(40);
 const base = {
   taskId: "issue-482", reservationId: "reservation-" + "a".repeat(32), fencingToken: 7,
   checkpointSha: sha("1"), sourceSha: sha("2"), expectedMainSha: sha("3"), candidateSha: sha("4"),
-  writeSet: ["scripts/agent-main-authority.js", "scripts/agent-main-authority.test.js"]
+  writeSet: ["scripts/agent-main-authority.js", "scripts/agent-main-authority.test.js"], sharedResources: ["main target mutation gate"]
 };
 const task = { ownerId: "afthen", branch: "refs/heads/feat/482-durable-reservation-main-authority", writeSet: base.writeSet };
 const reservation = { ...base, status: "active", ownerId: "afthen", branch: task.branch, sourceSha: base.sourceSha,
