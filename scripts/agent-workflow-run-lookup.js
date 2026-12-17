@@ -120,8 +120,10 @@ function collectReferences(snapshot) {
     const sourceType = parentIsIssue ? "issue" : "pull_request";
     for (const event of sourceEvents(comment.body, sourceType, parentNumber)) {
       if (event.runId !== null) {
+        // issue_comment workflows run from the repository's default branch,
+        // not the PR head. Keep the parent PR association as optional evidence,
+        // but do not assert its head SHA against the workflow run.
         add(event.runId, {
-          headSha: parentPr && parentPr.headSha,
           pullRequestNumber: parentPr && parentPr.number
         });
       }
