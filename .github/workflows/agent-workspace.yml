@@ -53,15 +53,16 @@ jobs:
     outputs:
       execute: ${{ github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true' }}
       valid: ${{ steps.lease_request.outputs.valid }}
-      requires_lease: ${{ steps.lease_request.outputs.requires_lease }}
-      lease_request_b64: ${{ steps.lease_request.outputs.lease_request_b64 }}
+      requires_reservation: ${{ steps.lease_request.outputs.requires_reservation }}
+      reservation_request_json: ${{ steps.lease_request.outputs.reservation_request_json }}
+      reservation_checkpoint_json: ${{ steps.lease_request.outputs.reservation_checkpoint_json }}
+      target_branch_sha: ${{ steps.target_branch.outputs.target_sha }}
       execution_id: ${{ steps.lease_request.outputs.execution_id }}
       event_id: ${{ steps.lease_request.outputs.event_id }}
       occurred_at: ${{ steps.lease_request.outputs.occurred_at }}
       request_id: ${{ steps.lease_request.outputs.request_id }}
       task_id: ${{ steps.lease_request.outputs.task_id }}
       commit_sha: ${{ steps.lease_request.outputs.commit_sha }}
-      branch: ${{ steps.lease_request.outputs.branch }}
       requires_chromium: ${{ steps.lease_request.outputs.requires_chromium }}
     steps:
       - name: Check out trusted control plane from the default branch
@@ -84,7 +85,28 @@ jobs:
           ISSUE_ACTION: ${{ github.event.action }}
         run: |
           node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\nexecute="+String(execute)+"\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
-      - name: Validate request and derive canonical lease reservation
+      - name: Resolve exact target branch head for durable reservation
+        id: target_branch
+        if: github.event_name == 'issues' && steps.dispatch_key.outputs.execute == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const body = context.payload.issue?.body || "";
+            const match = body.match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
+            if (!match) { core.setOutput("branch", ""); core.setOutput("target_sha", ""); core.info("No task checkpoint metadata; only read-only requests can proceed."); }
+            else {
+              const task = JSON.parse(match[1]);
+              const branch = task.checkpoint?.branch;
+              if (typeof branch !== "string" || !branch.trim()) { core.setOutput("branch", ""); core.setOutput("target_sha", ""); core.info("No target branch declared; write requests will fail closed."); }
+              else {
+                const { data } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branch });
+                core.setOutput("branch", branch);
+                core.setOutput("target_sha", data.object.sha);
+                core.info("Captured exact target branch SHA " + data.object.sha + " for " + branch + ".");
+              }
+            }
+      - name: Validate request and derive canonical durable reservation
         id: lease_request
         if: github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true'
         env:
@@ -103,121 +125,23 @@ jobs:
           TASK_ID: ${{ inputs.task_id }}
           COMMIT_SHA: ${{ inputs.commit_sha }}
           EXECUTION_PROFILE: ${{ inputs.execution_profile }}
+          TARGET_BRANCH_SHA: ${{ steps.target_branch.outputs.target_sha }}
         run: node control-plane/scripts/agent-workspace/lease-request.js
 
-  lease_acquire:
-    name: Acquire the write-set lease
+  reservation_acquire:
+    name: Acquire or resume the durable task reservation
     needs: lease_preflight
-    if: needs.lease_preflight.outputs.execute == 'true' && needs.lease_preflight.outputs.valid == 'true' && needs.lease_preflight.outputs.requires_lease == 'true'
-    uses: ./.github/workflows/agent-lease-authority.yml
+    if: needs.lease_preflight.outputs.execute == 'true' && needs.lease_preflight.outputs.valid == 'true' && needs.lease_preflight.outputs.requires_reservation == 'true'
+    uses: ./.github/workflows/agent-reservation-authority.yml
     permissions:
       contents: write
-      actions: read
     with:
       operation: acquire
-      request_b64: ${{ needs.lease_preflight.outputs.lease_request_b64 }}
-      workflow_run_id: ${{ format('{0}', github.run_id) }}
-
-  lease_watch:
-    name: Renew and release the write-set lease
-    needs: [lease_preflight, lease_acquire]
-    if: >-
-      always() &&
-      needs.lease_preflight.outputs.execute == 'true' &&
-      needs.lease_preflight.outputs.valid == 'true' &&
-      needs.lease_preflight.outputs.requires_lease == 'true' &&
-      needs.lease_acquire.result == 'success' &&
-      needs.lease_acquire.outputs.acquired == 'true'
-    uses: ./.github/workflows/agent-lease-authority.yml
-    permissions:
-      contents: write
-      actions: read
-    with:
-      operation: watch
-      workflow_run_id: ${{ format('{0}', github.run_id) }}
-      lease_id: ${{ needs.lease_acquire.outputs.lease_id }}
-      fencing_token: ${{ fromJSON(needs.lease_acquire.outputs.fencing_token) }}
-      execute_job_name: ${{ github.event_name == 'issues' && vars.AGENT_COMMIT_APPLY_ENABLED == 'true' && needs.lease_preflight.outputs.requires_lease == 'true' && needs.lease_preflight.outputs.branch != '' && needs.lease_preflight.outputs.branch != 'refs/heads/main' && needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases' && 'Apply verified workspace commit' || 'Execute an isolated, bounded development task' }}
-
-
-  commit_apply:
-    name: Apply verified workspace commit
-    needs: [lease_preflight, lease_acquire, execute]
-    if: >-
-      always() &&
-      github.event_name == 'issues' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
-      needs.lease_preflight.outputs.execute == 'true' &&
-      needs.lease_preflight.outputs.valid == 'true' &&
-      needs.lease_preflight.outputs.requires_lease == 'true' &&
-      needs.lease_acquire.result == 'success' &&
-      needs.lease_acquire.outputs.acquired == 'true' &&
-      needs.execute.result == 'success' &&
-      vars.AGENT_COMMIT_APPLY_ENABLED == 'true' &&
-      needs.lease_preflight.outputs.branch != '' &&
-      needs.lease_preflight.outputs.branch != 'refs/heads/main' &&
-      needs.lease_preflight.outputs.branch != 'refs/heads/agent-leases'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-      issues: read
-    steps:
-      - name: Check out trusted commit controller
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-          path: control-plane
-
-      - name: Check out the exact leased target branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ needs.lease_preflight.outputs.branch }}
-          fetch-depth: 0
-          persist-credentials: true
-          token: ${{ github.token }}
-          path: workspace
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 22
-
-      - name: Prepare isolated artifact paths
-        env:
-          ARTIFACT_DIR: ${{ runner.temp }}/commit-apply-artifact
-          ARTIFACT_ARCHIVE: ${{ runner.temp }}/commit-apply-artifact.zip
-        run: |
-          mkdir -p "$ARTIFACT_DIR"
-          : > "$ARTIFACT_ARCHIVE"
-
-      - name: Verify artifact, active lease and target ref; apply one fast-forward commit
-        working-directory: control-plane
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          GITHUB_ACTOR: ${{ github.actor }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_USER: ${{ github.event.issue.user.login }}
-          ISSUE_STATE: ${{ github.event.issue.state }}
-          LEASE_ID: ${{ needs.lease_acquire.outputs.lease_id }}
-          FENCING_TOKEN: ${{ needs.lease_acquire.outputs.fencing_token }}
-          TARGET_BRANCH_SHA: ${{ needs.lease_acquire.outputs.target_branch_sha }}
-          WORKSPACE_DIR: ${{ github.workspace }}/workspace
-          ARTIFACT_DIR: ${{ runner.temp }}/commit-apply-artifact
-          ARTIFACT_ARCHIVE: ${{ runner.temp }}/commit-apply-artifact.zip
-        run: node scripts/agent-workspace/commit-apply-runner.js
+      request_json: ${{ needs.lease_preflight.outputs.reservation_request_json }}
+      checkpoint_json: ${{ needs.lease_preflight.outputs.reservation_checkpoint_json }}
 
   execute:
-    needs: [lease_preflight, lease_acquire]
+    needs: [lease_preflight, reservation_acquire]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
@@ -231,8 +155,8 @@ jobs:
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->'))) &&
       needs.lease_preflight.outputs.execute == 'true' &&
       needs.lease_preflight.outputs.valid == 'true' &&
-      (needs.lease_preflight.outputs.requires_lease != 'true' ||
-       (needs.lease_acquire.result == 'success' && needs.lease_acquire.outputs.acquired == 'true'))
+      (needs.lease_preflight.outputs.requires_reservation != 'true' ||
+       (needs.reservation_acquire.result == 'success' && needs.reservation_acquire.outputs.acquired == 'true'))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -405,7 +329,6 @@ jobs:
         run: node ../control-plane/scripts/agent-workspace/execute.js
 
       - name: Finalize machine-readable result
-        id: finalize
         if: always() && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
         env:
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
@@ -425,16 +348,6 @@ jobs:
           else
             node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
           fi
-
-      - name: Create deterministic commit event intent
-        id: commit_intent
-        if: always() && steps.execute.outcome == 'success' && steps.finalize.outcome == 'success'
-        env:
-          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
-          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: node control-plane/scripts/agent-workspace/create-commit-intent.js
 
       - name: Create durable per-iteration checkpoint
         id: checkpoint
@@ -484,12 +397,11 @@ jobs:
           BROWSER: ${{ steps.browser.outcome }}
           BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
-          COMMIT_INTENT: ${{ steps.commit_intent.outcome }}
           MANIFEST: ${{ steps.manifest.outcome }}
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$COMMIT_INTENT" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
