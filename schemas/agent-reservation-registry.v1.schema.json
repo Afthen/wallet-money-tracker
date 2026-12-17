@@ -13,10 +13,11 @@
     "reservations":{"type":"array","maxItems":1000,"items":{"$ref":"#/$defs/reservation"}},
     "audit":{"type":"array","maxItems":500,"items":{"type":"object","required":["eventId","reservationId","taskId","operation","fencingToken","occurredAt"],"properties":{"eventId":{"type":"string"},"reservationId":{"type":"string"},"taskId":{"type":"string"},"operation":{"enum":["acquire","checkpoint","transfer","completed","abandoned"]},"fencingToken":{"type":"integer","minimum":1},"occurredAt":{"type":"string","format":"date-time"}}}}
   },
-  "$defs":{"reservation":{"type":"object","additionalProperties":false,"required":["reservationId","taskId","ownerId","branch","sourceSha","writeSet","sharedResources","requestDigest","fencingToken","status","createdAt","checkpoint"],"properties":{
+  "$defs":{"reservation":{"type":"object","additionalProperties":false,"required":["reservationId","taskId","ownerId","branch","sourceSha","targetBranchSha","writeSet","sharedResources","requestDigest","fencingToken","status","createdAt","checkpoint"],"properties":{
     "reservationId":{"type":"string","pattern":"^reservation-[0-9a-f]{32}$"},
     "taskId":{"type":"string","minLength":1},"ownerId":{"type":"string","minLength":1},"branch":{"type":"string","minLength":1},
     "sourceSha":{"type":"string","pattern":"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"},
+    "targetBranchSha":{"type":"string","pattern":"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"},
     "writeSet":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
     "sharedResources":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
     "requestDigest":{"type":"string","pattern":"^[0-9a-f]{64}$"},
