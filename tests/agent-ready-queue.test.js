@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { escapeMarkdown, renderReadyQueue, buildArtifact } = require("../scripts/render-agent-ready-queue");
+const { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs } = require("../scripts/render-agent-ready-queue");
 
 const root = path.resolve(__dirname, "..");
 
@@ -76,13 +76,15 @@ test("artifact is explicitly derived and bound to exact audit and target SHAs", 
     eventName: "issues",
     workflowRunId: "999",
     runAttempt: "1",
-    sourceSha,
+    triggerSha: sourceSha,
+    sourceRunId: "999",
     generatedAt: "2026-12-17T00:00:00Z"
   });
   assert.equal(artifact.artifactKind, "derived-agent-ready-queue");
   assert.equal(artifact.authoritativeSource, "GitHub issue DAG and live repository records");
   assert.equal(artifact.agentActivation, "owner-only");
-  assert.equal(artifact.sourceSha, sourceSha);
+  assert.equal(artifact.triggerSha, sourceSha);
+  assert.equal(artifact.sourceRunId, "999");
   assert.equal(artifact.targetBranchSha, input.targetBranchSha);
   assert.deepEqual(artifact.queue, input);
 });
@@ -92,15 +94,47 @@ test("malformed or incomplete validator output is rejected", () => {
   assert.throws(() => renderReadyQueue({ ok: true, readyCandidates: [] }), /incomplete or malformed/);
 });
 
-test("canonical read-only audit validates before rendering and uploads only the successful queue", () => {
-  const workflow = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph-core.yml"), "utf8");
-  const validate = workflow.indexOf("node scripts/validate-agent-task-graph.js /tmp/agent-issues.json agent-merge-queue.json /tmp/agent-events.json > /tmp/agent-ready-queue.json");
-  const render = workflow.indexOf("node scripts/render-agent-ready-queue.js /tmp/agent-ready-queue.json /tmp/agent-ready-queue-artifact.json");
-  const upload = workflow.indexOf("actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f");
-  assert.ok(validate >= 0 && render > validate && upload > render);
-  assert.match(workflow, /if-no-files-found: error/);
-  assert.match(workflow, /retention-days: 30/);
-  assert.match(workflow, /permissions:\n  contents: read/);
+test("extracts exactly one successful queue record from completed audit logs", () => {
+  const value = queue();
+  const logs = [
+    "2026-12-17T00:00:00Z Run node scripts/validate-agent-task-graph.js",
+    "2026-12-17T00:00:01Z " + JSON.stringify(value)
+  ].join("\n");
+  assert.deepEqual(extractQueueFromLogs(logs), value);
+  assert.throws(() => extractQueueFromLogs("no queue emitted"), /found 0/);
+  assert.throws(() => extractQueueFromLogs(logs + "\n" + JSON.stringify(value)), /found 2/);
+  assert.throws(() => extractQueueFromLogs(logs.replace('"ok":true', '"ok":false')), /found 0/);
+});
+
+test("handoff workflow consumes the completed audit run without recapturing repository state", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/agent-ready-queue-handoff.yml"), "utf8");
+  assert.match(workflow, /workflow_run:/);
+  assert.match(workflow, /workflows: \["Agent task graph audit"\]/);
+  assert.match(workflow, /conclusion == 'success'/);
+  assert.match(workflow, /gh run view "\\$SOURCE_RUN_ID".*--log/);
+  assert.match(workflow, /render-agent-ready-queue\\.js/);
+  assert.match(workflow, /actions\\/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f/);
+  assert.match(workflow, /actions: read/);
+  assert.match(workflow, /contents: read/);
   assert.equal(workflow.includes("contents: write"), false);
   assert.equal(workflow.toLowerCase().includes("workflow_dispatch"), false);
+  assert.equal(workflow.includes("workflow_dispatch:"), false);
+});
+
+test("handoff is derived from the source audit and explicitly keeps AI activation owner-only", () => {
+  const artifact = buildArtifact(queue(), {
+    repository: "Afthen/wallet-money-tracker",
+    eventName: "issues",
+    sourceRunId: "999",
+    triggerSha: "d".repeat(40)
+  });
+  const summary = renderReadyQueue(queue(), {
+    repository: "Afthen/wallet-money-tracker",
+    sourceRunId: "999",
+    triggerSha: "d".repeat(40)
+  });
+  assert.equal(artifact.agentActivation, "owner-only");
+  assert.equal(artifact.workflowRunId, "999");
+  assert.match(summary, /AI-agent activation: owner-only/);
+  assert.match(summary, /does not start, re-trigger, or dispatch an AI agent/);
 });
