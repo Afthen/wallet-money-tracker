@@ -102,7 +102,7 @@ function buildArtifact(queue, context = {}) {
     generatedAt: context.generatedAt || null,
     repository: context.repository || null,
     eventName: context.eventName || null,
-    workflowRunId: context.workflowRunId || null,
+    workflowRunId: context.sourceRunId || null,
     runAttempt: context.runAttempt || null,
     triggerSha: context.triggerSha || null,
     sourceRunId: context.sourceRunId || null,
