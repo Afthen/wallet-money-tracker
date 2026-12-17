@@ -8,6 +8,10 @@ name: Durable reservation live acceptance
         required: true
         type: choice
         options: [acquire, resume, transfer, release]
+      acceptance_id:
+        description: Unique slug reused across all phases; use a new slug after release
+        required: true
+        type: string
       source_sha:
         description: Immutable source SHA copied from the acquire run
         required: true
@@ -38,6 +42,7 @@ jobs:
       checkpoint_json: ${{ steps.request.outputs.checkpoint_json }}
       reservation_id: ${{ steps.request.outputs.reservation_id }}
       expected_checkpoint_sha: ${{ steps.request.outputs.expected_checkpoint_sha }}
+      task_id: ${{ steps.request.outputs.task_id }}
     steps:
       - name: Check out trusted main control plane
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -47,6 +52,7 @@ jobs:
       - name: Build canonical fixed test reservation
         id: request
         env:
+          ACCEPTANCE_ID: ${{ inputs.acceptance_id }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           TARGET_BRANCH_SHA: ${{ inputs.target_branch_sha }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
@@ -118,6 +124,7 @@ jobs:
           EXPECTED_CHECKPOINT_SHA: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
           EXPECTED_TOKEN: ${{ inputs.phase == 'release' && '2' || inputs.phase == 'transfer' && '2' || '1' }}
           RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
+          TASK_ID: ${{ needs.prepare.outputs.task_id }}
         with:
           script: |
             const response = await github.rest.repos.getContent({
@@ -132,6 +139,7 @@ jobs:
             verifyLiveAcceptanceState(registry, {
               phase: process.env.PHASE,
               reservationId: process.env.RESERVATION_ID,
+              taskId: process.env.TASK_ID,
               checkpointSha: process.env.EXPECTED_CHECKPOINT_SHA,
               fencingToken: Number(process.env.EXPECTED_TOKEN),
             });

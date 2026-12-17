@@ -10,8 +10,8 @@ const acceptance = require("../scripts/agent-reservation-live-acceptance");
 const sourceSha = "a".repeat(64);
 const targetBranchSha = "b".repeat(64);
 const now = "2026-12-18T00:00:00.000Z";
-const request = () => acceptance.buildAcceptanceRequest({
-  sourceSha, targetBranchSha, ownerId: "Afthen"
+const request = (acceptanceId = "default") => acceptance.buildAcceptanceRequest({
+  sourceSha, targetBranchSha, ownerId: "Afthen", acceptanceId
 });
 const checkpoint = () => acceptance.buildInitialCheckpoint({ sourceSha, targetBranchSha });
 
@@ -40,7 +40,7 @@ test("separate-session resume preserves the original reservation and does not ap
   assert.equal(second.registry.audit.length, 1);
   assert.equal(second.registry.audit[0].operation, "acquire");
   assert.equal(acceptance.verifyLiveAcceptanceState(second.registry, {
-    phase: "resume", reservationId: first.reservation.reservationId,
+    phase: "resume", reservationId: first.reservation.reservationId, taskId: first.reservation.taskId,
     checkpointSha: targetBranchSha, fencingToken: 1
   }), true);
 });
@@ -57,7 +57,7 @@ test("explicit transfer increments fencing and stale holder is rejected before r
     sourceSha, expectedCheckpointSha: targetBranchSha, checkpointSha: "c".repeat(64)
   }), error => error.code === "stale_fencing_token");
   assert.equal(acceptance.verifyLiveAcceptanceState(moved.registry, {
-    phase: "transfer", reservationId: moved.reservation.reservationId,
+    phase: "transfer", reservationId: moved.reservation.reservationId, taskId: moved.reservation.taskId,
     checkpointSha: targetBranchSha, fencingToken: 2
   }), true);
 });
@@ -73,7 +73,7 @@ test("explicit terminal release removes only the test reservation and preserves 
     "completed", { ownerAuthorized: true, expectedCheckpointSha: targetBranchSha }, { now });
   assert.equal(released.registry.reservations.length, 0);
   assert.equal(acceptance.verifyLiveAcceptanceState(released.registry, {
-    phase: "release", reservationId: first.reservation.reservationId,
+    phase: "release", reservationId: first.reservation.reservationId, taskId: first.reservation.taskId,
     checkpointSha: targetBranchSha, fencingToken: 2
   }), true);
 });
@@ -98,4 +98,14 @@ test("live workflow is manual-only, owner-only on main, and delegates every muta
   assert.match(workflow, /operation: transfer/);
   assert.match(workflow, /operation: release/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
+});
+
+test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
+  const one = request("cycle-one");
+  const two = request("cycle-two");
+  assert.notEqual(one.taskId, two.taskId);
+  assert.notEqual(one.reservationId, two.reservationId);
+  assert.deepEqual(one.sharedResources, two.sharedResources);
+  assert.equal(acceptance.taskIdForAcceptance("cycle-one"), one.taskId);
+  assert.throws(() => acceptance.taskIdForAcceptance("../unsafe"), /unique lowercase slug/);
 });

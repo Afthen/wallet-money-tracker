@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const registry = require("./agent-reservation-registry");
 
-const TASK_ID = "issue-500-live-reservation-acceptance";
+const TASK_ID_PREFIX = "issue-500-live-reservation-acceptance";
+const TASK_ID = TASK_ID_PREFIX + "-default";
 const TEST_RESOURCE = "live-acceptance:issue-500";
 const BRANCH = "refs/heads/feat/500-durable-reservation-acceptance";
 const TRANSFERRED_OWNER = "acceptance-owner-b";
@@ -17,9 +18,16 @@ function requireSha(value, name) {
   return value.toLowerCase();
 }
 
-function buildAcceptanceRequest({ sourceSha, targetBranchSha, ownerId }) {
+function taskIdForAcceptance(acceptanceId = "default") {
+  if (typeof acceptanceId !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(acceptanceId) || acceptanceId.length > 40) {
+    throw new Error("acceptanceId must be a unique lowercase slug of at most 40 characters.");
+  }
+  return TASK_ID_PREFIX + "-" + acceptanceId;
+}
+
+function buildAcceptanceRequest({ sourceSha, targetBranchSha, ownerId, acceptanceId = "default" }) {
   return registry.normalizeRequest({
-    taskId: TASK_ID,
+    taskId: taskIdForAcceptance(acceptanceId),
     ownerId: String(ownerId || "").toLowerCase(),
     branch: BRANCH,
     sourceSha: requireSha(sourceSha, "sourceSha"),
@@ -42,7 +50,8 @@ function reservationIdForTask(taskId = TASK_ID) {
 
 function verifyLiveAcceptanceState(input, expected) {
   registry.validateRegistry(input);
-  const events = input.audit.filter(event => event.taskId === TASK_ID);
+  const taskId = expected.taskId || TASK_ID;
+  const events = input.audit.filter(event => event.taskId === taskId);
   const active = input.reservations.find(item => item.reservationId === expected.reservationId);
   const ops = events.map(event => event.operation);
 
@@ -91,7 +100,8 @@ function prepare(env = process.env) {
   const request = buildAcceptanceRequest({
     sourceSha: env.SOURCE_SHA,
     targetBranchSha: env.TARGET_BRANCH_SHA,
-    ownerId: env.REPOSITORY_OWNER
+    ownerId: env.REPOSITORY_OWNER,
+    acceptanceId: env.ACCEPTANCE_ID
   });
   const checkpoint = buildInitialCheckpoint({
     sourceSha: env.SOURCE_SHA,
@@ -101,7 +111,8 @@ function prepare(env = process.env) {
   const values = {
     request_json: JSON.stringify(request),
     checkpoint_json: JSON.stringify(checkpoint),
-    reservation_id: reservationIdForTask(),
+    reservation_id: reservationIdForTask(request.taskId),
+    task_id: request.taskId,
     expected_checkpoint_sha: checkpoint.checkpointSha
   };
   if (env.GITHUB_OUTPUT) {
@@ -121,7 +132,8 @@ if (require.main === module) {
 }
 
 module.exports = {
-  TASK_ID, TEST_RESOURCE, BRANCH, TRANSFERRED_OWNER,
+  TASK_ID_PREFIX, TASK_ID, TEST_RESOURCE, BRANCH, TRANSFERRED_OWNER,
+  taskIdForAcceptance,
   buildAcceptanceRequest, buildInitialCheckpoint, reservationIdForTask,
   verifyLiveAcceptanceState, prepare
 };
