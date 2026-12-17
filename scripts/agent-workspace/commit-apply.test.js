@@ -19,7 +19,7 @@ function fixture(){
  fs.writeFileSync(path.join(directory,"workspace.patch"),patch);fs.writeFileSync(path.join(directory,"request.json"),JSON.stringify(request,null,2)+"\n");
  const result={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:targetSha,checkedOutCommitSha:targetSha,execution,changedPaths:paths,errors:[],commands:[]};
  fs.writeFileSync(path.join(directory,"result.json"),JSON.stringify(result,null,2)+"\n");
- const resultBytes=fs.readFileSync(path.join(directory,"result.json")),checkpoint={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:sourceSha,checkedOutCommitSha:sourceSha,execution,result:{path:"result.json",size:resultBytes.length,sha256:crypto.createHash("sha256").update(resultBytes).digest("hex")}};
+ const resultBytes=fs.readFileSync(path.join(directory,"result.json")),checkpoint={schemaVersion:1,status:"success",requestId:request.requestId,taskId:request.taskId,requestedCommitSha:targetSha,checkedOutCommitSha:targetSha,execution,result:{path:"result.json",size:resultBytes.length,sha256:crypto.createHash("sha256").update(resultBytes).digest("hex")}};
  fs.writeFileSync(path.join(directory,"checkpoint.json"),JSON.stringify(checkpoint,null,2)+"\n");
  const entries=["checkpoint.json","request.json","result.json","workspace.patch"].sort().map(name=>{const bytes=fs.readFileSync(path.join(directory,name));return{path:name,size:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")};});
  fs.writeFileSync(path.join(directory,"SHA256SUMS.json"),JSON.stringify({schemaVersion:1,algorithm:"sha256",files:entries},null,2)+"\n");
