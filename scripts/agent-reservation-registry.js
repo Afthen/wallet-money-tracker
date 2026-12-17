@@ -8,7 +8,7 @@ function normalizePaths(values, field) {
  if (!Array.isArray(values)) throw new Error(field + " must be an array.");
  const items = values.map(value => {
   if (typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || value.startsWith("/") || value.includes("\\") || value.includes("\0") || hasControlCharacters(value)) throw new Error(field + " contains an invalid relative POSIX path.");
-  const parts = value.split("/"); if (parts.some(part => !part || part === "." || part === "..") || path.posix.normalize(value) !== value) throw new Error(field + " contains a non-canonical path."); return value;
+  const parts = value.split("/"); if (parts.some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git") || path.posix.normalize(value) !== value) throw new Error(field + " contains a non-canonical or protected path."); return value;
  }); const unique = [...new Set(items)].sort(); if (unique.length !== items.length) throw new Error(field + " contains duplicates."); return unique;
 }
 function normalizeResources(values) { if (!Array.isArray(values)) throw new Error("sharedResources must be an array."); const items = values.map(value => { if (typeof value !== "string" || !value || value !== value.trim() || value.length > 240 || hasControlCharacters(value)) throw new Error("sharedResources contains an invalid identifier."); return value; }); const unique = [...new Set(items)].sort(); if (unique.length !== items.length) throw new Error("sharedResources contains duplicates."); return unique; }
@@ -16,7 +16,7 @@ function normalizeRequest(input) {
  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("reservation request must be an object.");
  if (!isValidIdentifier(input.taskId) || !isValidIdentifier(input.ownerId)) throw new Error("taskId and ownerId must be valid identifiers.");
  if (typeof input.branch !== "string" || !input.branch.trim() || input.branch !== input.branch.trim() || input.branch.includes("\\") || hasControlCharacters(input.branch)) throw new Error("branch must be valid.");
- const branch = input.branch.startsWith("refs/heads/") ? input.branch : "refs/heads/" + input.branch; if (branch.split("/").some(part => !part || part === "." || part === "..")) throw new Error("branch must be canonical.");
+ const branch = input.branch.startsWith("refs/heads/") ? input.branch : "refs/heads/" + input.branch; if (branch.split("/").some(part => !part || part === "." || part === "..")) throw new Error("branch must be canonical."); if (["refs/heads/main","refs/heads/agent-leases","refs/heads/agent-reservations"].includes(branch)) throw new Error("protected control-plane refs cannot be task write targets.");
  if (typeof input.sourceSha !== "string" || !isHexSha(input.sourceSha.toLowerCase())) throw new Error("sourceSha must be an exact commit SHA.");
  if (typeof input.targetBranchSha !== "string" || !isHexSha(input.targetBranchSha.toLowerCase())) throw new Error("targetBranchSha must be an exact commit SHA.");
  const writeSet = normalizePaths(input.writeSet || [], "writeSet"), sharedResources = normalizeResources(input.sharedResources || []); if (!writeSet.length && !sharedResources.length) throw new Error("reservation must cover a path or shared resource.");
