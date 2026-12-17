@@ -2,7 +2,7 @@
 const test=require("node:test"), assert=require("node:assert/strict");
 const r=require("../scripts/agent-reservation-registry");
 const T="2026-12-17T00:00:00.000Z", S="a".repeat(64), C="b".repeat(64);
-const req=(o={})=>({taskId:"issue-403",ownerId:"owner-a",branch:"feat/403",sourceSha:S,writeSet:["src/a.js"],sharedResources:[],...o});
+const req=(o={})=>({taskId:"issue-403",ownerId:"owner-a",branch:"feat/403",sourceSha:S,targetBranchSha:"c".repeat(64),writeSet:["src/a.js"],sharedResources:[],...o});
 const first=()=>r.acquire(r.createEmptyRegistry(T),req(),{now:T,checkpoint:{sourceSha:S,checkpointSha:C}});
 test("same task resumes indefinitely across manually activated sessions",()=>{const a=first(),b=r.acquire(a.registry,req(),{now:"2036-12-17T00:00:00Z"});assert.equal(b.resumed,true);assert.equal(b.reservation.fencingToken,1);assert.equal(b.registry,a.registry);});
 test("checkpoint advancement is chained to exact prior checkpoint and source SHA",()=>{const a=first(),n="c".repeat(64),b=r.resume(a.registry,a.reservation.reservationId,1,{sourceSha:S,expectedCheckpointSha:C,checkpointSha:n},{now:T});assert.equal(b.reservation.checkpoint.checkpointSha,n);assert.throws(()=>r.resume(b.registry,a.reservation.reservationId,1,{sourceSha:S,expectedCheckpointSha:C,checkpointSha:"d".repeat(64)}),e=>e.code==="checkpoint_mismatch");});
