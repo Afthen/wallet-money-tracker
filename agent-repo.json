@@ -219,7 +219,8 @@
       ".github/workflows/reservation-migration-verification.yml",
       "scripts/agent-workspace/lease-request.js",
       "scripts/agent-workspace/create-commit-intent.js",
-      ".github/workflows/agent-commit-apply.yml"
+      ".github/workflows/agent-commit-apply.yml",
+      "tests/agent-commit-apply-workflow.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
