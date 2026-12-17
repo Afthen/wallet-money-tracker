@@ -131,7 +131,7 @@ async function main(env = process.env, deps = {}) {
   if(branch==="refs/heads/main"||branch==="refs/heads/agent-reservations")throw new Error("protected refs cannot receive workspace commits.");
   const branchName=branch.slice("refs/heads/".length);
   const sourceRun=api("actions/runs/"+sourceRunId);
-  if(sourceRun.status!=="completed"||sourceRun.conclusion!=="success"||sourceRun.head_branch!=="main"||sourceRun.actor?.login!==env.REPOSITORY_OWNER||String(sourceRun.run_attempt)!==sourceRunAttempt)throw new Error("source workspace run is not a successful owner-triggered main-branch run.");
+  if(sourceRun.status!=="completed"||sourceRun.conclusion!=="success"||sourceRun.head_branch!=="main"||sourceRun.actor?.login!==env.REPOSITORY_OWNER||sourceRun.path!==".github/workflows/agent-workspace.yml"||!["issues","workflow_dispatch"].includes(sourceRun.event)||String(sourceRun.run_attempt)!==sourceRunAttempt)throw new Error("source workspace run is not a successful owner-triggered main-branch run.");
   const artifactList=api("actions/runs/"+sourceRunId+"/artifacts");
   const artifactName="agent-workspace-"+sourceRunId+"-"+sourceRunAttempt;
   const matches=(artifactList.artifacts||[]).filter(item=>item.name===artifactName&&!item.expired);
@@ -153,7 +153,7 @@ async function main(env = process.env, deps = {}) {
   const commitIntent=JSON.parse(fs.readFileSync(path.join(artifactDirectory,"commit-intent.json"),"utf8"));
   if(requestArtifact.status!=="accepted"||resultArtifact.status!=="success"||commitIntent.schemaVersion!==1||
      String(commitIntent.runId)!==sourceRunId||String(commitIntent.runAttempt)!==sourceRunAttempt||
-     commitIntent.executionId!==requestArtifact.execution?.executionId||commitIntent.sourceEventId!==requestArtifact.execution?.eventId||
+     commitIntent.executionId!==requestArtifact.execution?.executionId||commitIntent.sourceEventId!==requestArtifact.execution?.eventId||String(requestArtifact.execution?.runId)!==sourceRunId||
      !/^commit-[0-9]+-[0-9]+$/.test(commitIntent.commitEventId)||!Number.isFinite(Date.parse(commitIntent.occurredAt))||
      new Date(commitIntent.occurredAt).toISOString()!==commitIntent.occurredAt)throw new Error("source artifact or persisted commit intent does not match the exact successful workspace run.");
   const verified=await verifyArtifact({artifactDirectory,archivePath,expectedArchiveSha256:artifact.digest});
