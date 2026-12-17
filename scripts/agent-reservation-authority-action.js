@@ -10,7 +10,9 @@ function commitTrailer(message,name){
  return found[0].slice(name.length+2);
 }
 async function verifyCheckpointCommit({github,owner,repo,reservation,checkpoint}){
- if(checkpoint.sourceSha!==reservation.sourceSha||checkpoint.expectedCheckpointSha!==reservation.checkpoint.checkpointSha)
+ const currentCheckpointSha=reservation.checkpoint.checkpointSha;
+ const alreadyAdvanced=currentCheckpointSha===checkpoint.checkpointSha;
+ if(checkpoint.sourceSha!==reservation.sourceSha||(!alreadyAdvanced&&checkpoint.expectedCheckpointSha!==currentCheckpointSha))
   throw new Error("checkpoint advancement does not match the immutable source and exact prior reservation checkpoint.");
  const branchName=reservation.branch.slice("refs/heads/".length);
  const {data:branch}=await github.rest.git.getRef({owner,repo,ref:"heads/"+branchName});
@@ -43,7 +45,8 @@ async function run({github,core,context,inputs}) {
   const current=state?.registry.reservations.find(item=>item.reservationId===inputs.reservation_id);
   if(!current||current.fencingToken!==Number(inputs.fencing_token))throw new Error("checkpoint advancement requires the exact active reservation and fencing token.");
   await verifyCheckpointCommit({github,owner,repo,reservation:current,checkpoint});
-  result=await authority.resumeReservation(github,owner,repo,ref,inputs.reservation_id,Number(inputs.fencing_token),checkpoint);
+  const alreadyAdvanced=current.checkpoint.checkpointSha===checkpoint.checkpointSha;
+  result=alreadyAdvanced?{resumed:true,alreadyAdvanced:true,reservation:current}:await authority.resumeReservation(github,owner,repo,ref,inputs.reservation_id,Number(inputs.fencing_token),checkpoint);
   const {data:confirmed}=await github.rest.git.getRef({owner,repo,ref:"heads/"+current.branch.slice("refs/heads/".length)});
   if(confirmed.object?.sha!==checkpoint.checkpointSha)throw new Error("task branch moved during checkpoint advancement; reservation state requires reconciliation.");
 }

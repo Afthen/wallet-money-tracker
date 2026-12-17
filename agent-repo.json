@@ -205,6 +205,7 @@
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
       "tests/agentic-responsibility-contract.test.js",
+      "tests/agent-ready-queue.test.js",
       ".github/workflows/durable-reservations.yml",
       "schemas/agent-reservation-registry.v1.schema.json",
       "scripts/agent-reservation-registry.js",
@@ -221,7 +222,8 @@
       ".github/workflows/agent-commit-apply.yml",
       "tests/agent-commit-apply-workflow.test.js",
       "scripts/agent-workspace/reservation-preflight.js",
-      "tests/agent-workspace-reservation.contract.js"
+      "tests/agent-workspace-reservation.contract.js",
+      "tests/agent-reservation-target-checkpoint.contract.js"
     ],
     "optionalFiles": [
       "tsconfig.json",

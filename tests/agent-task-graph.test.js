@@ -2047,3 +2047,92 @@ test("post-CI wrappers restore and save immutable per-PR-head success markers be
     assert.ok(workflow.includes("needs.audit.result == 'success'"));
   }
 });
+
+test("permits overlapping write sets only for an exact explicit PR stack",()=>{
+  const parentHead="b".repeat(40), childHead="c".repeat(40), mainHead="a".repeat(40);
+  const parent=candidate(1901,2901,"feature/lease-foundation",parentHead,{
+    status:"blocked",eligible:false,blockers:["dependent implementation is stacked above this PR"]
+  });
+  const child=candidate(1902,2902,"feature/lease-writer",childHead,{
+    status:"blocked",eligible:false,blockers:["parent PR must merge first"],
+    stackedOn:2901,baseSha:parentHead
+  });
+  const parentMeta=metadataFromIssue(parent), childMeta=metadataFromIssue(child);
+  childMeta.dependencies=[1901];
+  childMeta.writeSet=["scripts/shared-lease.js"];
+  parentMeta.writeSet=["scripts/shared-lease.js"];
+  replaceMetadata(parent,parentMeta); replaceMetadata(child,childMeta);
+  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead,changedPaths:["scripts/shared-lease.js"]});
+  const childPr=pull(2902,"feature/lease-writer",childHead,{
+    baseRef:"feature/lease-foundation",baseSha:parentHead,changedPaths:["scripts/shared-lease.js"]
+  });
+  assert.deepEqual(validateTaskGraph([parent,child],integrationContext([parentPr,childPr],mainHead)),[]);
+  const invalid=JSON.parse(JSON.stringify(child));
+  const invalidMeta=metadataFromIssue(invalid);
+  invalidMeta.dependencies=[];
+  replaceMetadata(invalid,invalidMeta);
+  const errors=validateTaskGraph([parent,invalid],integrationContext([parentPr,childPr],mainHead));
+  assert.ok(errors.some(error=>error.includes("write-set collision")));
+  assert.ok(errors.some(error=>error.includes("not an explicit task dependency")));
+});
+
+test("rejects stacked PRs whose base ref or base SHA no longer matches the parent head",()=>{
+  const parentHead="b".repeat(40), childHead="c".repeat(40), mainHead="a".repeat(40);
+  const parent=candidate(1911,2911,"feature/parent",parentHead,{
+    status:"blocked",eligible:false,blockers:["parent checks pending"]
+  });
+  const child=candidate(1912,2912,"feature/child",childHead,{
+    status:"blocked",eligible:false,blockers:["stack parent pending"],stackedOn:2911,baseSha:parentHead
+  });
+  const childMeta=metadataFromIssue(child); childMeta.dependencies=[1911]; replaceMetadata(child,childMeta);
+  const parentPr=pull(2911,"feature/parent",parentHead,{baseSha:mainHead});
+  const staleChildPr=pull(2912,"feature/child",childHead,{baseRef:"feature/parent",baseSha:"d".repeat(40)});
+  const errors=validateTaskGraph([parent,child],integrationContext([parentPr,staleChildPr],mainHead));
+  assert.ok(errors.some(error=>error.includes("pull request base SHA changed") || error.includes("stacked PR base ref/SHA does not exactly match")));
+});
+
+
+(() => {
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { parseTypedEventEnvelope, selectTypedEventMetadata, hasTypedEventMarker } = require("../scripts/agent-event-metadata.v2");
+const timestamp = "2026-12-17T12:00:00Z";
+function event(sourceType, number, eventId) { return { eventId, executionId: "exec-547-shared", occurredAt: timestamp,
+  recordedAt: "2026-12-17T12:01:00Z", runId: null, sourceId: sourceType + ":" + number, sourceType, taskId: "issue-547" }; }
+function body(events) { return "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify({ schemaVersion: 2, events }, null, 2) + "\n```\n<!-- /agent-event:v2 -->"; }
+test("parses linked issue and pull-request events with exact typed fields", () => {
+  const value = body([event("issue", 547, "evt-issue"), event("pull_request", 567, "evt-pr")]);
+  const parsed = parseTypedEventEnvelope(value);
+  assert.equal(hasTypedEventMarker(value), true); assert.equal(parsed.schemaVersion, 2);
+  assert.equal(selectTypedEventMetadata(parsed, "issue", 547).eventId, "evt-issue");
+  assert.equal(selectTypedEventMetadata(parsed, "pull_request", 567).eventId, "evt-pr");
+});
+test("rejects missing, duplicated, reversed, and malformed typed markers", () => {
+  const valid = body([event("issue", 547, "evt-i"), event("pull_request", 567, "evt-p")]);
+  assert.throws(() => parseTypedEventEnvelope("ordinary text"), /markers/);
+  assert.throws(() => parseTypedEventEnvelope(valid + valid), /markers|fenced JSON/);
+  assert.throws(() => parseTypedEventEnvelope("<!-- /agent-event:v2 -->\n" + valid), /markers/);
+  assert.throws(() => parseTypedEventEnvelope("<!-- agent-event:v2 -->\nnot json\n<!-- /agent-event:v2 -->"), /fenced JSON/);
+});
+test("rejects duplicate event IDs and duplicate source identities", () => {
+  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-x"), event("pull_request", 567, "evt-x")])), /eventId values must be unique/);
+  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), event("issue", 547, "evt-p")])), /source identities must be unique/);
+});
+test("rejects source type mismatches and unsafe source numbers", () => {
+  const wrong = event("issue", 547, "evt-i"); wrong.sourceId = "pull_request:547";
+  assert.throws(() => parseTypedEventEnvelope(body([wrong, event("pull_request", 567, "evt-p")])), /sourceId must match/);
+  const unsafe = event("pull_request", 567, "evt-p"); unsafe.sourceId = "pull_request:9007199254740992";
+  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), unsafe])), /safe positive source number/);
+});
+test("rejects inconsistent task identity and recordedAt before occurredAt", () => {
+  const different = event("pull_request", 567, "evt-p"); different.taskId = "issue-999";
+  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), different])), /share taskId/);
+  const early = event("pull_request", 567, "evt-p"); early.recordedAt = "2026-12-17T11:00:00Z";
+  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), early])), /must not precede/);
+});
+test("requires exactly one event for the selected source identity", () => {
+  const parsed = parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), event("pull_request", 567, "evt-p")]));
+  assert.throws(() => selectTypedEventMetadata(parsed, "issue", 548), /exactly one event/);
+  assert.throws(() => selectTypedEventMetadata(parsed, "commit", 1), /source is invalid/);
+});
+})();

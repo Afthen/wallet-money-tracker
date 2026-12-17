@@ -22,6 +22,7 @@ on:
       - tests/agent-reservation-*.test.js
       - tests/agent-workspace-reservation.test.js
       - tests/agent-reservation-authority-action.test.js
+      - tests/agent-reservation-target-checkpoint.contract.js
       - schemas/agent-reservation-registry.v1.schema.json
       - schemas/agent-workspace/request.v1.schema.json
       - scripts/agent-workspace/commit-apply.js
@@ -59,7 +60,7 @@ jobs:
         run: npm run validate:agent
       - name: Run durable reservation contract tests
         run: |
-          node --test tests/agent-reservation-registry.test.js tests/agent-reservation-authority.test.js tests/agent-reservation-authority-action.test.js tests/agent-workspace-reservation.test.js tests/agent-workspace-reservation.contract.js tests/agent-workspace/request.test.js tests/agent-commit-apply-workflow.test.js
+          node --test tests/agent-reservation-registry.test.js tests/agent-reservation-authority.test.js tests/agent-reservation-authority-action.test.js tests/agent-reservation-target-checkpoint.contract.js tests/agent-workspace-reservation.test.js tests/agent-workspace-reservation.contract.js tests/agent-workspace/request.test.js tests/agent-commit-apply-workflow.test.js
           if [ -f scripts/agent-workspace/commit-apply.test.js ]; then
             node --test scripts/agent-workspace/commit-apply.test.js scripts/agent-workspace/commit-apply-runner.test.js
           fi
