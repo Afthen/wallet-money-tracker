@@ -191,7 +191,7 @@ jobs:
             const prNumber = Number(task.integration?.pullRequest);
             if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
             const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.ref !== process.env.TASK_BRANCH.slice(11) || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
             let cursor = null, unresolved = [];
             do {
               const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
@@ -210,9 +210,9 @@ jobs:
             const matches = registry.reservations.filter(item => item.reservationId === process.env.RESERVATION_ID);
             if (matches.length !== 1) throw new Error("durable reservation disappeared or is duplicated.");
             const reservation = matches[0];
-            if (reservation.status !== "active" || reservation.taskId !== "issue-" + issueNumber ||
+            if (reservation.status !== "active" || reservation.taskId !== "issue-" + issueNumber || reservation.ownerId !== owner.toLowerCase() ||
                 String(reservation.fencingToken) !== process.env.FENCING_TOKEN || reservation.branch !== process.env.TASK_BRANCH ||
-                reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
+                reservation.sourceSha !== task.checkpoint?.base || reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
                 JSON.stringify([...reservation.writeSet].sort()) !== JSON.stringify([...(task.writeSet || [])].sort()) ||
                 JSON.stringify([...reservation.sharedResources].sort()) !== JSON.stringify([...(task.sharedResources || [])].sort())) throw new Error("reservation fencing or complete write-set identity changed after preflight.");
             const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
