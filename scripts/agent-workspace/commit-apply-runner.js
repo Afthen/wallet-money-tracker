@@ -47,6 +47,30 @@ function assertActiveReservation(registryValue,input){
     active.checkpoint.checkpointSha!==input.checkpointSha)throw new Error("durable reservation identity, fencing token, checkpoint, or write set changed.");
  return active;
 }
+function commitTrailer(message,name){
+ const found=String(message||"").split(/\r?\n/).filter(line=>line.startsWith(name+": "));
+ if(found.length!==1)throw new Error("commit must contain exactly one "+name+" trailer.");
+ return found[0].slice(name.length+2);
+}
+function verifyCheckpointReconciliation(commit,expected){
+ if(commit.sha!==expected.branchHeadSha||commit.branch!==expected.branch||commit.parentShas.length!==1||commit.parentShas[0]!==expected.expectedCheckpointSha)
+  throw new Error("branch head is not the exact direct child of the recorded durable checkpoint.");
+ const fields={
+  "Task-Id":"issue-"+expected.issue,
+  "Execution-Id":expected.executionId,
+  "Event-Id":expected.commitEventId,
+  "Run-Id":expected.sourceRunId,
+  "Occurred-At":expected.occurredAt,
+  "Reservation-Id":expected.reservationId,
+  "Fencing-Token":String(expected.fencingToken),
+  "Source-SHA":expected.sourceSha,
+  "Target-Branch-SHA":expected.targetBranchSha,
+  "Checkpoint-SHA":expected.expectedCheckpointSha
+ };
+ for(const [name,value] of Object.entries(fields))if(commitTrailer(commit.message,name)!==value)throw new Error("checkpoint reconciliation commit trailer mismatch: "+name);
+ if(!commit.paths.length||commit.paths.some(file=>!expected.writeSet.includes(file)))throw new Error("checkpoint reconciliation commit changed paths outside the reserved write set.");
+ return {sourceSha:expected.sourceSha,expectedCheckpointSha:expected.expectedCheckpointSha,checkpointSha:commit.sha};
+}
 function buildPushArgs(branchValue,commitSha,expectedHeadSha){
  const branch=normalizeBranch(branchValue);
  if(branch==="refs/heads/main"||branch==="refs/heads/agent-reservations")throw new Error("protected branches cannot receive workspace commits.");
@@ -106,11 +130,8 @@ async function main(env = process.env, deps = {}) {
   const task=parseTaskMetadata(issue.body),branch=require("./commit-apply").normalizeBranch(task.checkpoint?.branch);
   if(branch==="refs/heads/main"||branch==="refs/heads/agent-reservations")throw new Error("protected refs cannot receive workspace commits.");
   const branchName=branch.slice("refs/heads/".length);
-  const taskDefinitions=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
-  const taskDefinition=taskDefinitions.tasks[env.TASK_PROFILE||"repository-checks"];
-  if(!taskDefinition)throw new Error("artifact task profile is not registered in the trusted task manifest.");
-  const writeSet=[...new Set([...task.writeSet,...(taskDefinition.outputPaths||[])])].sort();
-  const sharedResources=[...new Set([...(task.sharedResources||[]),...(taskDefinition.sharedResources||[])])].sort();
+  const sourceRun=api("actions/runs/"+sourceRunId);
+  if(sourceRun.status!=="completed"||sourceRun.conclusion!=="success"||sourceRun.head_branch!=="main"||sourceRun.actor?.login!==env.REPOSITORY_OWNER||String(sourceRun.run_attempt)!==sourceRunAttempt)throw new Error("source workspace run is not a successful owner-triggered main-branch run.");
   const artifactList=api("actions/runs/"+sourceRunId+"/artifacts");
   const artifactName="agent-workspace-"+sourceRunId+"-"+sourceRunAttempt;
   const matches=(artifactList.artifacts||[]).filter(item=>item.name===artifactName&&!item.expired);
@@ -124,6 +145,11 @@ async function main(env = process.env, deps = {}) {
   safeExtractArchive(archivePath,artifactDirectory,execute);
   const requestArtifact=JSON.parse(fs.readFileSync(path.join(artifactDirectory,"request.json"),"utf8"));
   const resultArtifact=JSON.parse(fs.readFileSync(path.join(artifactDirectory,"result.json"),"utf8"));
+  const taskDefinitions=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
+  const taskDefinition=taskDefinitions.tasks[requestArtifact.taskId];
+  if(!taskDefinition)throw new Error("artifact task profile is not registered in the trusted task manifest.");
+  const writeSet=[...new Set([...task.writeSet,...(taskDefinition.outputPaths||[])])].sort();
+  const sharedResources=[...new Set([...(task.sharedResources||[]),...(taskDefinition.sharedResources||[])])].sort();
   const commitIntent=JSON.parse(fs.readFileSync(path.join(artifactDirectory,"commit-intent.json"),"utf8"));
   if(requestArtifact.status!=="accepted"||resultArtifact.status!=="success"||commitIntent.schemaVersion!==1||
      String(commitIntent.runId)!==sourceRunId||String(commitIntent.runAttempt)!==sourceRunAttempt||
@@ -137,9 +163,27 @@ async function main(env = process.env, deps = {}) {
     sourceSha:requestArtifact.commitSha,targetBranchSha,checkpointSha});
   const targetRef=api("git/ref/heads/"+encodeURIComponent(branchName).replaceAll("%2F","/"));
   const currentSha=targetRef.object?.sha;
-  if(currentSha!==checkpointSha)throw new Error("task branch moved beyond the last verified reservation checkpoint; reconcile before applying.");
   const localHead=command("git",["-C",workspace,"rev-parse","HEAD"]);
-  if(localHead!==checkpointSha)throw new Error("writer checkout is not at the exact durable reservation checkpoint.");
+  if(localHead!==currentSha)throw new Error("writer checkout does not match the exact live task-branch head.");
+  if(currentSha!==checkpointSha){
+    const priorCommit=parseCommit(workspace,currentSha);
+    const advance=verifyCheckpointReconciliation(priorCommit,{branch,branchHeadSha:currentSha,expectedCheckpointSha:checkpointSha,issue:issueNumber,
+      executionId:requestArtifact.execution.executionId,commitEventId:commitIntent.commitEventId,occurredAt:commitIntent.occurredAt,
+      reservationId,fencingToken,sourceSha:requestArtifact.commitSha,targetBranchSha,sourceRunId,writeSet});
+    const output={status:"checkpoint-reconciliation-required",issue:issueNumber,branch,reservationId,fencingToken,checkpointAdvance:advance,sourceRunId,sourceRunAttempt};
+    process.stdout.write(JSON.stringify(output,null,2)+"\\n");return output;
+  }
+  const headCommit=parseCommit(workspace,currentSha);
+  if(headCommit.parentShas.length===1&&headCommit.parentShas[0]===commitTrailer(headCommit.message,"Checkpoint-SHA")&&
+     commitTrailer(headCommit.message,"Event-Id")===commitIntent.commitEventId&&
+     commitTrailer(headCommit.message,"Reservation-Id")===reservationId&&
+     commitTrailer(headCommit.message,"Fencing-Token")===String(fencingToken)&&
+     commitTrailer(headCommit.message,"Source-SHA")===requestArtifact.commitSha&&
+     commitTrailer(headCommit.message,"Target-Branch-SHA")===targetBranchSha&&
+     headCommit.paths.length&&headCommit.paths.every(file=>writeSet.includes(file))){
+    const output={status:"already-applied",issue:issueNumber,branch,reservationId,fencingToken,commitSha:currentSha,sourceRunId,sourceRunAttempt};
+    process.stdout.write(JSON.stringify(output,null,2)+"\\n");return output;
+  }
   if(command("git",["-C",workspace,"status","--porcelain"]))throw new Error("writer checkout must be clean before applying an artifact patch.");
   const patch=fs.readFileSync(path.join(artifactDirectory,"workspace.patch"),"utf8");
   const patchPaths=parsePatchPaths(patch);
@@ -185,4 +229,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseTaskMetadata, assertActiveReservation, parseCommit, safeExtractArchive, buildPushArgs, main };
+module.exports = { parseTaskMetadata, assertActiveReservation, parseCommit, safeExtractArchive, buildPushArgs, verifyCheckpointReconciliation, main };
