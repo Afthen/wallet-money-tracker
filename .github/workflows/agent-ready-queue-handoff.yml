@@ -1,0 +1,51 @@
+name: Publish agent ready-queue handoff
+on:
+  workflow_run:
+    workflows: ["Agent task graph audit"]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: agent-ready-queue-${{ github.repository }}-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out trusted default-branch renderer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - name: Retrieve the completed audit's existing logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: gh run view "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --log > "$RUNNER_TEMP/agent-task-graph.log"
+      - name: Render the ready queue without recapturing GitHub state
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SOURCE_EVENT_NAME: ${{ github.event.workflow_run.event }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          AUDIT_GENERATED_AT: ${{ github.event.workflow_run.updated_at }}
+        run: node scripts/render-agent-ready-queue.js "$RUNNER_TEMP/agent-task-graph.log" "$RUNNER_TEMP/agent-ready-queue.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload machine-readable ready-queue snapshot
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: agent-ready-queue-source-${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/agent-ready-queue.json
+          if-no-files-found: error
+          retention-days: 30
