@@ -33,8 +33,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  lease_preflight:
-    name: Validate request and derive its write-set lease
+  reservation_preflight:
+    name: Validate request and derive its durable task reservation
     if: >-
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
@@ -52,21 +52,21 @@ jobs:
       issues: read
     outputs:
       execute: ${{ github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true' }}
-      valid: ${{ steps.lease_request.outputs.valid }}
-      requires_reservation: ${{ steps.lease_request.outputs.requires_reservation }}
-      reservation_request_json: ${{ steps.lease_request.outputs.reservation_request_json }}
-      reservation_checkpoint_json: ${{ steps.lease_request.outputs.reservation_checkpoint_json }}
-      source_sha: ${{ steps.lease_request.outputs.source_sha }}
-      target_branch_sha: ${{ steps.lease_request.outputs.target_branch_sha }}
-      checkpoint_sha: ${{ steps.lease_request.outputs.checkpoint_sha }}
-      branch: ${{ steps.lease_request.outputs.branch }}
-      execution_id: ${{ steps.lease_request.outputs.execution_id }}
-      event_id: ${{ steps.lease_request.outputs.event_id }}
-      occurred_at: ${{ steps.lease_request.outputs.occurred_at }}
-      request_id: ${{ steps.lease_request.outputs.request_id }}
-      task_id: ${{ steps.lease_request.outputs.task_id }}
-      commit_sha: ${{ steps.lease_request.outputs.commit_sha }}
-      requires_chromium: ${{ steps.lease_request.outputs.requires_chromium }}
+      valid: ${{ steps.reservation_request.outputs.valid }}
+      requires_reservation: ${{ steps.reservation_request.outputs.requires_reservation }}
+      reservation_request_json: ${{ steps.reservation_request.outputs.reservation_request_json }}
+      reservation_checkpoint_json: ${{ steps.reservation_request.outputs.reservation_checkpoint_json }}
+      source_sha: ${{ steps.reservation_request.outputs.source_sha }}
+      target_branch_sha: ${{ steps.reservation_request.outputs.target_branch_sha }}
+      checkpoint_sha: ${{ steps.reservation_request.outputs.checkpoint_sha }}
+      branch: ${{ steps.reservation_request.outputs.branch }}
+      execution_id: ${{ steps.reservation_request.outputs.execution_id }}
+      event_id: ${{ steps.reservation_request.outputs.event_id }}
+      occurred_at: ${{ steps.reservation_request.outputs.occurred_at }}
+      request_id: ${{ steps.reservation_request.outputs.request_id }}
+      task_id: ${{ steps.reservation_request.outputs.task_id }}
+      commit_sha: ${{ steps.reservation_request.outputs.commit_sha }}
+      requires_chromium: ${{ steps.reservation_request.outputs.requires_chromium }}
     steps:
       - name: Check out trusted control plane from the default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -129,7 +129,7 @@ jobs:
             core.setOutput("checkpoint_sha", checkpointSha.toLowerCase());
             core.info("Resolved immutable source " + sourceSha + ", initial target " + targetBranchSha + ", and current checkpoint " + checkpointSha + ".");
       - name: Validate request and derive canonical durable reservation
-        id: lease_request
+        id: reservation_request
         if: github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true'
         env:
           AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
@@ -149,22 +149,22 @@ jobs:
           SOURCE_SHA: ${{ github.event_name == 'issues' && steps.target_branch.outputs.source_sha || inputs.commit_sha }}
           EXECUTION_PROFILE: ${{ inputs.execution_profile }}
           TARGET_BRANCH_SHA: ${{ steps.target_branch.outputs.target_sha }}
-        run: node control-plane/scripts/agent-workspace/lease-request.js
+        run: node control-plane/scripts/agent-workspace/reservation-preflight.js
 
   reservation_acquire:
     name: Acquire or resume the durable task reservation
-    needs: lease_preflight
-    if: needs.lease_preflight.outputs.execute == 'true' && needs.lease_preflight.outputs.valid == 'true' && needs.lease_preflight.outputs.requires_reservation == 'true'
+    needs: reservation_preflight
+    if: needs.reservation_preflight.outputs.execute == 'true' && needs.reservation_preflight.outputs.valid == 'true' && needs.reservation_preflight.outputs.requires_reservation == 'true'
     uses: ./.github/workflows/agent-reservation-authority.yml
     permissions:
       contents: write
     with:
       operation: acquire
-      request_json: ${{ needs.lease_preflight.outputs.reservation_request_json }}
-      checkpoint_json: ${{ needs.lease_preflight.outputs.reservation_checkpoint_json }}
+      request_json: ${{ needs.reservation_preflight.outputs.reservation_request_json }}
+      checkpoint_json: ${{ needs.reservation_preflight.outputs.reservation_checkpoint_json }}
 
   execute:
-    needs: [lease_preflight, reservation_acquire]
+    needs: [reservation_preflight, reservation_acquire]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
@@ -176,10 +176,10 @@ jobs:
        github.event.issue.user.login == github.repository_owner &&
        startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->'))) &&
-      needs.lease_preflight.outputs.execute == 'true' &&
-      needs.lease_preflight.outputs.valid == 'true' &&
-      (needs.lease_preflight.outputs.requires_reservation != 'true' ||
-       (needs.reservation_acquire.result == 'success' && (needs.reservation_acquire.outputs.acquired == 'true' || needs.reservation_acquire.outputs.resumed == 'true') && needs.reservation_acquire.outputs.checkpoint_sha == needs.lease_preflight.outputs.checkpoint_sha))
+      needs.reservation_preflight.outputs.execute == 'true' &&
+      needs.reservation_preflight.outputs.valid == 'true' &&
+      (needs.reservation_preflight.outputs.requires_reservation != 'true' ||
+       (needs.reservation_acquire.result == 'success' && (needs.reservation_acquire.outputs.acquired == 'true' || needs.reservation_acquire.outputs.resumed == 'true') && needs.reservation_acquire.outputs.checkpoint_sha == needs.reservation_preflight.outputs.checkpoint_sha))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -244,24 +244,24 @@ jobs:
           REPOSITORY_OWNER: ${{ github.repository_owner }}
           REQUEST_JSON: ${{ inputs.request_json }}
           TASK_ID: ${{ inputs.task_id }}
-          COMMIT_SHA: ${{ needs.lease_preflight.outputs.commit_sha }}
-          SOURCE_SHA: ${{ needs.lease_preflight.outputs.source_sha }}
+          COMMIT_SHA: ${{ needs.reservation_preflight.outputs.commit_sha }}
+          SOURCE_SHA: ${{ needs.reservation_preflight.outputs.source_sha }}
           EXECUTION_PROFILE: ${{ inputs.execution_profile }}
-          EXECUTION_ID: ${{ needs.lease_preflight.outputs.execution_id }}
-          EVENT_ID: ${{ needs.lease_preflight.outputs.event_id }}
-          EXECUTION_OCCURRED_AT: ${{ needs.lease_preflight.outputs.occurred_at }}
+          EXECUTION_ID: ${{ needs.reservation_preflight.outputs.execution_id }}
+          EVENT_ID: ${{ needs.reservation_preflight.outputs.event_id }}
+          EXECUTION_OCCURRED_AT: ${{ needs.reservation_preflight.outputs.occurred_at }}
         run: node control-plane/scripts/agent-workspace/request.js
 
       - name: Verify request identity matches the lease preflight
         if: steps.request.outputs.valid == 'true'
         env:
           REQUEST_PATH: ${{ runner.temp }}/agent-workspace-input/request.json
-          EXPECTED_REQUEST_ID: ${{ needs.lease_preflight.outputs.request_id }}
-          EXPECTED_TASK_ID: ${{ needs.lease_preflight.outputs.task_id }}
-          EXPECTED_COMMIT_SHA: ${{ needs.lease_preflight.outputs.commit_sha }}
-          EXPECTED_EXECUTION_ID: ${{ needs.lease_preflight.outputs.execution_id }}
-          EXPECTED_EVENT_ID: ${{ needs.lease_preflight.outputs.event_id }}
-          EXPECTED_OCCURRED_AT: ${{ needs.lease_preflight.outputs.occurred_at }}
+          EXPECTED_REQUEST_ID: ${{ needs.reservation_preflight.outputs.request_id }}
+          EXPECTED_TASK_ID: ${{ needs.reservation_preflight.outputs.task_id }}
+          EXPECTED_COMMIT_SHA: ${{ needs.reservation_preflight.outputs.commit_sha }}
+          EXPECTED_EXECUTION_ID: ${{ needs.reservation_preflight.outputs.execution_id }}
+          EXPECTED_EVENT_ID: ${{ needs.reservation_preflight.outputs.event_id }}
+          EXPECTED_OCCURRED_AT: ${{ needs.reservation_preflight.outputs.occurred_at }}
         run: |
           node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.REQUEST_PATH,"utf8"));const e={requestId:process.env.EXPECTED_REQUEST_ID,taskId:process.env.EXPECTED_TASK_ID,commitSha:process.env.EXPECTED_COMMIT_SHA,executionId:process.env.EXPECTED_EXECUTION_ID,eventId:process.env.EXPECTED_EVENT_ID,occurredAt:process.env.EXPECTED_OCCURRED_AT};const a={requestId:r.requestId,taskId:r.taskId,commitSha:r.commitSha,executionId:r.execution.executionId,eventId:r.execution.eventId,occurredAt:r.execution.occurredAt};if(JSON.stringify(a)!==JSON.stringify(e)){throw new Error("execution request does not match the exact preflight identity and lease reservation");}console.log("Execution request matches the exact preflight identity and lease reservation.");'
 
