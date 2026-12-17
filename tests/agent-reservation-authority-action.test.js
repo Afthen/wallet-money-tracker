@@ -24,6 +24,8 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
  const commit={sha:newSha,parents:[{sha:oldSha}],commit:{message,committer:{name:"Wallet Governance",email:"wallet-governance@users.noreply.github.com",date:occurredAt}},files:[{filename:"scripts/agent-workspace/commit-apply.js"}]};
  const github={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:commit})}}};
  assert.equal(await verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ const advancedReservation={...reservation,checkpoint:{sourceSha,checkpointSha:newSha}};
+ assert.equal(await verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation:advancedReservation,checkpoint}),true);
  await assert.rejects(verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:oldSha}}})},repos:{getCommit:async()=>({data:commit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/exact proposed checkpoint/);
  const wrongParent={...commit,parents:[{sha:"f".repeat(64)}]};
  await assert.rejects(verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongParent})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/direct child/);
