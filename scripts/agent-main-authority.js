@@ -22,7 +22,7 @@ function normalizePaths(values, label) {
   if (new Set(paths).size !== paths.length) fail(label + " contains duplicate paths.");
   return paths.sort();
 }
-function overlaps(a, b) {
+function normalizeResources(values, label) {\n  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value !== value.trim())) fail(label + " must be a canonical string array.");\n  const sorted = [...new Set(values)].sort();\n  if (sorted.length !== values.length) fail(label + " contains duplicate resources.");\n  return sorted;\n}\nfunction overlaps(a, b) {
   return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
 }
 function assertReservedPaths(actualPaths, reservedPaths) {
@@ -64,12 +64,17 @@ function validateLiveReservation(request, registry, task) {
       reservation.ownerId !== task.ownerId || reservation.branch !== task.branch)
     fail("live task metadata and durable reservation do not match the controller request.");
   const declared = normalizePaths(task.writeSet, "task.writeSet");
-  const taskResources = Array.isArray(task.sharedResources) ? [...new Set(task.sharedResources)].sort() : [];
-  if (declared.some(path => !reservation.writeSet.includes(path)) ||
-      request.writeSet.some(path => !reservation.writeSet.includes(path)) ||
-      taskResources.some(resource => !reservation.sharedResources.includes(resource)) ||
-      request.sharedResources.some(resource => !reservation.sharedResources.includes(resource)))
-    fail("task or controller write set exceeds the durable reservation.");
+  const reserved = normalizePaths(reservation.writeSet, "reservation.writeSet");
+  const requested = normalizePaths(request.writeSet, "request.writeSet");
+  const taskResources = normalizeResources(task.sharedResources || [], "task.sharedResources");
+  const reservedResources = normalizeResources(reservation.sharedResources || [], "reservation.sharedResources");
+  const requestedResources = normalizeResources(request.sharedResources, "request.sharedResources");
+  if (task.ownerId !== reservation.ownerId ||
+      JSON.stringify(declared) !== JSON.stringify(reserved) ||
+      JSON.stringify(requested) !== JSON.stringify(reserved) ||
+      JSON.stringify(taskResources) !== JSON.stringify(reservedResources) ||
+      JSON.stringify(requestedResources) !== JSON.stringify(reservedResources))
+    fail("task metadata, controller request, and durable reservation must bind the exact same complete write set and shared resources.");
   return reservation;
 }
 function validateChecks(checks, candidateSha, requiredNames) {
@@ -88,4 +93,4 @@ function validateCandidate({ request: rawRequest, registry, task, changedPaths, 
   validateChecks(checks, request.candidateSha, requiredChecks);
   return { request, changedPaths: paths, checkpoint: { sourceSha: request.sourceSha, expectedCheckpointSha: request.checkpointSha, checkpointSha: request.candidateSha } };
 }
-module.exports = { validateRequest, validateLiveReservation, validateChecks, assertReservedPaths, validateCandidate, overlaps };
+module.exports = { validateRequest, validateLiveReservation, validateChecks, assertReservedPaths, validateCandidate, overlaps, normalizeResources };
