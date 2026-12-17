@@ -212,7 +212,10 @@
       "scripts/agent-workspace/reservation-request.js",
       "tests/agent-reservation-registry.test.js",
       "tests/agent-reservation-authority.test.js",
-      "tests/agent-workspace-reservation.test.js"
+      "tests/agent-workspace-reservation.test.js",
+      ".github/workflows/agent-reservation-authority.yml",
+      "scripts/agent-reservation-authority-action.js",
+      "tests/agent-reservation-authority-action.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
