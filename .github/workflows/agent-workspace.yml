@@ -178,7 +178,7 @@ jobs:
       needs.lease_preflight.outputs.execute == 'true' &&
       needs.lease_preflight.outputs.valid == 'true' &&
       (needs.lease_preflight.outputs.requires_reservation != 'true' ||
-       (needs.reservation_acquire.result == 'success' && needs.reservation_acquire.outputs.acquired == 'true'))
+       (needs.reservation_acquire.result == 'success' && (needs.reservation_acquire.outputs.acquired == 'true' || needs.reservation_acquire.outputs.resumed == 'true') && needs.reservation_acquire.outputs.checkpoint_sha == needs.lease_preflight.outputs.checkpoint_sha))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 330
