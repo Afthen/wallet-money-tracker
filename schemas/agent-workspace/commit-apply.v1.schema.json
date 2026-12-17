@@ -168,6 +168,10 @@
     "checkpointSha": {
       "type": "string",
       "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
+    },
+    "expectedCheckpointSha": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     }
   },
   "allOf": [
@@ -196,7 +200,8 @@
           "updateStrategy",
           "reservationId",
           "fencingToken",
-          "checkpointSha"
+          "checkpointSha",
+          "expectedCheckpointSha"
         ]
       }
     },
@@ -218,7 +223,8 @@
           "treeSha",
           "reservationId",
           "fencingToken",
-          "checkpointSha"
+          "checkpointSha",
+          "expectedCheckpointSha"
         ]
       }
     }
