@@ -108,7 +108,7 @@ test("extracts exactly one successful queue record from completed audit logs", (
 test("handoff workflow consumes the completed audit run without recapturing repository state", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/agent-ready-queue-handoff.yml"), "utf8");
   assert.match(workflow, /workflow_run:/);
-  assert.match(workflow, /workflows: \["Agent task graph audit"\]/);
+  assert.match(workflow, /workflows: \["Agent task graph audit", "Agent task graph audit after PR checks"\]/);
   assert.match(workflow, /conclusion == 'success'/);
   assert.match(workflow, /gh run view "\$SOURCE_RUN_ID".*--log/);
   assert.match(workflow, /render-agent-ready-queue\.js/);
