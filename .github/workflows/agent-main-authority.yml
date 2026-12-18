@@ -131,9 +131,12 @@ jobs:
                 JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths) ||
                 JSON.stringify(taskResources) !== JSON.stringify(reservedResources)) throw new Error("task metadata and durable reservation identity, checkpoint, or complete resource sets differ.");
             const { data: changed } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
+            if ((changed.files || []).length >= 300) throw new Error("candidate diff exceeds the complete-file API bound; refusing a truncated path audit.");
             const protectedPath = path => path.startsWith(".github/") || path === "AGENTS.md" || path === "CORE_RULES.md" || path === "agent-repo.json" || path.startsWith(".env");
             for (const file of changed.files || []) {
-              if (protectedPath(file.filename) || !taskPaths.some(path => file.filename === path || file.filename.startsWith(path + "/"))) throw new Error("candidate changes an unreserved or protected path: " + file.filename);
+              for (const path of [file.filename, file.previous_filename].filter(Boolean)) {
+                if (protectedPath(path) || !taskPaths.some(reserved => path === reserved || path.startsWith(reserved + "/"))) throw new Error("candidate changes an unreserved or protected path: " + path);
+              }
             }
             const { data: checks } = await github.rest.checks.listForRef({ owner, repo, ref: candidateSha, per_page: 100 });
             const required = ["Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality"];
@@ -219,8 +222,13 @@ jobs:
                 JSON.stringify([...reservation.sharedResources].sort()) !== JSON.stringify([...(task.sharedResources || [])].sort())) throw new Error("reservation fencing or complete write-set identity changed after preflight.");
             const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
             if (comparison.merge_base_commit?.sha !== expectedMainSha || comparison.ahead_by < 1) throw new Error("candidate ancestry changed after preflight.");
+            if ((comparison.files || []).length >= 300) throw new Error("candidate diff exceeds the complete-file API bound; refusing a truncated path audit.");
             const protectedPath = path => path.startsWith(".github/") || path === "AGENTS.md" || path === "CORE_RULES.md" || path === "agent-repo.json" || path.startsWith(".env");
-            for (const file of comparison.files || []) if (protectedPath(file.filename) || !(task.writeSet || []).some(path => file.filename === path || file.filename.startsWith(path + "/"))) throw new Error("candidate path is no longer authorized: " + file.filename);
+            for (const file of comparison.files || []) {
+              for (const path of [file.filename, file.previous_filename].filter(Boolean)) {
+                if (protectedPath(path) || !(task.writeSet || []).some(reserved => path === reserved || path.startsWith(reserved + "/"))) throw new Error("candidate path is no longer authorized: " + path);
+              }
+            }
             const { data: checks } = await github.rest.checks.listForRef({ owner, repo, ref: candidateSha, per_page: 100 });
             const required = ["Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality"];
             const passed = new Set(checks.check_runs.filter(run => run.status === "completed" && run.conclusion === "success" && run.head_sha === candidateSha).map(run => run.name));
