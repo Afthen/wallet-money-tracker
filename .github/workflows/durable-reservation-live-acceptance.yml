@@ -70,6 +70,23 @@ jobs:
               throw new Error("Explicit transfer did not advance the fencing token.");
             }
 
+            let staleTokenRejected = false;
+            try {
+              await action.run({
+                ...contextArgs,
+                inputs: {
+                  operation: "resume",
+                  reservation_id: prepared.reservation_id,
+                  fencing_token: String(resume.reservation.fencingToken),
+                  checkpoint_json: prepared.checkpoint_json
+                }
+              });
+            } catch (error) {
+              if (!String(error.message || error).includes("exact active reservation and fencing token")) throw error;
+              staleTokenRejected = true;
+            }
+            if (!staleTokenRejected) throw new Error("The pre-transfer fencing token was accepted after ownership transfer.");
+
             const released = await action.run({
               ...contextArgs,
               inputs: {
@@ -107,6 +124,7 @@ jobs:
                 ["Acquire","Passed — durable task reservation created"],
                 ["Resume","Passed — same reservation and fencing token preserved"],
                 ["Transfer","Passed — owner transfer audited and fencing token advanced"],
+                ["Stale token","Passed — previous fencing token rejected after transfer"],
                 ["Release","Passed — reservation removed with completed disposition"],
                 ["Persisted audit","Passed — registry history verified"]
               ])
