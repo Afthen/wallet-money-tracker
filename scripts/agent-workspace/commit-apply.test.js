@@ -26,7 +26,7 @@ function fixture(){
  const normalized=reservation.normalizeRequest({taskId:"issue-537",ownerId:"afthen",branch,sourceSha,targetBranchSha:targetSha,writeSet:paths,sharedResources});
  const acquired=reservation.acquire(reservation.createEmptyRegistry(now),normalized,{now,checkpoint:{sourceSha,checkpointSha:targetSha}});
  const task={issue:537,issueState:"open",readiness:"active",branch,writeSet:paths,sharedResources,checkpoint:{branch,base:sourceSha}};
- const input={task,reservationRegistry:acquired.registry,reservationId:acquired.reservation.reservationId,fencingToken:acquired.reservation.fencingToken,targetRef:{ref:branch,sha:targetSha},artifactDirectory:directory,archivePath,expectedArchiveSha256:archiveDigest,commitTimestamp,commitEventId,expectedTreeSha};
+ const input={task,reservationRegistry:acquired.registry,reservationId:acquired.reservation.reservationId,fencingToken:acquired.reservation.fencingToken,targetRef:{ref:branch,sha:targetSha},artifactDirectory:directory,archivePath,expectedArchiveSha256:archiveDigest,commitEventId,expectedTreeSha};
  return{root,directory,archivePath,archiveDigest,request,result,checkpoint,patch,reservationEntry:acquired.reservation,registry:acquired.registry,task,input};
 }
 test("builds a commit plan only from an intact artifact bound to the durable task reservation",async()=>{
@@ -64,7 +64,7 @@ test("rejects patch paths outside the reserved write set and failed artifacts",a
 test("verifies exact created commit parent, paths, committer date, and durable trailers",async()=>{
  const f=fixture(),plan=await buildCommitPlan(f.input),commit={branch,sha:"a".repeat(64),parentShas:[targetSha],paths,treeSha:expectedTreeSha,committerDate:commitTimestamp,message:plan.message};
  assert.equal(verifyCreatedCommit({...plan,expectedCommitSha:commit.sha},commit),true);
- assert.throws(()=>verifyCreatedCommit({...plan,expectedCommitSha:commit.sha},{...commit,committerDate:now}),/timestamp/);
+ assert.throws(()=>verifyCreatedCommit({...plan,expectedCommitSha:commit.sha},{...commit,committerDate:"not-a-time"}),/timestamp/);
  assert.throws(()=>verifyCreatedCommit({...plan,expectedCommitSha:commit.sha},{...commit,message:commit.message.replace("Fencing-Token: 1","Fencing-Token: 2")}),/durable reservation/);
 });
 test("recognizes only an exact already-applied Event-Id retry on the recorded checkpoint parent",async()=>{
@@ -82,9 +82,9 @@ test("checkpoint advancement requires a successful writer, exact new branch head
 test("rejects non-canonical and duplicate patch paths",()=>{assert.throws(()=>parsePatchPaths("diff --git a/src/../secret b/src/../secret\n"));assert.throws(()=>parsePatchPaths("diff --git a/src/x b/src/x\ndiff --git a/src/x b/src/x\n"));});
 test("commit-apply schema requires reservation and checkpoint fields",()=>{
  const apply=schema.allOf.find(rule=>rule.if?.properties?.action?.const==="apply"),already=schema.allOf.find(rule=>rule.if?.properties?.action?.const==="already-applied");assert.ok(apply&&already);
- for(const field of ["parentSha","sourceSha","targetBranchSha","checkpointSha","reservationId","fencingToken","expectedHeadSha","expectedTreeSha","paths","patch","commitTimestamp","message","updateStrategy"])assert.ok(apply.then.required.includes(field),field);
+ for(const field of ["parentSha","sourceSha","targetBranchSha","checkpointSha","reservationId","fencingToken","expectedHeadSha","expectedTreeSha","paths","patch","message","updateStrategy"])assert.ok(apply.then.required.includes(field),field);
  for(const field of ["commitSha","eventId","treeSha","reservationId","fencingToken","checkpointSha"])assert.ok(already.then.required.includes(field),field);
- assert.equal(schema.properties.patch.type,"string");
+ assert.equal(schema.properties.patch.type,"string");\n assert.equal(Object.hasOwn(schema.properties,"commitTimestamp"),false);
 });
 test("resource-only reservations cannot authorize a commit without a write set",async()=>{
  const request=reservation.normalizeRequest({taskId:"issue-537",ownerId:"afthen",branch:"feat/logical-resource",sourceSha,targetBranchSha:targetSha,writeSet:[],sharedResources:["commit-audit"]});
