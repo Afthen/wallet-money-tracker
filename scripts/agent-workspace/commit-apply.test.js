@@ -84,7 +84,8 @@ test("commit-apply schema requires reservation and checkpoint fields",()=>{
  const apply=schema.allOf.find(rule=>rule.if?.properties?.action?.const==="apply"),already=schema.allOf.find(rule=>rule.if?.properties?.action?.const==="already-applied");assert.ok(apply&&already);
  for(const field of ["parentSha","sourceSha","targetBranchSha","checkpointSha","reservationId","fencingToken","expectedHeadSha","expectedTreeSha","paths","patch","message","updateStrategy"])assert.ok(apply.then.required.includes(field),field);
  for(const field of ["commitSha","eventId","treeSha","reservationId","fencingToken","checkpointSha"])assert.ok(already.then.required.includes(field),field);
- assert.equal(schema.properties.patch.type,"string");\n assert.equal(Object.hasOwn(schema.properties,"commitTimestamp"),false);
+ assert.equal(schema.properties.patch.type,"string");
+ assert.equal(Object.hasOwn(schema.properties,"commitTimestamp"),false);
 });
 test("resource-only reservations cannot authorize a commit without a write set",async()=>{
  const request=reservation.normalizeRequest({taskId:"issue-537",ownerId:"afthen",branch:"feat/logical-resource",sourceSha,targetBranchSha:targetSha,writeSet:[],sharedResources:["commit-audit"]});
