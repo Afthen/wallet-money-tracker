@@ -25,14 +25,14 @@ function parsePatchPaths(patch){
 }
 function sameArray(left,right){return JSON.stringify(left)===JSON.stringify(right);}
 function trailer(message,name){const found=message.split(/\r?\n/).filter(line=>line.startsWith(name+": "));if(found.length!==1)throw new Error("commit must contain exactly one "+name+" trailer.");return found[0].slice(name.length+2);}
-function validateCommitMessage(message,identity,timestamp){
- if(trailer(message,"Task-Id")!==identity.taskId||trailer(message,"Execution-Id")!==identity.executionId||trailer(message,"Event-Id")!==identity.eventId||trailer(message,"Run-Id")!==identity.runId||trailer(message,"Occurred-At")!==timestamp||trailer(message,"Reservation-Id")!==identity.reservationId||trailer(message,"Fencing-Token")!==String(identity.fencingToken)||trailer(message,"Source-SHA")!==identity.sourceSha||trailer(message,"Target-Branch-SHA")!==identity.targetBranchSha||trailer(message,"Checkpoint-SHA")!==identity.checkpointSha)throw new Error("commit trailers do not match the durable reservation and source event.");return true;
+function validateCommitMessage(message,identity){
+ if(trailer(message,"Task-Id")!==identity.taskId||trailer(message,"Execution-Id")!==identity.executionId||trailer(message,"Event-Id")!==identity.eventId||trailer(message,"Run-Id")!==identity.runId||trailer(message,"Reservation-Id")!==identity.reservationId||trailer(message,"Fencing-Token")!==String(identity.fencingToken)||trailer(message,"Source-SHA")!==identity.sourceSha||trailer(message,"Target-Branch-SHA")!==identity.targetBranchSha||trailer(message,"Checkpoint-SHA")!==identity.checkpointSha)throw new Error("commit trailers do not match the durable reservation and source event.");return true;
 }
 function verifyCreatedCommit(plan,commit){
  object(commit,"created commit");
- if(commit.branch!==plan.branch||sha(commit.sha,"created commit sha")!==plan.expectedCommitSha||!Array.isArray(commit.parentShas)||!sameArray(commit.parentShas,[plan.parentSha])||iso(commit.committerDate,"created commit committerDate")!==plan.commitTimestamp||sha(commit.treeSha,"created commit tree")!==plan.expectedTreeSha)throw new Error("created commit does not match the exact branch, parent, or source-native timestamp.");
+ if(commit.branch!==plan.branch||sha(commit.sha,"created commit sha")!==plan.expectedCommitSha||!Array.isArray(commit.parentShas)||!sameArray(commit.parentShas,[plan.parentSha])||!Number.isFinite(Date.parse(commit.committerDate))||sha(commit.treeSha,"created commit tree")!==plan.expectedTreeSha)throw new Error("created commit does not match the exact branch, parent, or source-native timestamp.");
  if(!sameArray(sortedUnique(commit.paths,"created commit paths"),plan.paths))throw new Error("created commit paths differ from the verified patch.");
- validateCommitMessage(commit.message,plan.identity,plan.commitTimestamp);return true;
+ validateCommitMessage(commit.message,plan.identity);return true;
 }
 function assertCheckpointAdvanceAllowed({writerStatus,writerConclusion,expectedCheckpointSha,branchHeadSha,commitSha,fencingToken}){
  if(writerStatus!=="completed"||writerConclusion!=="success"||!Number.isSafeInteger(fencingToken)||fencingToken<1)throw new Error("checkpoint advancement requires a successful terminal writer and the current fencing token.");
@@ -43,7 +43,7 @@ function validateExecution(request,result,checkpoint,reservationEntry,task){
  const reqExec=object(request.execution,"request.execution"),resultExec=object(result.execution,"result.execution"),checkpointExec=object(checkpoint.execution,"checkpoint.execution");
  const executionId=reqExec.executionId,eventId=reqExec.eventId,runId=String(reqExec.runId??"");
  if(!executionId||!eventId||!/^[0-9]+$/.test(runId))throw new Error("request execution identity is incomplete.");
- for(const [label,value] of [["result",resultExec],["checkpoint",checkpointExec]])if(value.executionId!==executionId||value.eventId!==eventId||String(value.runId)!==runId||value.occurredAt!==reqExec.occurredAt)throw new Error(label+" execution identity differs from the request.");
+ for(const [label,value] of [["result",resultExec],["checkpoint",checkpointExec]])if(value.executionId!==executionId||value.eventId!==eventId||String(value.runId)!==runId)throw new Error(label+" execution identity differs from the request.");
  if(reservationEntry.taskId!=="issue-"+task.issue)throw new Error("durable reservation task identity differs from the live issue.");
  if(request.taskId!==result.taskId||checkpoint.taskId!==result.taskId)throw new Error("request, result, and checkpoint task profiles differ.");
  return {executionId,eventId,runId};
@@ -83,10 +83,10 @@ async function buildCommitPlan(input){
  const targetRef=object(input.targetRef,"targetRef");if(targetRef.ref!==branch)throw new Error("target ref differs from the exact task branch.");
  const currentTargetSha=sha(targetRef.sha,"current target ref SHA"),expectedCheckpointSha=sha(entry.checkpoint.checkpointSha,"durable reservation checkpoint SHA");
  const targetBranchSha=sha(entry.targetBranchSha,"initial target branch SHA");
- const commitTimestamp=iso(input.commitTimestamp,"commitTimestamp"),message=[
+ const message=[
   "Apply verified workspace patch for issue #"+task.issue,"",
   "Task-Id: issue-"+task.issue,"Execution-Id: "+identity.executionId,
-  "Event-Id: "+commitEventId,"Run-Id: "+identity.runId,"Occurred-At: "+commitTimestamp,
+  "Event-Id: "+commitEventId,"Run-Id: "+identity.runId,
   "Reservation-Id: "+entry.reservationId,"Fencing-Token: "+entry.fencingToken,"Source-SHA: "+sourceSha,
   "Target-Branch-SHA: "+targetBranchSha,"Checkpoint-SHA: "+expectedCheckpointSha
  ].join("\n");
@@ -94,11 +94,11 @@ async function buildCommitPlan(input){
  if(input.existingCommit){
   const existing=object(input.existingCommit,"existingCommit");
   if(existing.eventId!==commitEventId)throw new Error("idempotency lookup returned a different commit Event-Id.");
-  if(existing.branch!==branch||sha(existing.parentSha,"existing commit parent")!==expectedCheckpointSha||iso(existing.committerDate,"existing commit committerDate")!==commitTimestamp||sha(existing.treeSha,"existing commit tree")!==expectedTreeSha||!sameArray(sortedUnique(existing.paths,"existing commit paths"),resultPaths)||currentTargetSha!==sha(existing.sha,"existing commit sha"))throw new Error("existing Event-Id commit differs from the exact plan or is no longer the target branch head.");
-  validateCommitMessage(existing.message,planIdentity,commitTimestamp);
+  if(existing.branch!==branch||sha(existing.parentSha,"existing commit parent")!==expectedCheckpointSha||!Number.isFinite(Date.parse(existing.committerDate))||sha(existing.treeSha,"existing commit tree")!==expectedTreeSha||!sameArray(sortedUnique(existing.paths,"existing commit paths"),resultPaths)||currentTargetSha!==sha(existing.sha,"existing commit sha"))throw new Error("existing Event-Id commit differs from the exact plan or is no longer the target branch head.");
+  validateCommitMessage(existing.message,planIdentity);
   return {action:"already-applied",branch,commitSha:existing.sha,eventId:commitEventId,treeSha:existing.treeSha,identity:planIdentity,artifact,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha,targetBranchSha,checkpointSha:currentTargetSha,expectedCheckpointSha};
  }
  if(currentTargetSha!==expectedCheckpointSha)throw new Error("task branch head differs from the last verified reservation checkpoint; reconcile before applying.");
- return {action:"apply",branch,parentSha:expectedCheckpointSha,sourceSha,targetBranchSha,checkpointSha:expectedCheckpointSha,expectedCheckpointSha,expectedHeadSha:expectedCheckpointSha,expectedTreeSha,paths:resultPaths,patch,commitTimestamp,message,identity:planIdentity,artifact,reservationId:entry.reservationId,fencingToken:entry.fencingToken,updateStrategy:"exact-old-sha"};
+ return {action:"apply",branch,parentSha:expectedCheckpointSha,sourceSha,targetBranchSha,checkpointSha:expectedCheckpointSha,expectedCheckpointSha,expectedHeadSha:expectedCheckpointSha,expectedTreeSha,paths:resultPaths,patch,message,identity:planIdentity,artifact,reservationId:entry.reservationId,fencingToken:entry.fencingToken,updateStrategy:"exact-old-sha"};
 }
 module.exports={parsePatchPaths,validateCommitMessage,buildCommitPlan,verifyCreatedCommit,assertCheckpointAdvanceAllowed,normalizeBranch};

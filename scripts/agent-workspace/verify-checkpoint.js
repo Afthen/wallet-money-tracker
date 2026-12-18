@@ -93,7 +93,6 @@ function verifyCheckpoint(requestPath, outputDir) {
     }
     if (!checkpoint.execution || checkpoint.execution.taskId!==checkpoint.taskId ||
         typeof checkpoint.execution.executionId!=="string" || typeof checkpoint.execution.eventId!=="string" ||
-        typeof checkpoint.execution.occurredAt!=="string" ||
         checkpoint.execution.iteration > checkpoint.execution.maxIterations ||
         (checkpoint.execution.iteration > 1 && (!checkpoint.execution.parentExecutionId || !checkpoint.execution.parentCheckpointSha256)) ||
         !Number.isFinite(Date.parse(checkpoint.createdAt)) ||

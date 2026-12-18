@@ -51,9 +51,9 @@ test("interrupted branch push is reconciled only for an exact direct child with 
  assert.throws(()=>verifyCheckpointReconciliation({...commit,parentShas:["d".repeat(64)]},{branch:BRANCH,branchHeadSha:commitSha,expectedCheckpointSha:TARGET,issue:508,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:entry.writeSet}),/direct child/);
  assert.throws(()=>verifyCheckpointReconciliation({...commit,paths:["package.json"]},{branch:BRANCH,branchHeadSha:commitSha,expectedCheckpointSha:TARGET,issue:508,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:entry.writeSet}),/outside the reserved write set/);
 });
-test("commit event identity and timestamp are persisted deterministically before artifact upload",()=>{
+test("commit event identity is persisted without duplicating the Git commit timestamp",()=>{
  const request={status:"accepted",execution:{executionId:"exec-508-123-1",eventId:"evt-508-123-1",runId:"123"}},result={status:"success",finishedAt:"2026-12-16T14:00:00.987Z"};
  const first=createCommitIntent({request,result,runId:"123",runAttempt:"1"}),retry=createCommitIntent({request,result,runId:"123",runAttempt:"1"});
- assert.deepEqual(first,retry);assert.equal(first.commitEventId,"commit-123-1");assert.equal(first.sourceEventId,request.execution.eventId);assert.notEqual(first.commitEventId,first.sourceEventId);assert.equal(first.occurredAt,"2026-12-16T14:00:00.000Z");
+ assert.deepEqual(first,retry);assert.equal(first.commitEventId,"commit-123-1");assert.equal(first.sourceEventId,request.execution.eventId);assert.notEqual(first.commitEventId,first.sourceEventId);assert.equal(Object.hasOwn(first,"occurredAt"),false);
  assert.throws(()=>createCommitIntent({request,result:{...result,status:"failure"},runId:"123",runAttempt:"1"}),/successful workspace execution/);
 });

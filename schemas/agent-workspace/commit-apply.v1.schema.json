@@ -46,10 +46,6 @@
         "minLength": 1
       }
     },
-    "commitTimestamp": {
-      "type": "string",
-      "format": "date-time"
-    },
     "message": {
       "type": "string",
       "minLength": 1
@@ -195,7 +191,6 @@
           "expectedTreeSha",
           "paths",
           "patch",
-          "commitTimestamp",
           "message",
           "updateStrategy",
           "reservationId",

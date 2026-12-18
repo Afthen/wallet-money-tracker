@@ -14,7 +14,7 @@ The audit derives this timestamp from PR #380 on every run. If that source recor
 - `runId` identifies the applicable external GitHub Actions run. It is `null` when the event did not originate from a workflow run.
 - `agentId` is forbidden. No persistent worker identity is generated, accepted, or used for task ownership or concurrency control.
 
-Example issue/PR event block:
+Historical schemaVersion 1 example (retained for compatibility; new records use schemaVersion 3 and omit `occurredAt`):
 
 ````text
 <!-- agent-event:v1 -->
@@ -33,13 +33,13 @@ Example issue/PR event block:
 
 ## Source-authoritative time
 
-`occurredAt` is copied from the source event, not inferred from the time an audit later reads the record:
+New event records carry identity and correlation only. GitHub `created_at`, `submitted_at`, and commit `committer.date` are the authoritative event times and are read directly by audits. The older typed `agent-event:v2` envelope remains read-only compatibility data; no new producer should emit it or copy its `occurredAt` values. Legacy records may still contain `occurredAt`; it is validated against the corresponding source-native field but is never emitted for new records:
 
 - Issue and pull-request creation events use GitHub `created_at`.
 - Commit events use the commit's native committer timestamp.
 - Workflow-run events use the workflow run's `created_at`.
 
-When metadata is added after the source event and the delay matters, `recordedAt` may preserve the later recording time. It must not precede `occurredAt`. Do not replace the original event time with the later edit time.
+Do not add an agent-maintained timestamp to duplicate GitHub event time. `recordedAt` is reserved for a distinct delayed-ingestion event only when that distinction is materially needed.
 
 All timestamps must be valid UTC RFC 3339 values ending in `Z`. Offset timestamps and local-time strings are rejected.
 
@@ -53,13 +53,13 @@ The deterministic audit covers issue and pull-request bodies, all source-native 
 
 The repository snapshot captures all pages of these source-native GraphQL connections:
 
-- Issue and PR conversation comments: `Issue.comments` / `PullRequest.comments`, using `createdAt` as the event time.
-- Submitted pull-request reviews: `PullRequest.reviews`, using `submittedAt` as the event time. Pending, unsubmitted reviews are not events and are excluded.
-- Inline pull-request review comments: `PullRequest.reviewThreads.comments`, using `createdAt` as the event time.
+- Issue and PR conversation comments: `Issue.comments` / `PullRequest.comments`, using GitHub `createdAt` as the event time source.
+- Submitted pull-request reviews: `PullRequest.reviews`, using GitHub `submittedAt` as the event time source. Pending, unsubmitted reviews are not events and are excluded.
+- Inline pull-request review comments: `PullRequest.reviewThreads.comments`, using GitHub `createdAt` as the event time source.
 
 Each normalized record retains its numeric GitHub database ID, kind, parent issue/PR number, body, source author login, and source-native timestamp. Root and nested connections are paginated in bounded pages of 100, with additional pages batched into bounded GraphQL queries. This avoids a REST request per issue/PR and keeps the audit below the installation's REST rate limit. A malformed response, missing cursor, or page-limit exhaustion fails the snapshot instead of silently truncating it. Pre-activation comments and reviews are immutable historical evidence and are not retroactively subjected to the current event schema. For post-activation records, the audit rejects invalid or duplicate source IDs, unknown parent references, missing timestamps, malformed event blocks, missing metadata on assistant-authored records, and event IDs reused across any audited body, commit, comment, or review.
 
-For a submitted review, `occurredAt` must equal the review's `submitted_at`; for comments and inline review comments, it must equal `created_at`. A later audit or edit time never replaces the source event time.
+For a submitted review, the audit reads `submitted_at`; for comments and inline review comments, it reads `created_at`. New metadata contains no timestamp to compare or copy.
 
 ## Commit correlation
 
@@ -68,11 +68,10 @@ Canonical PR merge commits for assistant-authored PRs must carry these trailers 
 - `Task-Id`
 - `Execution-Id`
 - `Event-Id`
-- `Occurred-At`
 
-`Run-Id` and `Recorded-At` are included when applicable. Trailer values use the same identifier and UTC timestamp validation as issue/PR event blocks. A merge commit may mirror the exact event metadata from its own PR body: this is the same source event represented in two places, not a second event. The audit permits that mirror only when task ID, execution ID, event ID, occurred-at, run ID, and recorded-at values match exactly and the prior record belongs to that same PR. One owner-authorized bootstrap remediation is additionally bound to PR #491 and merge SHA `41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527`; it preserves the immutable bootstrap merge and its exact PR event record. The fixed remediation cutoff is `2026-12-16T01:00:22Z`; the allowlist remains exact-PR/exact-SHA and does not create a general waiver. Reusing an event ID across any other source record or with mismatched metadata remains an error.
+`Run-Id` and `Recorded-At` are included when applicable. New trailers contain identity/correlation fields and only a distinct `Recorded-At` when delayed recording is material; commit time is read from GitHub `committer.date`. Legacy `Occurred-At` trailers remain optional compatibility data and are checked against that native timestamp. A merge commit may mirror the exact event metadata from its own PR body: this is the same source event represented in two places, not a second event. The audit permits that mirror only when task ID, execution ID, event ID, run ID, and recorded-at values match exactly and the prior record belongs to that same PR. One owner-authorized bootstrap remediation is additionally bound to PR #491 and merge SHA `41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527`; it preserves the immutable bootstrap merge and its exact PR event record. The fixed remediation cutoff is `2026-12-16T01:00:22Z`; the allowlist remains exact-PR/exact-SHA and does not create a general waiver. Reusing an event ID across any other source record or with mismatched metadata remains an error.
 
-Intermediate commits may be correlated through their containing pull request, provided the snapshot retains the PR-to-commit link and each commit's source-native author/committer timestamps. If an intermediate commit includes any M-11 trailer, the full required trailer set must be valid; partial or duplicate trailer keys fail. Multiple commits from the same PR may repeat one event ID only when they carry the exact same taskId, executionId, eventId, occurredAt, runId, and recordedAt tuple. This models one execution event represented on several commits, not several new events. The allowance is scoped to the same PR's intermediate commits; reuse in another PR or issue/PR/comment/review record, a different execution, or any mismatched metadata remains a duplicate-event error. A PR-body event and its merge-commit mirror retain their separate exact-match rule.
+Intermediate commits may be correlated through their containing pull request, provided the snapshot retains the PR-to-commit link and each commit's source-native author/committer timestamps. If an intermediate commit includes any M-11 trailer, the full required trailer set must be valid; partial or duplicate trailer keys fail. Multiple commits from the same PR may repeat one event ID only when they carry the exact same taskId, executionId, eventId, runId, and recordedAt tuple. This models one execution event represented on several commits, not several new events. The allowance is scoped to the same PR's intermediate commits; reuse in another PR or issue/PR/comment/review record, a different execution, or any mismatched metadata remains a duplicate-event error. A PR-body event and its merge-commit mirror retain their separate exact-match rule.
 
 ## Workflow-run correlation
 

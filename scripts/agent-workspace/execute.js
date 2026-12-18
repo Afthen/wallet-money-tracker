@@ -243,7 +243,7 @@ function validateResult(result) {
       !isHexSha(typeof result.requestedCommitSha === "string" ? result.requestedCommitSha.toLowerCase() : result.requestedCommitSha) ||
       !isHexSha(typeof result.checkedOutCommitSha === "string" ? result.checkedOutCommitSha.toLowerCase() : result.checkedOutCommitSha) ||
       !result.execution || result.execution.taskId!==result.taskId || typeof result.execution.executionId!=="string" ||
-      typeof result.execution.eventId!=="string" || typeof result.execution.occurredAt!=="string" ||
+      typeof result.execution.eventId!=="string" ||
       !Number.isFinite(Date.parse(result.startedAt)) ||
       !Number.isFinite(Date.parse(result.finishedAt)) ||
       !Number.isInteger(result.durationMs) || result.durationMs < 0 ||

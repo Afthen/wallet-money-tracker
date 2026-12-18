@@ -88,7 +88,6 @@ function snapshot(commits = records.map(commitFor)) {
           taskId: "issue-505",
           executionId: "exec-pr481-open",
           eventId: "evt-pr481-open",
-          occurredAt: prCreatedAt,
           runId: null
         }),
         commits: commits.filter(commit => historicalRecords.some(record => record.commitSha === commit.sha))
@@ -99,7 +98,7 @@ function snapshot(commits = records.map(commitFor)) {
         mergedAt: null,
         eventTracked: true,
         headSha: pr513Records[0].commitSha,
-        body: renderEventMetadata({ taskId: "issue-516", executionId: "exec-pr513-open", eventId: "evt-pr513-open", occurredAt: "2026-12-16T05:10:00Z", runId: null }),
+        body: renderEventMetadata({ taskId: "issue-516", executionId: "exec-pr513-open", eventId: "evt-pr513-open", runId: null }),
         commits: commits.filter(commit => pr513Records.some(record => record.commitSha === commit.sha))
       },
       {
@@ -108,7 +107,7 @@ function snapshot(commits = records.map(commitFor)) {
         mergedAt: "2026-12-16T07:47:56Z",
         eventTracked: true,
         headSha: pr524HeadSha,
-        body: renderEventMetadata(pr524Event),
+        body: renderEventMetadata({ taskId: pr524Event.taskId, executionId: pr524Event.executionId, eventId: pr524Event.eventId, runId: pr524Event.runId, recordedAt: pr524Event.recordedAt }),
         commits: [{
           sha: pr524HeadSha,
           committedAt: "2026-12-16T07:26:50Z",

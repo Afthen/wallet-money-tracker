@@ -77,13 +77,12 @@ test("uses controller-provided execution identity consistently across jobs", () 
     ...sourceEnv,
     EXECUTION_ID: "exec-49500000001-1",
     EVENT_ID: "evt-49500000001-1",
-    EXECUTION_OCCURRED_AT: "2026-12-15T16:00:00.000Z",
     GITHUB_RUN_ID: "49500000001"
   };
   const value = validateRequest(request(), tasks, env);
   assert.equal(value.execution.executionId, env.EXECUTION_ID);
   assert.equal(value.execution.eventId, env.EVENT_ID);
-  assert.equal(value.execution.occurredAt, env.EXECUTION_OCCURRED_AT);
+  assert.equal(Object.hasOwn(value.execution, "occurredAt"), false);
   assert.equal(value.execution.runId, env.GITHUB_RUN_ID);
 });
 
@@ -92,7 +91,7 @@ test("normalizes task, execution, and event identifiers with bounded defaults", 
   assert.equal(value.execution.taskId, "repository-checks");
   assert.match(value.execution.executionId, /^exec-/);
   assert.match(value.execution.eventId, /^evt-/);
-  assert.match(value.execution.occurredAt, /^\d{4}-\d{2}-\d{2}T.*Z$/);
+  assert.equal(Object.hasOwn(value.execution, "occurredAt"), false);
   assert.equal(value.execution.runId, process.env.GITHUB_RUN_ID || null);
   const replay = validate(request(), tasks);
   assert.equal(replay.execution.taskId, value.execution.taskId);
@@ -105,13 +104,13 @@ test("normalizes task, execution, and event identifiers with bounded defaults", 
   assert.equal(value.execution.outputBudgetBytes, 5 * 1024 * 1024);
   assert.equal(value.execution.fileBudget, 20);
 });
-test("captures the source issue time and applicable workflow run ID", () => {
+test("keeps source event time out of generated execution identity", () => {
   const value = normalizeExecution(undefined, "repository-checks", {
     ISSUE_CREATED_AT: "2026-12-14T11:30:00Z",
     GITHUB_RUN_ID: "49276483792"
   });
   assert.equal(value.taskId, "repository-checks");
-  assert.equal(value.occurredAt, "2026-12-14T11:30:00Z");
+  assert.equal(Object.hasOwn(value, "occurredAt"), false);
   assert.equal(value.runId, "49276483792");
 });
 test("accepts a later iteration only with a distinct causal parent", () => {
@@ -203,7 +202,7 @@ test("checkpoint binds the exact result digest", () => {
   }
 });
 
-test("creates task correlation with unique execution and event IDs and no agent identity", () => {
+test("creates timestamp-free task correlation with unique execution and event IDs", () => {
   const env = { GITHUB_RUN_ID: "49276483792", ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" };
   const first = createEventMetadata(env, "repository-checks");
   const second = createEventMetadata(env, "repository-checks");
@@ -211,15 +210,15 @@ test("creates task correlation with unique execution and event IDs and no agent 
   assert.equal(Object.hasOwn(first, "agentId"), false);
   assert.notEqual(first.executionId, second.executionId);
   assert.notEqual(first.eventId, second.eventId);
-  assert.equal(first.occurredAt, env.ISSUE_CREATED_AT);
+  assert.equal(Object.hasOwn(first, "occurredAt"), false);
   assert.equal(first.runId, env.GITHUB_RUN_ID);
 });
 
-test("reads authoritative issue creation time from the GitHub event payload", () => {
+test("does not copy issue timestamps into generated event identity", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-event-"));
   const file = path.join(root, "event.json");
   fs.writeFileSync(file, JSON.stringify({ issue: { created_at: "2026-12-14T11:30:00Z" } }));
-  assert.equal(createEventMetadata({ GITHUB_EVENT_NAME: "issues", GITHUB_EVENT_PATH: file }, "repository-checks").occurredAt, "2026-12-14T11:30:00Z");
+  assert.equal(Object.hasOwn(createEventMetadata({ GITHUB_EVENT_NAME: "issues", GITHUB_EVENT_PATH: file }, "repository-checks"), "occurredAt"), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -249,7 +248,7 @@ test("rejects duplicate event identities and validates optional recording time",
 test("renders and parses a machine-readable issue/PR metadata block", () => {
   const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" }, "repository-checks");
   const body = "Issue description\n\n" + renderEventMetadata(metadata);
-  assert.deepEqual(parseEventMetadata(body), { schemaVersion: 1, ...metadata });
+  assert.deepEqual(parseEventMetadata(body), { schemaVersion: 3, ...metadata });
   assert.throws(() => parseEventMetadata("no metadata"), /markers/);
 });
 
@@ -260,7 +259,7 @@ test("emits commit trailers and includes run ID only when applicable", () => {
   assert.doesNotMatch(trailers, /Agent-Id:/);
   assert.match(trailers, /Execution-Id: exec-/);
   assert.match(trailers, /Event-Id: evt-/);
-  assert.match(trailers, /Occurred-At: 2026-12-14T11:30:00Z/);
+  assert.doesNotMatch(trailers, /Occurred-At:/);
   assert.match(trailers, /Run-Id: 49276483792/);
   assert.doesNotMatch(toCommitTrailers(createEventMetadata({}, "repository-checks")), /Run-Id:/);
 });

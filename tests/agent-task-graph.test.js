@@ -228,7 +228,7 @@ const {
   validateAgentEventSnapshot,
   parseCommitTrailers
 } = require("../scripts/agent-event-audit");
-const { renderEventMetadata, validateEventMetadata } = require("../scripts/agent-event-metadata");
+const { validateEventMetadata } = require("../scripts/agent-event-metadata");
 
 const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const ACTIVATION_HEAD = "a".repeat(64);
@@ -244,7 +244,7 @@ function eventBlock(overrides = {}) {
     runId: null,
     ...overrides
   };
-  return renderEventMetadata(metadata);
+  return "<!-- agent-event:v1 -->\n```json\n" + JSON.stringify({ schemaVersion: 2, ...metadata }, null, 2) + "\n```\n<!-- /agent-event:v1 -->";
 }
 
 function taskBlock(runId = 123, headSha = PR_HEAD) {
@@ -583,11 +583,16 @@ test("matches review occurredAt to submittedAt and comment occurredAt to created
   const snapshot = baseSnapshot();
   snapshot.comments = [{
     id: 907, kind: "pull_request_review", parentNumber: 381,
-    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" }),
-    createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:30:00Z" }),
+    createdAt: "2026-12-14T14:31:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
   }];
-  const result = validateAgentEventSnapshot(snapshot);
-  assert.ok(result.errors.some(error => error.includes("submittedAt timestamp")));
+  const valid = validateAgentEventSnapshot(snapshot);
+  assert.equal(valid.errors.some(error => error.includes("submittedAt timestamp")), false);
+
+  snapshot.comments[0].body = "<!-- authored-by:assistant -->\n" +
+    eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" });
+  const invalid = validateAgentEventSnapshot(snapshot);
+  assert.ok(invalid.errors.some(error => error.includes("occurredAt does not match its source-native submittedAt timestamp")));
 });
 
 test("rejects duplicate event IDs across source records", () => {
@@ -787,7 +792,7 @@ test("resolves non-null event runId to its source workflow run and time window",
 
   snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:04Z";
   const invalid = validateAgentEventSnapshot(snapshot);
-  assert.ok(invalid.errors.some(error => error.includes("occurredAt is later than workflow run #123 start time")));
+  assert.ok(invalid.errors.some(error => error.includes("event time is later than workflow run #123 start time")));
 });
 
 
@@ -1595,7 +1600,6 @@ test("wraps REST workflow-run calls with the same bounded retry policy", async (
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { validateAgentEventSnapshot } = require("../scripts/agent-event-audit");
-const { renderEventMetadata } = require("../scripts/agent-event-metadata");
 const EFFECTIVE_AT = "2026-12-14T14:24:32Z";
 const TRAILER_ACTIVATION_SHA = "a".repeat(64);
 const TARGET_MERGE_SHA = "78f2a6ddb90bd39b6008700270d13fb6b76cc226bd028dcb743f1516d209a87c";
@@ -1603,7 +1607,7 @@ const TARGET_HEAD_SHA = "b".repeat(64);
 const CUTOFF = "2026-12-16T07:47:56Z";
 const targetMetadata = { taskId:"issue-442", executionId:"exec-api-budget-442-pr-open", eventId:"evt-pr-api-budget-442-open", occurredAt:"2026-12-15T07:57:57Z", runId:null };
 const leaseWorkflowMetadata = { taskId:"issue-477", executionId:"exec-lease-defaults-477-pr-open", eventId:"evt-lease-defaults-477-pr-opened", occurredAt:"2026-12-15T22:15:49Z", runId:null };
-function eventBody(metadata) { return "<!-- authored-by:assistant -->\n" + renderEventMetadata(metadata); }
+function eventBody(metadata) { return "<!-- authored-by:assistant -->\n<!-- agent-event:v1 -->\n```json\n" + JSON.stringify({ schemaVersion: 2, ...metadata }, null, 2) + "\n```\n<!-- /agent-event:v1 -->"; }
 function trailerMessage(m) {
   return ["merge: activate commit trailer enforcement", "", "Task-Id: "+m.taskId, "Execution-Id: "+m.executionId, "Event-Id: "+m.eventId, "Occurred-At: "+m.occurredAt].join("\n");
 }

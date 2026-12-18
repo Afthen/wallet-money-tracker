@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
-const {createEventMetadata,validateEventMetadata,validateUtcTimestamp}=require("../agent-event-metadata");
+const {createEventMetadata,validateEventMetadata}=require("../agent-event-metadata");
 const {extractLeadingFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest,hasControlCharacters}=require("../structured-text");
 const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->";
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
@@ -48,7 +48,6 @@ function normalizeExecution(value,taskId,env=process.env){
  };
  validateEventMetadata(execution);
  for(const key of ["taskId","executionId","eventId"]){if(!isValidIdentifier(execution[key]))throw Error("execution."+key+" has an invalid format.");}
- validateUtcTimestamp(execution.occurredAt,"execution.occurredAt");
  if(execution.runId!==null&&(typeof execution.runId!=="string"||!isValidIdentifier(execution.runId)))throw Error("execution.runId has an invalid format.");
  if(new Set([execution.taskId,execution.executionId,execution.eventId]).size!==3)throw Error("task, execution, and event identifiers must be distinct.");
  if(execution.parentExecutionId!==null&&(typeof execution.parentExecutionId!=="string"||!isValidIdentifier(execution.parentExecutionId)))throw Error("execution.parentExecutionId has an invalid format.");

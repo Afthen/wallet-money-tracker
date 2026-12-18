@@ -16,8 +16,8 @@ const EVENT_V2_START = "<!-- agent-event:v2 -->";
 const EVENT_V2_END = "<!-- /agent-event:v2 -->";
 const EFFECTIVE_PR_NUMBER = 380;
 const TRAILER_EFFECTIVE_PR_NUMBER = 437;
-const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurred-At"];
-const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
+const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id"];
+const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Occurred-At", "Run-Id", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
   try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
@@ -42,7 +42,6 @@ function sameEventMetadata(left, right) {
     left.taskId === right.taskId &&
     left.executionId === right.executionId &&
     left.eventId === right.eventId &&
-    left.occurredAt === right.occurredAt &&
     (left.runId ?? null) === (right.runId ?? null) &&
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
@@ -100,18 +99,22 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
     }
   }
   if (!Object.hasOwn(metadata, "runId")) errors.push(source + " event metadata must include runId (null when not applicable)");
-  if (!record.createdAt) errors.push(source + " is missing its source-native " + timestampLabel + " timestamp");
+  const sourceTimestamp = record[timestampLabel];
+  if (!sourceTimestamp) errors.push(source + " is missing its source-native " + timestampLabel + " timestamp");
   else {
     try {
-      validateUtcTimestamp(record.createdAt, source + " " + timestampLabel);
-      if (Date.parse(metadata.occurredAt) !== Date.parse(record.createdAt)) {
+      validateUtcTimestamp(sourceTimestamp, source + " " + timestampLabel);
+      if (metadata.occurredAt !== undefined && Date.parse(metadata.occurredAt) !== Date.parse(sourceTimestamp)) {
         errors.push(source + " occurredAt does not match its source-native " + timestampLabel + " timestamp");
       }
     } catch (error) {
       errors.push(source + " has an invalid source-native timestamp: " + error.message);
     }
   }
-  if (metadata.recordedAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
+  if (metadata.recordedAt && sourceTimestamp && Date.parse(metadata.recordedAt) < Date.parse(sourceTimestamp)) {
+    errors.push(source + " recordedAt precedes its source-native event timestamp");
+  }
+  if (metadata.recordedAt && metadata.occurredAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
     errors.push(source + " recordedAt precedes occurredAt");
   }
   registerEventId(metadata, source, seenEventIds, errors);
@@ -140,7 +143,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     taskId: values["Task-Id"],
     executionId: values["Execution-Id"],
     eventId: values["Event-Id"],
-    occurredAt: values["Occurred-At"],
+    ...(values["Occurred-At"] ? { occurredAt: values["Occurred-At"] } : {}),
     runId: values["Run-Id"] || null
   };
   if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
@@ -166,10 +169,10 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
   else {
     try {
       validateUtcTimestamp(commit.committedAt, source + " committedAt");
-      if (Date.parse(metadata.occurredAt) > Date.parse(commit.committedAt)) {
+      if (metadata.occurredAt && Date.parse(metadata.occurredAt) > Date.parse(commit.committedAt)) {
         errors.push(source + " trailer Occurred-At is later than the source-native commit timestamp");
       }
-      if (metadata.recordedAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
+      if (metadata.recordedAt && metadata.occurredAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
         errors.push(source + " trailer Recorded-At precedes Occurred-At");
       }
       if (metadata.recordedAt && Date.parse(metadata.recordedAt) > Date.parse(commit.committedAt)) {
@@ -292,7 +295,8 @@ function isValidCommitSha(value) {
 }
 function sameRemediationMetadata(left, right) {
   return !!left && !!right && left.taskId === right.taskId && left.executionId === right.executionId &&
-    left.eventId === right.eventId && left.occurredAt === right.occurredAt && (left.runId ?? null) === (right.runId ?? null) && (left.recordedAt ?? null) === (right.recordedAt ?? null);
+    left.eventId === right.eventId &&
+    (left.runId ?? null) === (right.runId ?? null) && (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
 function parseRemediationManifest(manifest, errors) {
   const records = new Map();
@@ -515,6 +519,9 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           if (!eventMetadata || !sameRemediationMetadata(remediation.eventMetadata, eventMetadata)) {
             errors.push(mergeSource + " remediation metadata does not exactly match the PR's source-native event record");
           }
+          if (remediation.eventMetadata?.occurredAt && pr.createdAt && Date.parse(remediation.eventMetadata.occurredAt) !== Date.parse(pr.createdAt)) {
+            errors.push(mergeSource + " remediation metadata does not exactly match the PR's source-native event record: legacy occurredAt differs from createdAt");
+          }
           try {
             validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
             validateUtcTimestamp(pr.mergeCommit.committedAt, mergeSource + " committedAt");
@@ -583,16 +590,17 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       (item.body.includes(EVENT_START) || item.body.includes(EVENT_END) || item.body.includes(EVENT_V2_START) || item.body.includes(EVENT_V2_END));
     if (!authored && !hasEventMarkers) continue;
     const timestampLabel = sourceKind === "pull_request_review" ? "submittedAt" : "createdAt";
-    if (!item.createdAt) {
+    const sourceTimestamp = item[timestampLabel];
+    if (!sourceTimestamp) {
       errors.push(source + " #" + item.id + " is missing its source-native " + timestampLabel + " timestamp");
       continue;
     }
-    try { validateUtcTimestamp(item.createdAt, source + " #" + item.id + " " + timestampLabel); }
+    try { validateUtcTimestamp(sourceTimestamp, source + " #" + item.id + " " + timestampLabel); }
     catch (error) {
       errors.push(source + " #" + item.id + " has an invalid source-native timestamp: " + error.message);
       continue;
     }
-    const createdAfterActivation = Date.parse(item.createdAt) > Date.parse(effectiveAt);
+    const createdAfterActivation = Date.parse(sourceTimestamp) > Date.parse(effectiveAt);
     // Pre-activation comment/review records are immutable historical evidence.
     // Do not retroactively impose the current event schema on legacy blocks.
     if (!createdAfterActivation) continue;
@@ -651,8 +659,11 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     // on comments rejects valid run-authored evidence.
     const isConversationComment = event.record && typeof event.record.kind === "string";
     if (!isConversationComment) {
-      if (run.createdAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.createdAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " start time");
-      if (run.updatedAt && Date.parse(event.metadata.occurredAt) > Date.parse(run.updatedAt)) errors.push(event.source + " occurredAt is later than workflow run #" + runId + " completion/update time");
+      const eventTimestamp = event.record?.kind === "pull_request_review"
+        ? event.record.submittedAt || event.metadata?.occurredAt || null
+        : event.record?.committedAt || event.record?.createdAt || event.metadata?.occurredAt || null;
+      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
+      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
     }
     const associatedPullRequest = event.record && Number.isInteger(event.record.number)
       ? event.record.number
