@@ -101,7 +101,9 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
   assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3, "acquire, resume, and release use the reusable authority workflow; transfer uses the explicit isolated authority action");
   assert.equal((workflow.match(/operation: acquire/g) || []).length, 2);
-  assert.match(workflow, /operation: transfer/);
+  assert.match(workflow, /operation: "transfer"/);
+  const authorityAction = fs.readFileSync(path.join(__dirname, "../scripts/agent-reservation-authority-action.js"), "utf8");
+  assert.match(authorityAction, /transfer/);
   assert.match(workflow, /operation: release/);
   assert.match(workflow, /operation: "resume"/);
   assert.match(workflow, /pre-transfer fencing token was accepted/);
