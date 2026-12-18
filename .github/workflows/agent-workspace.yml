@@ -93,7 +93,7 @@ jobs:
         if: github.event_name == 'issues' && steps.dispatch_key.outputs.execute == 'true'
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         with:
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           script: |
             const body = context.payload.issue?.body || "";
             const match = body.match(/<!-- agent-task:v1 -->\s*\x60{3}json\s*([\s\S]*?)\s*\x60{3}/);
