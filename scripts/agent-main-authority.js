@@ -16,7 +16,7 @@ function normalizePaths(values, label) {
   if (!Array.isArray(values) || values.length === 0) fail(label + " must be a non-empty array.");
   const paths = values.map(value => {
     if (typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || value.startsWith("/") ||
-        value.includes("\\") || /[\\x00-\\x1f\\x7f]/.test(value) ||
+        value.includes("\\") || /[\x00-\x1f\x7f]/.test(value) ||
         value.split("/").some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git") ||
         path.posix.normalize(value) !== value)
       fail(label + " contains an invalid repository-relative path.");
@@ -26,7 +26,7 @@ function normalizePaths(values, label) {
   return paths.sort();
 }
 function normalizeResources(values, label) {
-  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || /[\\x00-\\x1f\\x7f]/.test(value))) fail(label + " must be a canonical string array.");
+  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || /[\x00-\x1f\x7f]/.test(value))) fail(label + " must be a canonical string array.");
   const sorted = [...new Set(values)].sort();
   if (sorted.length !== values.length) fail(label + " contains duplicate resources.");
   return sorted;
