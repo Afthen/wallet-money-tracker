@@ -31,6 +31,11 @@ jobs:
       issues: read
       pull-requests: write
     steps:
+      - name: Check out trusted merge metadata helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
       - name: Resolve held integration gate and verify exact-head checks
         id: candidate
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -39,6 +44,8 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const fullName = owner + "/" + repo;
+            const { parseEventMetadata, toCommitTrailers } =
+              require(process.env.GITHUB_WORKSPACE + "/scripts/agent-event-metadata.js");
             const required = [
               "Regression tests",
               "Agent task graph audit",
@@ -188,9 +195,21 @@ jobs:
               return;
             }
 
+            let eventMetadata;
+            let commitTrailers;
+            try {
+              eventMetadata = parseEventMetadata(String(pr.body || ""));
+              commitTrailers = toCommitTrailers(eventMetadata);
+            } catch (error) {
+              skip("PR #" + pr.number + " has no valid source event metadata for merge trailers: " + error.message);
+              return;
+            }
+
             core.setOutput("enroll", "true");
             core.setOutput("pr_number", String(pr.number));
             core.setOutput("issue_number", String(issueNumber));
+            core.setOutput("commit_subject", String(pr.title || "Merge pull request #" + pr.number));
+            core.setOutput("commit_body", commitTrailers);
             core.notice("Held gate issue #" + issueNumber + " authorizes auto-merge enrollment for PR #" +
               pr.number + " at exact head " + expectedHeadSha + ".");
       - name: Enroll with GitHub Auto-merge
@@ -199,4 +218,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.candidate.outputs.pr_number }}
-        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto
+          COMMIT_SUBJECT: ${{ steps.candidate.outputs.commit_subject }}
+          COMMIT_BODY: ${{ steps.candidate.outputs.commit_body }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"
