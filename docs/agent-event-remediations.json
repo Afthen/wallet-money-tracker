@@ -176,7 +176,6 @@
       }
     }
   ],
-  "postMigrationRemediationCutoffAt": "2026-12-18T11:56:59Z",
   "postMigrationRemediations": [
     {
       "pullRequest": 592,
