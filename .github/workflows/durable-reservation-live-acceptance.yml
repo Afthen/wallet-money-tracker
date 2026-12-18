@@ -1,6 +1,6 @@
 name: Durable reservation live acceptance
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
@@ -32,11 +32,7 @@ jobs:
           script: |
             const acceptance = require("./scripts/agent-reservation-live-acceptance");
             const action = require("./scripts/agent-reservation-authority-action");
-            const authority = require("./scripts/agent-reservation-authority");
-
             const prepared = acceptance.prepare(process.env);
-            const request = JSON.parse(prepared.request_json);
-            const checkpoint = JSON.parse(prepared.checkpoint_json);
             const contextArgs = { github, core, context };
 
             const acquire = await action.run({
