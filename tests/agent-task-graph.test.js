@@ -792,7 +792,7 @@ test("resolves non-null event runId to its source workflow run and time window",
 
   snapshot.workflowRuns[0].createdAt = "2026-12-14T14:30:04Z";
   const invalid = validateAgentEventSnapshot(snapshot);
-  assert.ok(invalid.errors.some(error => error.includes("occurredAt is later than workflow run #123 start time")));
+  assert.ok(invalid.errors.some(error => error.includes("event time is later than workflow run #123 start time")));
 });
 
 
