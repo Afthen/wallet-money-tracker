@@ -1657,14 +1657,43 @@ function fixture() {
   const bootstrap=pr(491,bootstrapMetadata,{mergedAt:"2026-12-16T01:00:22Z",mergeCommitSha:"41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",committedAt:"2026-12-16T01:00:21Z",mergeMessage:"GitHub-created bootstrap merge commit without event trailers",headCommittedAt:"2026-12-16T00:54:04Z"});
   const digitalRowMetadata={taskId:"issue-521",executionId:"exec-521-aligned-digital-row-pr-open",eventId:"evt-521-digital-row-pr-updated",occurredAt:"2026-12-16T06:52:53Z",runId:null,recordedAt:"2026-12-16T07:21:36Z"};
   const digitalRow=pr(524,digitalRowMetadata,{headSha:"47c9718bf4ec55d5568b645b821bd99155f18fbc0de36261b2dbf57f38f66314",mergedAt:"2026-12-16T07:47:56Z",mergeCommitSha:"f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc",committedAt:"2026-12-16T07:47:56Z",mergeMessage:"feat: align Digital reconciliation row with cash denominations",headCommittedAt:"2026-12-16T07:26:50Z"});
-  const schemaV3Metadata={schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null};
+  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:digitalRow.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge,leaseWorkflow,bootstrap,digitalRow],comments:[],workflowRuns:[]};
+}
+function fixtureWithSchemaV3Merge() {
+  const snapshot=fixture();
+  const metadata={schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null};
   const newline=String.fromCharCode(10), fence=String.fromCharCode(96).repeat(3);
-  const schemaV3Body="<!-- authored-by:assistant -->"+newline+
-    "<!-- agent-event:v1 -->"+newline+fence+"json"+newline+
-    JSON.stringify(schemaV3Metadata,null,2)+newline+fence+newline+
-    "<!-- /agent-event:v1 -->";
-  const schemaV3Merge={number:592,title:"Commit/run correlation",state:"closed",createdAt:"2026-12-18T11:51:32Z",updatedAt:"2026-12-18T11:56:59Z",authorLogin:"owner",body:schemaV3Body,headSha:"9".repeat(40),headRef:"fix/commit-run-time-correlation",mergedAt:"2026-12-18T11:56:59Z",mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",mergeCommit:{sha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",committedAt:"2026-12-18T11:56:58Z",message:"GitHub-created merge commit without event trailers"},commits:[]};
-  return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:schemaV3Merge.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge,leaseWorkflow,bootstrap,digitalRow,schemaV3Merge],comments:[],workflowRuns:[]};
+  const body="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(metadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:592,title:"Commit/run correlation",state:"closed",createdAt:"2026-12-18T11:51:32Z",
+    updatedAt:"2026-12-18T11:56:59Z",authorLogin:"owner",body,headSha:"9".repeat(40),
+    headRef:"fix/commit-run-time-correlation",mergedAt:"2026-12-18T11:56:59Z",
+    mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
+    mergeCommit:{sha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
+      committedAt:"2026-12-18T11:56:58Z",message:"GitHub-created merge commit without event trailers"},
+    commits:[
+      {sha:"f08f898f8d79f04da7f466be5684e6dfc18108f4d871bf987ae4456406714ccf",message:"fix: workflow-produced commit timing",committedAt:"2026-12-18T11:51:25Z",authoredAt:"2026-12-18T11:51:25Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]},
+      {sha:"4de8bf5000a1f189189884ea8910429010fe03a75c31969ce7b064542b6fb5bf",message:"test: workflow-produced commit timing",committedAt:"2026-12-18T11:51:28Z",authoredAt:"2026-12-18T11:51:28Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]},
+      {sha:"0339cfe8499f17bbb84a3b6a81de84c08a5a8368e31bb885e793a6ed8d36ec73",message:"fix: commit run correlation",committedAt:"2026-12-18T11:53:44Z",authoredAt:"2026-12-18T11:53:44Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]},
+      {sha:"43a8288cadd63abad0420f3e90beeb95e9d9ced5c3f0dfc2282f8bc602d0e84e",message:"test: commit run correlation",committedAt:"2026-12-18T11:53:46Z",authoredAt:"2026-12-18T11:53:46Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
+    ]
+  });
+  snapshot.targetBranchSha="98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff";
+  return snapshot;
+}
+function postMigrationManifest(overrides={}) {
+  return manifest({
+    postMigrationRemediationCutoffAt:"2026-12-18T11:56:59Z",
+    postMigrationRemediations:[{
+      pullRequest:592,
+      mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable merge commit and bind it to the existing timestamp-free schemaVersion 3 PR event.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null}
+    }],
+    ...overrides
+  });
 }
 function manifest(overrides={}) {
   const records = [
@@ -1677,7 +1706,7 @@ function manifest(overrides={}) {
     {pullRequest:491,mergeCommitSha:"41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527",reason:"Standing owner-authorized governance bootstrap exception; preserve immutable merge commit and bind to exact PR event.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-490",executionId:"exec-490-event-correlation",eventId:"evt-pr-491-opened",occurredAt:"2026-12-16T00:48:51Z",runId:null,recordedAt:"2026-12-16T00:54:10Z"}},
     {pullRequest:524,mergeCommitSha:"f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc",reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation; retain immutable GitHub squash merge and bind only to the existing source-native PR event.",source:"pull-request-event-record",eventMetadata:{taskId:"issue-521",executionId:"exec-521-aligned-digital-row-pr-open",eventId:"evt-521-digital-row-pr-updated",occurredAt:"2026-12-16T06:52:53Z",runId:null,recordedAt:"2026-12-16T07:21:36Z"}}
   ];
-  return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:records,postMigrationRemediationCutoffAt:"2026-12-18T11:56:59Z",postMigrationRemediations:[{pullRequest:592,mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. GitHub created the immutable merge commit without trailers; preserve it and bind it only to PR #592's existing timestamp-free schemaVersion 3 source event.",source:"pull-request-event-record",eventMetadata:{schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null}}],...overrides};
+  return {schemaVersion:1,authorization:"owner-directed-history-preserving-remediation",cutoffAt:CUTOFF,remediations:records,...overrides};
 }
 test("accepts an exact PR-event mirror in its own merge commit trailers",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
@@ -1699,23 +1728,23 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
   assert.equal(result.remediationsApplied,8);
 });
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
-  const result=validateAgentEventSnapshot(fixture(),manifest());
+  const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
   assert.equal(result.ok,true,result.errors.join("\\n"));
   assert.equal(result.remediationsApplied,9);
 
-  const wrongSha=manifest();
+  const wrongSha=postMigrationManifest();
   wrongSha.postMigrationRemediations[0].mergeCommitSha="a".repeat(64);
-  const shaResult=validateAgentEventSnapshot(fixture(),wrongSha);
+  const shaResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrongSha);
   assert.ok(shaResult.errors.some(error=>error.includes("not allowlisted for this exact PR and merge SHA")));
 
-  const wrongIdentity=manifest();
+  const wrongIdentity=postMigrationManifest();
   wrongIdentity.postMigrationRemediations[0].eventMetadata.eventId="evt-wrong";
-  const identityResult=validateAgentEventSnapshot(fixture(),wrongIdentity);
+  const identityResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrongIdentity);
   assert.ok(identityResult.errors.some(error=>error.includes("remediation metadata does not exactly match")));
 
-  const injectedTime=manifest();
+  const injectedTime=postMigrationManifest();
   injectedTime.postMigrationRemediations[0].eventMetadata.occurredAt="2026-12-18T11:56:58Z";
-  const timeResult=validateAgentEventSnapshot(fixture(),injectedTime);
+  const timeResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),injectedTime);
   assert.ok(timeResult.errors.some(error=>error.includes("timestamp-free schemaVersion 3")));
 });
 
