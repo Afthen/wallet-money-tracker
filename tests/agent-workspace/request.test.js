@@ -191,5 +191,6 @@ test("workspace lifecycle documentation does not claim to generate event timesta
  const documentation=fs.readFileSync(path.join(__dirname,"../../docs/agent-workspace.md"),"utf8");
  assert.match(documentation,/Event time is not generated or transported in the request/);
  assert.match(documentation,/source-native GitHub record/);
+ assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
  assert.doesNotMatch(documentation,/generates a fresh execution ID, event ID, UTC `occurredAt`/);
 });
