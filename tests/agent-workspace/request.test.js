@@ -193,4 +193,6 @@ test("workspace lifecycle documentation does not claim to generate event timesta
  assert.match(documentation,/source-native GitHub record/);
  assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
  assert.doesNotMatch(documentation,/generates a fresh execution ID, event ID, UTC `occurredAt`/);
+ assert.doesNotMatch(documentation,/task\/execution\/event correlation, UTC event time/);
+ assert.doesNotMatch(documentation,/Commit trailers bind .*commit timestamp/);
 });
