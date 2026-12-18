@@ -354,7 +354,7 @@ test("rejects missing typed source identity, mixed envelopes, and preserves v1 p
   assert.equal(validateEventBody({ number: 506, createdAt: occurredAt, body: typed }, "issue #506", "2026-12-15T08:41:27Z", new Map(), errors, true, "createdAt", "issue", 506), null);
   assert.match(errors.join("\n"), /exactly one event/);
   const mixedErrors = [];
-  const mixed = typed + "\n" + renderEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", occurredAt, runId: null });
+  const mixed = typed + "\n" + renderEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", runId: null });
   assert.equal(validateEventBody({ number: 505, createdAt: occurredAt, body: mixed }, "issue #505", "2026-12-15T08:41:27Z", new Map(), mixedErrors, true, "createdAt", "issue", 505), null);
   assert.match(mixedErrors.join("\n"), /mixed v1 and v2/);
   const legacyErrors = [];
