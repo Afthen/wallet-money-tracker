@@ -1,27 +1,112 @@
 name: Enroll eligible pull requests in auto-merge
 
 "on":
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows:
+      - Regression tests
+      - Agent task graph audit
+      - Branch lifecycle audit
+      - Deterministic UI quality
+    types: [completed]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: auto-merge-enrollment-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 
 jobs:
   enroll:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: write
+      checks: read
+      pull-requests: write
     steps:
-      - name: Skip draft pull requests
-        if: github.event.pull_request.draft == true
-        run: echo "Draft pull request; auto-merge enrollment waits until ready_for_review."
+      - name: Identify eligible exact-head PR and verify required checks
+        id: candidate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const fullName = owner + "/" + repo;
+            if (run.event !== "pull_request" ||
+                run.conclusion !== "success" ||
+                run.head_repository?.full_name !== fullName) {
+              core.notice("Not a successful same-repository pull-request check run; no enrollment.");
+              core.setOutput("enroll", "false");
+              return;
+            }
 
-      - name: Enable GitHub auto-merge without bypassing repository protections
-        if: github.event.pull_request.draft == false
+            const headSha = run.head_sha;
+            const associated = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+              owner, repo, commit_sha: headSha
+            });
+            const candidates = associated.data.filter(pr =>
+              pr.state === "open" &&
+              pr.base.ref === "main" &&
+              pr.base.repo?.full_name === fullName &&
+              pr.head.sha === headSha &&
+              pr.head.repo?.full_name === fullName &&
+              pr.draft === false
+            );
+            if (candidates.length !== 1) {
+              core.notice("Expected exactly one open, non-draft, same-repository PR for " +
+                headSha + "; found " + candidates.length + ". No enrollment.");
+              core.setOutput("enroll", "false");
+              return;
+            }
+
+            const pr = candidates[0];
+            const required = [
+              "Regression tests",
+              "Agent task graph audit",
+              "Branch lifecycle audit",
+              "Deterministic UI quality"
+            ];
+            const checkRuns = await github.paginate(github.rest.checks.listForRef, {
+              owner, repo, ref: headSha, per_page: 100
+            });
+            const latest = new Map();
+            for (const check of checkRuns) {
+              if (!required.includes(check.name)) continue;
+              const timestamp = Date.parse(check.started_at || check.created_at || 0);
+              const previous = latest.get(check.name);
+              if (!previous || timestamp > previous.timestamp) {
+                latest.set(check.name, { timestamp, conclusion: check.conclusion, status: check.status });
+              }
+            }
+            const pending = required.filter(name => {
+              const check = latest.get(name);
+              return !check || check.status !== "completed" || check.conclusion !== "success";
+            });
+            if (pending.length) {
+              core.notice("Required checks are not all successful for PR #" + pr.number +
+                ": " + pending.join(", ") + ". Enrollment deferred.");
+              core.setOutput("enroll", "false");
+              return;
+            }
+
+            if (pr.auto_merge) {
+              core.notice("PR #" + pr.number + " is already enrolled in GitHub Auto-merge.");
+              core.setOutput("enroll", "false");
+              return;
+            }
+
+            core.setOutput("enroll", "true");
+            core.setOutput("pr_number", String(pr.number));
+            core.notice("All required checks passed for PR #" + pr.number +
+              " at exact head " + headSha + ".");
+      - name: Enroll with GitHub Auto-merge
+        if: steps.candidate.outputs.enroll == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash
+          PR_NUMBER: ${{ steps.candidate.outputs.pr_number }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto
