@@ -364,6 +364,31 @@ test("accepts source-native issue/PR events, intermediate commits, and correlate
   assert.equal(result.workflowRunsChecked, 1);
 });
 
+test("allows a workflow-produced commit after run start but before completion", () => {
+  const snapshot = baseSnapshot();
+  const commit = snapshot.pullRequests[1].commits[0];
+  commit.message = [
+    "workspace-produced commit",
+    "",
+    "Task-Id: task-381",
+    "Execution-Id: exec-commit-381",
+    "Event-Id: evt-commit-381",
+    "Run-Id: 123"
+  ].join("\n");
+  commit.committedAt = "2026-12-14T14:31:45Z";
+  snapshot.workflowRuns[0].createdAt = "2026-12-14T14:31:30Z";
+  snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
+
+  const valid = validateAgentEventSnapshot(snapshot);
+  assert.equal(valid.ok, true, valid.errors.join("\n"));
+
+  snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:31:44Z";
+  const invalid = validateAgentEventSnapshot(snapshot);
+  assert.ok(invalid.errors.some(error =>
+    error.includes("event time is later than workflow run #123 completion/update time")
+  ));
+});
+
 test("issue-body edits preserve the source-native creation event timestamp", () => {
   const snapshot = baseSnapshot();
   const createdAt = snapshot.issues[0].createdAt;
