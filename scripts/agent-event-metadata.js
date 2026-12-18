@@ -88,7 +88,7 @@ function createEventMetadata(env = process.env, taskId) {
 
 function renderEventMetadata(value) {
   validateEventMetadata(value);
-  const record = { schemaVersion: 2, ...value };
+  const record = { schemaVersion: 3, ...value };
   return START + "\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n" + END;
 }
 
@@ -103,8 +103,8 @@ function parseEventMetadata(body) {
   const fenced = extractFencedCode(markedContent, "json");
   if (!fenced.ok) throw new Error("event metadata must contain exactly one fenced JSON object.");
   const value = JSON.parse(fenced.content);
-  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) throw new Error("event metadata schemaVersion must equal 1 (legacy) or 2 (source-native time).");
-  if (value.schemaVersion === 2 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 2 event metadata must not duplicate GitHub source-native timestamps.");
+  if (![1, 2, 3].includes(value.schemaVersion)) throw new Error("event metadata schemaVersion must equal 1, 2 (legacy), or 3 (source-native time).");
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 3 event metadata must not duplicate GitHub source-native timestamps.");
   return validateEventMetadata(value);
 }
 
