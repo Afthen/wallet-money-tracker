@@ -14,9 +14,6 @@ function createCommitIntent({ request, result, runId, runAttempt }) {
   if (!execution || !execution.executionId || !execution.eventId || String(execution.runId) !== id) {
     throw new Error("commit intent execution identity differs from the owning workflow run.");
   }
-  const finished = Date.parse(result.finishedAt);
-  if (!Number.isFinite(finished)) throw new Error("successful workspace result must contain a valid finishedAt timestamp.");
-  const occurredAt = new Date(Math.floor(finished / 1000) * 1000).toISOString();
   const commitEventId = "commit-" + id + "-" + attempt;
   if (commitEventId === execution.eventId) throw new Error("commit event ID must be distinct from the workspace execution event.");
   return {
@@ -25,8 +22,7 @@ function createCommitIntent({ request, result, runId, runAttempt }) {
     runAttempt: attempt,
     executionId: execution.executionId,
     sourceEventId: execution.eventId,
-    commitEventId,
-    occurredAt
+    commitEventId
   };
 }
 
