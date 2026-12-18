@@ -26,7 +26,8 @@ test("only the isolated final integration job receives contents write", () => {
     .filter(item => item.permissions.includes("contents: write"));
   assert.deepEqual(writeBlocks.map(item => item.job), ["integrate"]);
   assert.match(workflow, /contents: read/);
-  assert.match(workflow, /checks: read/);\n  assert.match(workflow, /pull-requests: read/);
+  assert.match(workflow, /checks: read/);
+  assert.match(workflow, /pull-requests: read/);
   assert.doesNotMatch(workflow, /id-token:\s*write|secrets:\s*write|pull-requests:\s*write|issues:\s*write/);
 });
 
