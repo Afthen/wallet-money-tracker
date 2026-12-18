@@ -87,8 +87,9 @@ function createEventMetadata(env = process.env, taskId) {
 }
 
 function renderEventMetadata(value) {
+  if (Object.hasOwn(value || {}, "occurredAt")) throw new Error("new event metadata must not duplicate GitHub source-native timestamps.");
   validateEventMetadata(value);
-  const record = value.occurredAt === undefined ? { schemaVersion: 3, ...value } : { schemaVersion: 2, ...value };
+  const record = { schemaVersion: 3, ...value };
   return START + "\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n" + END;
 }
 
