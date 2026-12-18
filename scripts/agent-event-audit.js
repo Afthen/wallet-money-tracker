@@ -498,7 +498,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
         );
         if (metadata) {
           if (sourceRemediation) appliedSourceCommitRemediations.add(sourceRemediationKey);
-          eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata });
+          eventRecords.push({ source: "PR #" + pr.number + " commit " + commit.sha, record: commit, metadata, pullRequestNumber: pr.number });
           if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push("PR #" + pr.number + " commit " + commit.sha + " event Occurred-At predates M-11 activation");
         }
       }
@@ -540,7 +540,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
           const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number);
           if (metadata) {
-            eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata });
+            eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata, pullRequestNumber: pr.number });
             if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push(mergeSource + " event Occurred-At predates M-11 activation");
           }
         }
@@ -658,18 +658,29 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     // runId is checked for exact existence here; imposing the trigger ordering
     // on comments rejects valid run-authored evidence.
     const isConversationComment = event.record && typeof event.record.kind === "string";
-    if (!isConversationComment) {
+    const isCommitEvent = event.record && typeof event.record.committedAt === "string";
+    if (!isConversationComment && !isCommitEvent) {
       const eventTimestamp = event.record?.kind === "pull_request_review"
         ? event.record.submittedAt || event.metadata?.occurredAt || null
-        : event.record?.committedAt || event.record?.createdAt || event.metadata?.occurredAt || null;
-      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
-      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
+        : event.record?.createdAt || event.metadata?.occurredAt || null;
+      // Issue/PR body events and submitted reviews trigger their workflow and
+      // must predate run creation. Comments and commits are durable outputs
+      // that may be recorded after the execution run completes; their runId
+      // is a correlation link, not a claim that GitHub created them in-run.
+      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) {
+        errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
+      }
+      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) {
+        errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
+      }
     }
-    const associatedPullRequest = event.record && Number.isInteger(event.record.number)
-      ? event.record.number
-      : event.record && typeof event.record.kind === "string" && event.record.kind.startsWith("pull_request_")
-        ? event.record.parentNumber
-        : null;
+    const associatedPullRequest = Number.isInteger(event.pullRequestNumber)
+      ? event.pullRequestNumber
+      : event.record && Number.isInteger(event.record.number)
+        ? event.record.number
+        : event.record && typeof event.record.kind === "string" && event.record.kind.startsWith("pull_request_")
+          ? event.record.parentNumber
+          : null;
     if (Number.isInteger(associatedPullRequest) && run.pullRequests && run.pullRequests.length &&
         !run.pullRequests.includes(associatedPullRequest)) {
       errors.push(event.source + " runId does not link back to pull request #" + associatedPullRequest);
