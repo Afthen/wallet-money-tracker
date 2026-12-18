@@ -328,10 +328,10 @@ test("accepts metadata added after source creation when its time falls within Gi
   const createdAt = "2026-12-18T00:13:24Z";
   const occurredAt = "2026-12-18T03:05:00Z";
   const updatedAt = "2026-12-18T09:35:52Z";
-  const body = "<!-- agent-event:v1 -->\\n\`\`\`json\\n" + JSON.stringify({
+  const body = "<!-- agent-event:v1 -->\n\`\`\`json\n" + JSON.stringify({
     schemaVersion: 1, taskId: "issue-577", executionId: "exec-577",
     eventId: "evt-577-update", occurredAt, runId: null
-  }) + "\\n\`\`\`\\n<!-- /agent-event:v1 -->";
+  }) + "\n\`\`\`\n<!-- /agent-event:v1 -->";
   const errors = [];
   const metadata = validateEventBody(
     { number: 577, createdAt, updatedAt, body },
