@@ -84,7 +84,7 @@
 ---
 
 
-- **M-11 — Timestamped task and execution identity for meaningful events:**
+- **M-11 — Source-native event time with task and execution identity:**
   - **Invariant:** Every meaningful agent-authored action or consequential state transition recorded in the repository ecosystem carries enough metadata to establish when it occurred and which durable task and individual execution produced it. Use `taskId`, `executionId`, and `eventId`; include `runId` when the event belongs to an external automation/workflow run. Do not duplicate GitHub-native timestamps in metadata. Include `recordedAt` only when delayed ingestion is a distinct event and materially needs to be preserved. A logical agent identifier is neither required nor recorded.
   - **Timestamp semantics:** GitHub-native `created_at`, `submitted_at`, workflow run timestamps, and commit `committer.date` are authoritative. Auditors read the correct native field for each source type. New event metadata and commit trailers must not copy those timestamps. Legacy timestamp fields are compatibility-only and must match the exact source-native field.
   - **Correlation semantics:** `taskId` identifies the durable task or canonical issue; `executionId` is unique to one bounded execution/session and changes on every retry or takeover; `eventId` is unique to one meaningful event; `runId` identifies the corresponding external workflow or automation run when applicable. Correlate events to authoritative object identifiers where available, including issue/PR/comment IDs, commit SHAs, workflow run IDs, and sequence/version references. These identifiers describe work and execution, not a person or persistent agent.
