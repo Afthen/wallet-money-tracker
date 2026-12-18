@@ -1,0 +1,26 @@
+name: Enroll eligible pull requests in auto-merge
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: auto-merge-enrollment-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  enroll:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Enable GitHub auto-merge without bypassing repository protections
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash
