@@ -259,7 +259,7 @@ test("emits commit trailers and includes run ID only when applicable", () => {
   assert.doesNotMatch(trailers, /Agent-Id:/);
   assert.match(trailers, /Execution-Id: exec-/);
   assert.match(trailers, /Event-Id: evt-/);
-  assert.match(trailers, /Occurred-At: 2026-12-14T11:30:00Z/);
+  assert.doesNotMatch(trailers, /Occurred-At:/);
   assert.match(trailers, /Run-Id: 49276483792/);
   assert.doesNotMatch(toCommitTrailers(createEventMetadata({}, "repository-checks")), /Run-Id:/);
 });
