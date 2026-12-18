@@ -65,7 +65,7 @@ function verifyCheckpointReconciliation(commit,expected){
   "Checkpoint-SHA":expected.expectedCheckpointSha
  };
  for(const [name,value] of Object.entries(fields))if(commitTrailer(commit.message,name)!==value)throw new Error("checkpoint reconciliation commit trailer mismatch: "+name);
- const executionId=commitTrailer(commit.message,"Execution-Id"),eventId=commitTrailer(commit.message,"Event-Id"),runId=commitTrailer(commit.message,"Run-Id"),occurredAt=commitTrailer(commit.message,"Occurred-At");
+ const executionId=commitTrailer(commit.message,"Execution-Id"),eventId=commitTrailer(commit.message,"Event-Id"),runId=commitTrailer(commit.message,"Run-Id");
  if(!executionId||!eventId||!/^\d+$/.test(runId)||!Number.isFinite(Date.parse(occurredAt))||new Date(occurredAt).toISOString()!==occurredAt||commit.committerDate!==occurredAt)
   throw new Error("checkpoint reconciliation commit source-event provenance is invalid.");
  if(!commit.paths.length||commit.paths.some(file=>!expected.writeSet.includes(file)))throw new Error("checkpoint reconciliation commit changed paths outside the reserved write set.");
@@ -172,7 +172,7 @@ async function main(env = process.env, deps = {}) {
      String(commitIntent.runId)!==sourceRunId||String(commitIntent.runAttempt)!==sourceRunAttempt||
      String(requestArtifact.execution?.runId)!==sourceRunId||commitIntent.executionId!==requestArtifact.execution?.executionId||
      commitIntent.sourceEventId!==requestArtifact.execution?.eventId||!/^commit-[0-9]+-[0-9]+$/.test(commitIntent.commitEventId)||
-     !Number.isFinite(Date.parse(commitIntent.occurredAt))||new Date(commitIntent.occurredAt).toISOString()!==commitIntent.occurredAt)
+)
     throw new Error("source artifact or persisted commit intent does not match the exact successful workspace run.");
   const taskDefinitions=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
   const taskDefinition=taskDefinitions.tasks[requestArtifact.taskId];
@@ -202,15 +202,14 @@ async function main(env = process.env, deps = {}) {
   const expectedTreeSha=command("git",["-C",workspace,"write-tree"]);
   const input={task:{issue:issueNumber,issueState:issue.state,readiness:task.readiness,branch,writeSet,sharedResources,checkpoint:task.checkpoint},
     reservationRegistry:registry,reservationId,fencingToken,targetRef:{ref:branch,sha:currentSha},artifactDirectory,archivePath,
-    expectedArchiveSha256:artifact.digest,expectedTreeSha,commitTimestamp:commitIntent.occurredAt,commitEventId:commitIntent.commitEventId};
+    expectedArchiveSha256:artifact.digest,expectedTreeSha,commitEventId:commitIntent.commitEventId};
   const plan=await buildCommitPlan(input);
   if(plan.action!=="apply"||plan.parentSha!==checkpointSha)throw new Error("commit plan did not authorize a new exact-checkpoint commit.");
   const messageFile=path.join(os.tmpdir(),"wallet-commit-message-"+writerRunId);
   fs.writeFileSync(messageFile,plan.message+"\n");
   const commitSha=command("git",["-C",workspace,"commit-tree",expectedTreeSha,"-p",checkpointSha,"-F",messageFile],{
     env:{...process.env,GIT_AUTHOR_NAME:"Wallet Governance",GIT_AUTHOR_EMAIL:"wallet-governance@users.noreply.github.com",
-      GIT_COMMITTER_NAME:"Wallet Governance",GIT_COMMITTER_EMAIL:"wallet-governance@users.noreply.github.com",
-      GIT_AUTHOR_DATE:commitIntent.occurredAt,GIT_COMMITTER_DATE:commitIntent.occurredAt}
+      GIT_COMMITTER_NAME:"Wallet Governance",GIT_COMMITTER_EMAIL:"wallet-governance@users.noreply.github.com"}
   });
   const created=parseCommit(workspace,commitSha);verifyCreatedCommit({...plan,expectedCommitSha:commitSha},created);
   const latestRegistryResponse=api("contents/registry.json?ref=agent-reservations");
