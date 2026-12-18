@@ -103,6 +103,9 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /operation: release/);
   assert.match(workflow, /operation: "resume"/);
   assert.match(workflow, /pre-transfer fencing token was accepted/);
+  assert.match(workflow, /RESUMED_RESERVATION_ID/);
+  assert.match(workflow, /INITIAL_FENCING_TOKEN/);
+  assert.match(workflow, /same-task resume did not preserve/);
   assert.match(workflow, /verifyLiveAcceptanceState/);
   assert.match(workflow, /needs: \[prepare, acquire\]/);
   assert.match(workflow, /needs: \[prepare, resume\]/);
