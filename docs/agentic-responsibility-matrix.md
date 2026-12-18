@@ -24,7 +24,7 @@ This matrix describes the current GitHub-hosted ephemeral Level 1 design. Paths 
 ## Non-negotiable ownership rules
 
 1. **Agent output is a proposal.** A patch, issue-body field, result status, screenshot, or self-authored assertion does not become trusted merely because an agent supplied it.
-2. **Controller-owned fields are not caller input.** Request identity, source SHA, event identity, event time and run correlation are generated from trusted event/runtime context. Task-profile selection is a separate concept from durable work-item identity.
+2. **Controller-owned fields are not caller input.** Request identity, source SHA, event identity, and run correlation are controller-owned and derived from trusted event/runtime context; event time is read from the source-native GitHub record and is not generated or copied into the request. Task-profile selection is a separate concept from durable work-item identity.
 3. **One source of truth per fact.** GitHub owns issue/PR/run/branch state; committed task definitions own executable command profiles; schemas own request shape; exact source SHAs own code identity. Duplicated summaries are derived caches and must be reconciled.
 4. **Fail closed on ambiguity.** Missing authorization, unknown profile, malformed metadata, conflicting write sets, stale SHA, incomplete artifact inventory or missing exact-head checks cannot be waived by an agent's assertion.
 5. **Judgment stays with agents.** The system should not prescribe a fixed reasoning sequence or constrain implementation choices beyond explicit scope, security, resource and acceptance boundaries.
