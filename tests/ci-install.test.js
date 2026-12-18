@@ -341,6 +341,11 @@ test("rejects a later body-edit timestamp masquerading as the source creation ev
   assert.ok(errors.some(error => error.includes("occurredAt does not match its source-native createdAt timestamp")));
 });
 
+function legacyEventMetadata(value) {
+  const record = { schemaVersion: 2, ...value };
+  return "<!-- agent-event:v1 -->\\n```json\\n" + JSON.stringify(record, null, 2) + "\\n```\\n<!-- /agent-event:v1 -->";
+}
+
 test("rejects missing typed source identity, mixed envelopes, and preserves v1 parsing", () => {
   const { validateEventBody } = require("../scripts/agent-event-audit");
   const { renderEventMetadata } = require("../scripts/agent-event-metadata");
@@ -358,7 +363,7 @@ test("rejects missing typed source identity, mixed envelopes, and preserves v1 p
   assert.equal(validateEventBody({ number: 505, createdAt: occurredAt, body: mixed }, "issue #505", "2026-12-15T08:41:27Z", new Map(), mixedErrors, true, "createdAt", "issue", 505), null);
   assert.match(mixedErrors.join("\n"), /mixed v1 and v2/);
   const legacyErrors = [];
-  const legacy = validateEventBody({ number: 505, createdAt: occurredAt, body: renderEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", occurredAt, runId: null }) }, "issue #505", "2026-12-15T08:41:27Z", new Map(), legacyErrors, true, "createdAt", "issue", 505);
+  const legacy = validateEventBody({ number: 505, createdAt: occurredAt, body: legacyEventMetadata({ taskId: "issue-505", executionId: "exec-505", eventId: "evt-legacy", occurredAt, runId: null }) }, "issue #505", "2026-12-15T08:41:27Z", new Map(), legacyErrors, true, "createdAt", "issue", 505);
   assert.equal(legacy.eventId, "evt-legacy");
   assert.deepEqual(legacyErrors, []);
 });
