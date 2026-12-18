@@ -101,6 +101,14 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
   assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3, "acquire, resume, and release use the reusable authority workflow; transfer uses the explicit isolated authority action");
   assert.equal((workflow.match(/operation: acquire/g) || []).length, 2);
+  const transferJob = workflow.slice(workflow.indexOf("  transfer:"), workflow.indexOf("  stale_token_probe:"));
+  assert.match(transferJob, /runs-on: ubuntu-24\\.04/);
+  assert.match(transferJob, /id: transition/);
+  assert.match(transferJob, /operation: "transfer"/);
+  assert.match(transferJob, /FENCING_TOKEN: \\$\\{\\{ needs\\.resume\\.outputs\\.fencing_token \\}\\}/);
+  assert.match(transferJob, /EXPECTED_CHECKPOINT_SHA: \\$\\{\\{ needs\\.prepare\\.outputs\\.expected_checkpoint_sha \\}\\}/);
+  assert.match(transferJob, /fencing_token: \\$\\{\\{ steps\\.transition\\.outputs\\.fencing_token \\}\\}/);
+  assert.match(transferJob, /reservation_id: \\$\\{\\{ steps\\.transition\\.outputs\\.reservation_id \\}\\}/);
   assert.match(workflow, /operation: "transfer"/);
   const authorityAction = fs.readFileSync(path.join(__dirname, "../scripts/agent-reservation-authority-action.js"), "utf8");
   assert.match(authorityAction, /transfer/);
