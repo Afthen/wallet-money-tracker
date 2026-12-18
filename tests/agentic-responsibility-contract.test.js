@@ -39,6 +39,9 @@ test("request controller rejects caller-manufactured identity and enforces bound
   const request = read("scripts/agent-workspace/request.js");
   assert.match(request, /event time is read from GitHub/);
   assert.match(request, /controller-owned/);
+  const matrix = read("docs/agentic-responsibility-matrix.md");
+  assert.match(matrix, /read source-native event time directly from GitHub records/);
+  assert.doesNotMatch(matrix, /Generate execution\/event IDs, source-native event time/);
   assert.match(request, /assertAuthorizedActor\(env\.ISSUE_USER,env\.REPOSITORY_OWNER\)/);
   assert.match(request, /validateFilePath/);
   assert.match(request, /fileBudget/);
