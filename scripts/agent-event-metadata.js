@@ -128,8 +128,7 @@ function toCommitTrailers(value) {
   const lines = [
     "Task-Id: " + value.taskId,
     "Execution-Id: " + value.executionId,
-    "Event-Id: " + value.eventId,
-    "Occurred-At: " + value.occurredAt
+    "Event-Id: " + value.eventId
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.recordedAt) lines.push("Recorded-At: " + value.recordedAt);
@@ -137,7 +136,6 @@ function toCommitTrailers(value) {
 }
 
 module.exports = {
-  eventOccurredAt,
   validateUtcTimestamp,
   isValidId,
   validateEventMetadata,
