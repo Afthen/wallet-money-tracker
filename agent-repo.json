@@ -151,6 +151,7 @@
       "css/app.css",
       "docs/agent-main-authority.md",
       "docs/agent-workspace.md",
+      "docs/auto-merge-enrollment.md",
       "index.html",
       "js/app.js",
       "js/transaction-controller.js",
