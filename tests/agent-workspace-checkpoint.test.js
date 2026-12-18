@@ -133,8 +133,8 @@ test("rejects iteration overflow, malformed identities, and out-of-range budgets
   assert.throws(() => validate(request({ execution: { iteration: 6, maxIterations: 5 } }), tasks), /maxIterations/);
   assert.throws(() => validate(request({ execution: { agentId: "Agent With Spaces" } }), tasks), /agentId is not part of the event contract/);
   assert.throws(() => validate(request({ execution: { occurredAt: "2026-12-14T12:00:00+08:00" } }), tasks), /event time is read from GitHub/);
-  assert.throws(() => validate(request({ execution: { runId: "invalid run id" } }), tasks), /event time is read from GitHub/);
-  assert.throws(() => validate(request({ execution: { executionId: "exec-reused" } }), tasks), /event time is read from GitHub/);
+  assert.throws(() => validate(request({ execution: { runId: "invalid run id" } }), tasks), /controller-owned/);
+  assert.throws(() => validate(request({ execution: { executionId: "exec-reused" } }), tasks), /controller-owned/);
   assert.throws(() => validate(request({ execution: { timeBudgetSeconds: 18001 } }), tasks), /timeBudgetSeconds/);
   assert.throws(() => validate(request({ execution: { outputBudgetBytes: 11 * 1024 * 1024 } }), tasks), /outputBudgetBytes/);
   assert.throws(() => validate(request({ execution: { fileBudget: 0 } }), tasks), /fileBudget/);
