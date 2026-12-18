@@ -20,14 +20,14 @@ async function verifyCheckpointCommit({github,owner,repo,reservation,checkpoint}
  const {data:commit}=await github.rest.repos.getCommit({owner,repo,ref:checkpoint.checkpointSha});
  if(commit.sha!==checkpoint.checkpointSha||!Array.isArray(commit.parents)||commit.parents.length!==1||commit.parents[0].sha!==checkpoint.expectedCheckpointSha)
   throw new Error("checkpoint commit must be the exact direct child of the recorded reservation checkpoint.");
- const message=commit.commit?.message||"",occurredAt=commitTrailer(message,"Occurred-At");
+ const message=commit.commit?.message||"";
  const expected={"Task-Id":reservation.taskId,"Reservation-Id":reservation.reservationId,"Fencing-Token":String(reservation.fencingToken),
   "Source-SHA":reservation.sourceSha,"Target-Branch-SHA":reservation.targetBranchSha,"Checkpoint-SHA":checkpoint.expectedCheckpointSha};
  for(const [name,value] of Object.entries(expected))if(commitTrailer(message,name)!==value)throw new Error("checkpoint commit trailer mismatch: "+name);
  if(!commitTrailer(message,"Execution-Id")||!commitTrailer(message,"Event-Id")||!/^\d+$/.test(commitTrailer(message,"Run-Id"))||
-    !Number.isFinite(Date.parse(occurredAt))||new Date(occurredAt).toISOString()!==occurredAt||
-    new Date(commit.commit?.committer?.date||"").toISOString()!==occurredAt)
-  throw new Error("checkpoint commit source-event provenance or committer timestamp is invalid.");
+    !Number.isFinite(Date.parse(commit.commit?.committer?.date||""))||
+    new Date(commit.commit.committer.date).toISOString()!==commit.commit.committer.date)
+  throw new Error("checkpoint commit source-event provenance or native committer timestamp is invalid.");
  if(commit.commit?.committer?.name!=="Wallet Governance"||commit.commit?.committer?.email!=="wallet-governance@users.noreply.github.com")
   throw new Error("checkpoint commit was not created by the isolated Wallet Governance writer.");
  if(!Array.isArray(commit.files)||!commit.files.length||commit.files.some(file=>file.previous_filename||!reservation.writeSet.includes(file.filename)))
