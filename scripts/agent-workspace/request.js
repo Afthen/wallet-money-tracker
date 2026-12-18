@@ -33,8 +33,8 @@ function normalizeExecution(value,taskId,env=process.env){
  if(!input||typeof input!=="object"||Array.isArray(input))throw Error("execution must be an object.");
  if(Object.hasOwn(input,"agentId"))throw Error("agentId is not part of the event contract.");
  if(Object.hasOwn(input,"occurredAt"))throw Error("occurredAt is not accepted; event time is read from GitHub's source-native record.");
- const generated=["taskId","executionId","eventId","runId"];
- if(generated.some(k=>Object.hasOwn(input,k)))throw Error("task/execution/event identity and runId are controller-owned.");
+ const controllerOwned=["taskId","executionId","eventId","runId"];
+ if(controllerOwned.some(k=>Object.hasOwn(input,k)))throw Error("task/execution/event identity and runId are controller-owned.");
  const allowed=["iteration","maxIterations","parentExecutionId","parentCheckpointSha256","timeBudgetSeconds","outputBudgetBytes","fileBudget"];
  if(Object.keys(input).some(k=>!allowed.includes(k)))throw Error("execution contains an unknown field.");
  const execution={
