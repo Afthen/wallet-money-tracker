@@ -171,8 +171,7 @@ async function main(env = process.env, deps = {}) {
   if(requestArtifact.status!=="accepted"||resultArtifact.status!=="success"||commitIntent.schemaVersion!==1||
      String(commitIntent.runId)!==sourceRunId||String(commitIntent.runAttempt)!==sourceRunAttempt||
      String(requestArtifact.execution?.runId)!==sourceRunId||commitIntent.executionId!==requestArtifact.execution?.executionId||
-     commitIntent.sourceEventId!==requestArtifact.execution?.eventId||!/^commit-[0-9]+-[0-9]+$/.test(commitIntent.commitEventId)||
-)
+     commitIntent.sourceEventId!==requestArtifact.execution?.eventId||!/^commit-[0-9]+-[0-9]+$/.test(commitIntent.commitEventId))
     throw new Error("source artifact or persisted commit intent does not match the exact successful workspace run.");
   const taskDefinitions=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
   const taskDefinition=taskDefinitions.tasks[requestArtifact.taskId];
