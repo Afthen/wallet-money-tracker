@@ -165,4 +165,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { rawDispatchRequest, durableReservationRequest, executionOccurredAt, main };
+module.exports = { rawDispatchRequest, durableReservationRequest, main };
