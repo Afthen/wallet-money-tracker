@@ -87,19 +87,41 @@ test("live acceptance rejects malformed SHAs and never reads a production task r
   }), /exact 40- or 64-character/);
 });
 
-test("live workflow is manual-only, owner-only on main, and delegates every mutation to trusted authority", () => {
+test("live workflow is one-click, input-free, owner-only on main, and isolates each authority transition", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
   assert.match(workflow, /^"on":\s*$/m);
-  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /workflow_dispatch:\s*\n\s*\npermissions:/);
+  assert.match(workflow, /concurrency:\s*\n\s+group: durable-reservation-live-acceptance/);
+  assert.match(workflow, /cancel-in-progress: false/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:\n\s+inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
-  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3);
-  assert.match(workflow, /operation: acquire/);
+  assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}-attempt-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
+  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
+  assert.equal((workflow.match(/operation: acquire/g) || []).length, 2);
   assert.match(workflow, /operation: transfer/);
   assert.match(workflow, /operation: release/);
+  assert.match(workflow, /operation: "resume"/);
+  assert.match(workflow, /pre-transfer fencing token was accepted/);
+  assert.match(workflow, /RESUMED_RESERVATION_ID/);
+  assert.match(workflow, /INITIAL_FENCING_TOKEN/);
+  assert.match(workflow, /same-task resume did not preserve/);
+  assert.match(workflow, /verifyLiveAcceptanceState/);
+  assert.match(workflow, /needs: \[prepare, acquire\]/);
+  assert.match(workflow, /needs: \[prepare, resume\]/);
+  assert.match(workflow, /needs: \[prepare, resume, transfer\]/);
+  assert.match(workflow, /cleanup:/);
+  assert.match(workflow, /needs.verify.result/);
+  assert.match(workflow, /disposition: "abandoned"/);
+  const releaseJob = workflow.slice(workflow.indexOf("  release:"), workflow.indexOf("  verify:"));
+  assert.match(releaseJob, /needs\.stale_token_probe\.result == 'success'/);
+  assert.match(workflow, /cancel-in-progress: false/);
+  const cleanupJob = workflow.slice(workflow.indexOf("  cleanup:"));
+  assert.match(cleanupJob, /needs\.acquire\.result == 'success'/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
-
 test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
   const one = request("cycle-one");
   const two = request("cycle-two");
