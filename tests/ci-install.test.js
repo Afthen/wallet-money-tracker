@@ -344,3 +344,62 @@ test("rejects missing typed source identity, mixed envelopes, and preserves v1 p
   assert.equal(legacy.eventId, "evt-legacy");
   assert.deepEqual(legacyErrors, []);
 });
+
+
+test("ignores typed-event marker strings embedded inside fenced workspace dispatch JSON", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const { renderEventMetadata } = require("../scripts/agent-event-metadata");
+  const occurredAt = "2026-12-16T03:08:18Z";
+  const dispatch = {
+    schemaVersion: 1,
+    files: [{ path: "scripts/example.js", content: 'const marker = "<!-- agent-event:v2 -->";' }]
+  };
+  const body = [
+    "<!-- agent-workspace:dispatch:v1 -->",
+    "```json",
+    JSON.stringify(dispatch),
+    "```",
+    "<!-- authored-by:assistant -->",
+    renderEventMetadata({ taskId: "issue-546", executionId: "exec-546-created", eventId: "evt-546-created", occurredAt, runId: null })
+  ].join("\n");
+  const errors = [];
+  const metadata = validateEventBody(
+    { number: 546, createdAt: occurredAt, body },
+    "issue #546",
+    "2026-12-15T08:41:27Z",
+    new Map(),
+    errors,
+    true,
+    "createdAt",
+    "issue",
+    546
+  );
+  assert.deepEqual(errors, []);
+  assert.equal(metadata.eventId, "evt-546-created");
+});
+
+
+test("does not treat event marker pairs embedded inside dispatch JSON as source metadata", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const body = [
+    "<!-- agent-workspace:dispatch:v1 -->",
+    "```json",
+    JSON.stringify({ schemaVersion: 1, files: [{ path: "scripts/example.js", content: 'const a = "<!-- agent-event:v1 -->"; const b = "<!-- /agent-event:v1 -->"; const c = "<!-- agent-event:v2 -->"; const d = "<!-- /agent-event:v2 -->";' }] }),
+    "```",
+    "<!-- authored-by:assistant -->"
+  ].join("\n");
+  const errors = [];
+  const metadata = validateEventBody(
+    { number: 546, createdAt: "2026-12-16T03:08:18Z", body },
+    "issue #546",
+    "2026-12-15T08:41:27Z",
+    new Map(),
+    errors,
+    true,
+    "createdAt",
+    "issue",
+    546
+  );
+  assert.equal(metadata, null);
+  assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
+});

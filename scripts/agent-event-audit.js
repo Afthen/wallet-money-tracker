@@ -20,15 +20,6 @@ const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id", "Occurr
 const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
-  // Dispatch payloads can contain literal marker strings. Their authoritative
-  // event block is appended last by the controller, so select that final pair.
-  if (body.includes("<!-- agent-workspace:dispatch:v1 -->")) {
-    const start = body.lastIndexOf(EVENT_START);
-    const end = body.lastIndexOf(EVENT_END);
-    if (start < 0 && end < 0) return null;
-    if (start < 0 || end < start) throw new Error("event metadata markers are missing, incomplete, or duplicated.");
-    return body.slice(start, end + EVENT_END.length);
-  }
   try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
   catch { throw new Error("event metadata markers are missing, incomplete, or duplicated."); }
 }
@@ -75,14 +66,20 @@ function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorS
 
 function validateEventBody(record, source, effectiveAt, seenEventIds, errors, required, timestampLabel = "createdAt", sourceType = null, sourceNumber = null) {
   const body = typeof record.body === "string" ? record.body : "";
-  const hasV1 = body.includes(EVENT_START) || body.includes(EVENT_END);
-  const hasV2 = body.includes(EVENT_V2_START) || body.includes(EVENT_V2_END);
-  if (hasV1 && hasV2) {
+  let eventBlock, typedBlock;
+  try {
+    eventBlock = extractTopLevelEventBlock(body);
+    typedBlock = extractTopLevelMarkedBlock(body, EVENT_V2_START, EVENT_V2_END);
+  } catch (error) {
+    errors.push(source + " has invalid event metadata: " + error.message);
+    return null;
+  }
+  if (eventBlock !== null && typedBlock !== null) {
     errors.push(source + " has invalid event metadata: mixed v1 and v2 event envelopes are not allowed");
     return null;
   }
   let metadata;
-  if (hasV2) {
+  if (typedBlock !== null) {
     try {
       const envelope = parseTypedEventEnvelope(body);
       metadata = selectTypedEventMetadata(envelope, sourceType, sourceNumber);
@@ -91,13 +88,6 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
       return null;
     }
   } else {
-    let eventBlock;
-    try {
-      eventBlock = extractTopLevelEventBlock(body);
-    } catch (error) {
-      errors.push(source + " has invalid event metadata: " + error.message);
-      return null;
-    }
     if (eventBlock === null) {
       if (required) errors.push(source + " is assistant-authored after M-11 activation but has no agent-event:v1 block or agent-event:v2 block");
       return null;
