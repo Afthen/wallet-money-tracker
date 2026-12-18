@@ -18,7 +18,7 @@ function readDigits(value, start, length) {
 
 const isValidId = isValidIdentifier;
 
-function validateUtcTimestamp(value, field = "timestamp") {
+function validateUtcTimestamp(value, field = "occurredAt") {
   if (typeof value !== "string" || value.length < 20 ||
       value[4] !== "-" || value[7] !== "-" || value[10] !== "T" ||
       value[13] !== ":" || value[16] !== ":") {
@@ -60,8 +60,7 @@ function validateEventMetadata(value, options = {}) {
   for (const field of ["taskId", "executionId", "eventId"]) {
     if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
-  // Legacy v1 records may retain occurredAt. New v2 records deliberately omit it;
-  // GitHub source-native timestamps are the sole event-time authority.
+  // Legacy v1 records may retain occurredAt; new schema v2 records omit it.
   if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
@@ -90,11 +89,7 @@ function createEventMetadata(env = process.env, taskId) {
 function renderEventMetadata(value) {
   validateEventMetadata(value);
   const record = { schemaVersion: 2, ...value };
-  return START + "
-```json
-" + JSON.stringify(record, null, 2) + "
-```
-" + END;
+  return START + "\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n" + END;
 }
 
 function parseEventMetadata(body) {
@@ -122,8 +117,7 @@ function toCommitTrailers(value) {
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.recordedAt) lines.push("Recorded-At: " + value.recordedAt);
-  return lines.join("
-");
+  return lines.join("\n");
 }
 
 module.exports = {
