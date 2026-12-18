@@ -248,7 +248,7 @@ test("rejects duplicate event identities and validates optional recording time",
 test("renders and parses a machine-readable issue/PR metadata block", () => {
   const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" }, "repository-checks");
   const body = "Issue description\n\n" + renderEventMetadata(metadata);
-  assert.deepEqual(parseEventMetadata(body), { schemaVersion: 2, ...metadata });
+  assert.deepEqual(parseEventMetadata(body), { schemaVersion: 3, ...metadata });
   assert.throws(() => parseEventMetadata("no metadata"), /markers/);
 });
 
