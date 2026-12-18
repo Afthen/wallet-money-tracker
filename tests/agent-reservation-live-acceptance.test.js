@@ -99,7 +99,7 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
-  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
+  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3, "acquire, resume, and release use the reusable authority workflow; transfer uses the explicit isolated authority action");
   assert.equal((workflow.match(/operation: acquire/g) || []).length, 2);
   assert.match(workflow, /operation: transfer/);
   assert.match(workflow, /operation: release/);
