@@ -8,6 +8,7 @@ const registry = require("./agent-reservation-registry");
 const TASK_ID_PREFIX = "issue-500-live-reservation-acceptance";
 const TASK_ID = TASK_ID_PREFIX + "-default";
 const TEST_RESOURCE = "live-acceptance:issue-500";
+function resourceForAcceptance(acceptanceId = "default") { return TEST_RESOURCE + ":" + acceptanceId; }
 const BRANCH = "refs/heads/feat/500-durable-reservation-acceptance";
 const TRANSFERRED_OWNER = "acceptance-owner-b";
 
@@ -33,7 +34,7 @@ function buildAcceptanceRequest({ sourceSha, targetBranchSha, ownerId, acceptanc
     sourceSha: requireSha(sourceSha, "sourceSha"),
     targetBranchSha: requireSha(targetBranchSha, "targetBranchSha"),
     writeSet: [],
-    sharedResources: [TEST_RESOURCE]
+    sharedResources: [resourceForAcceptance(acceptanceId)]
   });
 }
 
@@ -59,7 +60,7 @@ function verifyLiveAcceptanceState(input, expected) {
     if (!active || active.status !== "active" ||
         (expected.phase === "acquire" ? (expected.fencingToken !== 0 || active.fencingToken < 1) : active.fencingToken !== expected.fencingToken) ||
         active.ownerId !== "afthen" || active.checkpoint.checkpointSha !== expected.checkpointSha ||
-        active.sharedResources.length !== 1 || active.sharedResources[0] !== TEST_RESOURCE) {
+        active.sharedResources.length !== 1 || active.sharedResources[0] !== resourceForAcceptance(taskId.slice(TASK_ID_PREFIX.length + 1))) {
       throw new Error("same-task reservation is not persisted with its original identity/checkpoint/token.");
     }
     if (ops.join(",") !== "acquire") {
@@ -133,7 +134,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  TASK_ID_PREFIX, TASK_ID, TEST_RESOURCE, BRANCH, TRANSFERRED_OWNER,
+  TASK_ID_PREFIX, TASK_ID, TEST_RESOURCE, resourceForAcceptance, BRANCH, TRANSFERRED_OWNER,
   taskIdForAcceptance,
   buildAcceptanceRequest, buildInitialCheckpoint, reservationIdForTask,
   verifyLiveAcceptanceState, prepare
