@@ -56,6 +56,8 @@ jobs:
       requires_reservation: ${{ steps.reservation_request.outputs.requires_reservation }}
       reservation_request_json: ${{ steps.reservation_request.outputs.reservation_request_json }}
       reservation_checkpoint_json: ${{ steps.reservation_request.outputs.reservation_checkpoint_json }}
+      request_json: ${{ steps.reservation_request.outputs.request_json }}
+      execution_profile: ${{ steps.reservation_request.outputs.execution_profile }}
       source_sha: ${{ steps.reservation_request.outputs.source_sha }}
       target_branch_sha: ${{ steps.reservation_request.outputs.target_branch_sha }}
       checkpoint_sha: ${{ steps.reservation_request.outputs.checkpoint_sha }}
@@ -243,11 +245,11 @@ jobs:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
-          REQUEST_JSON: ${{ inputs.request_json }}
-          TASK_ID: ${{ inputs.task_id }}
+          REQUEST_JSON: ${{ needs.reservation_preflight.outputs.request_json }}
+          TASK_ID: ${{ needs.reservation_preflight.outputs.task_id }}
           COMMIT_SHA: ${{ needs.reservation_preflight.outputs.commit_sha }}
           SOURCE_SHA: ${{ needs.reservation_preflight.outputs.source_sha }}
-          EXECUTION_PROFILE: ${{ inputs.execution_profile }}
+          EXECUTION_PROFILE: ${{ needs.reservation_preflight.outputs.execution_profile }}
           EXECUTION_ID: ${{ needs.reservation_preflight.outputs.execution_id }}
           EVENT_ID: ${{ needs.reservation_preflight.outputs.event_id }}
         run: node control-plane/scripts/agent-workspace/request.js

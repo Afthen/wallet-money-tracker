@@ -120,6 +120,8 @@ function main(env = process.env) {
       target_branch_sha: durableReservation.request?.targetBranchSha || "",
       requires_chromium: tasks.tasks[normalized.taskId].requiresChromium ? "true" : "false",
       request_id: normalized.requestId,
+      request_json: JSON.stringify(normalized),
+      execution_profile: normalized.executionProfile,
       branch: durableReservation.request?.branch || taskMetadata?.checkpoint?.branch || env.GITHUB_REF_NAME || ""
     }, env);
   } catch (error) {
