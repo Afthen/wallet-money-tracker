@@ -184,3 +184,15 @@ test("task execution remains read-only while isolated authority calls receive wr
  assert.ok(!executeJob.includes("issues: write"));
  assert.ok(!workspaceWorkflow.includes("actions: write"));
 });
+
+
+test("workspace lifecycle documentation uses source-native event time",()=>{
+ const documentation=fs.readFileSync(path.join(__dirname,"../../docs/agent-workspace.md"),"utf8");
+ assert.match(documentation,/Event time is not generated or transported in the request/);
+ assert.match(documentation,/source-native GitHub record/);
+ assert.doesNotMatch(documentation,/generates a fresh execution ID, event ID, UTC `occurredAt`/);
+ assert.doesNotMatch(documentation,/task\/execution\/event correlation, UTC event time/);
+ assert.match(documentation,/native committer timestamp remains on the commit record and is not copied into trailers/);
+ assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
+ assert.match(documentation,/Legacy result artifacts may still contain `execution\.occurredAt` for compatibility/);
+});
