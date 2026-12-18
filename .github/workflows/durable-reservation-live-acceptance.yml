@@ -89,8 +89,16 @@ jobs:
           RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
           STALE_FENCING_TOKEN: ${{ needs.resume.outputs.fencing_token }}
           CHECKPOINT_JSON: ${{ needs.prepare.outputs.checkpoint_json }}
+          RESUMED_RESERVATION_ID: ${{ needs.resume.outputs.reservation_id }}
+          RESUMED_FENCING_TOKEN: ${{ needs.resume.outputs.fencing_token }}
+          RESUMED: ${{ needs.resume.outputs.resumed }}
         with:
           script: |
+            if (process.env.RESUMED !== "true" ||
+                process.env.RESUMED_RESERVATION_ID !== process.env.RESERVATION_ID ||
+                !process.env.RESUMED_FENCING_TOKEN) {
+              throw new Error("same-task resume did not preserve the original reservation identity and fencing token.");
+            }
             const action = require("./scripts/agent-reservation-authority-action");
             let rejected = false;
             try {
@@ -152,8 +160,19 @@ jobs:
           EXPECTED_TOKEN: ${{ needs.transfer.outputs.fencing_token }}
           RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
           TASK_ID: ${{ needs.prepare.outputs.task_id }}
+          INITIAL_RESERVATION_ID: ${{ needs.acquire.outputs.reservation_id }}
+          RESUMED_RESERVATION_ID: ${{ needs.resume.outputs.reservation_id }}
+          INITIAL_FENCING_TOKEN: ${{ needs.acquire.outputs.fencing_token }}
+          RESUMED_FENCING_TOKEN: ${{ needs.resume.outputs.fencing_token }}
+          RESUMED: ${{ needs.resume.outputs.resumed }}
         with:
           script: |
+            if (process.env.RESUMED !== "true" ||
+                process.env.INITIAL_RESERVATION_ID !== process.env.RESERVATION_ID ||
+                process.env.RESUMED_RESERVATION_ID !== process.env.RESERVATION_ID ||
+                process.env.INITIAL_FENCING_TOKEN !== process.env.RESUMED_FENCING_TOKEN) {
+              throw new Error("resume outputs do not match the original durable reservation identity and token.");
+            }
             const response = await github.rest.repos.getContent({
               owner: context.repo.owner,
               repo: context.repo.repo,
