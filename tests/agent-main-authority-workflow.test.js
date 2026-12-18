@@ -38,7 +38,7 @@ test("candidate validation binds exact reservation, complete write set, ancestry
     "JSON.stringify(taskResources) !== JSON.stringify(reservedResources)",
     "merge_base_commit?.sha !== expectedMainSha",
     "Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality",
-    "protectedPath(file.filename)"
+    "protectedPath(path)", "file.previous_filename", "candidate diff exceeds the complete-file API bound"
   ]) assert.ok(workflow.includes(required), "missing workflow invariant: " + required);
 });
 
