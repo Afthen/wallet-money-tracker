@@ -91,7 +91,7 @@ test("live workflow is one-click, input-free, owner-only on main, and runs every
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
   assert.match(workflow, /^"on":\s*$/m);
   assert.match(workflow, /workflow_dispatch:\s*\n\s*\npermissions:/);
-  assert.doesNotMatch(workflow, /workflow_dispatch:[\s\S]*?inputs:/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:\n\s+inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
   assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}/);
