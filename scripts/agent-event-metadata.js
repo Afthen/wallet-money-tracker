@@ -61,6 +61,7 @@ function validateEventMetadata(value, options = {}) {
     if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
   // Legacy schema v1/v2 records may retain occurredAt; new schema v3 records omit it.
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 3 event metadata must not duplicate GitHub source-native timestamps.");
   if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
