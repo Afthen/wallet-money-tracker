@@ -29,7 +29,7 @@ jobs:
       - name: Build canonical test reservation from this run
         id: request
         env:
-          ACCEPTANCE_ID: run-${{ github.run_id }}
+          ACCEPTANCE_ID: run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
           SOURCE_SHA: ${{ github.sha }}
           TARGET_BRANCH_SHA: ${{ github.sha }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
