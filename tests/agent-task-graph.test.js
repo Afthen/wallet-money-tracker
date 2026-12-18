@@ -1745,6 +1745,10 @@ test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR
   injectedTime.postMigrationRemediations[0].eventMetadata.occurredAt="2026-12-18T11:56:58Z";
   const timeResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),injectedTime);
   assert.ok(timeResult.errors.some(error=>error.includes("timestamp-free schemaVersion 3")));
+
+  const manualCutoff=postMigrationManifest({postMigrationRemediationCutoffAt:"2026-12-18T11:56:59Z"});
+  const cutoffResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),manualCutoff);
+  assert.ok(cutoffResult.errors.some(error=>error.includes("must not duplicate source-native merge timestamps")));
 });
 
 test("rejects bootstrap remediation when recordedAt or exact merge SHA differs",()=>{
