@@ -58,3 +58,8 @@ test("requires the task, request, and reservation to bind identical complete res
   assert.throws(() => authority.validateLiveReservation(base, registry, { ...task, writeSet: [base.writeSet[0]] }), /exact same complete write set/);
   assert.throws(() => authority.validateLiveReservation(base, registry, { ...task, sharedResources: [] }), /exact same complete write set/);
 });
+
+test("rejects duplicate resources and non-canonical protected path components", () => {
+  assert.throws(() => authority.validateRequest({ ...base, sharedResources: [...base.sharedResources, ...base.sharedResources] }), /duplicate resources/);
+  assert.throws(() => authority.assertReservedPaths(["scripts/.git/config"], ["scripts"]), /invalid repository-relative path/);
+});
