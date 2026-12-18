@@ -658,12 +658,20 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     // runId is checked for exact existence here; imposing the trigger ordering
     // on comments rejects valid run-authored evidence.
     const isConversationComment = event.record && typeof event.record.kind === "string";
+    const isWorkflowProducedCommit = event.record && typeof event.record.committedAt === "string";
     if (!isConversationComment) {
       const eventTimestamp = event.record?.kind === "pull_request_review"
         ? event.record.submittedAt || event.metadata?.occurredAt || null
         : event.record?.committedAt || event.record?.createdAt || event.metadata?.occurredAt || null;
-      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
-      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
+      // Issue/PR body events trigger their workflow and must predate run creation.
+      // A commit carrying this runId may instead be produced during that run:
+      // it may postdate run.createdAt, but must predate run.updatedAt.
+      if (!isWorkflowProducedCommit && eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) {
+        errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
+      }
+      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) {
+        errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
+      }
     }
     const associatedPullRequest = event.record && Number.isInteger(event.record.number)
       ? event.record.number
