@@ -186,3 +186,56 @@ jobs:
               .addRaw("\nAcceptance ID: run-" + context.runId + "\n")
               .write();
             core.notice("All durable reservation acceptance phases passed.");
+
+  cleanup:
+    name: Release a partially completed test reservation
+    needs: [prepare, acquire, resume, transfer, stale_token_probe, release, verify]
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.acquire.result == 'success' &&
+      (needs.resume.result != 'success' ||
+       needs.transfer.result != 'success' ||
+       needs.stale_token_probe.result != 'success' ||
+       needs.release.result != 'success' ||
+       needs.verify.result != 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out trusted main control plane
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Explicitly abandon any remaining test reservation
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
+        with:
+          script: |
+            const authority = require("./scripts/agent-reservation-authority");
+            const action = require("./scripts/agent-reservation-authority-action");
+            const state = await authority.readRegistry(
+              github, context.repo.owner, context.repo.repo,
+              authority.stateRefName(authority.DEFAULT_STATE_REF)
+            );
+            const current = state?.registry.reservations.find(
+              item => item.reservationId === process.env.RESERVATION_ID
+            );
+            if (!current) {
+              core.notice("No active test reservation remains; cleanup is complete.");
+              return;
+            }
+            await action.run({
+              github, core, context,
+              inputs: {
+                operation: "release",
+                reservation_id: current.reservationId,
+                fencing_token: String(current.fencingToken),
+                expected_checkpoint_sha: current.checkpoint.checkpointSha,
+                disposition: "abandoned"
+              }
+            });
+            core.notice("Partially completed test reservation was explicitly released as abandoned.");
