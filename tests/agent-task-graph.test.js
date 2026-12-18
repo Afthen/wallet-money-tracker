@@ -1684,7 +1684,6 @@ function fixtureWithSchemaV3Merge() {
 }
 function postMigrationManifest(overrides={}) {
   return manifest({
-    postMigrationRemediationCutoffAt:"2026-12-18T11:56:59Z",
     postMigrationRemediations:[{
       pullRequest:592,
       mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
