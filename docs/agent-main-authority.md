@@ -9,3 +9,8 @@ The final integration job rechecks the kill switch, issue metadata, integration 
 The workflow is intentionally fail-closed. `AGENT_MAIN_WRITE_ENABLED` must equal the literal `true`, and the live cross-run acquire/resume/transfer/release acceptance in #500 must be recorded as passed before the owner enables it. Missing or false means the write job is skipped. The controller never activates an AI session.
 
 The pure validator in `scripts/agent-main-authority.js` is tested independently. The workflow integration must preserve the same checks and must not pass its write token into task code.
+
+
+## Task/PR traceability
+
+A task candidate is not eligible merely because a branch and reservation exist. The task metadata must name its exact integration PR, and that same-repository PR must target main at the exact candidate SHA. The PR body must reference the owning task issue so the branch-lifecycle audit can resolve the active branch to a durable DAG node. The controller rechecks the PR head repository, branch, SHA, and unresolved review threads immediately before main mutation. An unlinked active PR is a traceability failure, not an implicit orphan-cleanup candidate.
