@@ -113,7 +113,7 @@ jobs:
   release:
     name: Explicitly release the completed acceptance reservation
     needs: [prepare, transfer, stale_token_probe]
-    if: always() && needs.prepare.result == 'success' && needs.transfer.result == 'success'
+    if: always() && needs.prepare.result == 'success' && needs.transfer.result == 'success' && needs.stale_token_probe.result == 'success'
     uses: ./.github/workflows/agent-reservation-authority.yml
     permissions:
       contents: write
