@@ -234,9 +234,6 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
 }
 
 function validateResult(result) {
-  if (result && result.execution && Object.hasOwn(result.execution, "occurredAt")) {
-    throw new Error("Execution results must not duplicate GitHub source-native event timestamps.");
-  }
   if (result && result.execution) validateEventMetadata(result.execution, { requireRunIdField: true });
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
