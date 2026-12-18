@@ -516,6 +516,9 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           if (!eventMetadata || !sameRemediationMetadata(remediation.eventMetadata, eventMetadata)) {
             errors.push(mergeSource + " remediation metadata does not exactly match the PR's source-native event record");
           }
+          if (remediation.eventMetadata?.occurredAt && pr.createdAt && Date.parse(remediation.eventMetadata.occurredAt) !== Date.parse(pr.createdAt)) {
+            errors.push(mergeSource + " remediation legacy occurredAt does not match the PR source-native createdAt timestamp");
+          }
           try {
             validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
             validateUtcTimestamp(pr.mergeCommit.committedAt, mergeSource + " committedAt");
@@ -654,8 +657,8 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     const isConversationComment = event.record && typeof event.record.kind === "string";
     if (!isConversationComment) {
       const eventTimestamp = event.record?.createdAt || event.record?.submittedAt || event.record?.committedAt || event.metadata?.occurredAt || null;
-      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " source-native event time is later than workflow run #" + runId + " start time");
-      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " source-native event time is later than workflow run #" + runId + " completion/update time");
+      if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
+      if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
     }
     const associatedPullRequest = event.record && Number.isInteger(event.record.number)
       ? event.record.number
