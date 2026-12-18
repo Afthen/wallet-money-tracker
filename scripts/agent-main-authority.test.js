@@ -3,15 +3,27 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const authority = require("./agent-main-authority");
 const sha = c => c.repeat(40);
+const reservationRegistry = require("./agent-reservation-registry");
+const taskId = "issue-482";
+const ownerId = "afthen";
+const branchName = "refs/heads/feat/482-durable-reservation-main-authority";
+const writeSet = ["scripts/agent-main-authority.js", "scripts/agent-main-authority.test.js"];
+const sharedResources = ["main target mutation gate"];
+const sourceSha = sha("2"), expectedMainSha = sha("3"), candidateSha = sha("4");
+const initialRegistry = reservationRegistry.createEmptyRegistry("2026-12-18T00:00:00.000Z");
+const acquired = reservationRegistry.acquire(initialRegistry, {
+  taskId, ownerId, branch: branchName, sourceSha, targetBranchSha: expectedMainSha, writeSet, sharedResources
+}, { now: "2026-12-18T00:00:01.000Z", checkpoint: { sourceSha, checkpointSha: expectedMainSha } });
+const resumed = reservationRegistry.resume(acquired.registry, acquired.reservation.reservationId, acquired.reservation.fencingToken, {
+  sourceSha, expectedCheckpointSha: expectedMainSha, checkpointSha: candidateSha
+}, { now: "2026-12-18T00:00:02.000Z" });
+const reservation = resumed.reservation;
 const base = {
-  taskId: "issue-482", reservationId: "reservation-" + "a".repeat(32), fencingToken: 7,
-  checkpointSha: sha("1"), sourceSha: sha("2"), expectedMainSha: sha("3"), candidateSha: sha("4"),
-  writeSet: ["scripts/agent-main-authority.js", "scripts/agent-main-authority.test.js"], sharedResources: ["main target mutation gate"]
+  taskId, reservationId: reservation.reservationId, fencingToken: reservation.fencingToken,
+  checkpointSha: candidateSha, sourceSha, expectedMainSha, candidateSha, writeSet, sharedResources
 };
-const task = { ownerId: "afthen", branch: "refs/heads/feat/482-durable-reservation-main-authority", writeSet: base.writeSet, sharedResources: base.sharedResources };
-const reservation = { ...base, status: "active", ownerId: "afthen", branch: task.branch, sourceSha: base.sourceSha,
-  checkpoint: { checkpointSha: base.checkpointSha }, writeSet: base.writeSet };
-const registry = { schemaVersion: 1, reservations: [reservation] };
+const task = { ownerId, branch: branchName, writeSet, sharedResources };
+const registry = resumed.registry;
 const checks = ["Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality"]
   .map(name => ({ name, head_sha: base.candidateSha, status: "completed", conclusion: "success" }));
 
@@ -20,9 +32,9 @@ test("accepts an exact task reservation and successful checks on the exact candi
     requiredChecks: checks.map(x => x.name), mainSha: base.expectedMainSha, isAncestor: (a,b) => a===base.expectedMainSha && b===base.candidateSha });
   assert.equal(result.checkpoint.checkpointSha, base.candidateSha);
 });
-test("rejects stale fencing tokens and checkpoint identities", () => {
+test("rejects stale fencing tokens, checkpoint identities, and target-main identity", () => {
   assert.throws(() => authority.validateLiveReservation({ ...base, fencingToken: 6 }, registry, task), /do not match/);
-  assert.throws(() => authority.validateLiveReservation({ ...base, checkpointSha: sha("5") }, registry, task), /do not match/);
+  assert.throws(() => authority.validateLiveReservation({ ...base, checkpointSha: sha("5") }, registry, task), /do not match/);\n  assert.throws(() => authority.validateLiveReservation({ ...base, expectedMainSha: sha("9") }, registry, task), /do not match/);
 });
 test("rejects unreserved, ancestor-overlapping, and protected control-plane paths", () => {
   assert.throws(() => authority.assertReservedPaths(["src/other.js"], base.writeSet), /outside the durable reservation/);
