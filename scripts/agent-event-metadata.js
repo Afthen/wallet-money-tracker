@@ -1,6 +1,5 @@
 "use strict";
 
-const fs = require("node:fs");
 const crypto = require("node:crypto");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isValidIdentifier } = require("./structured-text");
 
@@ -55,21 +54,6 @@ function validateUtcTimestamp(value, field = "timestamp") {
   return value;
 }
 
-function eventOccurredAt(env = process.env) {
-  if (typeof env.ISSUE_CREATED_AT === "string" && env.ISSUE_CREATED_AT) {
-    return validateUtcTimestamp(env.ISSUE_CREATED_AT);
-  }
-  if (env.GITHUB_EVENT_NAME === "issues" && typeof env.GITHUB_EVENT_PATH === "string" && env.GITHUB_EVENT_PATH) {
-    let event;
-    try { event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")); }
-    catch (error) { throw new Error("cannot read authoritative GitHub event payload: " + error.message); }
-    if (event.issue && typeof event.issue.created_at === "string") {
-      return validateUtcTimestamp(event.issue.created_at);
-    }
-  }
-  return new Date().toISOString();
-}
-
 function validateEventMetadata(value, options = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("event metadata must be an object.");
   if (Object.hasOwn(value, "agentId")) throw new Error("agentId is not part of the event contract; use taskId and executionId.");
@@ -96,7 +80,6 @@ function createEventMetadata(env = process.env, taskId) {
     taskId,
     executionId: env.EXECUTION_ID || "exec-" + crypto.randomUUID(),
     eventId: env.EVENT_ID || "evt-" + crypto.randomUUID(),
-    occurredAt: env.EXECUTION_OCCURRED_AT || eventOccurredAt(env),
     runId: env.GITHUB_RUN_ID || null
   };
   return validateEventMetadata(metadata);
