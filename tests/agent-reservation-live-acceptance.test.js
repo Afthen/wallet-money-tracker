@@ -87,7 +87,7 @@ test("live acceptance rejects malformed SHAs and never reads a production task r
   }), /exact 40- or 64-character/);
 });
 
-test("live workflow is one-click, input-free, owner-only on main, and runs every transition through trusted authority", () => {
+test("live workflow is one-click, input-free, owner-only on main, and isolates each authority transition", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
   assert.match(workflow, /^"on":\s*$/m);
   assert.match(workflow, /workflow_dispatch:\s*\n\s*\npermissions:/);
@@ -97,14 +97,16 @@ test("live workflow is one-click, input-free, owner-only on main, and runs every
   assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
-  assert.match(workflow, /require\("\.\/scripts\/agent-reservation-authority-action"\)/);
-  assert.equal((workflow.match(/await action\.run\(/g) || []).length, 5);
-  assert.match(workflow, /operation: "acquire"/);
-  assert.match(workflow, /operation: "transfer"/);
+  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
+  assert.equal((workflow.match(/operation: acquire/g) || []).length, 2);
+  assert.match(workflow, /operation: transfer/);
+  assert.match(workflow, /operation: release/);
   assert.match(workflow, /operation: "resume"/);
   assert.match(workflow, /pre-transfer fencing token was accepted/);
-  assert.match(workflow, /operation: "release"/);
   assert.match(workflow, /verifyLiveAcceptanceState/);
+  assert.match(workflow, /needs: \[prepare, acquire\]/);
+  assert.match(workflow, /needs: \[prepare, resume\]/);
+  assert.match(workflow, /needs: \[prepare, resume, transfer\]/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
 test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
