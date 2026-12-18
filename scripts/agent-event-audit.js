@@ -104,8 +104,14 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
   else {
     try {
       validateUtcTimestamp(record.createdAt, source + " " + timestampLabel);
-      if (Date.parse(metadata.occurredAt) !== Date.parse(record.createdAt)) {
-        errors.push(source + " occurredAt does not match its source-native " + timestampLabel + " timestamp");
+      if (Date.parse(metadata.occurredAt) < Date.parse(record.createdAt)) {
+        errors.push(source + " occurredAt predates its source record");
+      }
+      if (record.updatedAt) {
+        validateUtcTimestamp(record.updatedAt, source + " updatedAt");
+        if (Date.parse(metadata.occurredAt) > Date.parse(record.updatedAt)) {
+          errors.push(source + " occurredAt is later than its latest source-native update");
+        }
       }
     } catch (error) {
       errors.push(source + " has an invalid source-native timestamp: " + error.message);
