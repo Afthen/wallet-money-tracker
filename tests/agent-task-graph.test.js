@@ -1658,7 +1658,11 @@ function fixture() {
   const digitalRowMetadata={taskId:"issue-521",executionId:"exec-521-aligned-digital-row-pr-open",eventId:"evt-521-digital-row-pr-updated",occurredAt:"2026-12-16T06:52:53Z",runId:null,recordedAt:"2026-12-16T07:21:36Z"};
   const digitalRow=pr(524,digitalRowMetadata,{headSha:"47c9718bf4ec55d5568b645b821bd99155f18fbc0de36261b2dbf57f38f66314",mergedAt:"2026-12-16T07:47:56Z",mergeCommitSha:"f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc",committedAt:"2026-12-16T07:47:56Z",mergeMessage:"feat: align Digital reconciliation row with cash denominations",headCommittedAt:"2026-12-16T07:26:50Z"});
   const schemaV3Metadata={schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null};
-  const schemaV3Body="<!-- authored-by:assistant -->\\n<!-- agent-event:v1 -->\\n\\`\`\`json\\n"+JSON.stringify(schemaV3Metadata,null,2)+"\\n\\`\`\`\\n<!-- /agent-event:v1 -->";
+  const newline=String.fromCharCode(10), fence=String.fromCharCode(96).repeat(3);
+  const schemaV3Body="<!-- authored-by:assistant -->"+newline+
+    "<!-- agent-event:v1 -->"+newline+fence+"json"+newline+
+    JSON.stringify(schemaV3Metadata,null,2)+newline+fence+newline+
+    "<!-- /agent-event:v1 -->";
   const schemaV3Merge={number:592,title:"Commit/run correlation",state:"closed",createdAt:"2026-12-18T11:51:32Z",updatedAt:"2026-12-18T11:56:59Z",authorLogin:"owner",body:schemaV3Body,headSha:"9".repeat(40),headRef:"fix/commit-run-time-correlation",mergedAt:"2026-12-18T11:56:59Z",mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",mergeCommit:{sha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",committedAt:"2026-12-18T11:56:58Z",message:"GitHub-created merge commit without event trailers"},commits:[]};
   return {repositoryFullName:"Afthen/wallet-money-tracker",defaultBranch:"main",targetBranchSha:schemaV3Merge.mergeCommitSha,issues:[],pullRequests:[activation,trailer,target,rulesSnapshot,localContract,auditRemediation,workflowIsolation,provenanceMerge,leaseWorkflow,bootstrap,digitalRow,schemaV3Merge],comments:[],workflowRuns:[]};
 }
