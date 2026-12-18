@@ -383,7 +383,7 @@ test("ignores typed-event marker strings embedded inside fenced workspace dispat
     JSON.stringify(dispatch),
     "```",
     "<!-- authored-by:assistant -->",
-    renderEventMetadata({ taskId: "issue-546", executionId: "exec-546-created", eventId: "evt-546-created", occurredAt, runId: null })
+    legacyEventMetadata({ taskId: "issue-546", executionId: "exec-546-created", eventId: "evt-546-created", occurredAt, runId: null })
   ].join("\n");
   const errors = [];
   const metadata = validateEventBody(
