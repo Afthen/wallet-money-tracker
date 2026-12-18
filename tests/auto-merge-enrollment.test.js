@@ -32,7 +32,7 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /run\.conclusion !== "success"/);
   assert.match(workflow, /listPullRequestsAssociatedWithCommit/);
 
-  assert.match(workflow, /integration\.status !== "held"/);
+  assert.match(workflow, /integration?\.status !== "held"/);
   assert.match(workflow, /integration\.eligible !== true/);
   assert.match(workflow, /integration\.mergeGate !== "held"/);
   assert.match(workflow, /integration\.headSha !== expectedHeadSha/);
