@@ -34,7 +34,7 @@ test("builds a commit plan only from an intact artifact bound to the durable tas
  assert.equal(plan.action,"apply");assert.equal(plan.parentSha,targetSha);assert.equal(plan.expectedHeadSha,targetSha);assert.equal(plan.sourceSha,sourceSha);assert.equal(plan.targetBranchSha,targetSha);assert.equal(plan.checkpointSha,targetSha);
  assert.deepEqual(plan.paths,paths);assert.equal(plan.identity.taskId,"issue-537");assert.equal(plan.identity.reservationId,f.reservationEntry.reservationId);assert.equal(plan.identity.fencingToken,f.reservationEntry.fencingToken);
  assert.equal(plan.identity.eventId,commitEventId);assert.notEqual(plan.identity.eventId,f.request.execution.eventId);assert.equal(plan.expectedTreeSha,expectedTreeSha);assert.equal(plan.updateStrategy,"exact-old-sha");
- assert.match(plan.message,/Reservation-Id: reservation-/);assert.match(plan.message,/Checkpoint-SHA: /);assert.match(plan.message,/Occurred-At: 2026-12-16T09:29:00\.000Z/);
+ assert.match(plan.message,/Reservation-Id: reservation-/);assert.match(plan.message,/Checkpoint-SHA: /);assert.doesNotMatch(plan.message,/Occurred-At:/);
 });
 test("rejects missing or changed durable reservation identity and checkpoint",async()=>{
  for(const mutate of [
