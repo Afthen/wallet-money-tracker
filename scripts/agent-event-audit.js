@@ -517,7 +517,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
             errors.push(mergeSource + " remediation metadata does not exactly match the PR's source-native event record");
           }
           if (remediation.eventMetadata?.occurredAt && pr.createdAt && Date.parse(remediation.eventMetadata.occurredAt) !== Date.parse(pr.createdAt)) {
-            errors.push(mergeSource + " remediation legacy occurredAt does not match the PR source-native createdAt timestamp");
+            errors.push(mergeSource + " occurredAt: remediation value does not match the PR source-native createdAt timestamp");
           }
           try {
             validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
