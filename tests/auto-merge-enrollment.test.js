@@ -76,7 +76,7 @@ test("auto-merge enrollment derives merge trailers from the PR's source event me
       "Task-Id: issue-593",
       "Execution-Id: exec-schema-v3-merge-remediation-593",
       "Event-Id: evt-pr-schema-v3-merge-remediation-594"
-    ].join("\\n")
+    ].join("\n")
   );
   assert.doesNotMatch(toCommitTrailers(parsed), /Occurred-At|occurredAt/);
 });
