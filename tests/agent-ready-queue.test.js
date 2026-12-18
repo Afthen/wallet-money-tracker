@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs } = require("../scripts/render-agent-ready-queue");
+const { escapeMarkdown, renderReadyQueue, buildArtifact, extractQueueFromLogs, shouldPublishHandoff } = require("../scripts/render-agent-ready-queue");
 
 const root = path.resolve(__dirname, "..");
 
@@ -109,7 +109,10 @@ test("handoff workflow consumes the completed audit run without recapturing repo
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/agent-ready-queue-handoff.yml"), "utf8");
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /workflows: \["Agent task graph audit", "Agent task graph audit after PR checks"\]/);
-  assert.match(workflow, /conclusion == 'success'/);
+  assert.match(workflow, /needs: preflight/);
+  assert.match(workflow, /needs\.preflight\.outputs\.should_publish == 'true'/);
+  assert.match(workflow, /listJobsForWorkflowRun/);
+  assert.match(workflow, /shouldPublishHandoff/);
   assert.match(workflow, /gh run view "\$SOURCE_RUN_ID".*--log/);
   assert.match(workflow, /render-agent-ready-queue\.js/);
   assert.match(workflow, /actions\/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f/);
@@ -136,4 +139,70 @@ test("handoff is derived from the source audit and explicitly keeps AI activatio
   assert.equal(artifact.workflowRunId, "999");
   assert.match(summary, /AI-agent activation: owner-only/);
   assert.match(summary, /does not start, re-trigger, or dispatch an AI agent/);
+});
+
+test("handoff skips zero-job and preflight-skipped source workflows cleanly", () => {
+  assert.deepEqual(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: []
+  }), { shouldPublish: false, reason: "source-workflow-had-no-jobs" });
+
+  assert.deepEqual(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: [
+      { name: "preflight", conclusion: "success" },
+      { name: "audit", conclusion: "skipped" },
+      { name: "mark-complete", conclusion: "skipped" }
+    ]
+  }), { shouldPublish: false, reason: "source-audit-job-not-successful" });
+
+  assert.equal(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: [{ name: "preflight", conclusion: "success" }]
+  }).reason, "source-audit-job-not-found");
+});
+
+test("handoff skips failed or incomplete audit jobs and missing post-CI success markers", () => {
+  assert.equal(shouldPublishHandoff({
+    workflowName: "Agent task graph audit",
+    conclusion: "success",
+    jobs: [{ name: "audit / validate", conclusion: "failure" }]
+  }).shouldPublish, false);
+
+  assert.equal(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: [{ name: "audit / validate", conclusion: "success" }]
+  }).reason, "post-ci-success-marker-not-saved");
+
+  assert.equal(shouldPublishHandoff({
+    workflowName: "Agent task graph audit",
+    conclusion: "failure",
+    jobs: [{ name: "audit / validate", conclusion: "success" }]
+  }).reason, "source-workflow-did-not-succeed");
+});
+
+test("handoff publishes only when the canonical audit and post-CI marker both succeeded", () => {
+  assert.deepEqual(shouldPublishHandoff({
+    workflowName: "Agent task graph audit",
+    conclusion: "success",
+    jobs: [
+      { name: "audit / detect_merge", conclusion: "success" },
+      { name: "audit / validate", conclusion: "success" }
+    ]
+  }), { shouldPublish: true, reason: "complete-successful-audit" });
+
+  assert.deepEqual(shouldPublishHandoff({
+    workflowName: "Agent task graph audit after PR checks",
+    conclusion: "success",
+    jobs: [
+      { name: "preflight", conclusion: "success" },
+      { name: "audit / detect_merge", conclusion: "success" },
+      { name: "audit / validate", conclusion: "success" },
+      { name: "mark-complete", conclusion: "success" }
+    ]
+  }), { shouldPublish: true, reason: "complete-successful-audit" });
 });
