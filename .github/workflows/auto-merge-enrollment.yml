@@ -1,27 +1,202 @@
 name: Enroll eligible pull requests in auto-merge
 
 "on":
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  issues:
+    types: [edited]
+  workflow_run:
+    workflows:
+      - Regression tests
+      - Agent task graph audit
+      - Branch lifecycle audit
+      - Deterministic UI quality
+    types: [completed]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  actions: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: auto-merge-enrollment-${{ github.event.workflow_run.head_sha || github.event.issue.number }}
+  cancel-in-progress: false
 
 jobs:
   enroll:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: write
     steps:
-      - name: Skip draft pull requests
-        if: github.event.pull_request.draft == true
-        run: echo "Draft pull request; auto-merge enrollment waits until ready_for_review."
+      - name: Resolve held integration gate and verify exact-head checks
+        id: candidate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const fullName = owner + "/" + repo;
+            const required = [
+              "Regression tests",
+              "Agent task graph audit",
+              "Branch lifecycle audit",
+              "Deterministic UI quality"
+            ];
 
-      - name: Enable GitHub auto-merge without bypassing repository protections
-        if: github.event.pull_request.draft == false
+            function taskMetadata(body) {
+              const marker = "<!-- agent-task:v1 -->\n```json\n";
+              const start = String(body || "").indexOf(marker);
+              if (start < 0) return null;
+              const jsonStart = start + marker.length;
+              const end = String(body).indexOf("\n```\n<!-- /agent-task:v1 -->", jsonStart);
+              if (end < 0) return null;
+              try { return JSON.parse(String(body).slice(jsonStart, end)); }
+              catch { return null; }
+            }
+
+            function skip(reason) {
+              core.notice(reason);
+              core.setOutput("enroll", "false");
+            }
+
+            let issueNumber = null;
+            let metadata = null;
+            let pr = null;
+            let expectedHeadSha = null;
+
+            if (context.eventName === "issues") {
+              const eventIssue = context.payload.issue;
+              if (!eventIssue || eventIssue.state !== "open" || context.actor !== owner) {
+                skip("Issue edit is not an owner-authored update to an open task; no enrollment.");
+                return;
+              }
+              issueNumber = eventIssue.number;
+              const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+              metadata = taskMetadata(issue.body);
+              const integration = metadata?.integration;
+              if (!integration?.pullRequest || !integration.headSha) {
+                skip("Edited issue has no tracked integration PR and exact head SHA.");
+                return;
+              }
+              expectedHeadSha = integration.headSha;
+              const { data: candidate } = await github.rest.pulls.get({
+                owner, repo, pull_number: integration.pullRequest
+              });
+              pr = candidate;
+            } else if (context.eventName === "workflow_run") {
+              const run = context.payload.workflow_run;
+              if (run.event !== "pull_request" ||
+                  run.conclusion !== "success" ||
+                  run.head_repository?.full_name !== fullName) {
+                skip("Workflow run is not a successful same-repository pull-request check.");
+                return;
+              }
+              expectedHeadSha = run.head_sha;
+              const associated = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                owner, repo, commit_sha: expectedHeadSha
+              });
+              const candidates = associated.data.filter(candidate =>
+                candidate.state === "open" &&
+                candidate.base.ref === "main" &&
+                candidate.base.repo?.full_name === fullName &&
+                candidate.head.sha === expectedHeadSha &&
+                candidate.head.repo?.full_name === fullName
+              );
+              if (candidates.length !== 1) {
+                skip("Expected exactly one open same-repository PR for " + expectedHeadSha +
+                  "; found " + candidates.length + ".");
+                return;
+              }
+              pr = candidates[0];
+              const issueReferences = [...String(pr.body || "").matchAll(
+                /(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi
+              )].map(match => Number(match[1]));
+              for (const candidateIssueNumber of [...new Set(issueReferences)]) {
+                const { data: issue } = await github.rest.issues.get({
+                  owner, repo, issue_number: candidateIssueNumber
+                });
+                const candidateMetadata = taskMetadata(issue.body);
+                if (issue.state === "open" &&
+                    candidateMetadata?.integration?.pullRequest === pr.number &&
+                    candidateMetadata?.integration?.headSha === expectedHeadSha) {
+                  issueNumber = candidateIssueNumber;
+                  metadata = candidateMetadata;
+                  break;
+                }
+              }
+              if (!metadata) {
+                skip("No open task issue links this PR through exact integration metadata.");
+                return;
+              }
+            } else {
+              skip("Unsupported event type; no enrollment.");
+              return;
+            }
+
+            const integration = metadata?.integration;
+            if (integration?.status !== "held" ||
+                integration.eligible !== true ||
+                integration.mergeGate !== "held" ||
+                integration.headSha !== expectedHeadSha) {
+              skip("The linked task issue does not hold an eligible merge gate for this exact PR head.");
+              return;
+            }
+            if (pr.state !== "open" ||
+                pr.draft ||
+                pr.base.ref !== "main" ||
+                pr.head.sha !== expectedHeadSha ||
+                pr.head.repo?.full_name !== fullName) {
+              skip("PR is stale, draft, closed, fork-originated, or not targeting main.");
+              return;
+            }
+
+            const workflowRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, head_sha: expectedHeadSha, per_page: 100
+            });
+            const latest = new Map();
+            for (const workflowRun of workflowRuns) {
+              if (!required.includes(workflowRun.name) ||
+                  workflowRun.head_sha !== expectedHeadSha ||
+                  workflowRun.event !== "pull_request") continue;
+              const timestamp = Date.parse(workflowRun.run_started_at || workflowRun.created_at || 0);
+              const previous = latest.get(workflowRun.name);
+              if (!previous || timestamp > previous.timestamp) {
+                latest.set(workflowRun.name, {
+                  timestamp,
+                  status: workflowRun.status,
+                  conclusion: workflowRun.conclusion
+                });
+              }
+            }
+            const pending = required.filter(name => {
+              const workflowRun = latest.get(name);
+              return !workflowRun ||
+                workflowRun.status !== "completed" ||
+                workflowRun.conclusion !== "success";
+            });
+            if (pending.length) {
+              skip("Required checks are not all successful for PR #" + pr.number +
+                ": " + pending.join(", ") + ".");
+              return;
+            }
+
+            if (pr.auto_merge) {
+              skip("PR #" + pr.number + " is already enrolled in GitHub Auto-merge.");
+              return;
+            }
+
+            core.setOutput("enroll", "true");
+            core.setOutput("pr_number", String(pr.number));
+            core.setOutput("issue_number", String(issueNumber));
+            core.notice("Held gate issue #" + issueNumber + " authorizes auto-merge enrollment for PR #" +
+              pr.number + " at exact head " + expectedHeadSha + ".");
+      - name: Enroll with GitHub Auto-merge
+        if: steps.candidate.outputs.enroll == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash
+          PR_NUMBER: ${{ steps.candidate.outputs.pr_number }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto
