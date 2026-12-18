@@ -96,6 +96,11 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.doesNotMatch(workflow, /workflow_dispatch:\n\s+inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
+  const authorityWorkflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/agent-reservation-authority.yml"), "utf8");
+  const dispatchInputs = authorityWorkflow.slice(authorityWorkflow.indexOf("  workflow_dispatch:"), authorityWorkflow.indexOf("  workflow_call:"));
+  const reusableInputs = authorityWorkflow.slice(authorityWorkflow.indexOf("  workflow_call:"), authorityWorkflow.indexOf("\npermissions:"));
+  assert.match(dispatchInputs, /fencing_token:\s*\n\s+description: Current fencing token\s*\n\s+required: false\s*\n\s+type: number/);
+  assert.match(reusableInputs, /fencing_token:\s*\n\s+required: false\s*\n\s+type: string/);
   assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
