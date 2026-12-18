@@ -53,7 +53,7 @@ on:
         type: string
       fencing_token:
         required: false
-        type: number
+        type: string
       new_owner_id:
         required: false
         type: string
