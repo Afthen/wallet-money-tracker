@@ -64,15 +64,39 @@ jobs:
   transfer:
     name: Explicitly transfer and advance the fencing token
     needs: [prepare, resume]
-    uses: ./.github/workflows/agent-reservation-authority.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
-    with:
-      operation: transfer
-      reservation_id: ${{ needs.prepare.outputs.reservation_id }}
-      fencing_token: ${{ needs.resume.outputs.fencing_token }}
-      new_owner_id: acceptance-owner-b
-      expected_checkpoint_sha: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
+    outputs:
+      fencing_token: ${{ steps.transition.outputs.fencing_token }}
+      reservation_id: ${{ steps.transition.outputs.reservation_id }}
+    steps:
+      - name: Check out trusted main control plane
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Apply explicit owner-authorized transfer
+        id: transition
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
+          FENCING_TOKEN: ${{ needs.resume.outputs.fencing_token }}
+          EXPECTED_CHECKPOINT_SHA: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
+        with:
+          script: |
+            const action = require("./scripts/agent-reservation-authority-action");
+            await action.run({
+              github, core, context,
+              inputs: {
+                operation: "transfer",
+                reservation_id: process.env.RESERVATION_ID,
+                fencing_token: process.env.FENCING_TOKEN,
+                new_owner_id: "acceptance-owner-b",
+                expected_checkpoint_sha: process.env.EXPECTED_CHECKPOINT_SHA
+              }
+            });
 
   stale_token_probe:
     name: Reject the previous fencing token on an independent runner
