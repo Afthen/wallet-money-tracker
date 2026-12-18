@@ -584,16 +584,17 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       (item.body.includes(EVENT_START) || item.body.includes(EVENT_END) || item.body.includes(EVENT_V2_START) || item.body.includes(EVENT_V2_END));
     if (!authored && !hasEventMarkers) continue;
     const timestampLabel = sourceKind === "pull_request_review" ? "submittedAt" : "createdAt";
-    if (!item.createdAt) {
+    const sourceTimestamp = item[timestampLabel];
+    if (!sourceTimestamp) {
       errors.push(source + " #" + item.id + " is missing its source-native " + timestampLabel + " timestamp");
       continue;
     }
-    try { validateUtcTimestamp(item.createdAt, source + " #" + item.id + " " + timestampLabel); }
+    try { validateUtcTimestamp(sourceTimestamp, source + " #" + item.id + " " + timestampLabel); }
     catch (error) {
       errors.push(source + " #" + item.id + " has an invalid source-native timestamp: " + error.message);
       continue;
     }
-    const createdAfterActivation = Date.parse(item.createdAt) > Date.parse(effectiveAt);
+    const createdAfterActivation = Date.parse(sourceTimestamp) > Date.parse(effectiveAt);
     // Pre-activation comment/review records are immutable historical evidence.
     // Do not retroactively impose the current event schema on legacy blocks.
     if (!createdAfterActivation) continue;
