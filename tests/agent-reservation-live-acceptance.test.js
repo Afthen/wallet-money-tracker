@@ -98,7 +98,7 @@ test("live workflow is one-click, input-free, owner-only on main, and runs every
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /require\("\.\/scripts\/agent-reservation-authority-action"\)/);
-  assert.equal((workflow.match(/await action\.run\(/g) || []).length, 4);
+  assert.equal((workflow.match(/await action\.run\(/g) || []).length, 5);
   assert.match(workflow, /operation: "acquire"/);
   assert.match(workflow, /operation: "transfer"/);
   assert.match(workflow, /operation: "resume"/);
