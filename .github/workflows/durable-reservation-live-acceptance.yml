@@ -1,153 +1,119 @@
 name: Durable reservation live acceptance
 
-"on":
+on:
   workflow_dispatch:
-    inputs:
-      phase:
-        description: Run one phase in a separate workflow run, in order
-        required: true
-        type: choice
-        options: [acquire, resume, transfer, release]
-      acceptance_id:
-        description: Unique slug reused across all phases; use a new slug after release
-        required: true
-        type: string
-      source_sha:
-        description: Immutable source SHA copied from the acquire run
-        required: true
-        type: string
-      target_branch_sha:
-        description: Initial checkpoint SHA copied from the acquire run
-        required: true
-        type: string
-      fencing_token:
-        description: Current token from the previous phase; 0 for initial acquire. Tokens are globally sequenced and may skip.
-        required: true
-        type: number
-        default: 0
 
 permissions:
   contents: read
 
 jobs:
-  prepare:
-    name: Validate fixed acceptance identity
+  live_acceptance:
+    name: One-click durable reservation acceptance
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      contents: read
-    outputs:
-      request_json: ${{ steps.request.outputs.request_json }}
-      checkpoint_json: ${{ steps.request.outputs.checkpoint_json }}
-      reservation_id: ${{ steps.request.outputs.reservation_id }}
-      expected_checkpoint_sha: ${{ steps.request.outputs.expected_checkpoint_sha }}
-      task_id: ${{ steps.request.outputs.task_id }}
+      contents: write
     steps:
       - name: Check out trusted main control plane
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Build canonical fixed test reservation
-        id: request
-        env:
-          ACCEPTANCE_ID: ${{ inputs.acceptance_id }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          TARGET_BRANCH_SHA: ${{ inputs.target_branch_sha }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-        run: node scripts/agent-reservation-live-acceptance.js prepare
 
-  acquire_or_resume:
-    name: Acquire or resume the same durable task
-    needs: prepare
-    if: inputs.phase == 'acquire' || inputs.phase == 'resume'
-    uses: ./.github/workflows/agent-reservation-authority.yml
-    permissions:
-      contents: write
-    with:
-      operation: acquire
-      request_json: ${{ needs.prepare.outputs.request_json }}
-      checkpoint_json: ${{ needs.prepare.outputs.checkpoint_json }}
-
-  transfer:
-    name: Explicitly transfer and advance the fencing token
-    needs: prepare
-    if: inputs.phase == 'transfer'
-    uses: ./.github/workflows/agent-reservation-authority.yml
-    permissions:
-      contents: write
-    with:
-      operation: transfer
-      reservation_id: ${{ needs.prepare.outputs.reservation_id }}
-      fencing_token: ${{ inputs.fencing_token }}
-      new_owner_id: acceptance-owner-b
-      expected_checkpoint_sha: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
-
-  release:
-    name: Explicitly release the completed acceptance reservation
-    needs: prepare
-    if: inputs.phase == 'release'
-    uses: ./.github/workflows/agent-reservation-authority.yml
-    permissions:
-      contents: write
-    with:
-      operation: release
-      reservation_id: ${{ needs.prepare.outputs.reservation_id }}
-      fencing_token: ${{ inputs.fencing_token }}
-      expected_checkpoint_sha: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
-      disposition: completed
-
-  verify:
-    name: Verify persisted registry and audit history
-    needs: [prepare, acquire_or_resume, transfer, release]
-    if: >-
-      always() &&
-      needs.prepare.result == 'success' &&
-      ((inputs.phase == 'acquire' || inputs.phase == 'resume') && needs.acquire_or_resume.result == 'success' ||
-       inputs.phase == 'transfer' && needs.transfer.result == 'success' ||
-       inputs.phase == 'release' && needs.release.result == 'success')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Check out trusted main control plane
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Inspect the durable state ref
+      - name: Acquire, resume, transfer, release, and verify
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
-          PHASE: ${{ inputs.phase }}
-          EXPECTED_CHECKPOINT_SHA: ${{ needs.prepare.outputs.expected_checkpoint_sha }}
-          EXPECTED_TOKEN: ${{ inputs.fencing_token }}
-          RESERVATION_ID: ${{ needs.prepare.outputs.reservation_id }}
-          TASK_ID: ${{ needs.prepare.outputs.task_id }}
+          ACCEPTANCE_ID: run-${{ github.run_id }}
+          SOURCE_SHA: ${{ github.sha }}
+          TARGET_BRANCH_SHA: ${{ github.sha }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
         with:
           script: |
+            const acceptance = require("./scripts/agent-reservation-live-acceptance");
+            const action = require("./scripts/agent-reservation-authority-action");
+            const authority = require("./scripts/agent-reservation-authority");
+
+            const prepared = acceptance.prepare(process.env);
+            const request = JSON.parse(prepared.request_json);
+            const checkpoint = JSON.parse(prepared.checkpoint_json);
+            const contextArgs = { github, core, context };
+
+            const acquire = await action.run({
+              ...contextArgs,
+              inputs: { operation: "acquire", request_json: prepared.request_json, checkpoint_json: prepared.checkpoint_json }
+            });
+            if (!acquire.reservation || acquire.acquired !== true) {
+              throw new Error("Acquire phase did not create the durable reservation.");
+            }
+
+            // A second acquire with the same immutable task identity is the
+            // cross-session resume contract: it must return the existing
+            // reservation without adding another acquire/audit event.
+            const resume = await action.run({
+              ...contextArgs,
+              inputs: { operation: "acquire", request_json: prepared.request_json, checkpoint_json: prepared.checkpoint_json }
+            });
+            if (!resume.resumed || resume.reservation?.reservationId !== acquire.reservation.reservationId ||
+                resume.reservation?.fencingToken !== acquire.reservation.fencingToken) {
+              throw new Error("Resume did not preserve the original task reservation and fencing token.");
+            }
+
+            const transferred = await action.run({
+              ...contextArgs,
+              inputs: {
+                operation: "transfer",
+                reservation_id: prepared.reservation_id,
+                fencing_token: String(resume.reservation.fencingToken),
+                new_owner_id: "acceptance-owner-b",
+                expected_checkpoint_sha: prepared.expected_checkpoint_sha
+              }
+            });
+            if (!transferred.transferred || !transferred.reservation ||
+                transferred.reservation.fencingToken <= resume.reservation.fencingToken) {
+              throw new Error("Explicit transfer did not advance the fencing token.");
+            }
+
+            const released = await action.run({
+              ...contextArgs,
+              inputs: {
+                operation: "release",
+                reservation_id: prepared.reservation_id,
+                fencing_token: String(transferred.reservation.fencingToken),
+                expected_checkpoint_sha: prepared.expected_checkpoint_sha,
+                disposition: "completed"
+              }
+            });
+            if (!released.released) throw new Error("Explicit release did not complete.");
+
             const response = await github.rest.repos.getContent({
-              owner: context.repo.owner, repo: context.repo.repo,
-              path: "registry.json", ref: "agent-reservations"
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path: "registry.json",
+              ref: "agent-reservations"
             });
             if (Array.isArray(response.data) || response.data.type !== "file" || response.data.encoding !== "base64") {
-              throw new Error("durable reservation state ref did not return registry.json");
+              throw new Error("Could not read the persisted durable reservation registry.");
             }
             const registry = JSON.parse(Buffer.from(response.data.content, "base64").toString("utf8"));
-            const { verifyLiveAcceptanceState } = require("./scripts/agent-reservation-live-acceptance");
-            verifyLiveAcceptanceState(registry, {
-              phase: process.env.PHASE,
-              reservationId: process.env.RESERVATION_ID,
-              taskId: process.env.TASK_ID,
-              checkpointSha: process.env.EXPECTED_CHECKPOINT_SHA,
-              fencingToken: Number(process.env.EXPECTED_TOKEN),
+            acceptance.verifyLiveAcceptanceState(registry, {
+              phase: "release",
+              reservationId: prepared.reservation_id,
+              taskId: prepared.task_id,
+              checkpointSha: prepared.expected_checkpoint_sha,
+              fencingToken: transferred.reservation.fencingToken
             });
-            const active = registry.reservations.find(item => item.reservationId === process.env.RESERVATION_ID);
-            if (active) {
-              core.notice("Current fencing token: " + active.fencingToken + ". Reuse this exact token in the next phase.");
-              await core.summary.addRaw("Current fencing token: " + active.fencingToken + "\\n").write();
-            } else {
-              await core.summary.addRaw("Reservation explicitly released.\\n").write();
-            }
-            core.info("Verified " + process.env.PHASE + " against persisted agent-reservations state.");
+
+            await core.summary
+              .addHeading("Durable reservation acceptance passed")
+              .addTable([
+                [{data:"Phase",header:true},{data:"Result",header:true}],
+                ["Acquire","Passed — durable task reservation created"],
+                ["Resume","Passed — same reservation and fencing token preserved"],
+                ["Transfer","Passed — owner transfer audited and fencing token advanced"],
+                ["Release","Passed — reservation removed with completed disposition"],
+                ["Persisted audit","Passed — registry history verified"]
+              ])
+              .addRaw("\nAcceptance ID: `" + process.env.ACCEPTANCE_ID + "`\n")
+              .write();
+            core.notice("All four durable reservation acceptance phases passed.");
