@@ -1667,7 +1667,7 @@ function fixtureWithSchemaV3Merge() {
     fence+"json"+newline+JSON.stringify(metadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
   snapshot.pullRequests.push({
     number:592,title:"Commit/run correlation",state:"closed",createdAt:"2026-12-18T11:51:32Z",
-    updatedAt:"2026-12-18T11:56:59Z",authorLogin:"owner",body,headSha:"9".repeat(40),
+    updatedAt:"2026-12-18T11:56:59Z",authorLogin:"owner",body,headSha:"43a8288cadd63abad0420f3e90beeb95e9d9ced5c3f0dfc2282f8bc602d0e84e",
     headRef:"fix/commit-run-time-correlation",mergedAt:"2026-12-18T11:56:59Z",
     mergeCommitSha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
     mergeCommit:{sha:"98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
