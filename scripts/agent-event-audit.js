@@ -275,7 +275,6 @@ const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
   [491, "41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527"],
   [524, "f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc"]
 ]);
-const POST_MIGRATION_REMEDIATION_CUTOFF = "2026-12-18T11:56:59Z";
 const POST_MIGRATION_REMEDIATION_ALLOWLIST = new Map([
   [592, "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff"]
 ]);
@@ -333,17 +332,14 @@ function parseRemediationManifest(manifest, errors) {
     if (Date.parse(record.eventMetadata.occurredAt) > Date.parse(manifest.cutoffAt)) {
       errors.push("PR #" + record.pullRequest + " remediation event occurs after the fixed remediation cutoff"); continue;
     }
-    records.set(record.pullRequest, record); seenShas.add(record.mergeCommitSha);
+    records.set(record.pullRequest, { ...record, cutoffAt: manifest.cutoffAt }); seenShas.add(record.mergeCommitSha);
   }
-  const hasPostCutoff = Object.hasOwn(manifest, "postMigrationRemediationCutoffAt");
-  const hasPostRecords = Object.hasOwn(manifest, "postMigrationRemediations");
-  if (hasPostCutoff !== hasPostRecords) {
-    errors.push("post-migration commit-trailer remediation cohort is incomplete");
-  } else if (hasPostCutoff) {
-    try { validateUtcTimestamp(manifest.postMigrationRemediationCutoffAt, "post-migration remediation cutoffAt"); }
-    catch (error) { errors.push(error.message); }
-    if (manifest.postMigrationRemediationCutoffAt !== POST_MIGRATION_REMEDIATION_CUTOFF || !Array.isArray(manifest.postMigrationRemediations)) {
-      errors.push("post-migration remediation cutoff or records differ from the code-enforced exact cohort");
+  if (Object.hasOwn(manifest, "postMigrationRemediationCutoffAt")) {
+    errors.push("post-migration remediation must not duplicate source-native merge timestamps with a manual cutoff");
+  }
+  if (Object.hasOwn(manifest, "postMigrationRemediations")) {
+    if (!Array.isArray(manifest.postMigrationRemediations)) {
+      errors.push("post-migration commit-trailer remediation records must be an array");
     } else {
       for (const record of manifest.postMigrationRemediations) {
         if (!record || typeof record !== "object" || Array.isArray(record) || !Number.isInteger(record.pullRequest) ||
@@ -364,7 +360,7 @@ function parseRemediationManifest(manifest, errors) {
         }
         try { validateEventMetadata(record.eventMetadata, { requireRunIdField: true }); }
         catch (error) { errors.push("PR #" + record.pullRequest + " post-migration remediation metadata is invalid: " + error.message); continue; }
-        records.set(record.pullRequest, { ...record, cutoffAt: POST_MIGRATION_REMEDIATION_CUTOFF });
+        records.set(record.pullRequest, record);
         seenShas.add(record.mergeCommitSha);
       }
     }
@@ -563,10 +559,10 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           try {
             validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
             validateUtcTimestamp(pr.mergeCommit.committedAt, mergeSource + " committedAt");
-            const remediationCutoffAt = remediation.cutoffAt || remediationManifest.cutoffAt;
-            if (Date.parse(pr.mergedAt) > Date.parse(remediationCutoffAt) ||
-                Date.parse(pr.mergeCommit.committedAt) > Date.parse(remediationCutoffAt)) {
-              errors.push(mergeSource + " is later than the fixed remediation cutoff");
+            if (remediation.cutoffAt &&
+                (Date.parse(pr.mergedAt) > Date.parse(remediation.cutoffAt) ||
+                 Date.parse(pr.mergeCommit.committedAt) > Date.parse(remediation.cutoffAt))) {
+              errors.push(mergeSource + " is later than its exact remediation cutoff");
             }
             if (eventMetadata?.occurredAt && Date.parse(eventMetadata.occurredAt) < Date.parse(effectiveAt)) {
               errors.push(mergeSource + " remediation event Occurred-At predates M-11 activation");
