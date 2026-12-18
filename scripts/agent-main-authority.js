@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const path = require("node:path");
 const reservationRegistry = require("./agent-reservation-registry");
 
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
@@ -14,8 +15,10 @@ function exactSha(value, label) {
 function normalizePaths(values, label) {
   if (!Array.isArray(values) || values.length === 0) fail(label + " must be a non-empty array.");
   const paths = values.map(value => {
-    if (typeof value !== "string" || !value || value !== value.trim() || value.startsWith("/") ||
-        value.includes("\\") || value.includes("\0") || value.split("/").some(part => !part || part === "." || part === ".."))
+    if (typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || value.startsWith("/") ||
+        value.includes("\\") || /[\\x00-\\x1f\\x7f]/.test(value) ||
+        value.split("/").some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git") ||
+        path.posix.normalize(value) !== value)
       fail(label + " contains an invalid repository-relative path.");
     return value;
   });
@@ -23,7 +26,7 @@ function normalizePaths(values, label) {
   return paths.sort();
 }
 function normalizeResources(values, label) {
-  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value !== value.trim())) fail(label + " must be a canonical string array.");
+  if (!Array.isArray(values) || values.some(value => typeof value !== "string" || !value || value.length > 240 || value !== value.trim() || /[\\x00-\\x1f\\x7f]/.test(value))) fail(label + " must be a canonical string array.");
   const sorted = [...new Set(values)].sort();
   if (sorted.length !== values.length) fail(label + " contains duplicate resources.");
   return sorted;
@@ -56,7 +59,7 @@ function validateRequest(input) {
     expectedMainSha: exactSha(input.expectedMainSha, "expectedMainSha"),
     candidateSha: exactSha(input.candidateSha, "candidateSha"),
     writeSet: normalizePaths(input.writeSet, "writeSet"),
-    sharedResources: (() => { if (!Array.isArray(input.sharedResources) || input.sharedResources.some(x => typeof x !== "string" || !x || x !== x.trim())) fail("sharedResources must be a canonical string array."); return [...new Set(input.sharedResources)].sort(); })()
+    sharedResources: normalizeResources(input.sharedResources, "sharedResources")
   };
 }
 function validateLiveReservation(request, registry, task) {
