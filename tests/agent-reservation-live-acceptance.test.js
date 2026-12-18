@@ -107,6 +107,9 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /needs: \[prepare, acquire\]/);
   assert.match(workflow, /needs: \[prepare, resume\]/);
   assert.match(workflow, /needs: \[prepare, resume, transfer\]/);
+  assert.match(workflow, /cleanup:/);
+  assert.match(workflow, /needs.verify.result/);
+  assert.match(workflow, /disposition: "abandoned"/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
 test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
