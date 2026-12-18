@@ -26,6 +26,7 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
 
   assert.match(workflow, /context\.eventName === "issues"/);
   assert.match(workflow, /context\.actor !== owner/);
+  assert.match(workflow, /issue\.state === "open"/);
   assert.match(workflow, /context\.eventName === "workflow_run"/);
   assert.match(workflow, /run\.event !== "pull_request"/);
   assert.match(workflow, /run\.conclusion !== "success"/);
@@ -35,6 +36,7 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /integration\.eligible !== true/);
   assert.match(workflow, /integration\.mergeGate !== "held"/);
   assert.match(workflow, /integration\.headSha !== expectedHeadSha/);
+  assert.match(workflow, /candidateMetadata\?\.integration\?\.pullRequest === pr\.number/);
   assert.match(workflow, /pr\.base\.ref !== "main"/);
   assert.match(workflow, /pr\.head\.sha !== expectedHeadSha/);
   assert.match(workflow, /pr\.draft/);
