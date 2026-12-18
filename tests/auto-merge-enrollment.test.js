@@ -82,10 +82,11 @@ test("auto-merge enrollment derives merge trailers from the PR's source event me
 });
 
 test("auto-merge workflow passes exact source event trailers to GitHub CLI", () => {
-  assert.match(workflow, /actions\\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
-  assert.match(workflow, /ref: main\\s+persist-credentials: false/);
-  assert.match(workflow, /parseEventMetadata, toCommitTrailers/);
-  assert.match(workflow, /commitTrailers = toCommitTrailers\\(eventMetadata\\)/);
-  assert.match(workflow, /--subject "\\$COMMIT_SUBJECT" --body "\\$COMMIT_BODY"/);
-  assert.match(workflow, /has no valid source event metadata for merge trailers/);
+  assert.ok(workflow.includes("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"));
+  assert.ok(workflow.includes("ref: main"));
+  assert.ok(workflow.includes("persist-credentials: false"));
+  assert.ok(workflow.includes("parseEventMetadata, toCommitTrailers"));
+  assert.ok(workflow.includes("commitTrailers = toCommitTrailers(eventMetadata)"));
+  assert.ok(workflow.includes('--subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"'));
+  assert.ok(workflow.includes("has no valid source event metadata for merge trailers"));
 });
