@@ -17,7 +17,7 @@ const EVENT_V2_END = "<!-- /agent-event:v2 -->";
 const EFFECTIVE_PR_NUMBER = 380;
 const TRAILER_EFFECTIVE_PR_NUMBER = 437;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id"];
-const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Run-Id", "Recorded-At", "Agent-Id"]);
+const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Occurred-At", "Run-Id", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
   try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
