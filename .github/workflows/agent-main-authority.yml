@@ -1,0 +1,240 @@
+name: Trusted main-write authority
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Open owner-authored task issue number
+        required: true
+        type: number
+      candidate_sha:
+        description: Exact verified task-branch commit to integrate
+        required: true
+        type: string
+      expected_main_sha:
+        description: Exact main SHA used to prepare the candidate
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-main-write-authority
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Confirm trusted owner request and production gate
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      enabled: ${{ steps.gate.outputs.enabled }}
+    steps:
+      - id: gate
+        name: Read fail-closed production gate
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          AGENT_MAIN_WRITE_ENABLED: ${{ vars.AGENT_MAIN_WRITE_ENABLED }}
+        with:
+          script: |
+            const enabled = process.env.AGENT_MAIN_WRITE_ENABLED === "true";
+            core.setOutput("enabled", enabled ? "true" : "false");
+            if (!enabled) {
+              core.notice("Main writes are disabled. No task lookup or write job will run.");
+              await core.summary.addHeading("Main-write controller disabled").addRaw("AGENT_MAIN_WRITE_ENABLED is not the literal true.").write();
+            }
+
+  resolve:
+    name: Validate candidate and durable reservation
+    needs: preflight
+    if: needs.preflight.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: read
+      checks: read
+      pull-requests: read
+    outputs:
+      issue_number: ${{ steps.validate.outputs.issue_number }}
+      candidate_sha: ${{ steps.validate.outputs.candidate_sha }}
+      expected_main_sha: ${{ steps.validate.outputs.expected_main_sha }}
+      reservation_id: ${{ steps.validate.outputs.reservation_id }}
+      fencing_token: ${{ steps.validate.outputs.fencing_token }}
+      branch: ${{ steps.validate.outputs.branch }}
+    steps:
+      - name: Check out trusted main validators
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - id: validate
+        name: Validate exact candidate, reservation, paths, and checks
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        with:
+          script: |
+            const reservationRegistry = require("./scripts/agent-reservation-registry");
+            const owner = context.repo.owner, repo = context.repo.repo;
+            const issueNumber = Number(process.env.ISSUE_NUMBER);
+            const candidateSha = process.env.CANDIDATE_SHA.toLowerCase();
+            const expectedMainSha = process.env.EXPECTED_MAIN_SHA.toLowerCase();
+            const exactSha = value => typeof value === "string" && /^[a-f0-9]{40,64}$/.test(value);
+            if (!Number.isSafeInteger(issueNumber) || issueNumber < 1 || !exactSha(candidateSha) || !exactSha(expectedMainSha)) throw new Error("Issue number and exact commit SHAs are required.");
+            const { data: main } = await github.rest.git.getRef({ owner, repo, ref: "heads/main" });
+            if (main.object.sha !== expectedMainSha) throw new Error("main moved; rebuild the candidate against the current main SHA.");
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+            if (issue.state !== "open" || issue.user?.login !== owner) throw new Error("candidate must belong to an open owner-authored task issue.");
+            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
+            if (!match) throw new Error("exact agent-task:v1 metadata is required.");
+            const task = JSON.parse(match[1]);
+            if (task.schemaVersion !== 1 || task.issue !== issueNumber || task.readiness !== "active") throw new Error("task metadata is stale, mismatched, or not active.");
+            const prNumber = Number(task.integration?.pullRequest);
+            if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
+            const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.repo?.full_name !== owner + "/" + repo || pull.head?.sha !== candidateSha) throw new Error("integration PR must be an open same-repository PR against main at the exact candidate SHA.");
+            let cursor = null, unresolved = [];
+            do {
+              const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
+              const threads = page.repository?.pullRequest?.reviewThreads;
+              if (!threads) throw new Error("integration PR review-thread state is unavailable.");
+              unresolved.push(...threads.nodes.filter(thread => thread.isResolved !== true));
+              cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
+            } while (cursor);
+            if (unresolved.length) throw new Error("integration PR has unresolved review threads.");
+            const branch = String(task.checkpoint?.branch || "");
+            if (!branch || ["main", "refs/heads/main", "agent-reservations", "refs/heads/agent-reservations", "agent-leases", "refs/heads/agent-leases"].includes(branch)) throw new Error("task branch is missing or protected.");
+            const branchRef = branch.startsWith("refs/heads/") ? branch : "refs/heads/" + branch;
+            const { data: branchHead } = await github.rest.git.getRef({ owner, repo, ref: "heads/" + branchRef.slice(11) });
+            if (branchHead.object.sha !== candidateSha) throw new Error("candidate SHA is not the exact task branch head.");
+            const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
+            if (comparison.merge_base_commit?.sha !== expectedMainSha || comparison.ahead_by < 1) throw new Error("candidate must descend from the exact expected main SHA.");
+            const { data: registryFile } = await github.rest.repos.getContent({ owner, repo, path: "registry.json", ref: "agent-reservations" });
+            const registry = JSON.parse(Buffer.from(registryFile.content, "base64").toString("utf8"));
+            reservationRegistry.validateRegistry(registry);
+            const taskId = "issue-" + issueNumber;
+            const active = registry.reservations.filter(item => item.taskId === taskId && item.status === "active");
+            if (active.length !== 1) throw new Error("task must have exactly one active durable reservation.");
+            const reservation = active[0];
+            const paths = value => [...new Set(value || [])].sort();
+            const taskPaths = paths(task.writeSet), reservedPaths = paths(reservation.writeSet);
+            const taskResources = paths(task.sharedResources), reservedResources = paths(reservation.sharedResources);
+            if (reservation.ownerId !== owner.toLowerCase() || reservation.branch !== branchRef ||
+                reservation.sourceSha !== task.checkpoint?.base || reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
+                JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths) ||
+                JSON.stringify(taskResources) !== JSON.stringify(reservedResources)) throw new Error("task metadata and durable reservation identity, checkpoint, or complete resource sets differ.");
+            const { data: changed } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
+            if ((changed.files || []).length >= 300) throw new Error("candidate diff exceeds the complete-file API bound; refusing a truncated path audit.");
+            const protectedPath = path => path.startsWith(".github/") || path === "AGENTS.md" || path === "CORE_RULES.md" || path === "agent-repo.json" || path.startsWith(".env");
+            for (const file of changed.files || []) {
+              for (const path of [file.filename, file.previous_filename].filter(Boolean)) {
+                if (protectedPath(path) || !taskPaths.some(reserved => path === reserved || path.startsWith(reserved + "/"))) throw new Error("candidate changes an unreserved or protected path: " + path);
+              }
+            }
+            const { data: checks } = await github.rest.checks.listForRef({ owner, repo, ref: candidateSha, per_page: 100 });
+            const required = ["Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality"];
+            const passed = new Set(checks.check_runs.filter(run => run.status === "completed" && run.conclusion === "success" && run.head_sha === candidateSha).map(run => run.name));
+            const missing = required.filter(name => !passed.has(name));
+            if (missing.length) throw new Error("candidate lacks successful exact-head checks: " + missing.join(", "));
+            core.setOutput("issue_number", String(issueNumber));
+            core.setOutput("candidate_sha", candidateSha);
+            core.setOutput("expected_main_sha", expectedMainSha);
+            core.setOutput("reservation_id", reservation.reservationId);
+            core.setOutput("fencing_token", String(reservation.fencingToken));
+            core.setOutput("branch", branchRef);
+            await core.summary.addHeading("Candidate validated").addRaw("Issue #" + issueNumber + "\nCandidate " + candidateSha + \nExpected main " + expectedMainSha + \nReservation " + reservation.reservationId + " / fencing token " + reservation.fencingToken).write();
+
+  integrate:
+    name: Revalidate and compare-and-swap main
+    needs: [preflight, resolve]
+    if: needs.preflight.outputs.enabled == 'true' && vars.AGENT_MAIN_WRITE_ENABLED == 'true' && needs.resolve.result == 'success' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+      checks: read
+      pull-requests: read
+    steps:
+      - name: Check out trusted main validators
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Revalidate all authority immediately before main mutation
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve.outputs.issue_number }}
+          CANDIDATE_SHA: ${{ needs.resolve.outputs.candidate_sha }}
+          EXPECTED_MAIN_SHA: ${{ needs.resolve.outputs.expected_main_sha }}
+          RESERVATION_ID: ${{ needs.resolve.outputs.reservation_id }}
+          FENCING_TOKEN: ${{ needs.resolve.outputs.fencing_token }}
+          TASK_BRANCH: ${{ needs.resolve.outputs.branch }}
+          AGENT_MAIN_WRITE_ENABLED: ${{ vars.AGENT_MAIN_WRITE_ENABLED }}
+        with:
+          script: |
+            const reservationRegistry = require("./scripts/agent-reservation-registry");
+            const owner = context.repo.owner, repo = context.repo.repo;
+            const issueNumber = Number(process.env.ISSUE_NUMBER);
+            const candidateSha = process.env.CANDIDATE_SHA;
+            const expectedMainSha = process.env.EXPECTED_MAIN_SHA;
+            const { data: main } = await github.rest.git.getRef({ owner, repo, ref: "heads/main" });
+            if (main.object.sha !== expectedMainSha) throw new Error("main changed after preflight; refusing stale integration.");
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+            if (issue.state !== "open" || issue.user?.login !== owner) throw new Error("task issue is no longer open and owner-authored.");
+            const match = String(issue.body || "").match(/<!-- agent-task:v1 -->\s*`{3}json\s*([\s\S]*?)\s*`{3}/);
+            if (!match) throw new Error("task metadata disappeared.");
+            if (process.env.AGENT_MAIN_WRITE_ENABLED !== "true") throw new Error("main-write kill switch was disabled after preflight.");
+            const task = JSON.parse(match[1]);
+            const prNumber = Number(task.integration?.pullRequest);
+            if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
+            const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.repo?.full_name !== owner + "/" + repo || pull.head?.ref !== process.env.TASK_BRANCH.slice(11) || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
+            let cursor = null, unresolved = [];
+            do {
+              const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
+              const threads = page.repository?.pullRequest?.reviewThreads;
+              if (!threads) throw new Error("integration PR review-thread state is unavailable.");
+              unresolved.push(...threads.nodes.filter(thread => thread.isResolved !== true));
+              cursor = threads.pageInfo.hasNextPage ? threads.pageInfo.endCursor : null;
+            } while (cursor);
+            if (unresolved.length) throw new Error("integration PR has unresolved review threads.");
+            const taskBranch = String(task.checkpoint?.branch || "");\n            const normalizedTaskBranch = taskBranch.startsWith("refs/heads/") ? taskBranch : "refs/heads/" + taskBranch;\n            if (task.readiness !== "active" || normalizedTaskBranch !== process.env.TASK_BRANCH || task.issue !== issueNumber) throw new Error("task readiness or branch changed after preflight.");
+            const { data: branch } = await github.rest.git.getRef({ owner, repo, ref: "heads/" + process.env.TASK_BRANCH.slice(11) });
+            if (branch.object.sha !== candidateSha) throw new Error("task branch moved after preflight.");
+            const { data: file } = await github.rest.repos.getContent({ owner, repo, path: "registry.json", ref: "agent-reservations" });
+            const registry = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+            reservationRegistry.validateRegistry(registry);
+            const matches = registry.reservations.filter(item => item.reservationId === process.env.RESERVATION_ID);
+            if (matches.length !== 1) throw new Error("durable reservation disappeared or is duplicated.");
+            const reservation = matches[0];
+            if (reservation.status !== "active" || reservation.taskId !== "issue-" + issueNumber || reservation.ownerId !== owner.toLowerCase() ||
+                String(reservation.fencingToken) !== process.env.FENCING_TOKEN || reservation.branch !== process.env.TASK_BRANCH ||
+                reservation.sourceSha !== task.checkpoint?.base || reservation.targetBranchSha !== expectedMainSha || reservation.checkpoint?.checkpointSha !== candidateSha ||
+                JSON.stringify([...reservation.writeSet].sort()) !== JSON.stringify([...(task.writeSet || [])].sort()) ||
+                JSON.stringify([...reservation.sharedResources].sort()) !== JSON.stringify([...(task.sharedResources || [])].sort())) throw new Error("reservation fencing or complete write-set identity changed after preflight.");
+            const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: expectedMainSha + "..." + candidateSha });
+            if (comparison.merge_base_commit?.sha !== expectedMainSha || comparison.ahead_by < 1) throw new Error("candidate ancestry changed after preflight.");
+            if ((comparison.files || []).length >= 300) throw new Error("candidate diff exceeds the complete-file API bound; refusing a truncated path audit.");
+            const protectedPath = path => path.startsWith(".github/") || path === "AGENTS.md" || path === "CORE_RULES.md" || path === "agent-repo.json" || path.startsWith(".env");
+            for (const file of comparison.files || []) {
+              for (const path of [file.filename, file.previous_filename].filter(Boolean)) {
+                if (protectedPath(path) || !(task.writeSet || []).some(reserved => path === reserved || path.startsWith(reserved + "/"))) throw new Error("candidate path is no longer authorized: " + path);
+              }
+            }
+            const { data: checks } = await github.rest.checks.listForRef({ owner, repo, ref: candidateSha, per_page: 100 });
+            const required = ["Regression tests", "Agent task graph audit", "Branch lifecycle audit", "Deterministic UI quality"];
+            const passed = new Set(checks.check_runs.filter(run => run.status === "completed" && run.conclusion === "success" && run.head_sha === candidateSha).map(run => run.name));
+            const missing = required.filter(name => !passed.has(name));
+            if (missing.length) throw new Error("required exact-head checks no longer pass: " + missing.join(", "));
+            await github.rest.git.updateRef({ owner, repo, ref: "heads/main", sha: candidateSha, force: false });
+            const { data: verifiedMain } = await github.rest.git.getRef({ owner, repo, ref: "heads/main" });
+            if (verifiedMain.object.sha !== candidateSha) throw new Error("main does not resolve to the exact integrated candidate.");
+            await core.summary.addHeading("Main integration verified").addRaw("Issue #" + issueNumber + " integrated as " + candidateSha + ". Reservation checkpoint remains bound to the exact candidate SHA.").write();
