@@ -87,6 +87,6 @@ test("auto-merge workflow passes exact source event trailers to GitHub CLI", () 
   assert.ok(workflow.includes("persist-credentials: false"));
   assert.ok(workflow.includes("parseEventMetadata, toCommitTrailers"));
   assert.ok(workflow.includes("commitTrailers = toCommitTrailers(eventMetadata)"));
-  assert.ok(workflow.includes('--subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"'));
+  assert.ok(workflow.includes('--auto --merge --subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"'));
   assert.ok(workflow.includes("has no valid source event metadata for merge trailers"));
 });

@@ -220,4 +220,4 @@ jobs:
           PR_NUMBER: ${{ steps.candidate.outputs.pr_number }}
           COMMIT_SUBJECT: ${{ steps.candidate.outputs.commit_subject }}
           COMMIT_BODY: ${{ steps.candidate.outputs.commit_body }}
-        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"
+        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge --subject "$COMMIT_SUBJECT" --body "$COMMIT_BODY"
