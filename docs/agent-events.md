@@ -33,7 +33,7 @@ Historical schemaVersion 1 example (retained for compatibility; new records use 
 
 ## Source-authoritative time
 
-New event records carry identity and correlation only. GitHub `created_at`, `submitted_at`, and commit `committer.date` are the authoritative event times and are read directly by audits. Legacy records may still contain `occurredAt`; it is validated against the corresponding source-native field but is never emitted for new records:
+New event records carry identity and correlation only. GitHub `created_at`, `submitted_at`, and commit `committer.date` are the authoritative event times and are read directly by audits. The older typed `agent-event:v2` envelope remains read-only compatibility data; no new producer should emit it or copy its `occurredAt` values. Legacy records may still contain `occurredAt`; it is validated against the corresponding source-native field but is never emitted for new records:
 
 - Issue and pull-request creation events use GitHub `created_at`.
 - Commit events use the commit's native committer timestamp.
