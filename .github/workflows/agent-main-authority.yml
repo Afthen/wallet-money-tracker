@@ -99,7 +99,7 @@ jobs:
             const prNumber = Number(task.integration?.pullRequest);
             if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
             const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.sha !== candidateSha) throw new Error("integration PR must be open against main at the exact candidate SHA.");
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.repo?.full_name !== owner + "/" + repo || pull.head?.sha !== candidateSha) throw new Error("integration PR must be an open same-repository PR against main at the exact candidate SHA.");
             let cursor = null, unresolved = [];
             do {
               const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
@@ -196,7 +196,7 @@ jobs:
             const prNumber = Number(task.integration?.pullRequest);
             if (!Number.isSafeInteger(prNumber) || prNumber < 1) throw new Error("task metadata must identify its exact integration PR.");
             const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.ref !== process.env.TASK_BRANCH.slice(11) || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
+            if (pull.state !== "open" || pull.base?.ref !== "main" || pull.head?.repo?.full_name !== owner + "/" + repo || pull.head?.ref !== process.env.TASK_BRANCH.slice(11) || pull.head?.sha !== candidateSha) throw new Error("integration PR changed after preflight.");
             let cursor = null, unresolved = [];
             do {
               const page = await github.graphql(`query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}`, { owner, repo, number: prNumber, cursor });
