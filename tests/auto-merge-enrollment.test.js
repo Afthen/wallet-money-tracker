@@ -53,3 +53,39 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /concurrency:/);
   assert.match(workflow, /cancel-in-progress: false/);
 });
+
+const {
+  renderEventMetadata,
+  parseEventMetadata,
+  toCommitTrailers
+} = require("../scripts/agent-event-metadata");
+
+test("auto-merge enrollment derives merge trailers from the PR's source event metadata", () => {
+  const event = {
+    taskId: "issue-593",
+    executionId: "exec-schema-v3-merge-remediation-593",
+    eventId: "evt-pr-schema-v3-merge-remediation-594",
+    runId: null
+  };
+  const body = renderEventMetadata(event);
+  const parsed = parseEventMetadata(body);
+  assert.deepEqual(parsed, { schemaVersion: 3, ...event });
+  assert.equal(
+    toCommitTrailers(parsed),
+    [
+      "Task-Id: issue-593",
+      "Execution-Id: exec-schema-v3-merge-remediation-593",
+      "Event-Id: evt-pr-schema-v3-merge-remediation-594"
+    ].join("\\n")
+  );
+  assert.doesNotMatch(toCommitTrailers(parsed), /Occurred-At|occurredAt/);
+});
+
+test("auto-merge workflow passes exact source event trailers to GitHub CLI", () => {
+  assert.match(workflow, /actions\\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
+  assert.match(workflow, /ref: main\\s+persist-credentials: false/);
+  assert.match(workflow, /parseEventMetadata, toCommitTrailers/);
+  assert.match(workflow, /commitTrailers = toCommitTrailers\\(eventMetadata\\)/);
+  assert.match(workflow, /--subject "\\$COMMIT_SUBJECT" --body "\\$COMMIT_BODY"/);
+  assert.match(workflow, /has no valid source event metadata for merge trailers/);
+});
