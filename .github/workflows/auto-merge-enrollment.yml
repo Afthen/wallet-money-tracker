@@ -13,7 +13,7 @@ name: Enroll eligible pull requests in auto-merge
 
 permissions:
   contents: read
-  checks: read
+  actions: read
   issues: read
   pull-requests: read
 
@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
-      checks: read
+      actions: read
       issues: read
       pull-requests: write
     steps:
@@ -153,25 +153,29 @@ jobs:
               return;
             }
 
-            const checkRuns = await github.paginate(github.rest.checks.listForRef, {
-              owner, repo, ref: expectedHeadSha, per_page: 100
+            const workflowRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, head_sha: expectedHeadSha, per_page: 100
             });
             const latest = new Map();
-            for (const check of checkRuns) {
-              if (!required.includes(check.name)) continue;
-              const timestamp = Date.parse(check.started_at || check.created_at || 0);
-              const previous = latest.get(check.name);
+            for (const workflowRun of workflowRuns) {
+              if (!required.includes(workflowRun.name) ||
+                  workflowRun.head_sha !== expectedHeadSha ||
+                  workflowRun.event !== "pull_request") continue;
+              const timestamp = Date.parse(workflowRun.run_started_at || workflowRun.created_at || 0);
+              const previous = latest.get(workflowRun.name);
               if (!previous || timestamp > previous.timestamp) {
-                latest.set(check.name, {
+                latest.set(workflowRun.name, {
                   timestamp,
-                  status: check.status,
-                  conclusion: check.conclusion
+                  status: workflowRun.status,
+                  conclusion: workflowRun.conclusion
                 });
               }
             }
             const pending = required.filter(name => {
-              const check = latest.get(name);
-              return !check || check.status !== "completed" || check.conclusion !== "success";
+              const workflowRun = latest.get(name);
+              return !workflowRun ||
+                workflowRun.status !== "completed" ||
+                workflowRun.conclusion !== "success";
             });
             if (pending.length) {
               skip("Required checks are not all successful for PR #" + pr.number +
