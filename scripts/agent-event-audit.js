@@ -111,6 +111,9 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
       errors.push(source + " has an invalid source-native timestamp: " + error.message);
     }
   }
+  if (metadata.recordedAt && sourceTimestamp && Date.parse(metadata.recordedAt) < Date.parse(sourceTimestamp)) {
+    errors.push(source + " recordedAt precedes its source-native event timestamp");
+  }
   if (metadata.recordedAt && metadata.occurredAt && Date.parse(metadata.recordedAt) < Date.parse(metadata.occurredAt)) {
     errors.push(source + " recordedAt precedes occurredAt");
   }
