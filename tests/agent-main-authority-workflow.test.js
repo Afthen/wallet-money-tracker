@@ -33,7 +33,7 @@ test("only the isolated final integration job receives contents write", () => {
 
 test("candidate validation binds exact reservation, complete write set, ancestry, and exact-head checks", () => {
   for (const required of [
-    "agent-reservations", "reservationRegistry.validateRegistry(registry)", "reservationId", "fencingToken", "checkpointSha", "targetBranchSha !== expectedMainSha", "integration PR must be open against main", "unresolved review threads",
+    "agent-reservations", "reservationRegistry.validateRegistry(registry)", "reservationId", "fencingToken", "checkpointSha", "targetBranchSha !== expectedMainSha", "integration PR must be an open same-repository PR against main", "pull.head?.repo?.full_name !== owner + \"/\" + repo", "unresolved review threads",
     "JSON.stringify(taskPaths) !== JSON.stringify(reservedPaths)",
     "JSON.stringify(taskResources) !== JSON.stringify(reservedResources)",
     "merge_base_commit?.sha !== expectedMainSha",
