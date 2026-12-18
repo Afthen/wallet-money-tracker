@@ -194,4 +194,5 @@ test("workspace lifecycle documentation uses source-native event time",()=>{
  assert.doesNotMatch(documentation,/task\/execution\/event correlation, UTC event time/);
  assert.match(documentation,/native committer timestamp remains on the commit record and is not copied into trailers/);
  assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
+ assert.match(documentation,/Legacy result artifacts may still contain `execution\.occurredAt` for compatibility/);
 });
