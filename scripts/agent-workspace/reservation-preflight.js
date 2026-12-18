@@ -4,7 +4,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 const workspaceRequest = require("./request");
 const { metadataFromIssue } = require("../validate-agent-task-graph");
-const { eventOccurredAt } = require("../agent-event-metadata");
 const { reservationRequest: durableReservationRequest } = require("./reservation-request");
 
 function writeJson(file, value) {
@@ -19,10 +18,6 @@ function writeOutputs(values, env = process.env) {
     return key + "=" + text;
   });
   fs.appendFileSync(env.GITHUB_OUTPUT, lines.join("\n") + "\n");
-}
-
-function executionOccurredAt(env) {
-  return env.EXECUTION_OCCURRED_AT || eventOccurredAt(env);
 }
 
 function rawDispatchRequest(env, payload) {
@@ -58,12 +53,10 @@ function main(env = process.env) {
   const attempt = String(env.GITHUB_RUN_ATTEMPT || "1");
   const executionId = env.EXECUTION_ID || "exec-" + runId + "-" + attempt;
   const eventId = env.EVENT_ID || "evt-" + runId + "-" + attempt;
-  const occurredAt = executionOccurredAt(env);
   const normalizedEnv = {
     ...env,
     EXECUTION_ID: executionId,
-    EVENT_ID: eventId,
-    EXECUTION_OCCURRED_AT: occurredAt
+    EVENT_ID: eventId
   };
   const startedAt = new Date().toISOString();
   try {
