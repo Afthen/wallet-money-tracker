@@ -656,7 +656,9 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     // on comments rejects valid run-authored evidence.
     const isConversationComment = event.record && typeof event.record.kind === "string";
     if (!isConversationComment) {
-      const eventTimestamp = event.record?.createdAt || event.record?.submittedAt || event.record?.committedAt || event.metadata?.occurredAt || null;
+      const eventTimestamp = event.record?.kind === "pull_request_review"
+        ? event.record.submittedAt || event.metadata?.occurredAt || null
+        : event.record?.committedAt || event.record?.createdAt || event.metadata?.occurredAt || null;
       if (eventTimestamp && run.createdAt && Date.parse(eventTimestamp) > Date.parse(run.createdAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " start time");
       if (eventTimestamp && run.updatedAt && Date.parse(eventTimestamp) > Date.parse(run.updatedAt)) errors.push(event.source + " event time is later than workflow run #" + runId + " completion/update time");
     }
