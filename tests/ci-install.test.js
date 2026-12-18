@@ -323,7 +323,7 @@ test("validates linked issue and PR events against their distinct native timesta
   assert.equal(seen.size, 2);
 });
 
-test("accepts metadata added after source creation when its time falls within GitHub's update window", () => {
+test("rejects a later body-edit timestamp masquerading as the source creation event", () => {
   const { validateEventBody } = require("../scripts/agent-event-audit");
   const createdAt = "2026-12-18T00:13:24Z";
   const occurredAt = "2026-12-18T03:05:00Z";
@@ -338,7 +338,7 @@ test("accepts metadata added after source creation when its time falls within Gi
     "issue #577", "2026-12-14T14:24:32Z", new Map(), errors, true, "createdAt", "issue", 577
   );
   assert.equal(metadata.eventId, "evt-577-update");
-  assert.deepEqual(errors, []);
+  assert.ok(errors.some(error => error.includes("occurredAt does not match its source-native createdAt timestamp")));
 });
 
 test("rejects missing typed source identity, mixed envelopes, and preserves v1 parsing", () => {
