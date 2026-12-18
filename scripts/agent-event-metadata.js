@@ -60,7 +60,9 @@ function validateEventMetadata(value, options = {}) {
   for (const field of ["taskId", "executionId", "eventId"]) {
     if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
-  // Legacy v1 records may retain occurredAt. New v2 records deliberately omit it;\n  // GitHub source-native timestamps are the sole event-time authority.\n  if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
+  // Legacy v1 records may retain occurredAt. New v2 records deliberately omit it;
+  // GitHub source-native timestamps are the sole event-time authority.
+  if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
     throw new Error("runId is required and must have a valid format.");
@@ -88,7 +90,11 @@ function createEventMetadata(env = process.env, taskId) {
 function renderEventMetadata(value) {
   validateEventMetadata(value);
   const record = { schemaVersion: 2, ...value };
-  return START + "\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n" + END;
+  return START + "
+```json
+" + JSON.stringify(record, null, 2) + "
+```
+" + END;
 }
 
 function parseEventMetadata(body) {
@@ -102,7 +108,8 @@ function parseEventMetadata(body) {
   const fenced = extractFencedCode(markedContent, "json");
   if (!fenced.ok) throw new Error("event metadata must contain exactly one fenced JSON object.");
   const value = JSON.parse(fenced.content);
-  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) throw new Error("event metadata schemaVersion must equal 1 (legacy) or 2 (source-native time).");\n  if (value.schemaVersion === 2 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 2 event metadata must not duplicate GitHub source-native timestamps.");
+  if (value.schemaVersion !== 1 && value.schemaVersion !== 2) throw new Error("event metadata schemaVersion must equal 1 (legacy) or 2 (source-native time).");
+  if (value.schemaVersion === 2 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 2 event metadata must not duplicate GitHub source-native timestamps.");
   return validateEventMetadata(value);
 }
 
@@ -115,7 +122,8 @@ function toCommitTrailers(value) {
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.recordedAt) lines.push("Recorded-At: " + value.recordedAt);
-  return lines.join("\n");
+  return lines.join("
+");
 }
 
 module.exports = {
