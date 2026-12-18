@@ -76,7 +76,6 @@
         "timeBudgetSeconds",
         "outputBudgetBytes",
         "fileBudget",
-        "occurredAt",
         "runId"
       ],
       "properties": {
