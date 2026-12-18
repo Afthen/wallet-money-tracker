@@ -364,28 +364,28 @@ test("accepts source-native issue/PR events, intermediate commits, and correlate
   assert.equal(result.workflowRunsChecked, 1);
 });
 
-test("allows a workflow-produced commit after run start but before completion", () => {
+test("allows commits recorded after their producing workflow completes and validates PR linkage", () => {
   const snapshot = baseSnapshot();
   const commit = snapshot.pullRequests[1].commits[0];
   commit.message = [
-    "workspace-produced commit",
+    "trusted-controller commit application",
     "",
     "Task-Id: task-381",
     "Execution-Id: exec-commit-381",
     "Event-Id: evt-commit-381",
     "Run-Id: 123"
   ].join("\n");
-  commit.committedAt = "2026-12-14T14:31:45Z";
+  commit.committedAt = "2026-12-14T14:35:00Z";
   snapshot.workflowRuns[0].createdAt = "2026-12-14T14:31:30Z";
   snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:32:00Z";
 
   const valid = validateAgentEventSnapshot(snapshot);
   assert.equal(valid.ok, true, valid.errors.join("\n"));
 
-  snapshot.workflowRuns[0].updatedAt = "2026-12-14T14:31:44Z";
+  snapshot.workflowRuns[0].pullRequests = [999];
   const invalid = validateAgentEventSnapshot(snapshot);
   assert.ok(invalid.errors.some(error =>
-    error.includes("event time is later than workflow run #123 completion/update time")
+    error.includes("runId does not link back to pull request #381")
   ));
 });
 
