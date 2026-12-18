@@ -583,11 +583,16 @@ test("matches review occurredAt to submittedAt and comment occurredAt to created
   const snapshot = baseSnapshot();
   snapshot.comments = [{
     id: 907, kind: "pull_request_review", parentNumber: 381,
-    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" }),
-    createdAt: "2026-12-14T14:30:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
+    body: "<!-- authored-by:assistant -->\n" + eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:30:00Z" }),
+    createdAt: "2026-12-14T14:31:00Z", submittedAt: "2026-12-14T14:30:00Z", authorLogin: "owner"
   }];
-  const result = validateAgentEventSnapshot(snapshot);
-  assert.ok(result.errors.some(error => error.includes("submittedAt timestamp")));
+  const valid = validateAgentEventSnapshot(snapshot);
+  assert.equal(valid.errors.some(error => error.includes("submittedAt timestamp")), false);
+
+  snapshot.comments[0].body = "<!-- authored-by:assistant -->\n" +
+    eventBlock({ eventId: "evt-review-time", occurredAt: "2026-12-14T14:31:00Z" });
+  const invalid = validateAgentEventSnapshot(snapshot);
+  assert.ok(invalid.errors.some(error => error.includes("occurredAt does not match its source-native submittedAt timestamp")));
 });
 
 test("rejects duplicate event IDs across source records", () => {
