@@ -2,11 +2,8 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path");
 const workspace=require("../scripts/agent-workspace/reservation-preflight");
 function normalized(overrides={}){return{taskId:"repository-checks",commitSha:"c".repeat(64),execution:{executionId:"exec-12345-1"},files:[],...overrides};}
-test("workspace preflight preserves source-native issue creation timestamps",()=>{
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),"wallet-reservation-event-")),file=path.join(dir,"event.json");
- fs.writeFileSync(file,JSON.stringify({issue:{created_at:"2026-12-15T00:27:05Z",updated_at:"2026-12-16T02:00:00Z"}}));
- assert.equal(workspace.executionOccurredAt({GITHUB_EVENT_NAME:"issues",GITHUB_EVENT_PATH:file}),"2026-12-15T00:27:05Z");
- fs.rmSync(dir,{recursive:true,force:true});
+test("workspace preflight does not expose a duplicate event timestamp",()=>{
+ assert.equal(Object.hasOwn(workspace,"executionOccurredAt"),false);
 });
 test("issue reservation binds stable task identity, source and target SHA, and initial checkpoint",()=>{
  const source="c".repeat(64),target="d".repeat(64),result=workspace.durableReservationRequest(normalized({sourceSha:source,commitSha:target,files:[{operation:"write",path:"src/a.js"}]}),{checkpoint:{branch:"feat/issue-42",base:source},writeSet:["src/a.js","tests/a.test.js"],sharedResources:["task-graph"]},42,{GITHUB_EVENT_NAME:"issues",REPOSITORY_OWNER:"Afthen"},{},target);
