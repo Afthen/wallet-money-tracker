@@ -21,7 +21,7 @@ test("acceptance request is fixed, resource-only, task-owned, and has no session
   assert.equal(value.ownerId, "afthen");
   assert.equal(value.branch, acceptance.BRANCH);
   assert.deepEqual(value.writeSet, []);
-  assert.deepEqual(value.sharedResources, [acceptance.TEST_RESOURCE]);
+  assert.deepEqual(value.sharedResources, [acceptance.resourceForAcceptance("default")]);
   for (const key of ["executionId", "workflowRunId", "expiresAt", "renewedAt", "ttlSeconds", "agentId"]) {
     assert.equal(Object.hasOwn(value, key), false, key);
   }
@@ -122,12 +122,12 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(cleanupJob, /needs\.acquire\.result == 'success'/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
-test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
+test("separate acceptance cycles use distinct task IDs and isolated shared resources", () => {
   const one = request("cycle-one");
   const two = request("cycle-two");
   assert.notEqual(one.taskId, two.taskId);
   assert.notEqual(one.reservationId, two.reservationId);
-  assert.deepEqual(one.sharedResources, two.sharedResources);
+  assert.notDeepEqual(one.sharedResources, two.sharedResources);
   assert.equal(acceptance.taskIdForAcceptance("cycle-one"), one.taskId);
   assert.throws(() => acceptance.taskIdForAcceptance("../unsafe"), /unique lowercase slug/);
 });
