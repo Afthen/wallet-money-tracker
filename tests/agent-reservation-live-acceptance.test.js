@@ -92,6 +92,7 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.match(workflow, /^"on":\s*$/m);
   assert.match(workflow, /workflow_dispatch:\s*\n\s*\npermissions:/);
   assert.match(workflow, /concurrency:\s*\n\s+group: durable-reservation-live-acceptance/);
+  assert.match(workflow, /cancel-in-progress: false/);
   assert.doesNotMatch(workflow, /workflow_dispatch:\n\s+inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
