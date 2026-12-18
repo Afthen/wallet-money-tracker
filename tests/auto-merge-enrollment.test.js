@@ -19,7 +19,7 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /types: \[completed\]/);
 
   assert.match(workflow, /contents: write/);
-  assert.match(workflow, /checks: read/);
+  assert.match(workflow, /actions: read/);
   assert.match(workflow, /issues: read/);
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /jobs:\s*\n\s+enroll:\s*\n\s+runs-on: ubuntu-24\.04/);
