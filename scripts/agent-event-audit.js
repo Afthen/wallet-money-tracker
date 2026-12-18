@@ -275,6 +275,10 @@ const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
   [491, "41e83c8887d65aef82a5d5eeec9845d0505ce9276c5e5d747872b031e5359527"],
   [524, "f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc"]
 ]);
+const POST_MIGRATION_REMEDIATION_CUTOFF = "2026-12-18T11:56:59Z";
+const POST_MIGRATION_REMEDIATION_ALLOWLIST = new Map([
+  [592, "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff"]
+]);
 const SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T02:00:37Z";
 const SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
   [481, new Map([
@@ -330,6 +334,40 @@ function parseRemediationManifest(manifest, errors) {
       errors.push("PR #" + record.pullRequest + " remediation event occurs after the fixed remediation cutoff"); continue;
     }
     records.set(record.pullRequest, record); seenShas.add(record.mergeCommitSha);
+  }
+  const hasPostCutoff = Object.hasOwn(manifest, "postMigrationRemediationCutoffAt");
+  const hasPostRecords = Object.hasOwn(manifest, "postMigrationRemediations");
+  if (hasPostCutoff !== hasPostRecords) {
+    errors.push("post-migration commit-trailer remediation cohort is incomplete");
+  } else if (hasPostCutoff) {
+    try { validateUtcTimestamp(manifest.postMigrationRemediationCutoffAt, "post-migration remediation cutoffAt"); }
+    catch (error) { errors.push(error.message); }
+    if (manifest.postMigrationRemediationCutoffAt !== POST_MIGRATION_REMEDIATION_CUTOFF || !Array.isArray(manifest.postMigrationRemediations)) {
+      errors.push("post-migration remediation cutoff or records differ from the code-enforced exact cohort");
+    } else {
+      for (const record of manifest.postMigrationRemediations) {
+        if (!record || typeof record !== "object" || Array.isArray(record) || !Number.isInteger(record.pullRequest) ||
+            record.pullRequest < 1 || !isValidCommitSha(record.mergeCommitSha) ||
+            typeof record.reason !== "string" || !record.reason.trim() || record.source !== "pull-request-event-record" ||
+            !record.eventMetadata || typeof record.eventMetadata !== "object" || Array.isArray(record.eventMetadata)) {
+          errors.push("post-migration commit-trailer remediation contains a malformed record"); continue;
+        }
+        if (!POST_MIGRATION_REMEDIATION_ALLOWLIST.has(record.pullRequest) ||
+            POST_MIGRATION_REMEDIATION_ALLOWLIST.get(record.pullRequest) !== record.mergeCommitSha) {
+          errors.push("post-migration remediation is not allowlisted for this exact PR and merge SHA"); continue;
+        }
+        if (records.has(record.pullRequest) || seenShas.has(record.mergeCommitSha)) {
+          errors.push("post-migration remediation duplicates a PR or merge commit"); continue;
+        }
+        if (record.eventMetadata.schemaVersion !== 3 || Object.hasOwn(record.eventMetadata, "occurredAt")) {
+          errors.push("post-migration remediation must use timestamp-free schemaVersion 3 event metadata"); continue;
+        }
+        try { validateEventMetadata(record.eventMetadata, { requireRunIdField: true }); }
+        catch (error) { errors.push("PR #" + record.pullRequest + " post-migration remediation metadata is invalid: " + error.message); continue; }
+        records.set(record.pullRequest, { ...record, cutoffAt: POST_MIGRATION_REMEDIATION_CUTOFF });
+        seenShas.add(record.mergeCommitSha);
+      }
+    }
   }
   return records;
 }
@@ -525,14 +563,15 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           try {
             validateUtcTimestamp(pr.mergedAt, mergeSource + " mergedAt");
             validateUtcTimestamp(pr.mergeCommit.committedAt, mergeSource + " committedAt");
-            if (Date.parse(pr.mergedAt) > Date.parse(remediationManifest.cutoffAt) ||
-                Date.parse(pr.mergeCommit.committedAt) > Date.parse(remediationManifest.cutoffAt)) {
+            const remediationCutoffAt = remediation.cutoffAt || remediationManifest.cutoffAt;
+            if (Date.parse(pr.mergedAt) > Date.parse(remediationCutoffAt) ||
+                Date.parse(pr.mergeCommit.committedAt) > Date.parse(remediationCutoffAt)) {
               errors.push(mergeSource + " is later than the fixed remediation cutoff");
             }
-            if (eventMetadata && Date.parse(eventMetadata.occurredAt) < Date.parse(effectiveAt)) {
+            if (eventMetadata?.occurredAt && Date.parse(eventMetadata.occurredAt) < Date.parse(effectiveAt)) {
               errors.push(mergeSource + " remediation event Occurred-At predates M-11 activation");
             }
-            if (eventMetadata && Date.parse(eventMetadata.occurredAt) > Date.parse(pr.mergeCommit.committedAt)) {
+            if (eventMetadata?.occurredAt && Date.parse(eventMetadata.occurredAt) > Date.parse(pr.mergeCommit.committedAt)) {
               errors.push(mergeSource + " remediation event Occurred-At is later than the source-native commit timestamp");
             }
           } catch (error) { errors.push(error.message); }
