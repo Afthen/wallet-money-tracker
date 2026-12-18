@@ -343,7 +343,7 @@ test("rejects a later body-edit timestamp masquerading as the source creation ev
 
 function legacyEventMetadata(value) {
   const record = { schemaVersion: 2, ...value };
-  return "<!-- agent-event:v1 -->\\n```json\\n" + JSON.stringify(record, null, 2) + "\\n```\\n<!-- /agent-event:v1 -->";
+  return "<!-- agent-event:v1 -->\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n<!-- /agent-event:v1 -->";
 }
 
 test("rejects missing typed source identity, mixed envelopes, and preserves v1 parsing", () => {
