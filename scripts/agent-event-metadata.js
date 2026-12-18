@@ -60,7 +60,7 @@ function validateEventMetadata(value, options = {}) {
   for (const field of ["taskId", "executionId", "eventId"]) {
     if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
-  // Legacy v1 records may retain occurredAt; new schema v2 records omit it.
+  // Legacy schema v1/v2 records may retain occurredAt; new schema v3 records omit it.
   if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
