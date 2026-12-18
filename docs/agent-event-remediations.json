@@ -175,5 +175,20 @@
         "runId": null
       }
     }
+  ],
+  "postMigrationRemediations": [
+    {
+      "pullRequest": 592,
+      "mergeCommitSha": "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff",
+      "reason": "Owner-authorized exact-PR/exact-SHA history-preserving remediation. GitHub created the immutable merge commit without trailers; preserve it and bind it only to PR #592's existing timestamp-free schemaVersion 3 source event.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-591",
+        "executionId": "exec-commit-run-correlation-591",
+        "eventId": "evt-pr-592-created-20261218",
+        "runId": null
+      }
+    }
   ]
 }
