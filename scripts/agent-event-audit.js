@@ -42,7 +42,6 @@ function sameEventMetadata(left, right) {
     left.taskId === right.taskId &&
     left.executionId === right.executionId &&
     left.eventId === right.eventId &&
-    (left.occurredAt ?? null) === (right.occurredAt ?? null) &&
     (left.runId ?? null) === (right.runId ?? null) &&
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
@@ -294,7 +293,7 @@ function isValidCommitSha(value) {
 function sameRemediationMetadata(left, right) {
   return !!left && !!right && left.taskId === right.taskId && left.executionId === right.executionId &&
     left.eventId === right.eventId &&
-    (left.occurredAt ?? null) === (right.occurredAt ?? null) && (left.runId ?? null) === (right.runId ?? null) && (left.recordedAt ?? null) === (right.recordedAt ?? null);
+    (left.runId ?? null) === (right.runId ?? null) && (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
 function parseRemediationManifest(manifest, errors) {
   const records = new Map();
