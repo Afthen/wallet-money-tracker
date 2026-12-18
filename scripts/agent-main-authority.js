@@ -67,6 +67,7 @@ function validateLiveReservation(request, registry, task) {
   if (reservation.status !== "active" || reservation.taskId !== request.taskId ||
       reservation.fencingToken !== request.fencingToken || reservation.sourceSha !== request.sourceSha ||
       reservation.checkpoint?.checkpointSha !== request.checkpointSha ||
+      reservation.targetBranchSha !== request.expectedMainSha ||
       reservation.ownerId !== task.ownerId || reservation.branch !== task.branch)
     fail("live task metadata and durable reservation do not match the controller request.");
   const declared = normalizePaths(task.writeSet, "task.writeSet");
