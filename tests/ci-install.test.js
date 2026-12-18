@@ -323,6 +323,24 @@ test("validates linked issue and PR events against their distinct native timesta
   assert.equal(seen.size, 2);
 });
 
+test("accepts metadata added after source creation when its time falls within GitHub's update window", () => {
+  const { validateEventBody } = require("../scripts/agent-event-audit");
+  const createdAt = "2026-12-18T00:13:24Z";
+  const occurredAt = "2026-12-18T03:05:00Z";
+  const updatedAt = "2026-12-18T09:35:52Z";
+  const body = "<!-- agent-event:v1 -->\\n\`\`\`json\\n" + JSON.stringify({
+    schemaVersion: 1, taskId: "issue-577", executionId: "exec-577",
+    eventId: "evt-577-update", occurredAt, runId: null
+  }) + "\\n\`\`\`\\n<!-- /agent-event:v1 -->";
+  const errors = [];
+  const metadata = validateEventBody(
+    { number: 577, createdAt, updatedAt, body },
+    "issue #577", "2026-12-14T14:24:32Z", new Map(), errors, true, "createdAt", "issue", 577
+  );
+  assert.equal(metadata.eventId, "evt-577-update");
+  assert.deepEqual(errors, []);
+});
+
 test("rejects missing typed source identity, mixed envelopes, and preserves v1 parsing", () => {
   const { validateEventBody } = require("../scripts/agent-event-audit");
   const { renderEventMetadata } = require("../scripts/agent-event-metadata");
