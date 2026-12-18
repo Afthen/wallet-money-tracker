@@ -107,7 +107,7 @@ function snapshot(commits = records.map(commitFor)) {
         mergedAt: "2026-12-16T07:47:56Z",
         eventTracked: true,
         headSha: pr524HeadSha,
-        body: renderEventMetadata({ taskId: pr524Event.taskId, executionId: pr524Event.executionId, eventId: pr524Event.eventId, runId: pr524Event.runId }),
+        body: renderEventMetadata({ taskId: pr524Event.taskId, executionId: pr524Event.executionId, eventId: pr524Event.eventId, runId: pr524Event.runId, recordedAt: pr524Event.recordedAt }),
         commits: [{
           sha: pr524HeadSha,
           committedAt: "2026-12-16T07:26:50Z",
