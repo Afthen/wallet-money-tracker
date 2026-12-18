@@ -87,19 +87,24 @@ test("live acceptance rejects malformed SHAs and never reads a production task r
   }), /exact 40- or 64-character/);
 });
 
-test("live workflow is manual-only, owner-only on main, and delegates every mutation to trusted authority", () => {
+test("live workflow is one-click, input-free, owner-only on main, and runs every transition through trusted authority", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/durable-reservation-live-acceptance.yml"), "utf8");
   assert.match(workflow, /^"on":\s*$/m);
-  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /workflow_dispatch:\s*\n\s*\npermissions:/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:[\s\S]*?inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
-  assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 3);
-  assert.match(workflow, /operation: acquire/);
-  assert.match(workflow, /operation: transfer/);
-  assert.match(workflow, /operation: release/);
+  assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}/);
+  assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /require\("\.\/scripts\/agent-reservation-authority-action"\)/);
+  assert.equal((workflow.match(/await action\.run\(/g) || []).length, 4);
+  assert.match(workflow, /operation: "acquire"/);
+  assert.match(workflow, /operation: "transfer"/);
+  assert.match(workflow, /operation: "release"/);
+  assert.match(workflow, /verifyLiveAcceptanceState/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
 });
-
 test("separate acceptance cycles use distinct task IDs while reserving one fixed test resource", () => {
   const one = request("cycle-one");
   const two = request("cycle-two");
