@@ -113,7 +113,6 @@ function main(env = process.env) {
       reservation_checkpoint_json: durableReservation.checkpoint ? JSON.stringify(durableReservation.checkpoint) : "",
       execution_id: normalized.execution.executionId,
       event_id: normalized.execution.eventId,
-      occurred_at: normalized.execution.occurredAt,
       task_id: normalized.taskId,
       source_sha: normalized.sourceSha,
       commit_sha: normalized.commitSha,
