@@ -38,6 +38,7 @@ test("dispatch serialization and authorization are enforced by the workflow", ()
 test("request controller rejects caller-manufactured identity and enforces bounded scope", () => {
   const request = read("scripts/agent-workspace/request.js");
   assert.match(request, /event time is read from GitHub/);
+  assert.match(request, /controller-owned/);
   assert.match(request, /assertAuthorizedActor\(env\.ISSUE_USER,env\.REPOSITORY_OWNER\)/);
   assert.match(request, /validateFilePath/);
   assert.match(request, /fileBudget/);
