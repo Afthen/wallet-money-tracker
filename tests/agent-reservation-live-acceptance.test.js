@@ -94,7 +94,7 @@ test("live workflow is one-click, input-free, owner-only on main, and isolates e
   assert.doesNotMatch(workflow, /workflow_dispatch:\n\s+inputs:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|schedule|issues|pull_request|workflow_run):/m);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner/);
-  assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}/);
+  assert.match(workflow, /ACCEPTANCE_ID: run-\$\{\{ github\.run_id \}\}-attempt-\$\{\{ github\.run_attempt \}\}/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /TARGET_BRANCH_SHA: \$\{\{ github\.sha \}\}/);
   assert.equal((workflow.match(/uses: \.\/\.github\/workflows\/agent-reservation-authority\.yml/g) || []).length, 4);
