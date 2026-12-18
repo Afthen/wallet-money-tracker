@@ -87,7 +87,7 @@ A manifest-generation failure fails the workflow, but the workflow still attempt
 
 Task definitions explicitly declare generated output paths. The returned patch contains only the request's source paths plus the selected task's declared generated outputs; it does not sweep arbitrary workspace changes.
 
-The result schema is in schemas/agent-workspace/result.v1.schema.json. It records the exact requested and checked-out checkpoint SHAs, controller SHA, runner and Node versions, task/execution/event correlation, applicable workflow run ID, iteration ancestry and budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations.
+The result schema is in schemas/agent-workspace/result.v1.schema.json. It records the exact requested and checked-out checkpoint SHAs, controller SHA, runner and Node versions, task/execution/event correlation, applicable workflow run ID, iteration ancestry and budgets, command identifiers and argument vectors, exit codes, durations, timeouts, bounded log sizes, changed paths, artifact inventory, and limitations. New requests and event metadata do not generate or transport a duplicate event timestamp. Legacy result artifacts may still contain `execution.occurredAt` for compatibility; preserve it when reading old artifacts, but never treat it as authoritative over the GitHub source-native event time.
 
 The artifact contains:
 - request.json: sanitized request summary and file hashes, not raw source contents.
