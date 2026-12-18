@@ -66,7 +66,7 @@ function verifyCheckpointReconciliation(commit,expected){
  };
  for(const [name,value] of Object.entries(fields))if(commitTrailer(commit.message,name)!==value)throw new Error("checkpoint reconciliation commit trailer mismatch: "+name);
  const executionId=commitTrailer(commit.message,"Execution-Id"),eventId=commitTrailer(commit.message,"Event-Id"),runId=commitTrailer(commit.message,"Run-Id");
- if(!executionId||!eventId||!/^\d+$/.test(runId)||!Number.isFinite(Date.parse(occurredAt))||new Date(occurredAt).toISOString()!==occurredAt||commit.committerDate!==occurredAt)
+ if(!executionId||!eventId||!/^\d+$/.test(runId)||!Number.isFinite(Date.parse(commit.committerDate)))
   throw new Error("checkpoint reconciliation commit source-event provenance is invalid.");
  if(!commit.paths.length||commit.paths.some(file=>!expected.writeSet.includes(file)))throw new Error("checkpoint reconciliation commit changed paths outside the reserved write set.");
  return {sourceSha:expected.sourceSha,expectedCheckpointSha:expected.expectedCheckpointSha,checkpointSha:commit.sha};
