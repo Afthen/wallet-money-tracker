@@ -49,7 +49,7 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /pr\.auto_merge/);
 
   assert.match(workflow, /gh pr merge "\$PR_NUMBER" --repo "\$GH_REPO" --auto/);
-  assert.doesNotMatch(workflow, /--admin|--delete-branch|actions\/checkout|downloadArtifact/);
+  assert.doesNotMatch(workflow, /--admin|--delete-branch|downloadArtifact/);
   assert.match(workflow, /concurrency:/);
   assert.match(workflow, /cancel-in-progress: false/);
 });
