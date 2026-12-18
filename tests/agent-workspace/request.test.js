@@ -1,6 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+const {validateResult}=require("../../scripts/agent-workspace/execute");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
 const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
 const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
@@ -195,4 +196,12 @@ test("workspace lifecycle documentation does not claim to generate event timesta
  assert.doesNotMatch(documentation,/generates a fresh execution ID, event ID, UTC `occurredAt`/);
  assert.doesNotMatch(documentation,/task\/execution\/event correlation, UTC event time/);
  assert.match(documentation,/native committer timestamp remains on the commit record and is not copied into trailers/);
+});
+
+
+test("normalized execution results reject duplicated GitHub event timestamps",()=>{
+ assert.throws(
+  ()=>validateResult({execution:{occurredAt:"2026-12-14T00:00:00Z"}}),
+  /must not duplicate GitHub source-native event timestamps/
+ );
 });
