@@ -10,26 +10,35 @@ const workflow = fs.readFileSync(
   "utf8"
 );
 
-test("auto-merge enrollment uses trusted completed-check workflow runs", () => {
+test("auto-merge enrollment is driven by trusted task gates and completed checks", () => {
   assert.match(workflow, /^"on":$/m);
+  assert.match(workflow, /issues:\s*\n\s+types: \[edited\]/);
   assert.match(workflow, /workflow_run:/);
   assert.doesNotMatch(workflow, /pull_request_target:/);
   assert.match(workflow, /workflows:\s*\n\s+- Regression tests\s*\n\s+- Agent task graph audit\s*\n\s+- Branch lifecycle audit\s*\n\s+- Deterministic UI quality/);
   assert.match(workflow, /types: \[completed\]/);
 
-  assert.match(workflow, /permissions:\s*\n\s+contents: read\s*\n\s+checks: read\s*\n\s+pull-requests: read/);
   assert.match(workflow, /contents: write/);
   assert.match(workflow, /checks: read/);
+  assert.match(workflow, /issues: read/);
   assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /jobs:\s*\n\s+enroll:\s*\n\s+runs-on: ubuntu-24\.04/);
 
+  assert.match(workflow, /context\.eventName === "issues"/);
+  assert.match(workflow, /context\.actor !== owner/);
+  assert.match(workflow, /context\.eventName === "workflow_run"/);
   assert.match(workflow, /run\.event !== "pull_request"/);
   assert.match(workflow, /run\.conclusion !== "success"/);
-  assert.match(workflow, /run\.head_repository\?\.full_name !== fullName/);
   assert.match(workflow, /listPullRequestsAssociatedWithCommit/);
-  assert.match(workflow, /pr\.base\.ref === "main"/);
-  assert.match(workflow, /pr\.head\.sha === headSha/);
-  assert.match(workflow, /pr\.draft === false/);
+
+  assert.match(workflow, /integration\.status !== "held"/);
+  assert.match(workflow, /integration\.eligible !== true/);
+  assert.match(workflow, /integration\.mergeGate !== "held"/);
+  assert.match(workflow, /integration\.headSha !== expectedHeadSha/);
+  assert.match(workflow, /pr\.base\.ref !== "main"/);
+  assert.match(workflow, /pr\.head\.sha !== expectedHeadSha/);
+  assert.match(workflow, /pr\.draft/);
+
   assert.match(workflow, /github\.rest\.checks\.listForRef/);
   assert.match(workflow, /"Regression tests"/);
   assert.match(workflow, /"Agent task graph audit"/);
