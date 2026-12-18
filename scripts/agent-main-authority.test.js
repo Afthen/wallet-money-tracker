@@ -34,7 +34,8 @@ test("accepts an exact task reservation and successful checks on the exact candi
 });
 test("rejects stale fencing tokens, checkpoint identities, and target-main identity", () => {
   assert.throws(() => authority.validateLiveReservation({ ...base, fencingToken: 6 }, registry, task), /do not match/);
-  assert.throws(() => authority.validateLiveReservation({ ...base, checkpointSha: sha("5") }, registry, task), /do not match/);\n  assert.throws(() => authority.validateLiveReservation({ ...base, expectedMainSha: sha("9") }, registry, task), /do not match/);
+  assert.throws(() => authority.validateLiveReservation({ ...base, checkpointSha: sha("5") }, registry, task), /do not match/);
+  assert.throws(() => authority.validateLiveReservation({ ...base, expectedMainSha: sha("9") }, registry, task), /do not match/);
 });
 test("rejects unreserved, ancestor-overlapping, and protected control-plane paths", () => {
   assert.throws(() => authority.assertReservedPaths(["src/other.js"], base.writeSet), /outside the durable reservation/);
