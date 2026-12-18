@@ -101,6 +101,8 @@ test("live workflow is one-click, input-free, owner-only on main, and runs every
   assert.equal((workflow.match(/await action\.run\(/g) || []).length, 4);
   assert.match(workflow, /operation: "acquire"/);
   assert.match(workflow, /operation: "transfer"/);
+  assert.match(workflow, /operation: "resume"/);
+  assert.match(workflow, /pre-transfer fencing token was accepted/);
   assert.match(workflow, /operation: "release"/);
   assert.match(workflow, /verifyLiveAcceptanceState/);
   assert.doesNotMatch(workflow, /expiresAt|renewedAt|ttl_seconds|operation: renew|operation: watch/);
