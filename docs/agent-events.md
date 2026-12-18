@@ -14,7 +14,7 @@ The audit derives this timestamp from PR #380 on every run. If that source recor
 - `runId` identifies the applicable external GitHub Actions run. It is `null` when the event did not originate from a workflow run.
 - `agentId` is forbidden. No persistent worker identity is generated, accepted, or used for task ownership or concurrency control.
 
-Example issue/PR event block:
+Historical schemaVersion 1 example (retained for compatibility; new records use schemaVersion 3 and omit `occurredAt`):
 
 ````text
 <!-- agent-event:v1 -->
