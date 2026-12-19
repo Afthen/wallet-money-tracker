@@ -1,0 +1,53 @@
+name: Delete merged PR head branch
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: Exact merged pull request number to re-check
+        required: true
+        type: number
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: merged-branch-cleanup-${{ github.event.pull_request.number || inputs.pull_request_number }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true) ||
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout trusted main helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Delete only an exact, safe merged-PR head ref
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const { cleanupMergedPullRequest } = require("./scripts/branch-cleanup.js");
+            const pullRequestNumber = context.eventName === "workflow_dispatch"
+              ? Number(context.payload.inputs.pull_request_number)
+              : context.payload.pull_request.number;
+            const result = await cleanupMergedPullRequest({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pullRequestNumber
+            });
+            core.info(JSON.stringify(result));
