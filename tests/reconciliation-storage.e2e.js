@@ -17,7 +17,7 @@ async function verifyReconciliationStorage(browser, baseUrl) {
   try {
     await page.goto(baseUrl);
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.waitForFunction(() => typeof window.WalletStorage?.getAllTransactions === "function", { timeout: 10000 });
     const result = await page.evaluate(async () => {
       const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
       const partition = await WalletStorage.createPartition("Atomic Reconciliation Test", "mixed");
