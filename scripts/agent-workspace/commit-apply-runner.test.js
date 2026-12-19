@@ -7,7 +7,7 @@ const SOURCE="a".repeat(64),TARGET="b".repeat(64),BRANCH="refs/heads/feat/508-le
 function metadata(){return{schemaVersion:1,issue:508,readiness:"active",writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[],checkpoint:{branch:BRANCH,base:SOURCE}};}
 function issueBody(value=metadata()){return"Task\n<!-- agent-task:v1 -->\n```json\n"+JSON.stringify(value,null,2)+"\n```\n<!-- /agent-task:v1 -->";}
 function activeReservation(){
- const request=reservation.normalizeRequest({taskId:"issue-508",ownerId:"afthen",branch:BRANCH,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[]});
+ const request=reservation.normalizeRequest({taskId:"repository-checks",ownerId:"afthen",branch:BRANCH,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[]});
  return reservation.acquire(reservation.createEmptyRegistry("2026-12-16T13:00:00.000Z"),request,{now:"2026-12-16T13:00:00.000Z",checkpoint:{sourceSha:SOURCE,checkpointSha:TARGET}});
 }
 test("parses exactly one versioned task metadata block",()=>{
@@ -53,9 +53,9 @@ test("interrupted branch push is reconciled only for an exact direct child with 
 });
 test("commit event identity is persisted from matching accepted and normalized request envelopes",()=>{
  const crypto=require("node:crypto");
- const execution={taskId:"issue-508",executionId:"exec-508-123-1",eventId:"evt-508-123-1",runId:"123"};
+ const execution={taskId:"repository-checks",executionId:"exec-508-123-1",eventId:"evt-508-123-1",runId:"123"};
  const file={operation:"write",path:"scripts/agent-workspace/commit-apply.js",content:"synthetic"};
- const request={schemaVersion:1,requestId:"req-508-123",taskId:"issue-508",executionProfile:"github-hosted-ephemeral",sourceSha:SOURCE,commitSha:TARGET,execution,files:[file]};
+ const request={schemaVersion:1,requestId:"req-508-123",taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",sourceSha:SOURCE,commitSha:TARGET,execution,files:[file]};
  const acceptedRequest={schemaVersion:1,status:"accepted",requestId:request.requestId,taskId:request.taskId,executionProfile:request.executionProfile,sourceSha:SOURCE,commitSha:TARGET,execution,files:[{operation:"write",path:file.path,sha256:crypto.createHash("sha256").update(file.content).digest("hex")}]};
  const result={status:"success",requestId:request.requestId,taskId:request.taskId,executionProfile:request.executionProfile,execution,requestedCommitSha:TARGET,checkedOutCommitSha:TARGET,changedPaths:[file.path]};
  const first=createCommitIntent({request,acceptedRequest,result,runId:"123",runAttempt:"1"});
