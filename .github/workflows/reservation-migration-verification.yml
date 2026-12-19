@@ -52,5 +52,13 @@ jobs:
       - name: Validate repository manifest and required test registration
         run: npm run validate:agent
       - name: Run durable reservation contract tests
-        run: |
-          fi
+        run: >-
+          node --test
+          tests/agent-reservation-registry.test.js
+          tests/agent-reservation-authority.test.js
+          tests/agent-reservation-authority-action.test.js
+          tests/agent-reservation-target-checkpoint.contract.js
+          tests/agent-workspace-reservation.test.js
+          tests/agent-workspace-reservation.contract.js
+          tests/agent-workspace/request.test.js
+          tests/agent-workspace-no-commit-intent.test.js
