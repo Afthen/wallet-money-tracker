@@ -169,10 +169,10 @@ var WalletReconciliationController;
                 };
                 result.innerHTML =
                     '<p>Confirm the counted balance for <strong>' + dependencies.escapeHTML(detail.displayName) + '</strong>?</p>' +
-                    '<p>Recorded: ' + dependencies.formatMoney(pendingReview.beforeTotalCents / 100) +
-                    ' · Counted: ' + dependencies.formatMoney(pendingReview.afterTotalCents / 100) + '</p>' +
-                    '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Cancel</button>' +
-                    '<button type="button" class="primary-button" data-reconciliation-action="confirm">Confirm reconciliation</button></div>';
+                        '<p>Recorded: ' + dependencies.formatMoney(pendingReview.beforeTotalCents / 100) +
+                        ' · Counted: ' + dependencies.formatMoney(pendingReview.afterTotalCents / 100) + '</p>' +
+                        '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Cancel</button>' +
+                        '<button type="button" class="primary-button" data-reconciliation-action="confirm">Confirm reconciliation</button></div>';
             }
             catch (error) {
                 result.textContent = errorMessage(error);
@@ -191,8 +191,8 @@ var WalletReconciliationController;
             catch (error) {
                 result.innerHTML =
                     '<p>' + dependencies.escapeHTML(errorMessage(error)) + '</p>' +
-                    '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Return to count</button>' +
-                    '<button type="button" class="primary-button" data-reconciliation-action="confirm">Retry confirmation</button></div>';
+                        '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Return to count</button>' +
+                        '<button type="button" class="primary-button" data-reconciliation-action="confirm">Retry confirmation</button></div>';
             }
         }
     }
