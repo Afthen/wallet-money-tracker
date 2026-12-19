@@ -41,8 +41,15 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
 
 test("UI quality triggers only for files that can change the rendered interface", () => {
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
-  const pullRequest = workflow.match(/pull_request:[\\s\\S]*?paths:([\\s\\S]*?)\\n  push:/)?.[1] || "";
-  const push = workflow.match(/  push:[\\s\\S]*?paths:([\\s\\S]*?)\\n  workflow_dispatch:/)?.[1] || "";
+  const pullRequestStart = workflow.indexOf("  pull_request:");
+  const pushStart = workflow.indexOf("  push:", pullRequestStart + 1);
+  const dispatchStart = workflow.indexOf("  workflow_dispatch:", pushStart + 1);
+  const pullRequest = pullRequestStart >= 0 && pushStart > pullRequestStart
+    ? workflow.slice(pullRequestStart, pushStart)
+    : "";
+  const push = pushStart >= 0 && dispatchStart > pushStart
+    ? workflow.slice(pushStart, dispatchStart)
+    : "";
   const expected = [
     "'index.html'", "'css/**'", "'js/app.js'", "'js/view.js'", "'js/movement-form.js'",
     "'src/app.ts'", "'src/view.ts'", "'src/movement-form.ts'", "'icons/**'",
