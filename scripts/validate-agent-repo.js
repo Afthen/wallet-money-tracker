@@ -191,7 +191,7 @@ function validateAgentRepository(rootDirectory, manifest) {
             if (typeof options.outFile === "string") {
               expectedOutput = options.outFile;
             } else if (typeof options.rootDir === "string" && typeof options.outDir === "string") {
-              const relativeSource = path.relative(options.rootDir, artifact.source);
+              const relativeSource = path.posix.relative(options.rootDir.replace(/\\\\/g, "/"), artifact.source.replace(/\\\\/g, "/"));
               if (!relativeSource.startsWith("..") && !path.isAbsolute(relativeSource)) {
                 expectedOutput = path.posix.join(options.outDir.replace(/\\\\/g, "/"), relativeSource.replace(/\\\\/g, "/").replace(/\\.tsx?$/i, ".js"));
               }
