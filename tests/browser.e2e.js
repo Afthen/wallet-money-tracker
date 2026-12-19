@@ -382,6 +382,7 @@ async function main() {
     if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
     if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
     if (!(await primaryMovement.locator(".partition-type-input").isDisabled())) throw new Error("Partition type must remain disabled until a partition is selected or created.");
+    await tapAndFill(page.locator("#descriptionInput"), "Unassigned partition guard");
     await tapAndFill(primaryMovement.locator(".digital-input"), "10");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Select an existing partition"));
