@@ -105,7 +105,7 @@ declare namespace WalletView {
 }
 declare namespace WalletMovementForm {
   interface MovementFormValue extends AppMovement {}
-  function addMovementRow(rows: HTMLElement, account: string, helpers: unknown): HTMLElement;
+  function addMovementRow(rows: HTMLElement, account: string, helpers: unknown): AppElement;
   function updateMovementTotals(rows: HTMLElement, totalElement: HTMLElement, helpers: unknown): void;
   function readMovement(card: HTMLElement, helpers: unknown): MovementFormValue;
 }
