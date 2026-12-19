@@ -194,7 +194,7 @@ function validateAgentRepository(rootDirectory, manifest) {
               const sourceRoot = options.rootDir.endsWith("/") ? options.rootDir : options.rootDir + "/";
               if (artifact.source.startsWith(sourceRoot)) {
                 const relativeSource = artifact.source.slice(sourceRoot.length);
-                expectedOutput = path.posix.join(options.outDir, relativeSource.replace(/\\.tsx?$/i, ".js"));
+                expectedOutput = path.posix.join(options.outDir, relativeSource.slice(0, -3) + ".js");
               }
             }
             if (expectedOutput !== artifact.output) {
