@@ -825,14 +825,14 @@ test("accepts an event runId absent from the local repository snapshot as an ext
   const snapshot = baseSnapshot();
   snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
   snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
-  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\n" + eventBlock({
     eventId: "evt-upstream-run",
     occurredAt: "2026-12-14T14:29:50Z",
     recordedAt: "2026-12-14T14:29:51Z",
     runId: "987654321"
   });
   const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.eventRunIdsChecked, 1);
 });
 
@@ -1725,7 +1725,7 @@ function manifest(overrides={}) {
 }
 test("accepts an exact PR-event mirror in its own merge commit trailers",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
-  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.ok,true,result.errors.join("\n"));
   assert.equal(result.errors.some(error=>error.includes("duplicates eventId evt-pr461-provenance-remediation-open")),false);
 });
 
@@ -1744,7 +1744,7 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 });
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
-  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.ok,true,result.errors.join("\n"));
   assert.equal(result.remediationsApplied,9);
 
   const wrongSha=postMigrationManifest();
@@ -1800,7 +1800,7 @@ test("binds every remediated PR to its exact source-native event metadata and im
     assert.equal(source.mergeCommit.committedAt<=CUTOFF,true);
   }
   const result=validateAgentEventSnapshot(snapshot,value);
-  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.ok,true,result.errors.join("\n"));
   assert.equal(result.remediationsApplied,8);
 });
 test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
@@ -1813,7 +1813,7 @@ test("binds PR 477 remediation to its exact source-native PR-open event record",
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(CUTOFF,"2026-12-16T07:47:56Z");
-  assert.equal(result.ok,true,result.errors.join("\\n"));
+  assert.equal(result.ok,true,result.errors.join("\n"));
 });
 test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
   const value=manifest({cutoffAt:"2026-12-15T22:26:02Z"});
@@ -1846,7 +1846,7 @@ test("rejects every changed PR #491 event identity field",()=>{
     const candidate=manifest();
     candidate.remediations.find(item=>item.pullRequest===491).eventMetadata[field]=value;
     const result=validateAgentEventSnapshot(fixture(),candidate);
-    assert.ok(result.errors.some(error=>error.includes("PR #491 merge commit") && error.includes("remediation metadata does not exactly match")),field+": "+result.errors.join("\\n"));
+    assert.ok(result.errors.some(error=>error.includes("PR #491 merge commit") && error.includes("remediation metadata does not exactly match")),field+": "+result.errors.join("\n"));
   }
 });
 test("rejects a remediation whose merge SHA is not allowlisted",()=>{
