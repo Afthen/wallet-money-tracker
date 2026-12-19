@@ -686,7 +686,16 @@ async function main() {
     await tapAndFill(reconciliationCounts[0], "1");
     await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
     if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
-    await page.locator("#closeReconcile").click();
+    await page.locator('#reconcileResult [data-reconciliation-action="review"]').click();
+    await page.locator('#reconcileResult [data-reconciliation-action="confirm"]').click();
+    await page.waitForFunction(() => !document.querySelector("#reconcileDialog")?.open);
+    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    await tapAndFill(page.locator("#searchInput"), "Balance reconciliation");
+    await page.locator("#ledgerTransactions .transaction-item").first().waitFor();
+    if (!(await page.locator("#ledgerTransactions .transaction-item").first().innerText()).includes("Balance reconciliation")) {
+      throw new Error("Confirmed reconciliation did not create a canonical ledger entry.");
+    }
     await endUxTask();
 
     await beginUxTask("find-delete-and-undo-transaction");
