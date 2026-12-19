@@ -147,7 +147,7 @@ function classifyChangedFiles(changedFiles) {
 
 function verificationPlan(scope) {
   const selected = ["docs", "governance", "ui", "storage", "full"].includes(scope) ? scope : "full";
-  const browser = selected !== "docs";
+  const browser = selected !== "docs" && selected !== "governance";
   const benchmarks = selected === "storage" || selected === "full";
   return {
     generated: browser,
