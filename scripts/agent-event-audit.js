@@ -168,6 +168,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     errors.push(source + " has invalid commit event metadata: " + error.message);
     return null;
   }
+  delete metadata.schemaVersion;
   if (!commit.committedAt) errors.push(source + " is missing its source-native committer timestamp");
   else {
     try {
