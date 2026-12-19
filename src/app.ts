@@ -533,8 +533,8 @@ function addMovementRow(account: string, containerId = "movementRows"): AppEleme
     updateTotals: () => updateEntryTotal(containerId)
   });
   syncMovementPartitionType(card);
-  const name = card.querySelector<HTMLSelectElement>(".account-input");
-  const type = card.querySelector<HTMLSelectElement>(".partition-type-input");
+  const name = card.querySelector<HTMLSelectElement>(".account-input")!;
+  const type = card.querySelector<HTMLSelectElement>(".partition-type-input")!;
   const newButton = card.querySelector<HTMLButtonElement>(".new-partition-button")!;
   const newFields = card.querySelector<HTMLElement>(".new-partition-fields")!;
   const newName = card.querySelector<HTMLInputElement>(".new-partition-input")!;
