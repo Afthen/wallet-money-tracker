@@ -1,6 +1,7 @@
 "use strict";
 var WalletReconciliationController;
 (function (WalletReconciliationController) {
+    let pendingReview = null;
     function getElement(id) {
         const element = document.getElementById(id);
         if (!element)
@@ -22,7 +23,6 @@ var WalletReconciliationController;
         return Number(cents);
     }
     WalletReconciliationController.parseDigitalCents = parseDigitalCents;
-    let pendingReview = null;
     function prepareReconciliationGrid(type) {
         const form = getElement("reconcileForm");
         const cashSection = getElement("reconcileCashSection");
@@ -150,7 +150,13 @@ var WalletReconciliationController;
                 pendingReview = {
                     input: {
                         operationId,
-                        expected: { account, displayName: detail.displayName, partitionType: detail.type, counts: expectedCounts, digitalCents: expectedDigitalCents },
+                        expected: {
+                            account,
+                            displayName: detail.displayName,
+                            partitionType: detail.type,
+                            counts: expectedCounts,
+                            digitalCents: expectedDigitalCents
+                        },
                         countedCounts,
                         countedDigitalCents,
                         date: createdAt.slice(0, 10),
