@@ -26,7 +26,7 @@ test("Pages deployment watches every allowlisted build input and published asset
   const isCovered = (input, pattern) => {
     if (pattern === "src/**/*.ts") return input.startsWith("src/") && input.endsWith(".ts");
     if (pattern === "types/**/*.ts") return input.startsWith("types/") && input.endsWith(".ts");
-    if (pattern === "tsconfig*.json") return /^tsconfig.*\\.json$/.test(input);
+    if (pattern === "tsconfig*.json") return /^tsconfig.*\.json$/.test(input);
     return input === pattern;
   };
   for (const input of expected) {
