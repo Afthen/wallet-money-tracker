@@ -24,7 +24,7 @@ declare namespace WalletTransactionController {
     editTransaction(id: string, description: unknown, date: unknown, movements: readonly Movement[]): Promise<Transaction | null>;
     deleteTransaction(id: string): Promise<Transaction | null>;
     restoreDeletedTransaction(item: unknown): Promise<void>;
-    prepareGuidedTransfer(source: unknown, destination: unknown, amount: unknown, currentMovements: readonly Movement[]): readonly Movement[];
+    prepareGuidedTransfer(source: unknown, destination: unknown, amount: unknown, currentMovements: readonly Movement[]): readonly Movement[] | null;
   }
 
   export function create(dependencies: Dependencies): Controller;
