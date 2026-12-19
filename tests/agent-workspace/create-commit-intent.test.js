@@ -106,10 +106,11 @@ test("writes intent only for changed paths and reads the accepted envelope from 
   const intent = main({ AGENT_WORKSPACE_INPUT: input, AGENT_WORKSPACE_OUTPUT: output, GITHUB_RUN_ID: runId, GITHUB_RUN_ATTEMPT: runAttempt });
   assert.equal(intent.status, "ready");
   assert.ok(fs.existsSync(path.join(output, "commit-intent.json")));
+  fs.rmSync(path.join(output, "commit-intent.json"));
   fs.writeFileSync(path.join(output, "result.json"), JSON.stringify({ ...result, changedPaths: [] }));
   const noChanges = main({ AGENT_WORKSPACE_INPUT: input, AGENT_WORKSPACE_OUTPUT: output, GITHUB_RUN_ID: runId, GITHUB_RUN_ATTEMPT: runAttempt });
   assert.equal(noChanges.status, "no_changes");
-  assert.equal(fs.existsSync(path.join(output, "commit-intent.json")), true);
+  assert.equal(fs.existsSync(path.join(output, "commit-intent.json")), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
 
