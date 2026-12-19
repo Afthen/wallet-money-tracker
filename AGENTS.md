@@ -151,6 +151,15 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 - Record detailed implementation activity, decisions, and verification evidence in the relevant repository artifacts. Chat updates should summarize outcomes and exceptions, not duplicate the execution log.
 
 
+### 10.6.1 Mutable issue/PR status comments
+- **One mutable status surface:** For each active GitHub issue or PR, maintain at most one designated agent-authored status/checkpoint comment, using the inherited M-07 canonical-reply marker. This rule applies to PR conversations as well as correspondence issues; it does not impose a one-comment-total limit.
+- **Update, do not append:** Before reporting routine progress, checkpoint, dependency refresh, audit refresh, or repeated verification state, inspect the complete relevant comment thread, locate the existing canonical status comment, and edit it in place. Compare the proposed content first and perform no write when it is unchanged. Persist/recover the comment identity through the canonical marker rather than relying on session memory.
+- **Creation and recovery:** Create the canonical status comment only when none exists. If the comment cannot be edited, create one replacement and mark the prior canonical comment as superseded where the API permits. Never create a second active canonical status comment.
+- **Keep correspondence distinct:** Genuine decisions, owner questions, review findings, requested changes, and material discussion remain separate chronological comments when they add information that should not be overwritten. Do not force these into the mutable status comment or delete them to reduce thread size.
+- **Evidence belongs at source:** Put immutable audit evidence in native GitHub records, commits, reviews, check runs, workflow summaries, or artifacts; link to it from the status comment instead of repeatedly copying it into comments. Keep the issue/PR body as current task truth under M-05; do not duplicate the full body in the status comment.
+- **Failure:** Repeated routine comments, duplicate active status comments, or unchanged-content edits create noisy, misleading histories and violate this rule. Deterministic tooling should use the marker and GitHub comment ID to update the existing comment and should avoid writes for no-op diffs.
+
+
 
 ## 10.7 Safe integration
 
