@@ -278,7 +278,9 @@ test("rejects request, task, execution, run, and checkout identity mismatches", 
 test("rejects malformed, duplicate, unsorted, and out-of-write-set changed paths", () => {
   assert.throws(() => make({ changedPaths: ["../escape"] }));
   assert.throws(() => make({ changedPaths: ["src/example.js", "src/example.js"] }), /duplicate/);
-  assert.throws(() => make({ changedPaths: ["src/z.js", "src/a.js"] }), /sorted/);
+  const second = { operation: "write", path: "src/z.js", content: "z" };
+  const secondHash = require("node:crypto").createHash("sha256").update("z").digest("hex");
+  assert.throws(() => createCommitIntent({ request: { ...normalized, files: [...normalized.files, second] }, acceptedRequest: { ...acceptedRequest, files: [...acceptedRequest.files, { operation: "write", path: "src/z.js", sha256: secondHash }] }, result: { ...result, changedPaths: ["src/z.js", "src/example.js"] }, runId, runAttempt }), /sorted/);
   assert.throws(() => make({ changedPaths: ["README.md"] }), /outside the exact/);
 });
 
@@ -289,7 +291,7 @@ test("requires exact numeric workflow run and attempt identifiers", () => {
 });
 
 test("writes intent only for changed paths and reads the accepted envelope from output", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "commit-intent-"));
+  const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "commit-intent-"));
   const input = path.join(root, "input");
   const output = path.join(root, "output");
   fs.mkdirSync(input);
