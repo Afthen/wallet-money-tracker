@@ -70,6 +70,12 @@
       "output": "js/transaction-controller.js",
       "buildScript": "build:types",
       "tsconfig": "tsconfig.transaction-controller.json"
+    },
+    {
+      "source": "src/partition-management-controller.ts",
+      "output": "js/partition-management-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "scripts/tsconfig.partition-management-controller.json"
     }
   ],
   "verification": [
@@ -153,6 +159,7 @@
       "docs/auto-merge-enrollment.md",
       "index.html",
       "js/app.js",
+      "js/partition-management-controller.js",
       "js/transaction-controller.js",
       "package-lock.json",
       "package.json",
@@ -185,6 +192,8 @@
       "scripts/build-pages-site.js",
       "scripts/ci-change-scope.js",
       "scripts/dev-server.js",
+      "scripts/partition-management-controller.test.js",
+      "scripts/tsconfig.partition-management-controller.json",
       "scripts/ui-quality/accessibility.js",
       "scripts/ui-quality/geometry.js",
       "scripts/ui-quality/install-tools.js",
@@ -193,6 +202,8 @@
       "scripts/ui-quality/visual.js",
       "scripts/validate-agent-repo.js",
       "scripts/validate-agent-task-graph.js",
+      "src/partition-management-controller.ts",
+      "src/service-worker.ts",
       "src/transaction-controller.ts",
       "tests/agent-main-authority-workflow.test.js",
       "tests/agent-ready-queue.test.js",
@@ -204,6 +215,7 @@
       "tests/agent-reservation-target-checkpoint.contract.js",
       "tests/agent-task-graph.test.js",
       "tests/agent-workspace-checkpoint.test.js",
+      "tests/agent-workspace-no-commit-intent.test.js",
       "tests/agent-workspace-reservation.contract.js",
       "tests/agent-workspace-reservation.test.js",
       "tests/agent-workspace/execute.test.js",
@@ -222,6 +234,7 @@
       "tests/fixtures/ux/baseline.json",
       "tests/ledger-architecture-benchmark.test.js",
       "tests/movement-form.test.js",
+      "tests/partition-management.e2e.js",
       "tests/storage-persistence.test.js",
       "tests/transaction-controller.test.js",
       "tests/ui-quality/lighthouse-budgets.json",
@@ -230,9 +243,9 @@
       "tests/ui-quality/visual-baseline.json",
       "tests/ux-benchmark.test.js",
       "tests/view-rendering.test.js",
+      "tsconfig.service-worker.json",
       "tsconfig.transaction-controller.json",
-      "types/transaction-controller.d.ts",
-      "tests/agent-workspace-no-commit-intent.test.js"
+      "types/transaction-controller.d.ts"
     ],
     "optionalFiles": [
       "tsconfig.json",
@@ -286,6 +299,7 @@
       "js/ui-controller.js",
       "js/reconciliation-controller.js",
       "js/transaction-controller.js",
+      "js/partition-management-controller.js",
       "js/app.js",
       "js/domain.js",
       "js/storage.js",
