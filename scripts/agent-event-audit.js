@@ -17,7 +17,7 @@ const EVENT_V2_END = "<!-- /agent-event:v2 -->";
 const EFFECTIVE_PR_NUMBER = 380;
 const TRAILER_EFFECTIVE_PR_NUMBER = 437;
 const REQUIRED_COMMIT_TRAILERS = ["Task-Id", "Execution-Id", "Event-Id"];
-const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Occurred-At", "Run-Id", "Recorded-At", "Agent-Id"]);
+const KNOWN_COMMIT_TRAILERS = new Set([...REQUIRED_COMMIT_TRAILERS, "Occurred-At", "Run-Id", "Run-Reference", "Recorded-At", "Agent-Id"]);
 
 function extractTopLevelEventBlock(body) {
   try { return extractTopLevelMarkedBlock(body, EVENT_START, EVENT_END); }
@@ -43,6 +43,7 @@ function sameEventMetadata(left, right) {
     left.executionId === right.executionId &&
     left.eventId === right.eventId &&
     (left.runId ?? null) === (right.runId ?? null) &&
+    JSON.stringify(left.runCorrelation ?? null) === JSON.stringify(right.runCorrelation ?? null) &&
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
 
@@ -144,7 +145,8 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     executionId: values["Execution-Id"],
     eventId: values["Event-Id"],
     ...(values["Occurred-At"] ? { occurredAt: values["Occurred-At"] } : {}),
-    runId: values["Run-Id"] || null
+    runId: values["Run-Id"] || null,
+    ...(values["Run-Reference"] ? { runCorrelation: (() => { const match = values["Run-Reference"].match(/^([A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+)#([1-9][0-9]*)$/); return match ? { repository: match[1], runId: match[2] } : { invalidReference: values["Run-Reference"] }; })() } : {})
   };
   if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
   if (sourceCommitRemediation) {
@@ -374,6 +376,7 @@ function sameEventIdentityExceptOccurredAt(left, right) {
     left.executionId === right.executionId &&
     left.eventId === right.eventId &&
     (left.runId ?? null) === (right.runId ?? null) &&
+    JSON.stringify(left.runCorrelation ?? null) === JSON.stringify(right.runCorrelation ?? null) &&
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
 
