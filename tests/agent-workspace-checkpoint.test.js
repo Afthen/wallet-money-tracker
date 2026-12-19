@@ -227,7 +227,8 @@ test("requires strict UTC RFC 3339 event timestamps", () => {
   assert.throws(() => validateUtcTimestamp("2026-12-14T19:30:00+08:00"), /UTC RFC 3339/);
   assert.throws(() => validateUtcTimestamp("not-a-time"), /UTC RFC 3339/);
   assert.throws(() => validateUtcTimestamp("2026-02-31T11:30:00Z"), /invalid calendar date/);
-  assert.throws(() => validateEventMetadata({ taskId: "repository-checks", executionId: "exec-a", eventId: "evt-a", occurredAt: "2026-12-14T19:30:00+08:00", runId: null }), /UTC RFC 3339/);
+  assert.throws(() => validateEventMetadata({ taskId: "repository-checks", executionId: "exec-a", eventId: "evt-a", occurredAt: "2026-12-14T11:30:00Z", runId: null }), /source-native timestamps/);
+  assert.throws(() => validateEventMetadata({ schemaVersion: 2, taskId: "repository-checks", executionId: "exec-a", eventId: "evt-a", occurredAt: "2026-12-14T19:30:00+08:00", runId: null }), /UTC RFC 3339/);
 });
 
 test("requires an explicit nullable runId field in workspace execution records", () => {
@@ -238,11 +239,12 @@ test("requires an explicit nullable runId field in workspace execution records",
   assert.throws(() => validateEventMetadata(missingRunId, { requireRunIdField: true }), /runId field must be present/);
 });
 
-test("rejects duplicate event identities and validates optional recording time", () => {
+test("rejects manually authored timestamps in new records and validates legacy timestamps", () => {
   const metadata = createEventMetadata({ ISSUE_CREATED_AT: "2026-12-14T11:30:00Z" }, "repository-checks");
   assert.throws(() => validateEventMetadata({ ...metadata, eventId: metadata.executionId }), /must be distinct/);
-  assert.doesNotThrow(() => validateEventMetadata({ ...metadata, recordedAt: "2026-12-14T11:31:00Z" }));
-  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt: "2026-12-14T19:31:00+08:00" }), /UTC RFC 3339/);
+  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt: "2026-12-14T11:31:00Z" }), /source-native timestamps/);
+  assert.doesNotThrow(() => validateEventMetadata({ ...metadata, schemaVersion: 2, recordedAt: "2026-12-14T11:31:00Z" }));
+  assert.throws(() => validateEventMetadata({ ...metadata, schemaVersion: 2, recordedAt: "2026-12-14T19:31:00+08:00" }), /UTC RFC 3339/);
 });
 
 test("renders and parses a machine-readable issue/PR metadata block", () => {
