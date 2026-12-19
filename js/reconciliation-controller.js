@@ -99,7 +99,7 @@ var WalletReconciliationController;
         }
         try {
             const rawCounts = [...getElement("reconcileDenominations")
-                .querySelectorAll("[data-count-denom]")].map(input => input.value.trim());
+                    .querySelectorAll("[data-count-denom]")].map(input => input.value.trim());
             const expectedCounts = detail.type === "digital" ? Array(9).fill(0) : detail.counts.slice();
             let countedCounts;
             if (detail.type === "digital") {
@@ -158,11 +158,11 @@ var WalletReconciliationController;
                     '<div><span>Recorded</span><b>' + dependencies.formatMoney(correction.beforeTotalCents / 100) + '</b></div>' +
                     '<div><span>Counted</span><b>' + dependencies.formatMoney(correction.afterTotalCents / 100) + '</b></div>' +
                     '</div>' +
-                '<strong class="reconcile-variance ' + varianceClass + '">Adjustment ' + deltaLabel + '</strong>' +
-                '<p class="reconcile-match-note">' + dependencies.escapeHTML(balanceNote) + '</p>' +
+                    '<strong class="reconcile-variance ' + varianceClass + '">Adjustment ' + deltaLabel + '</strong>' +
+                    '<p class="reconcile-match-note">' + dependencies.escapeHTML(balanceNote) + '</p>' +
                 (action
-                    ? '<button type="button" class="secondary-button reconcile-add-button" data-reconciliation-action="' + action + '">' + actionLabel + '</button>'
-                    : '<p class="reconcile-match-note">No adjustment needed.</p>');
+                        ? '<button type="button" class="secondary-button reconcile-add-button" data-reconciliation-action="' + action + '">' + actionLabel + '</button>'
+                        : '<p class="reconcile-match-note">No adjustment needed.</p>');
             result.hidden = false;
         }
         catch (error) {
