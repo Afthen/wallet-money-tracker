@@ -206,7 +206,11 @@ jobs:
       - name: Validate agent repository contract
         run: npm run validate:agent
       - name: Run regression suite
+        if: steps.classify.outputs.scope != 'governance'
         run: npm test
+      - name: Run targeted governance tests
+        if: steps.classify.outputs.scope == 'governance'
+        run: node --test tests/agent-*.test.js tests/agent-*.contract.js tests/branch-lifecycle-report.test.js
       - name: Run browser end-to-end test
         if: steps.classify.outputs.browser == 'true'
         timeout-minutes: 15
