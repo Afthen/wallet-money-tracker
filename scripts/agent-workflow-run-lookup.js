@@ -100,9 +100,6 @@ function collectReferences(snapshot) {
     }
   }
 
-  // Only task integration.checks are local workflow evidence. Event runIds
-  // on issues, PRs, and comments are opaque correlation IDs and may belong to
-  // an upstream repository; never resolve them against this repository.
   for (const issue of snapshot.issues || []) {
     const task = parseTaskMetadata(issue.body);
     const integration = task && task.integration;
@@ -113,6 +110,36 @@ function collectReferences(snapshot) {
         workflowName: check.workflowName,
         pullRequestNumber: integratedPr && integratedPr.number
       });
+    }
+    for (const event of readSourceEvents(issue.body, "issue", issue.number)) {
+      if (event.runId !== null) add(event.runId);
+    }
+  }
+
+  for (const pr of snapshot.pullRequests || []) {
+    for (const event of readSourceEvents(pr.body, "pull_request", pr.number)) {
+      if (event.runId !== null) {
+        add(event.runId, { headSha: pr.headSha, pullRequestNumber: pr.number });
+      }
+    }
+  }
+
+  const issueNumbers = new Set((snapshot.issues || []).map(issue => issue.number));
+  for (const comment of snapshot.comments || []) {
+    const parentNumber = Number(comment.parentNumber);
+    if (!Number.isSafeInteger(parentNumber) || parentNumber < 1) continue;
+    const parentIsIssue = issueNumbers.has(parentNumber);
+    const parentPr = parentIsIssue ? null : pullRequests.get(parentNumber);
+    const sourceType = parentIsIssue ? "issue" : "pull_request";
+    for (const event of readSourceEvents(comment.body, sourceType, parentNumber)) {
+      if (event.runId !== null) {
+        // issue_comment workflows run from the repository's default branch,
+        // not the PR head. Keep the parent PR association as optional evidence,
+        // but do not assert its head SHA against the workflow run.
+        add(event.runId, {
+          pullRequestNumber: parentPr && parentPr.number
+        });
+      }
     }
   }
 
