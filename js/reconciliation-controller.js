@@ -160,7 +160,7 @@ var WalletReconciliationController;
                     '</div>' +
                     '<strong class="reconcile-variance ' + varianceClass + '">Adjustment ' + deltaLabel + '</strong>' +
                     '<p class="reconcile-match-note">' + dependencies.escapeHTML(balanceNote) + '</p>' +
-                (action
+                    (action
                         ? '<button type="button" class="secondary-button reconcile-add-button" data-reconciliation-action="' + action + '">' + actionLabel + '</button>'
                         : '<p class="reconcile-match-note">No adjustment needed.</p>');
             result.hidden = false;
