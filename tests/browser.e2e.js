@@ -395,6 +395,9 @@ async function main() {
     const addScreenOnboardingText = await page.locator("#addScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await page.goBack();
+    if (!(await page.locator("#addScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must restore the previous in-app screen instead of leaving the PWA on a blank route.");
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
@@ -632,7 +635,8 @@ async function main() {
     }
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
-    await page.locator("#applyTransferButton").click();
+    await page.locator("#transferAmount").dispatchEvent("change");
+    await page.locator("#transferAmount").press("Tab");
     if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
       throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
     }
@@ -751,8 +755,8 @@ async function main() {
     await transaction.waitFor();
     await transaction.locator(".transaction-breakdown summary").click();
     if (await transaction.locator('[data-movement-mode="digital"]').count() !== 2) throw new Error("Grouped transfer movements should each receive a digital composition label.");
-    page.once("dialog", dialog => dialog.accept());
     await transaction.locator('[data-delete]').click();
+    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) throw new Error("Undoable transaction deletion must not require a blocking confirmation.");
     await page.getByText("Transaction deleted").waitFor();
     await page.locator("#toast .toast-action").click();
     await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
@@ -820,7 +824,7 @@ async function main() {
       await tapAndFill(page.locator("#transferSource"), source);
       await tapAndFill(page.locator("#transferDestination"), destination);
       await tapAndFill(page.locator("#transferAmount"), amount);
-      await page.locator("#applyTransferButton").click();
+      await page.locator("#transferAmount").press("Tab");
       await page.locator('#transactionForm button[type="submit"]').click();
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
@@ -1002,9 +1006,15 @@ async function main() {
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
     await tapAndFill(offlinePage.locator("#transferAmount"), "1");
     offlinePage.once("dialog", dialog => dialog.accept());
-    await offlinePage.locator("#applyTransferButton").click();
+    await offlinePage.locator("#transferAmount").dispatchEvent("change");
+    await offlinePage.locator("#transferAmount").press("Tab");
     if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("A genuinely valued movement must retain the replacement confirmation.");
+      throw new Error("Replacing genuinely valued movements must retain one explicit confirmation without repeating on blur.");
+    }
+    if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
+    await offlinePage.locator("#transferAmount").dispatchEvent("change");
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("A completed guided transfer must not prompt again on a repeated change event.");
     }
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();

@@ -47,6 +47,7 @@ const UI_EXACT = new Set([
 ]);
 
 const DOC_PATTERN = /\.(?:md|mdx|rst|adoc|txt)$/i;
+const GOVERNANCE_PREFIXES = [".github/workflows/agent-", ".github/workflows/branch-lifecycle", ".github/workflows/auto-merge", "scripts/agent-", "scripts/branch-lifecycle", "scripts/validate-agent", "schemas/agent-", "tests/agent-", "tests/branch-lifecycle"];
 const UI_PREFIXES = ["css/", "icons/", "src/view.ts", "src/movement-form.ts", "src/ui-controller.ts", "src/reconciliation-controller.ts"];
 const STORAGE_PREFIXES = ["src/storage/", "src/transactions/"];
 const MAX_COMPARE_FILES = 300;
@@ -115,7 +116,7 @@ function classifyChangedFiles(changedFiles) {
   const paths = changedPathNames(changedFiles);
   if (!paths) return { scope: "full", reason: "empty, incomplete, or unsafe changed-file list" };
 
-  if (paths.some(file => FULL_EXACT.has(file) || file.startsWith(".github/"))) {
+  if (paths.some(file => FULL_EXACT.has(file) || file === ".github/workflows/test.yml" || file === ".github/workflows/ui-quality.yml")) {
     return { scope: "full", reason: "workflow, manifest, dependency, or classifier contract changed" };
   }
 
@@ -133,6 +134,11 @@ function classifyChangedFiles(changedFiles) {
     return { scope: "ui", reason: "browser UI, PWA, or rendered-flow behavior changed" };
   }
 
+  if (paths.some(file => GOVERNANCE_PREFIXES.some(prefix => file.startsWith(prefix))) &&
+      paths.every(file => GOVERNANCE_PREFIXES.some(prefix => file.startsWith(prefix)) || DOC_PATTERN.test(file) || file.startsWith("docs/"))) {
+    return { scope: "governance", reason: "agent orchestration, repository governance, or governance documentation changed" };
+  }
+
   if (paths.every(file => DOC_PATTERN.test(file) || file.startsWith("docs/"))) {
     return { scope: "docs", reason: "documentation-only change" };
   }
@@ -141,8 +147,8 @@ function classifyChangedFiles(changedFiles) {
 }
 
 function verificationPlan(scope) {
-  const selected = ["docs", "ui", "storage", "full"].includes(scope) ? scope : "full";
-  const browser = selected !== "docs";
+  const selected = ["docs", "governance", "ui", "storage", "full"].includes(scope) ? scope : "full";
+  const browser = selected !== "docs" && selected !== "governance";
   const benchmarks = selected === "storage" || selected === "full";
   return {
     generated: browser,

@@ -90,7 +90,10 @@ const transactionController = transactionControllerFunctions.create({
   },
   validateTransactionRecord,
   buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
-  hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
+  hasMonetaryValues: movements => movements.some(movement => {
+    const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+    return numeric(movement.digital) !== 0 || movement.counts.some(count => numeric(count) !== 0);
+  }),
   getTransaction: id => storageFunctions.getTransaction(id),
   saveTransaction,
   deleteTransaction: id => storageFunctions.deleteTransaction(id),
@@ -481,8 +484,26 @@ async function openPartitionDetail(name) {
   renderPartitionDetail();
   showScreen("partitionDetailScreen");
 }
+const screenHistory = ["dashboardScreen"];
+let restoringScreenHistory = false;
 function showScreen(screenId) {
+  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  if (current === screenId) return;
+  if (!restoringScreenHistory) {
+    window.history.pushState({ walletScreen: screenId }, "", "#" + screenId);
+    screenHistory.push(screenId);
+  }
   uiControllerFunctions.showScreen(screenId, localDateString);
+}
+function restorePreviousScreen() {
+  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  if (screenHistory.length > 1) screenHistory.pop();
+  const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";
+  if (current !== previous) {
+    restoringScreenHistory = true;
+    uiControllerFunctions.showScreen(previous, localDateString);
+    restoringScreenHistory = false;
+  }
 }
 function toast(message, action = null) {
   uiControllerFunctions.toast(message, action);
@@ -700,6 +721,7 @@ function applyGuidedTransfer() {
     });
     updateEntryTotal();
     if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
+    $("guidedTransferPanel").dataset.applied = "true";
     $("guidedTransferPanel").hidden = true;
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
     toast("Balanced transfer movements added");
@@ -760,6 +782,10 @@ async function init() {
     await refreshState();
     addMovementRow("");
     $("dateInput").value = localDateString();
+    if (!window.history.state?.walletScreen) {
+      window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
+    }
+    window.addEventListener("popstate", restorePreviousScreen);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
@@ -821,13 +847,25 @@ async function init() {
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        delete panel.dataset.applied;
+        delete panel.dataset.attemptKey;
+      }
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
       if (!panel.hidden) {
         $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.displayName || "";
         $("transferSource").focus();
       }
     });
-    $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
+    ["transferSource", "transferDestination", "transferAmount"].forEach(id => $(id).addEventListener("change", () => {
+      const panel = $("guidedTransferPanel");
+      const values = ["transferSource", "transferDestination", "transferAmount"].map(field => $(field).value.trim());
+      const attemptKey = JSON.stringify(values);
+      if (!panel.hidden && !panel.dataset.applied && panel.dataset.attemptKey !== attemptKey && values.every(Boolean)) {
+        panel.dataset.attemptKey = attemptKey;
+        applyGuidedTransfer();
+      }
+    }));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");

@@ -49,7 +49,6 @@ namespace WalletTransactionController {
       if (typeof id !== "string" || !id.trim()) return null;
       const current = await dependencies.getTransaction(id);
       if (!current) return null;
-      if (!dependencies.confirm("Delete “" + current.description + "”? You can undo this for a few seconds.")) return null;
       await dependencies.deleteTransaction(id);
       await dependencies.refreshState();
       return current;
@@ -69,9 +68,7 @@ namespace WalletTransactionController {
     ): readonly Movement[] | null {
       const entries = dependencies.buildDigitalTransfer(source, destination, amount);
       if (dependencies.hasMonetaryValues(currentMovements) &&
-          !dependencies.confirm("Replace the current partition movements with this transfer?")) {
-        return null;
-      }
+          !dependencies.confirm("Replace the current partition movements with this transfer?")) return null;
       return entries;
     }
 

@@ -46,8 +46,6 @@ var WalletTransactionController;
             const current = await dependencies.getTransaction(id);
             if (!current)
                 return null;
-            if (!dependencies.confirm("Delete “" + current.description + "”? You can undo this for a few seconds."))
-                return null;
             await dependencies.deleteTransaction(id);
             await dependencies.refreshState();
             return current;
@@ -60,9 +58,8 @@ var WalletTransactionController;
         function prepareGuidedTransfer(source, destination, amount, currentMovements) {
             const entries = dependencies.buildDigitalTransfer(source, destination, amount);
             if (dependencies.hasMonetaryValues(currentMovements) &&
-                !dependencies.confirm("Replace the current partition movements with this transfer?")) {
+                !dependencies.confirm("Replace the current partition movements with this transfer?"))
                 return null;
-            }
             return entries;
         }
         return {

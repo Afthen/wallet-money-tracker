@@ -38,7 +38,7 @@ function createHarness(options = {}) {
       if (!Number.isFinite(value) || value <= 0) throw new Error("invalid amount");
       return [movement(String(source), -value), movement(String(destination), value)];
     },
-    hasMonetaryValues: movements => movements.some(item => item.digital !== 0 || item.counts.some(value => value !== 0)),
+    hasMonetaryValues: movements => movements.some(item => Number(item.digital || 0) !== 0 || item.counts.some(value => Number(value || 0) !== 0)),
     getTransaction: async id => stored.get(id) || null,
     saveTransaction: async item => { calls.saves.push(item); stored.set(item.id, item); },
     deleteTransaction: async id => { calls.deletes.push(id); stored.delete(id); },
@@ -93,23 +93,23 @@ test("editing a missing transaction does not write or refresh", async () => {
   assert.equal(h.calls.refreshes, 0);
 });
 
-test("delete requires confirmation and returns the exact record for undo", async () => {
+test("delete is immediate and returns the exact record for undo", async () => {
   const item = record("delete-me");
   const h = createHarness({ records: [item] });
   assert.equal(await h.controller.deleteTransaction("delete-me"), item);
   assert.deepEqual(h.calls.deletes, ["delete-me"]);
   assert.equal(h.stored.has("delete-me"), false);
   assert.equal(h.calls.refreshes, 1);
-  assert.match(h.calls.confirmations[0], /Test/);
+  assert.equal(h.calls.confirmations.length, 0);
 });
 
-test("cancelled delete leaves persistence untouched", async () => {
+test("delete no longer requires a redundant confirmation before the undoable action", async () => {
   const item = record("keep");
-  const h = createHarness({ records: [item], confirm: false });
-  assert.equal(await h.controller.deleteTransaction("keep"), null);
-  assert.equal(h.calls.deletes.length, 0);
-  assert.equal(h.calls.refreshes, 0);
-  assert.equal(h.stored.has("keep"), true);
+  const h = createHarness({ records: [item] });
+  assert.equal(await h.controller.deleteTransaction("keep"), item);
+  assert.equal(h.calls.deletes.length, 1);
+  assert.equal(h.calls.refreshes, 1);
+  assert.equal(h.stored.has("keep"), false);
 });
 
 test("undo validates the record before restoring and refreshing", async () => {
@@ -122,7 +122,16 @@ test("undo validates the record before restoring and refreshing", async () => {
   assert.equal(h.calls.refreshes, 1);
 });
 
-test("guided transfer preserves neutrality and refuses replacement of valued movements when cancelled", () => {
+test("guided transfer treats blank numeric inputs as an empty draft", () => {
+  const h = createHarness({ confirm: false });
+  const result = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [
+    { account: "Cash", digital: "", counts: ["", "", "", "", "", "", "", "", ""] }
+  ]);
+  assert.equal(result.length, 2);
+  assert.equal(h.calls.confirmations.length, 0);
+});
+
+test("guided transfer preserves neutrality and confirms only when replacing valued draft movements", () => {
   const h = createHarness({ confirm: false });
   const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", []);
   assert.equal(transfer.length, 2);

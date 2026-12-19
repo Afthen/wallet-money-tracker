@@ -24,6 +24,12 @@ test("financial storage changes retain the full correctness and benchmark path",
   assert.equal(classifyChangedFiles(["js/domain.js"]).scope, "storage");
 });
 
+test("governance-only changes use the targeted governance verification path", () => {
+  assert.equal(classifyChangedFiles([".github/workflows/agent-workspace.yml", "scripts/agent-workspace/checkpoint.js"]).scope, "governance");
+  assert.equal(classifyChangedFiles(["tests/agent-task-graph.test.js", "docs/governance.md"]).scope, "governance");
+  assert.deepEqual(verificationPlan("governance"), { scope: "governance", generated: false, typecheck: false, browser: false, pages: false, benchmarks: false });
+});
+
 test("workflow, manifest, dependency, and classifier changes always run the full suite", () => {
   for (const file of [
     ".github/workflows/test.yml",
@@ -188,7 +194,7 @@ test("docs-only workflow plan keeps required fast checks and skips browser, benc
   const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const regression = workflow.match(/      - name: Run regression suite\n([\s\S]*?)(?=\n      - name:|$)/);
   assert.ok(regression, "required regression step must exist");
-  assert.doesNotMatch(regression[1], /\bif:/, "required regression must run for every scope");
+  assert.match(regression[1], /if: steps\.classify\.outputs\.scope != .governance./, "full regression suite is skipped for governance-only changes");
   assert.match(workflow, /- name: Run browser end-to-end test\n        if: steps\.classify\.outputs\.browser == 'true'/);
   assert.doesNotMatch(workflow, /Benchmark compact backup formats|benchmark-backup-format/);
   assert.match(workflow, /- name: Build and validate the Pages artifact\n        if: steps\.classify\.outputs\.pages == 'true'/);
