@@ -18,7 +18,7 @@
     "outDir": "js"
   },
   "files": [
-    "types/domain.ts",
+    "types/domain.d.ts",
     "types/transaction-controller.d.ts",
     "src/transaction-controller.ts"
   ]
