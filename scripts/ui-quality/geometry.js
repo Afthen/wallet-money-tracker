@@ -29,6 +29,16 @@ async function main() {
     await movement.locator(".confirm-new-partition").click();
     await movement.locator(".partition-type-input").selectOption("digital");
     await movement.locator(".digital-input").fill("123456789.99");
+    await page.locator("#addMovementButton").click();
+    const secondMovement = page.locator("#movementRows .movement-card").nth(1);
+    await secondMovement.locator(".new-partition-button").click();
+    await secondMovement.locator(".new-partition-input").fill("Long secondary partition name for all-visible layout validation");
+    await secondMovement.locator(".confirm-new-partition").click();
+    await secondMovement.locator('[data-denom="1000"]').fill("1");
+    if (await page.locator("#movementRows .movement-card").count() !== 2 ||
+        !(await movement.isVisible()) || !(await secondMovement.isVisible())) {
+      throw new Error("Responsive geometry fixture must show both partition movement cards simultaneously.");
+    }
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
