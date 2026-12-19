@@ -115,6 +115,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1.00"), null, { timeout: 10000 });
 
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#reconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
     await page.locator("#reconcileAccount").selectOption("physical wallet");
@@ -165,6 +166,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (afterRejectedMovement !== 2) throw new Error("An incompatible movement changed the ledger.");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#reconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
     await page.locator("#reconcileAccount").selectOption("digital wallet");
