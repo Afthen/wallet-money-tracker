@@ -177,14 +177,14 @@ test("applies corrected metadata while preserving immutable commit event identit
   }
 });
 
-test("real snapshot counts three source-commit remediations and the one exact PR #524 merge remediation", () => {
+test("real snapshot counts three source-commit remediations and seven exact post-migration merge remediations", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 1);
+  assert.equal(result.remediationsApplied, 7);
 });
  
-test("PR #524 merge remediation binds only its exact SHA and source-native PR event", () => {
+test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.remediationsApplied, 1);

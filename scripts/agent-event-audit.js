@@ -289,7 +289,13 @@ const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
 ]);
 const POST_MIGRATION_REMEDIATION_ALLOWLIST = new Map([
   [592, "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff"],
-  [528, "1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2"]
+  [528, "1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2"],
+  [501, "899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11"],
+  [648, "f3510aafaa53e333167adddbbf949305e9fce2c3d7d4325559c362e4a4a3b973"],
+  [649, "881e86421938ab02d0a4bedf7b5cbc4c926a36b8efd259f2365236bbab5c88e2"],
+  [650, "ea6f4d6cd35d4fc82b0dfa95f3ddafddd3b2b97cdbc439afe8cef92a3228c9ec"],
+  [652, "d93369eebc0d9168409318dbcd445bc2f6b87c7d5b26b23c4dead365438300a3"],
+  [661, "8aaf9a10e263ec373e047cafa69ec9e5ed52a59403287157577f19ee755f9a06"]
 ]);
 const SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T02:00:37Z";
 const SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
@@ -587,7 +593,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           } catch (error) { errors.push(error.message); }
         } else {
           if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
-          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number);
+          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number, "PR #" + pr.number);
           if (metadata) {
             eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata, pullRequestNumber: pr.number });
             if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push(mergeSource + " event Occurred-At predates M-11 activation");

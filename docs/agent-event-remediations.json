@@ -216,6 +216,96 @@
         "eventId": "evt-528-reconciliation-confirmation-current-main",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 501,
+      "mergeCommitSha": "899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-501",
+        "executionId": "exec-501-home-and-theme-simplification",
+        "eventId": "evt-pr-501-home-theme-simplification-open-20261219",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 648,
+      "mergeCommitSha": "f3510aafaa53e333167adddbbf949305e9fce2c3d7d4325559c362e4a4a3b973",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-574",
+        "executionId": "exec-core-rules-sync-50471153278-attempt-1",
+        "eventId": "evt-core-rules-sync-afthen-wallet-money-tracker-dd6a5bea464f",
+        "runId": null,
+        "runCorrelation": {
+          "repository": "Afthen/core-rules",
+          "runId": "50471153278"
+        }
+      }
+    },
+    {
+      "pullRequest": 649,
+      "mergeCommitSha": "881e86421938ab02d0a4bedf7b5cbc4c926a36b8efd259f2365236bbab5c88e2",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-649",
+        "executionId": "exec-pr-649-wallet-status-comment-handling",
+        "eventId": "evt-pr-649-wallet-status-comment-handling-open",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 650,
+      "mergeCommitSha": "ea6f4d6cd35d4fc82b0dfa95f3ddafddd3b2b97cdbc439afe8cef92a3228c9ec",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-574",
+        "executionId": "exec-core-rules-sync-50472585338-attempt-1",
+        "eventId": "evt-core-rules-sync-afthen-wallet-money-tracker-b16ca543e55f",
+        "runId": null,
+        "runCorrelation": {
+          "repository": "Afthen/core-rules",
+          "runId": "50472585338"
+        }
+      }
+    },
+    {
+      "pullRequest": 652,
+      "mergeCommitSha": "d93369eebc0d9168409318dbcd445bc2f6b87c7d5b26b23c4dead365438300a3",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-574",
+        "executionId": "exec-core-rules-sync-50473098455-attempt-1",
+        "eventId": "evt-core-rules-sync-afthen-wallet-money-tracker-39b8ec756e22",
+        "runId": null,
+        "runCorrelation": {
+          "repository": "Afthen/core-rules",
+          "runId": "50473098455"
+        }
+      }
+    },
+    {
+      "pullRequest": 661,
+      "mergeCommitSha": "8aaf9a10e263ec373e047cafa69ec9e5ed52a59403287157577f19ee755f9a06",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-660",
+        "executionId": "exec-660-remove-sheets-export-20261219",
+        "eventId": "evt-660-pr-remove-sheets-export-20261219",
+        "runId": null
+      }
     }
   ]
 }
