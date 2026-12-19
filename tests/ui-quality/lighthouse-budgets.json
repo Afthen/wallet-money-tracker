@@ -1,7 +1,90 @@
 {
   "schemaVersion": 1,
-  "status": "baseline-pending",
+  "status": "enforced",
   "runs": 3,
-  "thresholds": null,
-  "note": "Blocking thresholds remain disabled until three repeated runs on canonical main establish a valid mobile baseline using Lighthouse simulated mobile throttling. Earlier provided-throttling measurements were effectively unthrottled and are invalid for mobile budgets; do not use them. Preserve per-run and median results, then set evidence-based thresholds with variance headroom. TBT is a lab metric, not field INP."
+  "baseline": {
+    "commit": "208ddb5f8d29493d34dc6a5da0bed390e1388401bab244513c2518d109792f4a",
+    "runId": 49080471492,
+    "artifactId": 16661824199,
+    "environment": {
+      "runner": "ubuntu-24.04",
+      "browser": "Playwright Chromium 1.58.0",
+      "formFactor": "mobile",
+      "throttlingMethod": "simulate",
+      "screenEmulation": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      }
+    },
+    "runs": [
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 1971.69675,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 921.6786999999999,
+        "transferBytes": 151195
+      },
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 1978.71725,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 925.4869000000001,
+        "transferBytes": 151195
+      },
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 1965.70325,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 921.2813000000001,
+        "transferBytes": 151195
+      }
+    ],
+    "median": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcpMs": 1971.69675,
+      "cls": 0.009206372792096382,
+      "tbtMs": 0,
+      "fcpMs": 921.6786999999999,
+      "transferBytes": 151195
+    }
+  },
+  "thresholds": {
+    "performance": {
+      "min": 0.95
+    },
+    "accessibility": {
+      "min": 0.98
+    },
+    "bestPractices": {
+      "min": 0.98
+    },
+    "lcpMs": {
+      "max": 2300
+    },
+    "cls": {
+      "max": 0.02
+    },
+    "tbtMs": {
+      "max": 150
+    },
+    "fcpMs": {
+      "max": 1100
+    },
+    "transferBytes": {
+      "max": 175000
+    }
+  },
+  "note": "Thresholds are evaluated against each of the three runs and their median. Floors/ceilings retain measured variance headroom: 0.95 Performance is four percentage points below the 0.99 baseline; 0.98 Accessibility/Best Practices are two points below 1.00; 2,300ms LCP is about 16% above the worst observed run and remains below 2.5s; 0.02 CLS is over twice baseline while below 0.1; 150ms TBT remains below 200ms; 1,100ms FCP is about 19% above the worst run; 175,000B transfer is about 16% above baseline. TBT is lab-only and is not field INP."
 }
