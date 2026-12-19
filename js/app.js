@@ -90,7 +90,9 @@ const transactionController = transactionControllerFunctions.create({
   },
   validateTransactionRecord,
   buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
-  hasMonetaryValues: movements => movementFormFunctions.hasMonetaryValues(movements),
+  hasMonetaryValues: movements => movements.some(movement =>
+    Number(movement.digital) !== 0 || movement.counts.some(count => Number(count) !== 0)
+  ),
   getTransaction: id => storageFunctions.getTransaction(id),
   saveTransaction,
   deleteTransaction: id => storageFunctions.deleteTransaction(id),
