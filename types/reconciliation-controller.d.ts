@@ -1,26 +1,3 @@
-declare namespace WalletStorage {
-  interface ReconciliationSnapshot {
-    account: string;
-    displayName: string;
-    partitionType: "physical" | "digital" | "mixed";
-    counts: readonly number[];
-    digitalCents: number;
-  }
-  interface ApplyReconciliationInput {
-    operationId: string;
-    expected: ReconciliationSnapshot;
-    countedCounts: readonly number[];
-    countedDigitalCents: number;
-    date: string;
-    createdAt: string;
-  }
-  interface ApplyReconciliationResult {
-    status: "applied" | "already_applied";
-    transactionId: string;
-  }
-  function applyReconciliation(input: ApplyReconciliationInput): Promise<ApplyReconciliationResult>;
-}
-
 declare namespace WalletDomain {
   function canonicalPartitionKey(value: unknown): string;
   function validatePartitionName(value: unknown): { account: string; displayName: string };
