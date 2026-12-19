@@ -685,10 +685,6 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
     // may be hosted by an upstream repository; local integration evidence is
     // validated separately and remains strict in validateWorkflowEvidence.
     if (!run) continue;
-    if (run.unavailable && !run.legacy) {
-      errors.push(event.source + " references an unavailable local workflow run #" + runId);
-      continue;
-    }
     if (run.legacy) continue;
     // Issue/PR body events describe the source object that triggered the run,
     // so their source-native timestamp must precede run creation. Conversation
