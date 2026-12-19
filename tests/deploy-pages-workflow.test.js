@@ -37,7 +37,7 @@ test("Pages deployment covers registered assets and future TypeScript source/con
   }
   for (const pattern of watched) {
     assert.ok(expected.some(input => isCovered(input, pattern)) ||
-      ["src/**/*.ts", "types/**/*.ts", "tsconfig*.json"].includes(pattern),
+      ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json"].includes(pattern),
       "Unexpected deployment path pattern: " + pattern);
   }
   assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
