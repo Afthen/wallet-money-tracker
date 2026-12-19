@@ -39,6 +39,35 @@ test("UI quality sources are registered in the agent CI source manifest", () => 
   ]) assert.ok(required.has(file), file);
 });
 
+test("UI quality triggers only for files that can change the rendered interface", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
+  const pullRequestStart = workflow.indexOf("  pull_request:");
+  const pushStart = workflow.indexOf("  push:", pullRequestStart + 1);
+  const dispatchStart = workflow.indexOf("  workflow_dispatch:", pushStart + 1);
+  const pullRequest = pullRequestStart >= 0 && pushStart > pullRequestStart
+    ? workflow.slice(pullRequestStart, pushStart)
+    : "";
+  const push = pushStart >= 0 && dispatchStart > pushStart
+    ? workflow.slice(pushStart, dispatchStart)
+    : "";
+  const expected = [
+    "'index.html'", "'css/**'", "'js/app.js'", "'js/view.js'", "'js/movement-form.js'",
+    "'src/app.ts'", "'src/view.ts'", "'src/movement-form.ts'", "'icons/**'",
+    "'manifest.json'", "'scripts/ui-quality/**'", "'tests/ui-quality/**'",
+    "'.github/workflows/ui-quality.yml'", "'package.json'", "'package-lock.json'"
+  ];
+  for (const [name, paths] of [["pull_request", pullRequest], ["push", push]]) {
+    assert.ok(paths, name + " path filter exists");
+    for (const file of expected) assert.ok(paths.includes(file), name + " includes " + file);
+    for (const broad of ["'js/**'", "'src/**'", "'tests/**'"]) {
+      assert.ok(!paths.includes(broad), name + " excludes " + broad);
+    }
+  }
+  for (const controllerOnly of ["src/history-navigation-controller.ts", "js/history-navigation-controller.js", "src/ledger-query-controller.ts", "js/ledger-query-controller.js"]) {
+    assert.ok(!expected.includes(controllerOnly));
+  }
+});
+
 test("Lighthouse budgets are enforced from the canonical-main simulated-mobile baseline", () => {
   const budgets = JSON.parse(fs.readFileSync(path.join(__dirname, "lighthouse-budgets.json"), "utf8"));
   const lighthouse = fs.readFileSync(path.join(root, "scripts", "ui-quality", "lighthouse.js"), "utf8");
