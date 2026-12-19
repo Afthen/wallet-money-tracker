@@ -3,11 +3,11 @@
   "callers": {
     ".github/workflows/agent-task-graph.yml": {
       "template": ".github/audit-caller-templates/agent-task-graph.yml",
-      "sha256": "d7b9c8bed091ce5e379ffe2cbbd55ae54a4fae31b9f325b9a918c30d73631a80"
+      "sha256": "bf28d0284d83b68a609514eaf840b96939ad2bb4b05c4df422b992e417287f79"
     },
     ".github/workflows/branch-lifecycle-audit.yml": {
       "template": ".github/audit-caller-templates/branch-lifecycle-audit.yml",
-      "sha256": "2fc326d4eec401ea8e60d9905f482ba6544588593c6fcb9334f92532dd6469f3"
+      "sha256": "02b2f9549c0477effa8507ed2f031c1a4db4df2611396433e0a2307a586446f1"
     }
   }
 }
