@@ -1,0 +1,81 @@
+name: Delete merged PR head branch
+"on":
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Merged pull request number to clean up
+        required: true
+        type: number
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: delete-merged-head-${{ github.repository }}-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.actor == github.repository_owner)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify ownership and delete the exact merged head ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          pr="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER")"
+          merged="$(jq -r '.merged' <<<"$pr")"
+          head_repo="$(jq -r '.head.repo.full_name // ""' <<<"$pr")"
+          head_ref="$(jq -r '.head.ref // ""' <<<"$pr")"
+          head_sha="$(jq -r '.head.sha // ""' <<<"$pr")"
+          base_ref="$(jq -r '.base.ref // ""' <<<"$pr")"
+
+          if [[ "$merged" != "true" ]]; then
+            echo "::notice::PR #$PR_NUMBER is not merged; leaving its branch untouched."
+            exit 0
+          fi
+          if [[ "$head_repo" != "$GH_REPO" ]]; then
+            echo "::notice::PR #$PR_NUMBER head belongs to another repository; leaving it untouched."
+            exit 0
+          fi
+          if [[ -z "$head_ref" || -z "$head_sha" || "$head_ref" == "$DEFAULT_BRANCH" || "$head_ref" == "$base_ref" ]]; then
+            echo "::notice::PR #$PR_NUMBER head is empty or protected by the default/base-branch guard."
+            exit 0
+          fi
+
+          branch_json="$(gh api "repos/$GH_REPO/branches/$head_ref" 2>/dev/null || true)"
+          if [[ -z "$branch_json" ]]; then
+            echo "::notice::Head branch $head_ref is already absent."
+            exit 0
+          fi
+
+          protected="$(jq -r '.protected' <<<"$branch_json")"
+          current_sha="$(jq -r '.commit.sha' <<<"$branch_json")"
+          if [[ "$protected" == "true" ]]; then
+            echo "::notice::Head branch $head_ref is protected; leaving it untouched."
+            exit 0
+          fi
+          if [[ "$current_sha" != "$head_sha" ]]; then
+            echo "::notice::Head branch $head_ref moved from the merged PR SHA; leaving it untouched."
+            exit 0
+          fi
+
+          open_pr_count="$(gh api --paginate --method GET "repos/$GH_REPO/pulls" -f state=open -f head="$GH_REPO:$head_ref" --jq 'length' | awk '{ total += $1 } END { print total + 0 }')"
+          if [[ "$open_pr_count" != "0" ]]; then
+            echo "::notice::Head branch $head_ref is still used by an open PR; leaving it untouched."
+            exit 0
+          fi
+
+          gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$head_ref"
+          echo "::notice::Deleted merged head branch $head_ref at $head_sha."
