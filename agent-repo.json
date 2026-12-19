@@ -190,7 +190,6 @@
       "scripts/ui-quality/install-tools.js",
       "scripts/ui-quality/lighthouse.js",
       "scripts/ui-quality/markup.js",
-      "scripts/ui-quality/prototypes.js",
       "scripts/ui-quality/visual.js",
       "scripts/validate-agent-repo.js",
       "scripts/validate-agent-task-graph.js",
