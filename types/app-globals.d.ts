@@ -61,7 +61,7 @@ declare namespace WalletDomain {
   function createTransactionRecord(id: string, date: string, description: string, entries: readonly AppMovement[], createdAt: string, denominations: readonly number[]): AppTransaction;
   function buildDigitalTransfer(source: unknown, destination: unknown, amount: unknown, denominations: readonly number[]): AppMovement[] | null;
   interface AccountComposition { displayName: string; counts: number[]; cash: number; digital: number; total: number; }
-  interface TotalComposition { counts: number[]; cash: number; digital: number; total: number; }
+  interface TotalComposition { cash: number; digital: number; total: number; }
   interface CashReconciliation { expectedTotal: number; countedTotal: number; variance: number; differences: number[]; denominationDetails: Array<{denomination:number;expected:number;counted:number;difference:number}>; }
 }
 declare namespace WalletApp {
@@ -70,6 +70,17 @@ declare namespace WalletApp {
     type: "physical" | "digital" | "mixed";
     isHidden: boolean;
     isRetired: boolean;
+  }
+}
+declare namespace WalletApp {
+  interface AccountComposition extends WalletDomain.AccountComposition {
+    transactionCount: number;
+    type: "physical" | "digital" | "mixed";
+    isHidden: boolean;
+    isRetired: boolean;
+  }
+  interface TotalComposition extends WalletDomain.TotalComposition {
+    counts: number[];
   }
 }
 declare namespace WalletStorage {
@@ -104,7 +115,7 @@ declare namespace WalletView {
   function renderTransaction(item: AppTransaction, actions: boolean, helpers: unknown): string;
   function renderMovementTemplate(account: string, helpers: unknown): string;
   function renderAccountFilters(accounts: readonly {account:string;displayName:string}[], selected: string, escapeHTML: (value: unknown) => string): string;
-  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletApp.AccountComposition>>, aggregate: WalletDomain.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
+  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletApp.AccountComposition>>, aggregate: WalletApp.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
   function buildPartitionDetailView(name: string, account: unknown, transactions: readonly AppTransaction[], helpers: unknown): {html:string};
   function buildLedgerView(transactions: readonly AppTransaction[], query: string, start: string, end: string, selected: string, count: number, helpers: unknown): {html:string};
 }
