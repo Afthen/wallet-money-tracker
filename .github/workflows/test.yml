@@ -211,6 +211,11 @@ jobs:
         if: steps.classify.outputs.browser == 'true'
         timeout-minutes: 15
         run: npm run test:e2e
+
+      - name: Verify atomic reconciliation storage in Chromium
+        if: steps.classify.outputs.browser == 'true'
+        timeout-minutes: 10
+        run: node tests/reconciliation-storage.e2e.js
       - name: Benchmark canonical ledger representations
         if: steps.classify.outputs.benchmarks == 'true'
         run: npm run benchmark:ledger

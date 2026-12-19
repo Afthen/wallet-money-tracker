@@ -82,6 +82,38 @@ test("does not make wallet startup wait for the best-effort persistence request"
 });
 
 
+
+test("confirmed reconciliation is an atomic, idempotent ledger operation", () => {
+  for (const contract of [
+    "export function applyReconciliation(input: ApplyReconciliationInput)",
+    "requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], \"readwrite\")",
+    "transactions.get(transactionId)",
+    "transactions.add(withIndexes(record))",
+    "writeSummaryDeltas(tx, deltas)",
+    "adjustTransactionCount(tx, 1)",
+    "The recorded balance changed after this count was prepared",
+    "already_applied",
+    "This reconciliation operation ID was already used with a different payload",
+    "type: \"reconciliation\"",
+    "before: { counts: adjustment.beforeCounts, digitalCents: adjustment.beforeDigitalCents }",
+    "after: { counts: adjustment.afterCounts, digitalCents: adjustment.afterDigitalCents }"
+  ]) assert.ok(storageSource.includes(contract), "missing atomic reconciliation contract: " + contract);
+  assert.ok(source.includes("WalletStorage.applyReconciliation = applyReconciliation"));
+  assert.match(storageSource, /partition\.isRetired \|\| partition\.type !== adjustment\.partitionType/);
+  assert.match(storageSource, /JSON\.stringify\(prior\.reconciliation\) !== JSON\.stringify\(reconciliation\)/);
+  assert.doesNotMatch(storageSource, /transactions\.put\(withIndexes\(record\)\)/);
+});
+
+test("reconciliation validation remains inside the generated storage runtime", () => {
+  assert.match(storageSource, /function prepareReconciliationAdjustment/);
+  assert.match(source, /function prepareReconciliationAdjustment/);
+  assert.match(storageSource, /WalletDomain\.validatePartitionName/);
+  assert.match(source, /WalletDomain\.validatePartitionName/);
+  assert.match(storageSource, /Number\.isSafeInteger\(countedDigitalCents\)/);
+  assert.match(source, /Number\.isSafeInteger\(countedDigitalCents\)/);
+  assert.doesNotMatch(storageSource, /WalletDomain\.prepareReconciliationAdjustment/);
+});
+
 test("v4 partition registry migration is atomic and derives metadata without rewriting ledger meaning", () => {
   assert.match(storageSource, /const DB_VERSION = 4;/);
   assert.match(storageSource, /createObjectStore\(PARTITIONS, \{ keyPath: "account" \}\)/);

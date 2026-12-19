@@ -334,6 +334,41 @@ namespace WalletStorage {
     isRetired: boolean;
   }
 
+  export interface ReconciliationSnapshot {
+    account: string;
+    displayName: string;
+    partitionType: PartitionType;
+    counts: readonly number[];
+    digitalCents: number;
+  }
+
+  export interface ReconciliationAdjustment {
+    account: string;
+    displayName: string;
+    partitionType: PartitionType;
+    beforeCounts: number[];
+    afterCounts: number[];
+    countDeltas: number[];
+    beforeDigitalCents: number;
+    afterDigitalCents: number;
+    digitalDeltaCents: number;
+    varianceTotalCents: number;
+  }
+
+  export interface ApplyReconciliationInput {
+    operationId: string;
+    expected: ReconciliationSnapshot;
+    countedCounts: readonly number[];
+    countedDigitalCents: number;
+    date: string;
+    createdAt: string;
+  }
+
+  export interface ApplyReconciliationResult {
+    status: "applied" | "already_applied";
+    transactionId: string;
+  }
+
   function migratePartitionRegistry(upgrade: IDBTransaction): void {
     const partitionStore = upgrade.objectStore(PARTITIONS);
     const observed = new Map<string, { displayName: string; hasCash: boolean; hasDigital: boolean }>();
@@ -815,6 +850,184 @@ namespace WalletStorage {
     return transactionCompletion(tx, "Could not save transaction.", "Saving transaction was interrupted.");
   }
 
+
+
+  function prepareReconciliationAdjustment(
+    snapshot: ReconciliationSnapshot,
+    countedCounts: readonly number[],
+    countedDigitalCents: number
+  ): ReconciliationAdjustment {
+    if (!snapshot || typeof snapshot !== "object") throw new Error("A reconciliation snapshot is required.");
+    const partition = WalletDomain.validatePartitionName(snapshot.displayName || snapshot.account);
+    if (partition.account !== WalletDomain.canonicalPartitionKey(snapshot.account)) throw new Error("The reconciliation snapshot has an inconsistent partition identity.");
+    if (!["physical", "digital", "mixed"].includes(snapshot.partitionType)) throw new Error("Choose a valid partition type.");
+    const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+    if (!Array.isArray(snapshot.counts) || snapshot.counts.length !== denominations.length ||
+        !Array.isArray(countedCounts) || countedCounts.length !== denominations.length) {
+      throw new Error("A reconciliation must include all nine denomination counts.");
+    }
+    const beforeCounts = snapshot.counts.map(value => {
+      if (!Number.isSafeInteger(value) || value < 0) throw new Error("The recorded denomination snapshot is invalid.");
+      return value;
+    });
+    const afterCounts = countedCounts.map(value => {
+      if (!Number.isSafeInteger(value) || value < 0) throw new Error("Counted cash must use non-negative whole numbers.");
+      return value;
+    });
+    if (!Number.isSafeInteger(snapshot.digitalCents) || snapshot.digitalCents < 0 ||
+        !Number.isSafeInteger(countedDigitalCents) || countedDigitalCents < 0) {
+      throw new Error("Digital reconciliation amounts must be non-negative safe whole cents.");
+    }
+    const beforeDigitalCents = snapshot.digitalCents;
+    const afterDigitalCents = countedDigitalCents;
+    if (snapshot.partitionType === "physical" && (beforeDigitalCents !== 0 || afterDigitalCents !== 0)) {
+      throw new Error("Physical partitions cannot contain digital balances.");
+    }
+    if (snapshot.partitionType === "digital" && (beforeCounts.some(Boolean) || afterCounts.some(Boolean))) {
+      throw new Error("Digital partitions cannot contain physical cash balances.");
+    }
+    const totalCents = (counts: readonly number[], digitalCents: number): number => {
+      let cash = 0;
+      counts.forEach((count, index) => {
+        cash += count * denominations[index]!;
+        if (!Number.isSafeInteger(cash)) throw new Error("The calculated cash total exceeds the safe integer range.");
+      });
+      const cashCents = cash * 100;
+      const total = cashCents + digitalCents;
+      if (!Number.isSafeInteger(cashCents) || !Number.isSafeInteger(total)) throw new Error("The reconciliation total exceeds the safe integer range.");
+      return total;
+    };
+    const countDeltas = afterCounts.map((count, index) => count - beforeCounts[index]!);
+    const digitalDeltaCents = afterDigitalCents - beforeDigitalCents;
+    if (countDeltas.some(value => !Number.isSafeInteger(value)) || !Number.isSafeInteger(digitalDeltaCents)) {
+      throw new Error("The reconciliation variance exceeds the safe integer range.");
+    }
+    const varianceTotalCents = totalCents(afterCounts, afterDigitalCents) - totalCents(beforeCounts, beforeDigitalCents);
+    if (!Number.isSafeInteger(varianceTotalCents)) throw new Error("The reconciliation variance exceeds the safe integer range.");
+    return { account: partition.account, displayName: partition.displayName, partitionType: snapshot.partitionType, beforeCounts, afterCounts, countDeltas, beforeDigitalCents, afterDigitalCents, digitalDeltaCents, varianceTotalCents };
+  }
+
+  export function applyReconciliation(input: ApplyReconciliationInput): Promise<ApplyReconciliationResult> {
+    if (!input || typeof input !== "object" ||
+        typeof input.operationId !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.operationId)) {
+      return Promise.reject(new Error("A valid stable reconciliation operation ID is required."));
+    }
+    if (typeof input.date !== "string" || !input.date.trim() ||
+        typeof input.createdAt !== "string" || !input.createdAt.trim()) {
+      return Promise.reject(new Error("A reconciliation date and creation time are required."));
+    }
+    let adjustment: ReconciliationAdjustment;
+    try {
+      adjustment = prepareReconciliationAdjustment(
+        input.expected,
+        input.countedCounts,
+        input.countedDigitalCents
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const transactionId = "reconciliation:" + input.operationId;
+    const reconciliation = {
+      operationId: input.operationId,
+      account: adjustment.account,
+      displayName: adjustment.displayName,
+      partitionType: adjustment.partitionType,
+      before: { counts: adjustment.beforeCounts, digitalCents: adjustment.beforeDigitalCents },
+      after: { counts: adjustment.afterCounts, digitalCents: adjustment.afterDigitalCents },
+      variance: {
+        counts: adjustment.countDeltas,
+        digitalCents: adjustment.digitalDeltaCents,
+        totalCents: adjustment.varianceTotalCents
+      }
+    };
+    const record: StoredTransaction = {
+      id: transactionId,
+      date: input.date,
+      description: "Balance reconciliation",
+      entries: [{
+        account: adjustment.account,
+        displayName: adjustment.displayName,
+        counts: adjustment.countDeltas,
+        digital: adjustment.digitalDeltaCents / 100
+      }],
+      imported: false,
+      createdAt: input.createdAt,
+      type: "reconciliation",
+      reconciliation
+    };
+    const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
+    const transactions = tx.objectStore(STORE);
+    let failure: Error | undefined;
+    let result: ApplyReconciliationResult | undefined;
+    let pending = 3;
+    const completion = new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => {};
+      tx.onabort = () => reject(failure || tx.error || new Error("Reconciliation was interrupted."));
+    });
+    let existing: StoredTransaction | undefined;
+    let partition: PartitionRecord | undefined;
+    let summary: AccountSummary | undefined;
+    const abort = (message: string) => {
+      failure = new Error(message);
+      try { tx.abort(); } catch { /* the transaction may already have completed */ }
+    };
+    const ready = () => {
+      pending -= 1;
+      if (pending !== 0) return;
+      if (existing) {
+        const prior = existing as StoredTransaction & { reconciliation?: typeof reconciliation };
+        if (prior.type !== "reconciliation" ||
+            JSON.stringify(prior.reconciliation) !== JSON.stringify(reconciliation) ||
+            prior.date !== input.date) {
+          abort("This reconciliation operation ID was already used with a different payload.");
+          return;
+        }
+        result = { status: "already_applied", transactionId };
+        return;
+      }
+      if (!partition || partition.isRetired || partition.type !== adjustment.partitionType ||
+          partition.displayName !== adjustment.displayName) {
+        abort("The selected partition changed or is no longer available; recount before confirming.");
+        return;
+      }
+      const currentCounts = summary?.counts ?? Array(9).fill(0);
+      const currentDigitalCents = summary?.digitalCents ?? 0;
+      if (!Array.isArray(currentCounts) || currentCounts.length !== 9 ||
+          currentCounts.some((value, index) => !Number.isSafeInteger(value) || value !== adjustment.beforeCounts[index]) ||
+          !Number.isSafeInteger(currentDigitalCents) || currentDigitalCents !== adjustment.beforeDigitalCents) {
+        abort("The recorded balance changed after this count was prepared; recount before confirming.");
+        return;
+      }
+      const deltas = new Map<string, SummaryDelta>();
+      try {
+        addRecordDelta(deltas, record, 1);
+      } catch (error) {
+        abort(error instanceof Error ? error.message : "The reconciliation adjustment is invalid.");
+        return;
+      }
+      const write = transactions.add(withIndexes(record));
+      write.onerror = () => abort("The reconciliation ledger entry could not be written.");
+      writeSummaryDeltas(tx, deltas);
+      adjustTransactionCount(tx, 1);
+      updateHasHistoricalData(tx, [record]);
+      result = { status: "applied", transactionId };
+    };
+    const existingRequest = transactions.get(transactionId);
+    existingRequest.onsuccess = () => { existing = existingRequest.result as StoredTransaction | undefined; ready(); };
+    existingRequest.onerror = () => abort("Could not check whether this reconciliation was already applied.");
+    const partitionRequest = tx.objectStore(PARTITIONS).get(adjustment.account);
+    partitionRequest.onsuccess = () => { partition = partitionRequest.result as PartitionRecord | undefined; ready(); };
+    partitionRequest.onerror = () => abort("Could not read the selected partition.");
+    const summaryRequest = tx.objectStore(ACCOUNT_SUMMARIES).get(adjustment.account);
+    summaryRequest.onsuccess = () => { summary = summaryRequest.result as AccountSummary | undefined; ready(); };
+    summaryRequest.onerror = () => abort("Could not read the recorded partition balance.");
+    return completion.then(() => {
+      if (!result) throw new Error("The reconciliation did not produce a completed result.");
+      return result;
+    });
+  }
 
   export function restoreDeletedTransaction<T extends StoredTransaction>(item: T): Promise<void> {
     const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
