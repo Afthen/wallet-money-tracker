@@ -8,7 +8,7 @@ const { validateFilePath } = require("./request");
 function createCommitIntent({ request, acceptedRequest, result, runId, runAttempt }) {
   const id = String(runId || "");
   const attempt = String(runAttempt || "1");
-  if (!/^\d+$/.test(id) || !/^\d+$/.test(attempt)) throw new Error("commit intent requires exact numeric workflow run and attempt IDs.");
+  if (!/^\d+$/.test(id) || !/^\d+$/.test(attempt) || !Number.isSafeInteger(Number(id)) || Number(id) < 1 || !Number.isSafeInteger(Number(attempt)) || Number(attempt) < 1) throw new Error("commit intent requires exact positive numeric workflow run and attempt IDs.");
   if (!request || !acceptedRequest || !result || acceptedRequest.status !== "accepted" || result.status !== "success") {
     throw new Error("commit intent requires the accepted output envelope and a successful execution result.");
   }
