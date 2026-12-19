@@ -451,29 +451,6 @@ function showScreen(screenId) {
 function toast(message, action = null) {
   uiControllerFunctions.toast(message, action);
 }
-let activeMovementIndexes = { movementRows: 0, editMovementRows: 0 };
-function renderMovementTabs(containerId) {
-  const rows = $(containerId);
-  const tabs = $(containerId === "editMovementRows" ? "editMovementTabs" : "movementTabs");
-  const cards = [...rows.querySelectorAll(".movement-card")];
-  const selected = Math.max(0, Math.min(activeMovementIndexes[containerId] || 0, cards.length - 1));
-  activeMovementIndexes[containerId] = selected;
-  cards.forEach((card, index) => {
-    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
-    card.hidden = index !== selected;
-    card.setAttribute("aria-label", name + " composition");
-  });
-  tabs.innerHTML = '<button type="button" class="movement-tab-add" aria-label="Add partition">＋</button>' + cards.map((card, index) => {
-    const name = card.querySelector(".account-input").value.trim() || "Partition " + (index + 1);
-    const amount = card.querySelector(".movement-value").textContent;
-    return '<button type="button" class="movement-tab" aria-pressed="' + (index === selected) + '" data-movement-index="' + index + '"><span>' + escapeHTML(name) + '</span><small>' + escapeHTML(amount) + '</small></button>';
-  }).join("");
-  tabs.querySelector(".movement-tab-add").addEventListener("click", () => addMovementRow("", containerId));
-  tabs.querySelectorAll("[data-movement-index]").forEach(button => button.addEventListener("click", () => {
-    activeMovementIndexes[containerId] = Number(button.dataset.movementIndex);
-    renderMovementTabs(containerId);
-  }));
-}
 function movementTemplate(account = "") {
   return viewFunctions.renderMovementTemplate(account, {
     denominations: DENOMINATIONS,
@@ -507,7 +484,6 @@ function syncMovementPartitionType(card) {
   }
 }
 function addMovementRow(account, containerId = "movementRows") {
-  activeMovementIndexes[containerId] = $(containerId).querySelectorAll(".movement-card").length;
   const card = movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
@@ -599,7 +575,6 @@ function updateEntryTotal(containerId = "movementRows") {
     $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet"),
     { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney }
   );
-  renderMovementTabs(containerId);
 }
 function validateTransactionRecord(item) {
   return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
@@ -617,8 +592,6 @@ async function openTransactionEditor(id) {
   $("editDescription").value = item.description;
   $("editDate").value = item.date;
   $("editMovementRows").innerHTML = "";
-  $("editMovementTabs").innerHTML = "";
-  activeMovementIndexes.editMovementRows = 0;
   item.entries.forEach(entry => {
     const card = addMovementRow(entry.displayName || entry.account, "editMovementRows");
     card.querySelector(".digital-input").value = entry.digital;
@@ -626,7 +599,6 @@ async function openTransactionEditor(id) {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
     });
   });
-  activeMovementIndexes.editMovementRows = 0;
   updateEntryTotal("editMovementRows");
   $("editError").textContent = "";
   $("editDialog").showModal();
@@ -678,8 +650,6 @@ function applyGuidedTransfer() {
     );
     if (!entries) return;
     $("movementRows").innerHTML = "";
-    $("movementTabs").innerHTML = "";
-    activeMovementIndexes.movementRows = 0;
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
       const type = card.querySelector(".partition-type-input");
@@ -691,7 +661,6 @@ function applyGuidedTransfer() {
       card.querySelector(".digital-input").value = String(entry.digital);
       updateEntryTotal();
     });
-    activeMovementIndexes.movementRows = 0;
     updateEntryTotal();
     if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
     $("guidedTransferPanel").hidden = true;
@@ -772,6 +741,8 @@ async function init() {
     $("managePartitionsButton").addEventListener("click", openPartitionManager);
     $("closePartitionManager").addEventListener("click", () => $("partitionManagerDialog").close());
     $("createPartitionButton").addEventListener("click", createManagedPartition);
+    $("addMovementButton").addEventListener("click", () => addMovementRow("", "movementRows"));
+    $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
     $("partitionManagerList").addEventListener("change", event => {
       const select = event.target.closest("[data-partition-type]");
       if (select) updateManagedPartitionType(select);
