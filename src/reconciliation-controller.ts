@@ -140,8 +140,8 @@ namespace WalletReconciliationController {
   }
 
   export async function handleAction(event: Event, dependencies: Dependencies): Promise<void> {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
     const button = target.closest<HTMLButtonElement>("[data-reconciliation-action]");
     if (!button) return;
     const action = button.dataset.reconciliationAction;
