@@ -50,14 +50,8 @@ async function cleanupMergedPullRequest({ github, owner, repo, pullRequestNumber
     throw error;
   }
 
-  let branchProtected;
-  try {
-    await github.rest.repos.getBranchProtection({ owner, repo, branch: head.ref });
-    branchProtected = true;
-  } catch (error) {
-    if (error && error.status === 404) branchProtected = false;
-    else return skipped("branch-protection-status-unavailable");
-  }
+  const branchProtected = branch.protected;
+  if (branchProtected !== false) return skipped("branch-protection-not-confirmed-absent");
 
   const listOpen = () => github.rest.pulls.list({
     owner, repo, state: "open", head: owner + ":" + head.ref, per_page: 100
@@ -82,6 +76,7 @@ async function cleanupMergedPullRequest({ github, owner, repo, pullRequestNumber
     throw error;
   }
   if (!latestBranch.commit || latestBranch.commit.sha !== head.sha) return skipped("head-sha-changed-before-delete");
+  if (latestBranch.protected !== false) return skipped("branch-protection-not-confirmed-absent");
 
   const { data: latestOpenPullRequests } = await listOpen();
   const latestDecision = evaluateBranchDeletion({

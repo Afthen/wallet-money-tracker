@@ -73,9 +73,8 @@ test("rechecks the exact branch SHA and open-PR reuse immediately before deletin
         get: async () => ({ data: { default_branch: "main" } }),
         getBranch: async () => {
           branchReads += 1;
-          return { data: { commit: { sha: "a".repeat(40) } } };
+          return { data: { commit: { sha: "a".repeat(40) }, protected: false } };
         },
-        getBranchProtection: async () => { const error = new Error("not protected"); error.status = 404; throw error; }
       },
       git: { deleteRef: async args => { deleted.push(args); return { status: 204 }; } }
     }
@@ -96,7 +95,6 @@ test("does not delete when branch protection status cannot be confirmed", async 
       repos: {
         get: async () => ({ data: { default_branch: "main" } }),
         getBranch: async () => ({ data: { commit: { sha: "a".repeat(40) } } }),
-        getBranchProtection: async () => { const error = new Error("forbidden"); error.status = 403; throw error; }
       },
       git: { deleteRef: async () => { deleted = true; } }
     }
@@ -118,9 +116,8 @@ test("does not delete if the branch SHA changes between the eligibility check an
         get: async () => ({ data: { default_branch: "main" } }),
         getBranch: async () => {
           branchReads += 1;
-          return { data: { commit: { sha: branchReads === 1 ? "a".repeat(40) : "b".repeat(40) } } };
+          return { data: { commit: { sha: branchReads === 1 ? "a".repeat(40) : "b".repeat(40) }, protected: false } };
         },
-        getBranchProtection: async () => { const error = new Error("not protected"); error.status = 404; throw error; }
       },
       git: { deleteRef: async () => { deleted = true; } }
     }
@@ -146,7 +143,6 @@ test("does not delete if another PR starts using the branch before the final che
       repos: {
         get: async () => ({ data: { default_branch: "main" } }),
         getBranch: async () => ({ data: { commit: { sha: "a".repeat(40) } } }),
-        getBranchProtection: async () => { const error = new Error("not protected"); error.status = 404; throw error; }
       },
       git: { deleteRef: async () => { deleted = true; } }
     }
