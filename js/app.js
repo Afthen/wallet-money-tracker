@@ -321,6 +321,7 @@ async function refreshState() {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
+  document.querySelectorAll(".movement-card").forEach(syncMovementPartitionType);
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
   partitionTransactions = sortTransactions(partitionRecent);
@@ -484,7 +485,17 @@ function syncMovementPartitionType(card) {
   const name = card.querySelector(".account-input");
   const type = card.querySelector(".partition-type-input");
   if (!name || !type) return;
-  const key = canonicalPartitionKey(name.value);
+  const selectedValue = name.value;
+  for (const item of partitionRegistry) {
+    const displayName = item.displayName || item.account;
+    if (![...name.options].some(option => option.value === displayName)) {
+      const option = document.createElement("option");
+      option.value = displayName;
+      option.textContent = displayName;
+      name.appendChild(option);
+    }
+  }
+  const key = canonicalPartitionKey(selectedValue);
   const partition = partitionRegistry.find(item => item.account === key);
   if (partition) {
     type.value = partition.type;
@@ -535,7 +546,14 @@ function addMovementRow(account, containerId = "movementRows") {
     const key = canonicalPartitionKey(displayName);
     const existing = partitionRegistry.find(item => item.account === key);
     if (existing) {
-      name.value = existing.displayName || existing.account;
+      const existingName = existing.displayName || existing.account;
+      if (![...name.options].some(option => option.value === existingName)) {
+        const option = document.createElement("option");
+        option.value = existingName;
+        option.textContent = existingName;
+        name.appendChild(option);
+      }
+      name.value = existingName;
     } else {
       const duplicate = [...$(containerId).querySelectorAll(".account-input")].some(input =>
         input !== name && canonicalPartitionKey(input.value) === key
