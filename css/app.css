@@ -140,15 +140,9 @@
 .history-period-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:12px}.history-period-presets{display:flex;gap:6px;flex-wrap:wrap}.period-chip{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:#5c6878;font:600 10px system-ui}.period-chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}.history-month-control{display:flex;align-items:center;gap:4px}.month-step{width:44px;height:44px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font:600 22px system-ui}.history-month-control input{width:138px;height:44px;border:1px solid var(--line);border-radius:9px;padding:0 8px;background:#fff;color:var(--ink);font:11px system-ui}.ledger-day-group{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}.ledger-day-heading{margin:5px 2px 0;color:var(--muted);font:700 11px system-ui}.ledger-day-items{display:flex;flex-direction:column;gap:9px}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* Composition-first movement editor */
-.movement-tabs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 11px;scroll-snap-type:x proximity;scrollbar-width:thin}
-.movement-tab{flex:0 0 auto;min-width:112px;max-width:180px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);text-align:left;scroll-snap-align:start}
-.movement-tab-add{position:sticky;left:0;z-index:1;flex:0 0 44px;width:44px;height:44px;align-self:center;border:1px dashed var(--blue);border-radius:12px;background:#eef2ff;color:var(--blue);font-size:23px;font-weight:600}
-.movement-tab[aria-pressed="true"]{border-color:var(--blue);background:#eef2ff;box-shadow:inset 0 0 0 1px var(--blue)}
-.movement-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}
-.movement-tab small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .movement-card[hidden]{display:none!important}
 .movement-top .account-field{flex:1;min-width:0;margin:0}
-.movement-top .account-field input{width:100%}
+.movement-top .account-field input,.movement-top .account-field select{display:block;width:100%;height:44px;margin-top:6px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#fbfcfe;color:var(--ink);font:12px system-ui}.partition-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:7px;flex:1;min-width:0}.partition-picker .account-field{min-width:0}.new-partition-button{min-height:44px;padding:0 10px;white-space:nowrap}.new-partition-fields{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8faff}.new-partition-fields[hidden]{display:none}.new-partition-fields .field-label{margin:0}.new-partition-fields input{width:100%;height:44px;margin-top:5px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:12px system-ui}.new-partition-actions{display:flex;gap:6px}.new-partition-actions .secondary-button{flex:1}.new-partition-actions .text-button{flex:0 0 auto}.new-partition-error{margin:0;min-height:0}.new-partition-error:empty{display:none}
 .movement-composition{display:flex;flex-direction:column;gap:13px}
 .composition-section-title{font-size:11px;font-weight:700;color:var(--muted)}
 .movement-card .denom-grid{display:flex;flex-direction:column;gap:7px;margin:0}
@@ -158,8 +152,8 @@
 .denom-stepper input{width:100%;height:44px;margin:0;padding:0 5px;border:1px solid var(--line);border-radius:9px;text-align:center;font:600 13px system-ui;font-variant-numeric:tabular-nums}
 .movement-card .digital-field{display:block;margin:0}
 .movement-card .digital-field input{display:block;width:100%;height:48px;margin-top:6px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:600 17px system-ui;font-variant-numeric:tabular-nums}
-.movement-tab:focus-visible,.denom-stepper button:focus-visible,.denom-stepper input:focus-visible{outline:3px solid rgba(49,94,232,.28);outline-offset:2px}
-@media(min-width:760px){.movement-tabs{max-width:100%}.movement-card .denom-grid{max-width:520px}}
+.denom-stepper button:focus-visible,.denom-stepper input:focus-visible{outline:3px solid rgba(49,94,232,.28);outline-offset:2px}
+@media(min-width:760px){.movement-card .denom-grid{max-width:520px}}
 
 
 /* Ledger-derived zero-position history stays discoverable without occupying the active partition grid. */
@@ -206,3 +200,7 @@
 .partition-meta-row{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:22px}
 .partition-type-badge{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:#f3f6fa;color:var(--ink);font-size:9px;font-weight:700}
 #partitionVisibilityLabel{color:var(--muted);font-size:9px}
+
+@media(max-width:420px){.movement-top{flex-wrap:wrap;align-items:flex-start}.partition-picker{flex:1 1 100%}.partition-type-field{flex:1 1 0}.remove-movement{align-self:flex-end}}
+
+.add-partition-button{width:100%;margin:8px 0 12px}
