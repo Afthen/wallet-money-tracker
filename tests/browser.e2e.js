@@ -382,6 +382,11 @@ async function main() {
     if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
     if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
     if (!(await primaryMovement.locator(".partition-type-input").isDisabled())) throw new Error("Partition type must remain disabled until a partition is selected or created.");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "10");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Select an existing partition"));
+    await tapAndFill(primaryMovement.locator(".digital-input"), "0");
+    if (await page.locator("#totalBalance").innerText() !== "₱0.00") throw new Error("A movement without a partition selection mutated the ledger.");
     if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
     if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
         !(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash and digital coordinates must be visible together.");
