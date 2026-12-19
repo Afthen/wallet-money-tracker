@@ -721,6 +721,7 @@ function applyGuidedTransfer() {
     });
     updateEntryTotal();
     if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Transfer: " + entries[0].displayName + " → " + entries[1].displayName;
+    $("guidedTransferPanel").dataset.applied = "true";
     $("guidedTransferPanel").hidden = true;
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
     toast("Balanced transfer movements added");
@@ -846,6 +847,7 @@ async function init() {
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
+      if (!panel.hidden) delete panel.dataset.applied;
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
       if (!panel.hidden) {
         $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.displayName || "";
@@ -853,7 +855,11 @@ async function init() {
       }
     });
     ["transferSource", "transferDestination", "transferAmount"].forEach(id => $(id).addEventListener("change", () => {
-      if ($("transferSource").value.trim() && $("transferDestination").value.trim() && $("transferAmount").value.trim()) applyGuidedTransfer();
+      const panel = $("guidedTransferPanel");
+      if (!panel.hidden && !panel.dataset.applied &&
+          $("transferSource").value.trim() && $("transferDestination").value.trim() && $("transferAmount").value.trim()) {
+        applyGuidedTransfer();
+      }
     }));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("ledgerTransactions").addEventListener("click", async event => {
