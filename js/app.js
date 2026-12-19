@@ -481,8 +481,26 @@ async function openPartitionDetail(name) {
   renderPartitionDetail();
   showScreen("partitionDetailScreen");
 }
+const screenHistory = ["dashboardScreen"];
+let restoringScreenHistory = false;
 function showScreen(screenId) {
+  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  if (current === screenId) return;
+  if (!restoringScreenHistory) {
+    window.history.pushState({ walletScreen: screenId }, "", "#" + screenId);
+    screenHistory.push(screenId);
+  }
   uiControllerFunctions.showScreen(screenId, localDateString);
+}
+function restorePreviousScreen() {
+  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  if (screenHistory.length > 1) screenHistory.pop();
+  const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";
+  if (current !== previous) {
+    restoringScreenHistory = true;
+    uiControllerFunctions.showScreen(previous, localDateString);
+    restoringScreenHistory = false;
+  }
 }
 function toast(message, action = null) {
   uiControllerFunctions.toast(message, action);
@@ -760,6 +778,10 @@ async function init() {
     await refreshState();
     addMovementRow("");
     $("dateInput").value = localDateString();
+    if (!window.history.state?.walletScreen) {
+      window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
+    }
+    window.addEventListener("popstate", restorePreviousScreen);
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {

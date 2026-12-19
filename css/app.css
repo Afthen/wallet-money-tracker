@@ -319,3 +319,80 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
   .retired-partitions{background:#111;border-color:var(--line)}
   .retired-partition-list .account-detail{background:#151515}
 }
+
+
+/* Dark mode uses semantic surface tokens for every light-authored component. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-1: #171d28;
+    --surface-2: #1d2634;
+    --surface-3: #263244;
+    --surface-input: #111722;
+    --ink: #edf2fb;
+    --muted: #a8b4c6;
+    --line: #344155;
+    --paper: #0c111a;
+    --card: #171d28;
+    --blue: #a8bcff;
+  }
+  body, main, .app-shell { background: var(--paper); color: var(--ink); }
+  .account-card, .transaction-item, .entry-form, .empty-state, .search-box,
+  .filter-chip, .account-detail, .movement-card, .info-panel, .period-chip,
+  .month-step, .history-month-control input, .field-label input, .movement-top input,
+  .denom-field input, .date-filter-row input, .partition-manager-row,
+  .partition-manager-type select, .partition-type-input, .account-field input,
+  .account-field select, .new-partition-fields, .new-partition-fields input,
+  .reconcile-digital-section, .reconcile-digital-summary, .composition-grid > div,
+  .inactive-partitions, .hidden-partitions, .retired-partitions,
+  .retired-partition-list .account-detail, .inactive-partition-list .account-detail,
+  .transfer-helper, .edit-dialog textarea, .reconcile-dialog select,
+  .movement-mode-label select, .partition-detail-card {
+    background: var(--surface-1) !important;
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .account-card .account-name, .account-card .account-meta, .transaction-meta,
+  .field-label, .info-panel p, .ledger-summary, .section-title > span,
+  .denom-field, .partition-retire-note, .privacy-pill, .partition-meta-row,
+  .transaction-meta small, .form-note, .transfer-helper-panel p {
+    color: var(--muted) !important;
+  }
+  .field-label input, .movement-top input, .denom-field input,
+  .date-filter-row input, .history-month-control input, .partition-type-input,
+  .partition-manager-type select, .account-field input, .account-field select,
+  .new-partition-fields input, .edit-dialog textarea, .reconcile-dialog select {
+    background: var(--surface-input) !important;
+    color: var(--ink) !important;
+    border-color: var(--line) !important;
+  }
+  input::placeholder, textarea::placeholder { color: #8290a5; opacity: 1; }
+  .transaction-icon, .privacy-pill, .composition-denominations span,
+  .movement-type-label, .partition-type-badge, .inactive-count {
+    background: var(--surface-3) !important;
+    color: #dce6f7 !important;
+    border-color: var(--line);
+  }
+  .hero-card { background: linear-gradient(125deg, #172438, #263d60) !important; }
+  .hero-composition > div, .composition-grid > div,
+  .reconcile-digital-summary { background: var(--surface-2) !important; border-color: var(--line); }
+  .hero-composition strong { color: #f7f9ff !important; }
+  .bottom-nav { background: rgba(12,17,26,.96) !important; border-color: var(--line); }
+  .nav-item { color: var(--muted); }
+  .nav-item.active, .text-button { color: var(--blue); }
+  button:not(.primary-button):not(.nav-item):not(.text-button):not(.filter-chip):not(.period-chip) {
+    background-color: var(--surface-2);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .primary-button { background: #6688ed !important; color: #07101f !important; }
+  .secondary-button, .denom-stepper button, .transaction-actions button {
+    background: var(--surface-2) !important; color: var(--blue) !important; border-color: var(--line);
+  }
+  .filter-chip.selected, .period-chip[aria-pressed="true"] { background: #34445e !important; color: #fff !important; border-color: #52698d; }
+  .remove-movement, .transaction-actions button[data-delete] { background: #38242a !important; color: #ff9eaa !important; }
+  dialog, .dialog-panel, .edit-dialog { background: var(--surface-1); color: var(--ink); border-color: var(--line); }
+  dialog::backdrop { background: rgba(0,0,0,.72); }
+  .toast { background: #202b3b; color: #f5f7fb; border: 1px solid var(--line); }
+  .transfer-helper { background: var(--surface-2) !important; }
+  .retired-partitions, .inactive-partitions, .hidden-partitions { background: var(--surface-2) !important; }
+}
