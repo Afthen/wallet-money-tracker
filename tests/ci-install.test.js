@@ -341,6 +341,63 @@ test("rejects a later body-edit timestamp masquerading as the source creation ev
   assert.ok(errors.some(error => error.includes("occurredAt does not match its source-native createdAt timestamp")));
 });
 
+test("validates repository-qualified external workflow run correlation", () => {
+  const { validateEventMetadata, renderEventMetadata, parseEventMetadata, toCommitTrailers } = require("../scripts/agent-event-metadata");
+  const metadata = {
+    schemaVersion: 3,
+    taskId: "issue-617",
+    executionId: "exec-core-rules-sync-617",
+    eventId: "evt-core-rules-sync-617",
+    runId: null,
+    runCorrelation: { repository: "Afthen/core-rules", runId: "50437227549" }
+  };
+  assert.equal(validateEventMetadata(metadata), metadata);
+  const parsed = parseEventMetadata(renderEventMetadata(metadata));
+  assert.deepEqual(parsed.runCorrelation, metadata.runCorrelation);
+  assert.equal(parsed.runId, null);
+  assert.doesNotMatch(toCommitTrailers(metadata), /^Run-Id:/m);
+  assert.match(toCommitTrailers(metadata), /^Run-Reference: Afthen[/]core-rules#50437227549$/m);
+  const { validateCommitMetadata } = require("../scripts/agent-event-audit");
+  const commitErrors = [];
+  const committed = validateCommitMetadata(
+    { message: toCommitTrailers(metadata), committedAt: "2026-12-19T04:00:00Z" },
+    "external-reference test commit",
+    new Map(),
+    commitErrors,
+    true
+  );
+  assert.deepEqual(commitErrors, []);
+  assert.deepEqual(committed.runCorrelation, metadata.runCorrelation);
+
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runCorrelation: { repository: "Afthen", runId: "50437227549" }
+  }), /runCorrelation must identify an external owner\/repository/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runCorrelation: { repository: "Afthen/core-rules", runId: "0" }
+  }), /runCorrelation must identify an external owner\/repository/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runId: "50437227549"
+  }), /runCorrelation requires runId to be null/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    schemaVersion: 2
+  }), /runCorrelation must identify an external owner\/repository/);
+  const recordedAt = "2026-12-19T04:00:00Z";
+  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt }), /schemaVersion 3 event metadata must use GitHub source-native timestamps; recordedAt is legacy-only/);
+  assert.throws(() => renderEventMetadata({ ...metadata, recordedAt }), /new event metadata must not add a manually authored recording timestamp/);
+  assert.throws(() => toCommitTrailers({ ...metadata, recordedAt }), /new commit trailers must not add a manually authored recording timestamp/);
+  const legacyWithRecordedAt = {
+    schemaVersion: 2, taskId: "issue-617", executionId: "exec-legacy-617",
+    eventId: "evt-legacy-617", runId: null, occurredAt: "2026-12-18T23:00:00Z",
+    recordedAt
+  };
+  assert.equal(validateEventMetadata(legacyWithRecordedAt), legacyWithRecordedAt);
+  assert.match(toCommitTrailers(legacyWithRecordedAt), /^Recorded-At: 2026-12-19T04:00:00Z$/m);
+});
+
 function legacyEventMetadata(value) {
   const record = { schemaVersion: 2, ...value };
   return "<!-- agent-event:v1 -->\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n<!-- /agent-event:v1 -->";
