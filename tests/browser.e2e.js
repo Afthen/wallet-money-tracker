@@ -354,10 +354,10 @@ async function main() {
     await page.evaluate(installUxInstrumentation);
     if (await page.locator(".topbar").count() !== 0) throw new Error("The persistent app-title header must not consume Home screen space.");
     await page.emulateMedia({ colorScheme: "light" });
-    const lightHero = await page.locator(".hero-card").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, image: getComputedStyle(element).backgroundImage }));
+    const lightHero = await page.locator("#dashboardScreen .hero-card").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, image: getComputedStyle(element).backgroundImage }));
     if (lightHero.background !== "rgb(255, 255, 255)" || lightHero.image !== "none") throw new Error("The tracked-balance card must use the light surface in light mode.");
     await page.emulateMedia({ colorScheme: "dark" });
-    const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, hero: getComputedStyle(document.querySelector(".hero-card")).backgroundColor }));
+    const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, hero: getComputedStyle(document.querySelector("#dashboardScreen .hero-card")).backgroundColor }));
     if (darkTheme.body !== "rgb(0, 0, 0)" || darkTheme.hero !== "rgb(16, 16, 16)") throw new Error("Dark mode must use a neutral black canvas and dark tracked-balance surface.");
     await page.emulateMedia({ colorScheme: "light" });
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
