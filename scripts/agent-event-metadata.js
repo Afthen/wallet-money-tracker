@@ -62,6 +62,7 @@ function validateEventMetadata(value, options = {}) {
   }
   // Legacy schema v1/v2 records may retain occurredAt; new schema v3 records omit it.
   if (value.schemaVersion === 3 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 3 event metadata must not duplicate GitHub source-native timestamps.");
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "recordedAt")) throw new Error("schemaVersion 3 event metadata must not add a manually authored recording timestamp; use GitHub source-native timestamps.");
   if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
@@ -100,6 +101,7 @@ function createEventMetadata(env = process.env, taskId) {
 
 function renderEventMetadata(value) {
   if (Object.hasOwn(value || {}, "occurredAt")) throw new Error("new event metadata must not duplicate GitHub source-native timestamps.");
+  if (Object.hasOwn(value || {}, "recordedAt")) throw new Error("new event metadata must not add a manually authored recording timestamp.");
   validateEventMetadata(value);
   const record = { schemaVersion: 3, ...value };
   return START + "\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n" + END;
@@ -118,10 +120,12 @@ function parseEventMetadata(body) {
   const value = JSON.parse(fenced.content);
   if (![1, 2, 3].includes(value.schemaVersion)) throw new Error("event metadata schemaVersion must equal 1, 2 (legacy), or 3 (source-native time).");
   if (value.schemaVersion === 3 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 3 event metadata must not duplicate GitHub source-native timestamps.");
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "recordedAt")) throw new Error("schemaVersion 3 event metadata must not add a manually authored recording timestamp.");
   return validateEventMetadata(value);
 }
 
 function toCommitTrailers(value) {
+  if (Object.hasOwn(value || {}, "recordedAt")) throw new Error("new commit trailers must not add a manually authored recording timestamp.");
   validateEventMetadata(value);
   const lines = [
     "Task-Id: " + value.taskId,
@@ -130,7 +134,6 @@ function toCommitTrailers(value) {
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.runCorrelation) lines.push("Run-Reference: " + value.runCorrelation.repository + "#" + value.runCorrelation.runId);
-  if (value.recordedAt) lines.push("Recorded-At: " + value.recordedAt);
   return lines.join("\n");
 }
 
