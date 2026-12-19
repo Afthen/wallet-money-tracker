@@ -419,7 +419,7 @@ function setHistoryRange(start: string, end: string, month: string, activePeriod
   $("dateToFilter").value = end;
   $("historyMonth").value = month || "";
   document.querySelectorAll("[data-history-period]").forEach(button => {
-    button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === activePeriod));
+    button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === (activePeriod === "day" ? "today" : activePeriod)));
   });
   ledgerLimit = 50;
   if (shouldRender) renderLedger();
