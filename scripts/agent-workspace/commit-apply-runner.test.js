@@ -51,9 +51,15 @@ test("interrupted branch push is reconciled only for an exact direct child with 
  assert.throws(()=>verifyCheckpointReconciliation({...commit,parentShas:["d".repeat(64)]},{branch:BRANCH,branchHeadSha:commitSha,expectedCheckpointSha:TARGET,issue:508,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:entry.writeSet}),/direct child/);
  assert.throws(()=>verifyCheckpointReconciliation({...commit,paths:["package.json"]},{branch:BRANCH,branchHeadSha:commitSha,expectedCheckpointSha:TARGET,issue:508,reservationId:entry.reservationId,fencingToken:entry.fencingToken,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:entry.writeSet}),/outside the reserved write set/);
 });
-test("commit event identity is persisted without duplicating the Git commit timestamp",()=>{
- const request={status:"accepted",execution:{executionId:"exec-508-123-1",eventId:"evt-508-123-1",runId:"123"}},result={status:"success",finishedAt:"2026-12-16T14:00:00.987Z"};
- const first=createCommitIntent({request,result,runId:"123",runAttempt:"1"}),retry=createCommitIntent({request,result,runId:"123",runAttempt:"1"});
- assert.deepEqual(first,retry);assert.equal(first.commitEventId,"commit-123-1");assert.equal(first.sourceEventId,request.execution.eventId);assert.notEqual(first.commitEventId,first.sourceEventId);assert.equal(Object.hasOwn(first,"occurredAt"),false);
- assert.throws(()=>createCommitIntent({request,result:{...result,status:"failure"},runId:"123",runAttempt:"1"}),/successful workspace execution/);
+test("commit event identity is persisted from matching accepted and normalized request envelopes",()=>{
+ const crypto=require("node:crypto");
+ const execution={taskId:"issue-508",executionId:"exec-508-123-1",eventId:"evt-508-123-1",runId:"123"};
+ const file={operation:"write",path:"scripts/agent-workspace/commit-apply.js",content:"synthetic"};
+ const request={schemaVersion:1,requestId:"req-508-123",taskId:"issue-508",executionProfile:"github-hosted-ephemeral",sourceSha:SOURCE,commitSha:TARGET,execution,files:[file]};
+ const acceptedRequest={schemaVersion:1,status:"accepted",requestId:request.requestId,taskId:request.taskId,executionProfile:request.executionProfile,sourceSha:SOURCE,commitSha:TARGET,execution,files:[{operation:"write",path:file.path,sha256:crypto.createHash("sha256").update(file.content).digest("hex")}]};
+ const result={status:"success",requestId:request.requestId,taskId:request.taskId,executionProfile:request.executionProfile,execution,requestedCommitSha:TARGET,checkedOutCommitSha:TARGET,changedPaths:[file.path]};
+ const first=createCommitIntent({request,acceptedRequest,result,runId:"123",runAttempt:"1"});
+ const retry=createCommitIntent({request,acceptedRequest,result,runId:"123",runAttempt:"1"});
+ assert.deepEqual(first,retry);assert.equal(first.commitEventId,"commit-123-1");assert.equal(first.sourceEventId,execution.eventId);assert.notEqual(first.commitEventId,first.sourceEventId);assert.equal(Object.hasOwn(first,"occurredAt"),false);
+ assert.throws(()=>createCommitIntent({request,acceptedRequest,result:{...result,status:"failure"},runId:"123",runAttempt:"1"}),/successful execution result/);
 });
