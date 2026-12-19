@@ -96,7 +96,6 @@ const transactionController = transactionControllerFunctions.create({
   deleteTransaction: id => storageFunctions.deleteTransaction(id),
   restoreDeletedTransaction: item => storageFunctions.restoreDeletedTransaction(item),
   refreshState,
-  confirm: message => window.confirm(message),
   now: () => new Date().toISOString(),
   createId: () => "local-" + crypto.randomUUID()
 });

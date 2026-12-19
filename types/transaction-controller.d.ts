@@ -13,7 +13,6 @@ declare namespace WalletTransactionController {
     deleteTransaction(id: string): Promise<void>;
     restoreDeletedTransaction(item: Transaction): Promise<void>;
     refreshState(): Promise<void>;
-    confirm(message: string): boolean;
     now(): string;
     createId(): string;
   }
@@ -24,7 +23,7 @@ declare namespace WalletTransactionController {
     editTransaction(id: string, description: unknown, date: unknown, movements: readonly Movement[]): Promise<Transaction | null>;
     deleteTransaction(id: string): Promise<Transaction | null>;
     restoreDeletedTransaction(item: unknown): Promise<void>;
-    prepareGuidedTransfer(source: unknown, destination: unknown, amount: unknown, currentMovements: readonly Movement[]): readonly Movement[] | null;
+    prepareGuidedTransfer(source: unknown, destination: unknown, amount: unknown, currentMovements: readonly Movement[]): readonly Movement[];
   }
 
   export function create(dependencies: Dependencies): Controller;
