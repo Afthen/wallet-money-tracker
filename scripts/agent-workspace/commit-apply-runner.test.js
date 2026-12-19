@@ -63,3 +63,89 @@ test("commit event identity is persisted from matching accepted and normalized r
  assert.deepEqual(first,retry);assert.equal(first.commitEventId,"commit-123-1");assert.equal(first.sourceEventId,execution.eventId);assert.notEqual(first.commitEventId,first.sourceEventId);assert.equal(Object.hasOwn(first,"occurredAt"),false);
  assert.throws(()=>createCommitIntent({request,acceptedRequest,result:{...result,status:"failure"},runId:"123",runAttempt:"1"}),/successful execution result/);
 });
+
+
+// Commit-intent producer contract tests.
+const intentRunId = "123456789";
+const intentRunAttempt = "2";
+const intentRequest = {
+ schemaVersion:1,requestId:"req-0123456789abcdef0123456789abcdef",taskId:"repository-checks",
+ executionProfile:"github-hosted-ephemeral",sourceSha:"a".repeat(40),commitSha:"b".repeat(40),
+ execution:{taskId:"repository-checks",executionId:"exec-123",eventId:"evt-123",runId:intentRunId},
+ files:[{operation:"write",path:"src/example.js",content:"example"}]
+};
+const intentAcceptedRequest = {
+ schemaVersion:1,status:"accepted",requestId:intentRequest.requestId,taskId:intentRequest.taskId,
+ executionProfile:intentRequest.executionProfile,sourceSha:intentRequest.sourceSha,commitSha:intentRequest.commitSha,
+ execution:intentRequest.execution,
+ files:[{operation:"write",path:"src/example.js",sha256:require("node:crypto").createHash("sha256").update("example").digest("hex")}]
+};
+const intentResult = {
+ status:"success",requestId:intentRequest.requestId,taskId:intentRequest.taskId,
+ executionProfile:intentRequest.executionProfile,execution:intentRequest.execution,
+ requestedCommitSha:intentRequest.commitSha,checkedOutCommitSha:intentRequest.commitSha,
+ changedPaths:["src/example.js"]
+};
+const makeIntent = overrides => createCommitIntent({
+ request:intentRequest,acceptedRequest:intentAcceptedRequest,
+ result:{...intentResult,...(overrides||{})},runId:intentRunId,runAttempt:intentRunAttempt
+});
+
+test("commit-intent producer requires matching accepted and normalized request identity",()=>{
+ const intent=makeIntent();
+ assert.equal(intent.status,"ready");
+ assert.equal(intent.runId,intentRunId);
+ assert.equal(intent.runAttempt,intentRunAttempt);
+ assert.equal(intent.requestId,intentRequest.requestId);
+ assert.equal(intent.executionId,intentRequest.execution.executionId);
+ assert.equal(intent.sourceEventId,intentRequest.execution.eventId);
+ assert.equal(intent.commitEventId,"commit-"+intentRunId+"-"+intentRunAttempt);
+ assert.deepEqual(intent.changedPaths,["src/example.js"]);
+ assert.throws(()=>createCommitIntent({request:intentRequest,acceptedRequest:{...intentAcceptedRequest,requestId:"other"},result:intentResult,runId:intentRunId,runAttempt:intentRunAttempt}),/exact normalized request identity/);
+ assert.throws(()=>makeIntent({checkedOutCommitSha:"c".repeat(40)}),/exact normalized request identity/);
+ assert.throws(()=>createCommitIntent({request:{...intentRequest,execution:{...intentRequest.execution,runId:"999"}},acceptedRequest:intentAcceptedRequest,result:intentResult,runId:intentRunId,runAttempt:intentRunAttempt}),/owning workflow run/);
+ assert.throws(()=>createCommitIntent({request:{...intentRequest,execution:{...intentRequest.execution,eventId:"bad id"}},acceptedRequest:intentAcceptedRequest,result:intentResult,runId:intentRunId,runAttempt:intentRunAttempt}),/eventId has an invalid format/);
+});
+
+test("commit-intent producer returns no_changes without writing an artifact",()=>{
+ const root=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"commit-intent-noop-"));
+ const input=path.join(root,"input"),output=path.join(root,"output");
+ fs.mkdirSync(input);fs.mkdirSync(output);
+ fs.writeFileSync(path.join(input,"request.json"),JSON.stringify(intentRequest));
+ fs.writeFileSync(path.join(output,"request.json"),JSON.stringify(intentAcceptedRequest));
+ fs.writeFileSync(path.join(output,"result.json"),JSON.stringify({...intentResult,changedPaths:[]}));
+ const outcome=require("./create-commit-intent").main({
+  AGENT_WORKSPACE_INPUT:input,AGENT_WORKSPACE_OUTPUT:output,GITHUB_RUN_ID:intentRunId,GITHUB_RUN_ATTEMPT:intentRunAttempt
+ });
+ assert.deepEqual(outcome,{status:"no_changes",changedPaths:[]});
+ assert.equal(fs.existsSync(path.join(output,"commit-intent.json")),false);
+ fs.rmSync(root,{recursive:true,force:true});
+});
+
+test("commit-intent changed paths must be sorted, unique, bounded, and within the write set",()=>{
+ assert.throws(()=>makeIntent({changedPaths:["../escape"]}));
+ assert.throws(()=>makeIntent({changedPaths:["src/example.js","src/example.js"]}),/duplicate/);
+ const second={operation:"write",path:"src/z.js",content:"z"};
+ const secondHash=require("node:crypto").createHash("sha256").update("z").digest("hex");
+ assert.throws(()=>createCommitIntent({
+  request:{...intentRequest,files:[...intentRequest.files,second]},
+  acceptedRequest:{...intentAcceptedRequest,files:[...intentAcceptedRequest.files,{operation:"write",path:"src/z.js",sha256:secondHash}]},
+  result:{...intentResult,changedPaths:["src/z.js","src/example.js"]},runId:intentRunId,runAttempt:intentRunAttempt
+ }),/sorted/);
+ assert.throws(()=>makeIntent({changedPaths:["README.md"]}),/outside the exact/);
+ assert.throws(()=>makeIntent({changedPaths:Array.from({length:101},(_,i)=>"src/file-"+i+".js")}));
+});
+
+test("commit-intent requires positive numeric workflow run and attempt IDs",()=>{
+ for(const [runId,runAttempt] of [["","1"],["run-1","1"],[intentRunId,"0"],[intentRunId,"1.5"]]){
+  assert.throws(()=>createCommitIntent({request:intentRequest,acceptedRequest:intentAcceptedRequest,result:intentResult,runId,runAttempt}));
+ }
+});
+
+test("workspace workflow writes commit intent before checkpoint and includes failure outcome",()=>{
+ const workflow=fs.readFileSync(path.resolve(__dirname,"../../.github/workflows/agent-workspace.yml"),"utf8");
+ assert.ok(workflow.indexOf("id: commit_intent")<workflow.indexOf("id: checkpoint"));
+ assert.match(workflow,/COMMIT_INTENT: \$\{\{ steps\.commit_intent\.outcome \}\}/);
+ assert.match(workflow,/"\$COMMIT_INTENT"/);
+ assert.match(workflow,/GITHUB_RUN_ATTEMPT: \$\{\{ github\.run_attempt \}\}/);
+});
