@@ -47,4 +47,4 @@ var WalletLedgerQueryController;
     }
     WalletLedgerQueryController.isCurrentRevision = isCurrentRevision;
 })(WalletLedgerQueryController || (WalletLedgerQueryController = {}));
-(globalThis).WalletLedgerQueryController = WalletLedgerQueryController;
+globalThis.WalletLedgerQueryController = WalletLedgerQueryController;
