@@ -39,7 +39,7 @@ var WalletMovementForm;
                 throw new Error(label + " must be a whole number.");
             return value;
         }
-        const match = /^([+-]?)(\\d+)(?:\\.(\\d{0,2}))?$/.exec(raw);
+        const match = /^([+-]?)(\d+)(?:\.(\d{0,2}))?$/.exec(raw);
         if (!match)
             throw new Error("Digital amounts must use decimal notation with whole cents; exponent notation is not supported.");
         const whole = BigInt(match[2]);
