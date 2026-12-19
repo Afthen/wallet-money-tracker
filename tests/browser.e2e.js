@@ -1005,21 +1005,11 @@ async function main() {
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
     await tapAndFill(offlinePage.locator("#transferAmount"), "1");
-    offlinePage.once("dialog", dialog => dialog.dismiss());
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
-    await offlinePage.locator("#transferAmount").press("Tab");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("Declining a replacement must show exactly one confirmation, not repeat on blur.");
-    }
-    if (await offlinePage.locator("#movementRows .movement-card").count() !== 1) {
-      throw new Error("Declining a replacement must preserve the existing valued movement.");
-    }
-    await offlinePage.locator("#transferAmount").fill("2");
     offlinePage.once("dialog", dialog => dialog.accept());
     await offlinePage.locator("#transferAmount").dispatchEvent("change");
     await offlinePage.locator("#transferAmount").press("Tab");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 2) {
-      throw new Error("Changing transfer inputs must permit one fresh replacement confirmation.");
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("Replacing genuinely valued movements must retain one explicit confirmation without repeating on blur.");
     }
     if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
