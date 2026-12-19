@@ -155,7 +155,7 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 ### 10.2.1 Productive waiting
 
 - While a dependency is pending, advance useful independent work only when it is already in scope and does not create conflicting writes or disproportionate context-switching cost.
-- Poll at sensible intervals using supported mechanisms; do not busy-loop or impose fixed Fibonacci timing. Resume the blocked critical path when the dependency clears.
+- This repository-local subsection overrides M-10's fixed Fibonacci waiting procedure: poll at sensible intervals using supported mechanisms, do not busy-loop, and resume the blocked critical path when the dependency clears.
 - Waiting, polling, and administrative activity are not development progress. If no worthwhile independent work exists, preserve a concise checkpoint and wait or yield honestly.
 
 ### 10.3 One canonical development line
