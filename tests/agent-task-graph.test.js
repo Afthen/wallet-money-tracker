@@ -821,6 +821,22 @@ test("resolves non-null event runId to its source workflow run and time window",
 });
 
 
+test("accepts an event runId absent from the local repository snapshot as an external correlation", () => {
+  const snapshot = baseSnapshot();
+  snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
+  snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
+  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\\n" + eventBlock({
+    eventId: "evt-upstream-run",
+    occurredAt: "2026-12-14T14:29:50Z",
+    recordedAt: "2026-12-14T14:29:51Z",
+    runId: "987654321"
+  });
+  const result = validateAgentEventSnapshot(snapshot);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.eventRunIdsChecked, 1);
+});
+
+
 test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
   const issue = wrapped(metadata(803, null, []));
   const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->" }] });
