@@ -38,7 +38,7 @@ function createHarness(options = {}) {
       if (!Number.isFinite(value) || value <= 0) throw new Error("invalid amount");
       return [movement(String(source), -value), movement(String(destination), value)];
     },
-    hasMonetaryValues: movements => movements.some(item => item.digital !== 0 || item.counts.some(value => value !== 0)),
+    hasMonetaryValues: movements => movements.some(item => Number(item.digital || 0) !== 0 || item.counts.some(value => Number(value || 0) !== 0)),
     getTransaction: async id => stored.get(id) || null,
     saveTransaction: async item => { calls.saves.push(item); stored.set(item.id, item); },
     deleteTransaction: async id => { calls.deletes.push(id); stored.delete(id); },
