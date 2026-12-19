@@ -1868,7 +1868,7 @@ test("does not exempt an unlisted post-activation merge commit",()=>{
 });
 })();
 
-test("canonical audit callers exactly match trusted templates and invoke read-only cores", () => {
+test("canonical audit callers exactly match trusted templates and grant scoped checkpoint-cache writes", () => {
   const root = path.resolve(__dirname, "..");
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
   for (const [caller, template, core] of [
@@ -1883,7 +1883,8 @@ test("canonical audit callers exactly match trusted templates and invoke read-on
     assert.equal(entry.template, template);
     assert.equal(entry.sha256, crypto.createHash("sha256").update(trustedTemplate).digest("hex"));
     assert.ok(actual.includes("@main"));
-    for (const permission of ["contents: read", "issues: read", "pull-requests: read", "actions: read"]) assert.ok(actual.includes(permission));
+    for (const permission of ["contents: read", "issues: read", "pull-requests: read", "actions: write"]) assert.ok(actual.includes(permission));
+    assert.equal(actual.includes("actions: read"), false);
     assert.equal(actual.includes("workflow_run:"), false);
     assert.equal(actual.includes("pull_request_target:"), false);
     assert.equal(actual.includes("steps:"), false);
@@ -1934,7 +1935,7 @@ test("named workflow-run wrappers preserve exact PR head audits without cancelli
   }
 });
 
-test('trusted reusable audit cores are workflow_call-only and use read-only permissions', () => {
+test('trusted reusable audit cores are workflow_call-only and scope Actions write to checkpoint persistence', () => {
   const cases = [
     {
       caller: '.github/workflows/agent-task-graph.yml',
@@ -1972,7 +1973,8 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(template.includes('contents: read'));
     assert.ok(template.includes('issues: read'));
     assert.ok(template.includes('pull-requests: read'));
-    assert.ok(template.includes('actions: read'));
+    assert.ok(template.includes('actions: write'));
+    assert.equal(template.includes('actions: read'), false);
     assert.equal(template.includes('contents: write'), false);
 
     assert.ok(core.includes('on:\n  workflow_call:\n    inputs:\n      caller_event_name:'));
@@ -1998,7 +2000,10 @@ test('trusted reusable audit cores are workflow_call-only and use read-only perm
     assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
     assert.ok(core.includes('github.ref_name == github.event.repository.default_branch && github.sha || github.event.repository.default_branch'));
     assert.ok(core.includes('contents: read'));
+    assert.ok(core.includes('actions: write'));
     assert.equal(core.includes('contents: write'), false);
+    assert.equal(core.includes('issues: write'), false);
+    assert.equal(core.includes('pull-requests: write'), false);
   }
 });
 
@@ -2079,6 +2084,29 @@ test("post-CI audit gate requires the latest run attempt for the selected workfl
     sourceRun: source, pullRequest: { number: 466, state: "open", head: { sha: head } }, workflowRuns: runs
   });
   assert.equal(decision.shouldRun, false);
+});
+
+
+test("workflow-run audit wrappers scope Actions write to reusable audits and marker persistence", () => {
+  const root = path.resolve(__dirname, "..");
+  for (const file of [
+    ".github/workflows/agent-task-graph-workflow-run.yml",
+    ".github/workflows/branch-lifecycle-workflow-run.yml"
+  ]) {
+    const source = fs.readFileSync(path.join(root, file), "utf8");
+    assert.match(source, /permissions:\n  contents: read\n  issues: read\n  pull-requests: read\n  actions: write/);
+    assert.match(source, /preflight:\n    permissions:[\s\S]*?actions: read/);
+    assert.match(source, /audit:[\s\S]*?permissions:[\s\S]*?actions: write/);
+    assert.match(source, /mark-complete:\n    permissions:\n      actions: write/);
+    assert.equal(source.includes("contents: write"), false);
+    assert.equal(source.includes("issues: write"), false);
+    assert.equal(source.includes("pull-requests: write"), false);
+  }
+  const taskCore = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph-core.yml"), "utf8");
+  assert.match(taskCore, /detect_merge:\n    runs-on:[^\n]+\n    permissions:[\s\S]*?actions: read/);
+  assert.match(taskCore, /validate:\n[\s\S]*?permissions:[\s\S]*?actions: write/);
+  const branchCore = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-core.yml"), "utf8");
+  assert.match(branchCore, /report:\n    runs-on:[^\n]+\n    permissions:[\s\S]*?actions: write/);
 });
 
 test("trusted reusable cores enforce only the current canonical caller template digest", () => {
