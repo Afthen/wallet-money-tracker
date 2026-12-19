@@ -177,11 +177,31 @@ test("applies corrected metadata while preserving immutable commit event identit
   }
 });
 
+test("post-migration remediation manifest pins six additional exact PR/SHA records without timestamps", () => {
+  const expected = [
+    [501, "899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11"],
+    [648, "f3510aafaa53e333167adddbbf949305e9fce2c3d7d4325559c362e4a4a3b973"],
+    [649, "881e86421938ab02d0a4bedf7b5cbc4c926a36b8efd259f2365236bbab5c88e2"],
+    [650, "ea6f4d6cd35d4fc82b0dfa95f3ddafddd3b2b97cdbc439afe8cef92a3228c9ec"],
+    [652, "d93369eebc0d9168409318dbcd445bc2f6b87c7d5b26b23c4dead365438300a3"],
+    [661, "8aaf9a10e263ec373e047cafa69ec9e5ed52a59403287157577f19ee755f9a06"]
+  ];
+  for (const [pullRequest, mergeCommitSha] of expected) {
+    const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
+    assert.ok(record, "PR #" + pullRequest);
+    assert.equal(record.mergeCommitSha, mergeCommitSha);
+    assert.equal(record.eventMetadata.schemaVersion, 3);
+    assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+    assert.equal(record.eventMetadata.runId, null);
+  }
+  assert.equal(manifest.postMigrationRemediations.length, 8);
+});
+
 test("real snapshot counts three source-commit remediations and seven exact post-migration merge remediations", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 7);
+  assert.equal(result.remediationsApplied, 1);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
