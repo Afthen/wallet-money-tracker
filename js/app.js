@@ -220,7 +220,7 @@ function renderPartitionDetail() {
 function renderTransaction(item, actions = false) {
   return viewFunctions.renderTransaction(item, actions, {
     denominations: DENOMINATIONS, escapeHTML, signedMoney, entryAmount,
-    transactionNet, inferMovementMode
+    transactionNet, inferMovementMode, formatDateHeading, transactionDateKey
   });
 }
 function renderPartitionManager() {
