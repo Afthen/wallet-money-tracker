@@ -97,7 +97,8 @@ namespace WalletReconciliationController {
       const denomination = input.denominations[index];
       const expected = input.expectedCounts[index];
       const counted = input.countedCounts[index];
-      if (!Number.isSafeInteger(denomination) || denomination <= 0 ||
+      if (denomination === undefined || expected === undefined || counted === undefined ||
+          !Number.isSafeInteger(denomination) || denomination <= 0 ||
           !Number.isSafeInteger(expected) || expected < 0 ||
           !Number.isSafeInteger(counted) || counted < 0) {
         throw new Error("Cash reconciliation counts must be non-negative whole numbers.");
