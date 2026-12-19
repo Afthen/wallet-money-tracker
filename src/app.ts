@@ -774,6 +774,7 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
     reconciliationRows.clear();
+    closeCashReconciliation();
     addMovementRow("");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
