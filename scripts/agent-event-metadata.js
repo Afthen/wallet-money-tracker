@@ -129,6 +129,7 @@ function toCommitTrailers(value) {
     "Event-Id: " + value.eventId
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
+  if (value.runCorrelation) lines.push("Run-Reference: " + value.runCorrelation.repository + "#" + value.runCorrelation.runId);
   if (value.recordedAt) lines.push("Recorded-At: " + value.recordedAt);
   return lines.join("\n");
 }
