@@ -617,6 +617,7 @@ async function saveTransactionEdit(event) {
   event.preventDefault();
   try {
     const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    if (entries.some(entry => !entry.account.trim())) throw new Error("Select an existing partition or create a new one for each movement.");
     await ensurePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
       editingTransactionId,
@@ -686,6 +687,7 @@ async function submitTransaction(event) {
   event.preventDefault();
   try {
     const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    if (movements.some(entry => !entry.account.trim())) throw new Error("Select an existing partition or create a new one for each movement.");
     await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
       date: $("dateInput").value,
@@ -694,7 +696,7 @@ async function submitTransaction(event) {
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
+    addMovementRow("");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
     showScreen("dashboardScreen");
@@ -732,7 +734,7 @@ async function init() {
     }
     applyHistoryPeriod("month", false);
     await refreshState();
-    addMovementRow(recentTransactions.at(-1)?.entries?.[0]?.displayName || "");
+    addMovementRow("");
     $("dateInput").value = localDateString();
     document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
