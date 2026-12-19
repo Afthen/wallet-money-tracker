@@ -772,8 +772,12 @@ async function init(): Promise<void> {
       ledgerLimit = 50;
       renderLedger();
     }));
-    document.querySelectorAll("[data-history-period]").forEach(button => button.addEventListener("click", () => applyHistoryPeriod(button.dataset.historyPeriod)));
-    $("historyMonth").addEventListener("change", event => applyHistoryMonth(event.target.value));
+    document.querySelectorAll<HTMLButtonElement>("[data-history-period]").forEach(button => button.addEventListener("click", () => {
+      const period = button.dataset.historyPeriod;
+      if (period === "today") applyHistoryPeriod("day");
+      else if (period === "week" || period === "month") applyHistoryPeriod(period);
+    }));
+    $("historyMonth").addEventListener("change", () => applyHistoryMonth($("historyMonth").value));
     $("previousHistoryMonth").addEventListener("click", () => shiftHistoryMonth(-1));
     $("nextHistoryMonth").addEventListener("click", () => shiftHistoryMonth(1));
     $("clearDateFilters").addEventListener("click", () => {
