@@ -1,6 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
+const {collectReferences}=require("../scripts/agent-workflow-run-lookup");
 const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const {RateLimitDeferredError,classifyApiError,createQueryCheckpoint,serializeQueryCheckpoint,withRateAwareRetry,createRateAwareGraphql,createRateAwareRest}=require("../scripts/github-api-budget");
 const HEAD="a".repeat(64),OTHER_HEAD="b".repeat(64);
@@ -39,6 +40,30 @@ test("withholds all ready candidates when the graph has a collision",()=>{const 
 test("defers ready work until its dependency issue is closed",()=>{const dependent=metadata(901,null,[]);dependent.dependencies=[900];const issue=wrapped(dependent);issue.state="open";const dependency={number:900,state:"open",body:""};const queue=buildTaskQueue([dependency,issue]);assert.deepEqual(queue.readyCandidates,[]);assert.ok(queue.deferredCandidates[0].reasons.some(reason=>reason.includes("dependency #900 is open")));});
 
 test("queued tasks do not claim an open PR branch without integration metadata",()=>{const queued=metadata(912,null,[],["src/task.ts"]);queued.readiness="queued";queued.checkpoint.branch="feature/queued";const context=integrationContext([pull(1912,"feature/queued","b".repeat(40))]);assert.deepEqual(validateTaskGraph([wrapped(queued)],context),[]);});
+test("allows task links to known closed issues archived without task metadata",()=>{
+  const parent=wrapped(metadata(329,null,[480]));
+  parent.state="open";
+  const archived={number:480,state:"closed",body:"Retired historical parent without task metadata"};
+  assert.deepEqual(validateTaskGraph([parent,archived]),[]);
+  const child=wrapped(metadata(485,480,[]));
+  child.state="open";
+  assert.deepEqual(validateTaskGraph([child,archived]),[]);
+});
+test("does not excuse task links to missing or open untracked issues",()=>{
+  const child=wrapped(metadata(486,481,[]));
+  child.state="open";
+  const openParent={number:481,state:"open",body:"Still active but missing task metadata"};
+  assert.ok(validateTaskGraph([child,openParent]).some(error=>error.includes("parent #481")));
+  assert.ok(validateTaskGraph([wrapped(metadata(487,482,[]))]).some(error=>error.includes("parent #482")));
+});
+test("event runIds remain opaque correlations while integration check runIds are resolved locally",()=>{
+  const value=metadata(900,null,[]);
+  value.integration=integration(1900,HEAD);
+  const issue=wrapped(value);
+  issue.body += "\\n" + eventBlock({eventId:"evt-external-correlation",runId:"987654321"});
+  const refs=collectReferences({issues:[issue],pullRequests:[],comments:[]});
+  assert.deepEqual(refs.map(item=>item.runId),[7000,7001,7002]);
+});
 test("closed issues release write-set reservations and leave the ready queue",()=>{const closed=wrapped(metadata(910,null,[],["src/owned.ts"]));closed.state="closed";const ready=wrapped(metadata(911,null,[],["src/owned.ts"]));ready.state="open";assert.deepEqual(validateTaskGraph([closed,ready]),[]);assert.deepEqual(buildTaskQueue([closed,ready]).readyCandidates.map(item=>item.issue),[911]);});
 
 test("merges task-bearing PR API records with ordinary issues and excludes ordinary PRs",()=>{const parent=wrapped(metadata(150,null,[155]));const child=wrapped(metadata(155,150,[]));const ordinaryPr={number:156,state:"open",pull_request:{url:"https://api.github.com/repos/example/repo/pulls/156"},body:"ordinary review"};const issueNodes=[parent,ordinaryPr].filter(issue=>!issue.pull_request).map(({number,title,state,body})=>({number,title,state,body}));const pulls=[{number:155,title:"task PR",state:"open",body:child.body},{number:156,title:"ordinary PR",state:"open",body:"ordinary review"}];const taskPullRequestNodes=pulls.filter(pr=>(pr.body||"").includes("<!-- agent-task:v1 -->")).map(({number,title,state,body})=>({number,title,state,body}));const snapshot=[...issueNodes,...taskPullRequestNodes].sort((a,b)=>a.number-b.number);assert.deepEqual(snapshot.map(issue=>issue.number),[150,155]);assert.deepEqual(validateTaskGraph(snapshot),[]);});
