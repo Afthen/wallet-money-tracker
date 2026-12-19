@@ -71,6 +71,23 @@ async function verifyReconciliationStorage(browser, baseUrl) {
       if (afterRejectedRetries.counts[0] !== 2 || afterRejectedRetries.digitalCents !== 975 || afterRejectedRetries.transactionCount !== 2) {
         throw new Error("A rejected retry or stale snapshot changed the ledger.");
       }
+      const invalidInputs = [
+        { ...input, operationId: "e2e-invalid-negative-count", countedCounts: [-1, 0, 0, 0, 0, 0, 0, 0, 0] },
+        { ...input, operationId: "e2e-invalid-fractional-cent", countedDigitalCents: 9.75 },
+        { ...input, operationId: "e2e-invalid-unsafe-cent", countedDigitalCents: Number.MAX_SAFE_INTEGER + 1 },
+        { ...input, operationId: "e2e-invalid-partition-media", expected: { ...expected, partitionType: "physical" } }
+      ];
+      for (const invalid of invalidInputs) {
+        let rejected = false;
+        try { await WalletStorage.applyReconciliation(invalid); }
+        catch { rejected = true; }
+        if (!rejected) throw new Error("Invalid reconciliation input was accepted: " + invalid.operationId);
+      }
+      const afterInvalidInputs = (await WalletStorage.getAccountSummaries()).find(item => item.account === partition.account);
+      if (afterInvalidInputs.counts[0] !== 2 || afterInvalidInputs.digitalCents !== 975 ||
+          afterInvalidInputs.transactionCount !== 2) {
+        throw new Error("Invalid reconciliation input changed the ledger.");
+      }
       const zeroVariance = await WalletStorage.applyReconciliation({
         operationId: "e2e-zero-variance",
         expected: { ...expected, counts: [2, 0, 0, 0, 0, 0, 0, 0, 0], digitalCents: 975 },
