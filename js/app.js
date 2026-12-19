@@ -847,7 +847,10 @@ async function init() {
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
-      if (!panel.hidden) delete panel.dataset.applied;
+      if (!panel.hidden) {
+        delete panel.dataset.applied;
+        delete panel.dataset.attemptKey;
+      }
       $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
       if (!panel.hidden) {
         $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.displayName || "";
@@ -856,8 +859,10 @@ async function init() {
     });
     ["transferSource", "transferDestination", "transferAmount"].forEach(id => $(id).addEventListener("change", () => {
       const panel = $("guidedTransferPanel");
-      if (!panel.hidden && !panel.dataset.applied &&
-          $("transferSource").value.trim() && $("transferDestination").value.trim() && $("transferAmount").value.trim()) {
+      const values = ["transferSource", "transferDestination", "transferAmount"].map(field => $(field).value.trim());
+      const attemptKey = JSON.stringify(values);
+      if (!panel.hidden && !panel.dataset.applied && panel.dataset.attemptKey !== attemptKey && values.every(Boolean)) {
+        panel.dataset.attemptKey = attemptKey;
         applyGuidedTransfer();
       }
     }));
