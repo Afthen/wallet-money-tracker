@@ -14,6 +14,18 @@ const tapAndSelect = async (locator, value) => {
   await locator.click();
   await locator.selectOption(value);
 };
+const choosePartition = async (card, name) => {
+  const select = card.locator(".account-input");
+  const options = await select.locator("option").evaluateAll(items => items.map(option => option.value));
+  if (options.includes(name)) {
+    await tapAndSelect(select, name);
+    return;
+  }
+  await card.locator(".new-partition-button").click();
+  await tapAndFill(card.locator(".new-partition-input"), name);
+  await card.locator(".confirm-new-partition").click();
+  if (await select.inputValue() !== name) throw new Error("New partition was not selected: " + name);
+};
 
 function installUxInstrumentation() {
   window.__fullLedgerReads = 0;
@@ -388,7 +400,7 @@ async function main() {
     if (!(await primaryMovement.isVisible())) throw new Error("Selecting a partition tab did not reveal its editor.");
     await movementTabs.nth(1).click();
     if (!(await cashMovement.isVisible())) throw new Error("Selecting the second partition tab did not reveal its editor.");
-    await tapAndFill(cashMovement.locator(".account-input"), "Savings");
+    await choosePartition(cashMovement, "Savings");
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
     if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
@@ -409,7 +421,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
-    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
+    await choosePartition(primaryMovement, "Everyday wallet");
     await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
@@ -860,7 +872,7 @@ async function main() {
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Offline persistence check");
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
-    await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
+    await choosePartition(offlineMovement, "Offline test wallet");
     await offlineMovement.locator(".partition-type-input").selectOption("digital");
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
@@ -883,7 +895,7 @@ async function main() {
       throw new Error("New transactions did not default to the most recently used partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await tapAndFill(cashOnlyMovement.locator(".account-input"), "Everyday wallet");
+    await choosePartition(cashOnlyMovement, "Everyday wallet");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
