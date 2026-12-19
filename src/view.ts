@@ -191,8 +191,10 @@ namespace WalletView {
     totalTransactionCount = transactions.length
   ): DashboardViewModel {
     const accountEntries = Object.entries(accounts).sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName));
-    const hiddenEntries = accountEntries.filter(([, account]) => account.isHidden === true);
-    const visibleEntries = accountEntries.filter(([, account]) => account.isHidden !== true);
+    const retiredEntries = accountEntries.filter(([, account]) => account.isRetired === true);
+    const currentEntries = accountEntries.filter(([, account]) => account.isRetired !== true);
+    const hiddenEntries = currentEntries.filter(([, account]) => account.isHidden === true);
+    const visibleEntries = currentEntries.filter(([, account]) => account.isHidden !== true);
     const inactiveEntries = visibleEntries.filter(([, account]) =>
       Number(account.transactionCount) > 0 &&
       account.counts.every(count => Number(count) === 0) &&
@@ -208,13 +210,16 @@ namespace WalletView {
       : selectedAccount;
     const recent = [...transactions].reverse().slice(0, 6);
     const noPartitionsHTML = '<div class="empty-state"><p>No partitions yet. Add your first transaction to start tracking.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add first transaction</button></div>';
-    const noActiveHTML = '<div class="empty-state"><p>No active partitions. Previous activity is available in Inactive / history. Add a movement to reactivate a partition.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add movement</button></div>';
+    const noActiveHTML = '<div class="empty-state"><p>No active partitions. Previous activity is available in Inactive / Retired history. Add a movement to reactivate a partition.</p><button type="button" class="primary-button empty-state-action" data-screen="addScreen">Add movement</button></div>';
     const noVisibleHTML = '<div class="empty-state"><p>All partitions are hidden. They still count toward your wallet balance and remain in history.</p><button type="button" class="primary-button empty-state-action" data-manage-partitions>Manage hidden partitions</button></div>';
     const inactiveHTML = inactiveEntries.length
       ? '<details class="inactive-partitions" aria-label="Inactive partition history"><summary><span>Inactive / history</span><span class="inactive-count">' + inactiveEntries.length + '</span></summary><div class="inactive-partition-list">' + inactiveEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + '</div></details>'
       : "";
     const hiddenHTML = hiddenEntries.length
       ? '<details class="hidden-partitions" aria-label="Hidden partitions"><summary><span>Hidden partitions</span><span class="inactive-count">' + hiddenEntries.length + '</span></summary><div class="hidden-partition-list">' + hiddenEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + '</div></details>'
+      : "";
+    const retiredHTML = retiredEntries.length
+      ? '<details class="retired-partitions" aria-label="Retired partition history"><summary><span>Retired / history</span><span class="inactive-count">' + retiredEntries.length + '</span></summary><div class="retired-partition-list">' + retiredEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + '</div></details>'
       : "";
     return {
       selectedAccount: normalizedAccount,
@@ -227,10 +232,10 @@ namespace WalletView {
       transactionCount: totalTransactionCount.toLocaleString() + (totalTransactionCount === 1 ? " transaction" : " transactions"),
       accountGridHTML: activeEntries.length
         ? activeEntries.map(([name, account]) => helpers.renderAccountCard(name, account)).join("")
-        : visibleEntries.length ? noActiveHTML : hiddenEntries.length ? noVisibleHTML : noPartitionsHTML,
+        : visibleEntries.length ? noActiveHTML : hiddenEntries.length ? noVisibleHTML : retiredEntries.length ? noActiveHTML : noPartitionsHTML,
       accountNameListHTML: accountNames.map(name => '<option value="' + helpers.escapeHTML(name) + '"></option>').join(""),
       allAccountsHTML: accountEntries.length
-        ? activeEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + inactiveHTML + hiddenHTML
+        ? activeEntries.map(([name, account]) => helpers.renderAccountDetail(name, account)).join("") + inactiveHTML + hiddenHTML + retiredHTML
         : noPartitionsHTML,
       recentTransactionsHTML: recent.length
         ? recent.map(item => helpers.renderTransaction(item, false)).join("")
@@ -246,6 +251,7 @@ namespace WalletView {
     counts: readonly number[];
     transactionCount?: number;
     isHidden?: boolean;
+    isRetired?: boolean;
   }
 
   export interface PartitionDetailViewModel {

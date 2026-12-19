@@ -297,3 +297,25 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
     flex-basis: 320px;
   }
 }
+
+/* Explicit retirement is separate from hiding and ledger-derived inactivity. */
+.retired-partitions{grid-column:1/-1;width:100%;margin-top:12px;border:1px solid var(--line);border-radius:14px;background:#f8faff;overflow:hidden}
+.retired-partitions>summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 14px;font-size:11px;font-weight:700;cursor:pointer;list-style:none}
+.retired-partitions>summary::-webkit-details-marker{display:none}
+.retired-partition-list{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
+.retired-partition-list .account-detail{background:#fff}
+.partition-manager-row{grid-template-columns:minmax(0,1fr) 112px auto auto}
+.partition-lifecycle-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.partition-retire-button{min-width:66px;padding:6px}
+.partition-retire-button:disabled{opacity:.42;cursor:not-allowed}
+.partition-retire-note{display:block;max-width:110px;color:var(--muted);font-size:8px;line-height:1.3}
+@media(max-width:420px){
+  .partition-manager-row{grid-template-columns:minmax(0,1fr) auto}
+  .partition-manager-type{grid-column:1}
+  .partition-visibility-button{grid-column:2;grid-row:1}
+  .partition-lifecycle-actions{grid-column:1/-1;justify-content:flex-start}
+}
+@media(prefers-color-scheme:dark){
+  .retired-partitions{background:#111;border-color:var(--line)}
+  .retired-partition-list .account-detail{background:#151515}
+}
