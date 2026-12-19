@@ -305,8 +305,9 @@ var WalletDomain;
         if (!["physical", "digital", "mixed"].includes(snapshot.partitionType))
             throw new Error("Choose a valid partition type.");
         if (!Array.isArray(snapshot.counts) || snapshot.counts.length !== 9 ||
-            !Array.isArray(countedCounts) || countedCounts.length !== 9 || denominations.length !== 9)
+            !Array.isArray(countedCounts) || countedCounts.length !== 9 || denominations.length !== 9) {
             throw new Error("A reconciliation must include all nine denomination counts.");
+        }
         const beforeCounts = snapshot.counts.map(value => {
             if (!Number.isSafeInteger(value) || value < 0)
                 throw new Error("The recorded denomination snapshot is invalid.");
@@ -318,14 +319,17 @@ var WalletDomain;
             return value;
         });
         if (!Number.isSafeInteger(snapshot.digitalCents) || snapshot.digitalCents < 0 ||
-            !Number.isSafeInteger(countedDigitalCents) || countedDigitalCents < 0)
+            !Number.isSafeInteger(countedDigitalCents) || countedDigitalCents < 0) {
             throw new Error("Digital reconciliation amounts must be non-negative safe whole cents.");
+        }
         const beforeDigitalCents = snapshot.digitalCents;
         const afterDigitalCents = countedDigitalCents;
-        if (snapshot.partitionType === "physical" && (beforeDigitalCents !== 0 || afterDigitalCents !== 0))
+        if (snapshot.partitionType === "physical" && (beforeDigitalCents !== 0 || afterDigitalCents !== 0)) {
             throw new Error("Physical partitions cannot contain digital balances.");
-        if (snapshot.partitionType === "digital" && (beforeCounts.some(Boolean) || afterCounts.some(Boolean)))
+        }
+        if (snapshot.partitionType === "digital" && (beforeCounts.some(Boolean) || afterCounts.some(Boolean))) {
             throw new Error("Digital partitions cannot contain physical cash balances.");
+        }
         const totalCents = (counts, digitalCents) => {
             let cash = 0;
             counts.forEach((count, index) => {
@@ -372,6 +376,7 @@ var WalletDomain;
     function formatMoney(value) {
         return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
     }
+    WalletDomain.prepareReconciliationAdjustment = prepareReconciliationAdjustment;
     WalletDomain.prepareReconciliationAdjustment = prepareReconciliationAdjustment;
     WalletDomain.formatMoney = formatMoney;
     function signedMoney(value) {
