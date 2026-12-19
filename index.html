@@ -71,6 +71,26 @@
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
+          <div class="reconciliation-entry">
+            <button class="text-button" id="reconcilePanelToggle" type="button" aria-expanded="false" aria-controls="reconciliationPanel">Reconcile</button>
+          </div>
+          <section id="reconciliationPanel" class="reconciliation-panel" hidden aria-labelledby="reconciliationHeading">
+            <div class="section-title reconciliation-panel-heading">
+              <h2 id="reconciliationHeading">Count a partition</h2>
+              <button class="text-button" id="closeReconcile" type="button">Close</button>
+            </div>
+            <p class="form-note">Count the actual balance. Add its difference to this transaction, then save once.</p>
+            <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
+            <section id="reconcileCashSection">
+              <h3>Cash count</h3>
+              <div class="reconcile-denominations" id="reconcileDenominations"></div>
+            </section>
+            <section id="reconcileDigitalSection" class="reconcile-digital-section">
+              <h3>Digital balance</h3>
+              <label class="field-label">Counted amount (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+            </section>
+            <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
+          </section>
           <div class="transfer-helper">
             <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Transfer</button>
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
@@ -148,17 +168,6 @@
       <p class="form-note">Cash and digital values can be combined. Transfers remain grouped as one transaction. Existing source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
       <p class="form-error" id="editError" role="alert"></p>
-    </form>
-  </dialog>
-  <dialog id="reconcileDialog" class="edit-dialog reconcile-dialog">
-    <form id="reconcileForm" method="dialog">
-      <h2>Balance reconciliation</h2>
-      <p class="form-note">Compare physical denominations and digital cents with the ledger-derived balance. This check is read-only and never changes transactions or wallet balances.</p>
-      <label class="field-label">Partition<select id="reconcileAccount" required></select></label>
-      <section id="reconcileCashSection"><h3>Physical cash count</h3><div class="reconcile-denominations" id="reconcileDenominations"></div></section>
-      <section id="reconcileDigitalSection" class="reconcile-digital-section"><h3>Digital balance count</h3><label class="field-label">Digital amount counted (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></section>
-      <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
-      <div class="dialog-actions"><button type="button" class="secondary-button" id="closeReconcile">Close</button></div>
     </form>
   </dialog>
   <datalist id="accountNameList"></datalist>
