@@ -1,25 +1,9 @@
-declare namespace WalletView {
-  function renderReconciliationControls(
-    accounts: readonly { account: string; displayName: string }[],
-    denominations: readonly number[],
-    escapeHTML: (value: unknown) => string
-  ): { accountsHTML: string; denominationsHTML: string };
-}
-
 namespace WalletReconciliationController {
   type Denomination = 1000 | 500 | 200 | 100 | 50 | 20 | 10 | 5 | 1;
 
-  interface AccountComposition {
-    displayName: string;
-    counts: number[];
-    digital: number;
-    type: "physical" | "digital" | "mixed";
-    isRetired?: boolean;
-  }
-
   export interface Dependencies {
     denominations: readonly Denomination[];
-    getAccountComposition(): Readonly<Record<string, AccountComposition>>;
+    getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
     escapeHTML(value: unknown): string;
     formatMoney(value: number): string;
     toast(message: string): void;
