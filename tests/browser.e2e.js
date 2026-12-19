@@ -488,8 +488,9 @@ async function main() {
     const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
-    const recentMeta = await page.locator("#recentTransactions .transaction-item").first().locator(".transaction-meta").innerText();
-    if (!recentMeta.includes("Friday, January 2, 2026")) throw new Error("Recent activity must show the full weekday and calendar date.");
+    const openingBalanceRow = page.locator("#recentTransactions .transaction-item").filter({ hasText: "E2E opening balance" }).first();
+    const recentMeta = await openingBalanceRow.locator(".transaction-meta").innerText();
+    if (!recentMeta.includes("Friday, January 2, 2026")) throw new Error("Recent activity must show the full weekday and calendar date; received: " + recentMeta);
     if (await page.locator("#recentTransactions .transaction-breakdown:visible").count() !== 0) throw new Error("Movement details must not dominate or crowd the Home recent-activity list.");
     await endUxTask();
     await page.waitForFunction(() => {
