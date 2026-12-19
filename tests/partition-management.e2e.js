@@ -12,6 +12,21 @@ const types = {
   ".svg": "image/svg+xml"
 };
 
+async function choosePartition(page, name) {
+  const select = page.locator("#movementRows .account-input").first();
+  const options = await select.locator("option").evaluateAll(items => items.map(option => option.value));
+  if (options.includes(name)) {
+    await select.selectOption(name);
+    if (await select.inputValue() !== name) throw new Error("Could not select existing partition: " + name);
+    return;
+  }
+  const card = page.locator("#movementRows .movement-card").first();
+  await card.locator(".new-partition-button").click();
+  await card.locator(".new-partition-input").fill(name);
+  await card.locator(".confirm-new-partition").click();
+  if (await select.inputValue() !== name) throw new Error("Could not create/select partition: " + name);
+}
+
 async function captureWalletAccountingSnapshot(page) {
   return page.evaluate(async () => {
     const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
@@ -75,7 +90,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
 
     // Physical-only reconciliation is independently read-only and hides digital inputs.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Physical Wallet");
+    await choosePartition(page, "Physical Wallet");
     await page.locator('#movementRows [data-denom="1"]').first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
@@ -109,7 +124,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#closeReconcile").click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#addScreen.active #movementRows .account-input").first().fill("Digital Wallet");
+    await choosePartition(page, "Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
@@ -126,6 +141,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#movementRows .account-input").first().waitFor({ state: "visible", timeout: 10000 });
+    await choosePartition(page, "Digital Wallet");
     await page.locator('#movementRows [data-denom="1"]').first().evaluate(input => { input.value = "1"; input.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Rejected incompatible cash movement");
@@ -184,7 +200,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#movementRows .account-input").first().fill("Digital Wallet");
+    await choosePartition(page, "Digital Wallet");
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Synthetic hidden partition reactivation");
     await page.locator("#movementRows [data-denom]").evaluateAll(inputs => {
@@ -214,7 +230,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("An explicitly created empty partition was not visible before its first movement.");
     }
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator("#movementRows .account-input").first().fill("Mixed Wallet");
+    await choosePartition(page, "Mixed Wallet");
     await page.locator("#movementRows [data-denom=" + '"1"' + "]").first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("5.50");
     await page.locator("#descriptionInput").fill("Synthetic mixed movement");
