@@ -388,6 +388,7 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Select an existing partition"));
     await tapAndFill(primaryMovement.locator(".digital-input"), "0");
+    await page.locator("#formError").evaluate(element => { element.textContent = ""; });
     if (await page.locator("#totalBalance").innerText() !== "₱0.00") throw new Error("A movement without a partition selection mutated the ledger.");
     if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
     if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
