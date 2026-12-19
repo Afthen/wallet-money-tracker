@@ -14,6 +14,19 @@ const tapAndSelect = async (locator, value) => {
   await locator.click();
   await locator.selectOption(value);
 };
+const choosePartition = async (card, name) => {
+  const select = card.locator(".account-input");
+  const options = await select.locator("option").evaluateAll(items => items.map(option => option.value));
+  if (options.includes(name)) {
+    await tapAndSelect(select, name);
+    if (await select.inputValue() === name) return;
+    throw new Error("Existing partition could not be selected: " + name + " (selected: " + await select.inputValue() + ")");
+  }
+  await card.locator(".new-partition-button").click();
+  await tapAndFill(card.locator(".new-partition-input"), name);
+  await card.locator(".confirm-new-partition").click();
+  if (await select.inputValue() !== name) throw new Error("New partition was not selected: " + name);
+};
 
 function installUxInstrumentation() {
   window.__fullLedgerReads = 0;
@@ -367,6 +380,16 @@ async function main() {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
+    if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
+    if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
+    if (!(await primaryMovement.locator(".partition-type-input").isDisabled())) throw new Error("Partition type must remain disabled until a partition is selected or created.");
+    await tapAndFill(page.locator("#descriptionInput"), "Unassigned partition guard");
+    await tapAndFill(primaryMovement.locator(".digital-input"), "10");
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("Select an existing partition"));
+    await tapAndFill(primaryMovement.locator(".digital-input"), "0");
+    await page.locator("#formError").evaluate(element => { element.textContent = ""; });
+    if (await page.locator("#totalBalance").innerText() !== "₱0.00") throw new Error("A movement without a partition selection mutated the ledger.");
     if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
     if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
         !(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash and digital coordinates must be visible together.");
@@ -380,24 +403,19 @@ async function main() {
     await primaryMovement.locator('[data-denom-step="-1"]').last().click();
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Cash decrement did not update the movement total.");
     await primaryMovement.locator('[data-denom-step="1"]').last().click();
-    await page.locator("#movementTabs .movement-tab-add").click();
+    await page.locator("#addMovementButton").click();
     const cashMovement = page.locator("#movementRows .movement-card").nth(1);
-    const movementTabs = page.locator("#movementTabs .movement-tab");
-    if (await movementTabs.count() !== 2) throw new Error("Each selected partition must have a visible tab.");
-    await movementTabs.first().click();
-    if (!(await primaryMovement.isVisible())) throw new Error("Selecting a partition tab did not reveal its editor.");
-    await movementTabs.nth(1).click();
-    if (!(await cashMovement.isVisible())) throw new Error("Selecting the second partition tab did not reveal its editor.");
-    await tapAndFill(cashMovement.locator(".account-input"), "Savings");
+    const movementCards = page.locator("#movementRows .movement-card");
+    if (await movementCards.count() !== 2) throw new Error("Adding a partition must append a second movement card.");
+    if (!(await primaryMovement.isVisible()) || !(await cashMovement.isVisible())) throw new Error("All partition movement cards must remain visible together.");
+    await choosePartition(cashMovement, "Savings");
     await tapAndFill(cashMovement.locator('[data-denom="1000"]'), "1");
     if (!(await cashMovement.locator(".movement-value").innerText()).includes("1,000.00")) throw new Error("Cash-only composition did not calculate from denomination counts.");
     if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
-    await movementTabs.first().click();
-    if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Switching partition tabs lost the first partition's digital value.");
-    await movementTabs.nth(1).click();
-    if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("Switching partition tabs lost the second partition's cash composition.");
+    if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Adding another partition changed the first partition's digital value.");
+    if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("The second partition's cash composition was not retained.");
     await cashMovement.locator(".remove-movement").click();
-    if (await page.locator("#movementTabs .movement-tab").count() !== 1) throw new Error("Removing a partition did not update the selected-partition strip.");
+    if (await page.locator("#movementRows .movement-card").count() !== 1) throw new Error("Removing a partition did not remove its visible movement card.");
     await tapAndFill(primaryMovement.locator(".digital-input"), "0");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "0");
     await page.setViewportSize({ width: 360, height: 800 });
@@ -409,7 +427,16 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
-    await tapAndFill(primaryMovement.locator(".account-input"), "Everyday wallet");
+    await choosePartition(primaryMovement, "Everyday wallet");
+    const selectedMovements = await page.locator("#movementRows .movement-card").evaluateAll(cards => cards.map(card => ({
+      account: card.querySelector(".account-input")?.value || "",
+      digital: card.querySelector(".digital-input")?.value || "",
+      cash: [...card.querySelectorAll("[data-denom]")].map(input => input.value)
+    })));
+    if (selectedMovements.length !== 1 || selectedMovements[0].account !== "Everyday wallet") {
+      throw new Error("Unexpected movement state before save: " + JSON.stringify(selectedMovements));
+    }
+    if (await primaryMovement.getAttribute("aria-label") !== "Everyday wallet composition") throw new Error("Each visible movement card must expose its selected partition name to assistive technology.");
     await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
@@ -554,7 +581,11 @@ async function main() {
     if (await editedMovement.locator(".movement-mode").count()) throw new Error("Edit flow must use the same unified composition editor.");
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
         !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
-    if (await page.locator("#editMovementTabs .movement-tab").count() !== 1) throw new Error("Edit flow did not render the selected-partition strip.");
+    if (await page.locator("#editMovementRows .movement-card").count() !== 1 || !(await editedMovement.isVisible())) throw new Error("Edit flow must keep every partition movement visible.");
+    await page.locator("#addEditMovementButton").click();
+    const secondEditedMovement = page.locator("#editMovementRows .movement-card").nth(1);
+    if (await page.locator("#editMovementRows .movement-card").count() !== 2 || !(await secondEditedMovement.isVisible())) throw new Error("Edit flow must show all partition cards after adding another movement.");
+    await secondEditedMovement.locator(".remove-movement").click();
     await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
@@ -860,8 +891,8 @@ async function main() {
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Offline persistence check");
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
-    await tapAndFill(offlineMovement.locator(".account-input"), "Offline test wallet");
-    await offlineMovement.locator(".partition-type-input").selectOption("digital");
+    await choosePartition(offlineMovement, "Offline test wallet");
+    await offlineMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
@@ -879,26 +910,36 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
-      throw new Error("New transactions did not default to the most recently used partition.");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "") {
+      throw new Error("New transactions must start with an empty partition selection.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await tapAndFill(cashOnlyMovement.locator(".account-input"), "Everyday wallet");
+    await choosePartition(cashOnlyMovement, "Offline test wallet");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") throw new Error("Existing partition selection was not retained for the second offline transaction.");
+    if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
-    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
+    await offlinePage.waitForFunction(() => {
+      const total = document.querySelector("#totalBalance")?.textContent || "";
+      const error = document.querySelector("#formError")?.textContent || "";
+      return total.includes("1,042.50") || Boolean(error.trim());
+    }, null, { timeout: 10000 });
+    const offlineTotal = await offlinePage.locator("#totalBalance").innerText();
+    const offlineError = await offlinePage.locator("#formError").innerText();
+    if (!offlineTotal.includes("1,042.50")) throw new Error("Second offline transaction failed: " + offlineError);
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
 
     await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
-      throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
+    if (await valuedMovement.locator(".account-input").inputValue() !== "") {
+      throw new Error("A new transaction must start with an empty partition selection.");
     }
+    await choosePartition(valuedMovement, "Offline test wallet");
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Everyday wallet") {
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
       throw new Error("Guided transfer did not prefill the source for a valued movement.");
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
