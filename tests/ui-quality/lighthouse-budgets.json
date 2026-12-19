@@ -1,7 +1,90 @@
 {
   "schemaVersion": 1,
-  "status": "baseline-pending",
+  "status": "enforced",
   "runs": 3,
-  "thresholds": null,
-  "note": "Blocking thresholds remain disabled until three repeated runs on canonical main establish a valid mobile baseline using Lighthouse simulated mobile throttling. Earlier provided-throttling measurements were effectively unthrottled and are invalid for mobile budgets; do not use them. Preserve per-run and median results, then set evidence-based thresholds with variance headroom. TBT is a lab metric, not field INP."
+  "baseline": {
+    "commit": "8aaf9a10e263ec373e047cafa69ec9e5ed52a59403287157577f19ee755f9a06",
+    "runId": 50485819434,
+    "artifactId": 17308552759,
+    "environment": {
+      "runner": "ubuntu-24.04",
+      "browser": "Playwright Chromium 1.58.0",
+      "formFactor": "mobile",
+      "throttlingMethod": "simulate",
+      "screenEmulation": {
+        "width": 390,
+        "height": 844,
+        "deviceScaleFactor": 1
+      }
+    },
+    "runs": [
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 2136.0125,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 929.405,
+        "transferBytes": 206775
+      },
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 2113.53725,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 918.4149,
+        "transferBytes": 206775
+      },
+      {
+        "performance": 0.99,
+        "accessibility": 1,
+        "bestPractices": 1,
+        "lcpMs": 2122.5822500000004,
+        "cls": 0.009206372792096382,
+        "tbtMs": 0,
+        "fcpMs": 923.0328999999999,
+        "transferBytes": 206775
+      }
+    ],
+    "median": {
+      "performance": 0.99,
+      "accessibility": 1,
+      "bestPractices": 1,
+      "lcpMs": 2122.5822500000004,
+      "cls": 0.009206372792096382,
+      "tbtMs": 0,
+      "fcpMs": 923.0328999999999,
+      "transferBytes": 206775
+    }
+  },
+  "thresholds": {
+    "performance": {
+      "min": 0.95
+    },
+    "accessibility": {
+      "min": 0.98
+    },
+    "bestPractices": {
+      "min": 0.98
+    },
+    "lcpMs": {
+      "max": 2400
+    },
+    "cls": {
+      "max": 0.02
+    },
+    "tbtMs": {
+      "max": 150
+    },
+    "fcpMs": {
+      "max": 1100
+    },
+    "transferBytes": {
+      "max": 230000
+    }
+  },
+  "note": "Thresholds are evaluated against each of the three current-main runs and their median. Floors/ceilings retain variance headroom from the measured baseline. TBT is a lab metric, not field INP. Baseline chronology is resolved from the native GitHub Actions run; no copied measurement timestamp is stored."
 }
