@@ -116,17 +116,18 @@ declare namespace WalletUIController {
 }
 declare namespace WalletReconciliationController {
   interface Dependencies {
-    denominations: readonly number[];
+    denominations: readonly import("./domain").Denomination[];
     getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
     escapeHTML(value: unknown): string;
     formatMoney(value: number): string;
     toast(message: string): void;
-    applyReconciliation(input: WalletStorage.ApplyReconciliationInput): Promise<WalletStorage.ApplyReconciliationResult>;
-    refreshState(): Promise<void>;
+    hasCorrection(account: string): boolean;
+    addCorrection(movement: import("./domain").Movement | null, account: string, description: string): void;
   }
   function refresh(dependencies: Dependencies): void;
   function open(account: string, dependencies: Dependencies): void;
-  function handleAction(event: Event, dependencies: Dependencies): Promise<void>;
+  function close(): void;
+  function handleAction(event: Event, dependencies: Dependencies): void;
 }
 declare namespace WalletPartitionManagementController {
   interface Dependencies {
