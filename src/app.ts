@@ -170,7 +170,9 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
   }
   return Object.fromEntries(composition);
 }
-function getTotalComposition(records?: AppTransaction[]): WalletDomain.TotalComposition {
+function getTotalComposition(records: AppTransaction[]): WalletDomain.TotalComposition;
+function getTotalComposition(): WalletApp.TotalComposition;
+function getTotalComposition(records?: AppTransaction[]): WalletDomain.TotalComposition | WalletApp.TotalComposition {
   if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
   const accounts = Object.values(getAccountComposition());
   const counts = DENOMINATIONS.map((_, index) => accounts.reduce((sum, account) => sum + (account.counts[index] ?? 0), 0));
