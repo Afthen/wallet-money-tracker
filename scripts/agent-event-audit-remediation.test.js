@@ -51,6 +51,16 @@ function snapshot(commits = records.map(commitFor)) {
   const activationSha = "a".repeat(64);
   const trailerActivationSha = "b".repeat(64);
   const prCreatedAt = "2026-12-16T01:59:00Z";
+  const pr625HeadSha = "c".repeat(64);
+  const pr625MergeSha = "d".repeat(64);
+  const pr625CommitMessage = [
+    "feat: tracked event commit",
+    "",
+    "Task-Id: issue-625",
+    "Execution-Id: exec-625-same-pr-commit-mirror",
+    "Event-Id: evt-625-source-merge-mirror",
+    "Occurred-At: 2026-12-16T07:00:00Z"
+  ].join("\n");
   const pr524HeadSha = "47c9718bf4ec55d5568b645b821bd99155f18fbc0de36261b2dbf57f38f66314";
   const pr524MergeSha = "f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc";
   const pr524Event = {
@@ -111,6 +121,25 @@ function snapshot(commits = records.map(commitFor)) {
         headSha: pr513Records[0].commitSha,
         body: renderEventMetadata({ taskId: "issue-516", executionId: "exec-pr513-open", eventId: "evt-pr513-open", runId: null }),
         commits: commits.filter(commit => pr513Records.some(record => record.commitSha === commit.sha))
+      },
+      {
+        number: 625,
+        createdAt: "2026-12-16T06:50:00Z",
+        mergedAt: "2026-12-16T08:00:00Z",
+        eventTracked: true,
+        headSha: pr625HeadSha,
+        body: renderEventMetadata({ taskId: "issue-625", executionId: "exec-625-pr-open", eventId: "evt-625-pr-open", runId: null }),
+        commits: [{
+          sha: pr625HeadSha,
+          committedAt: "2026-12-16T07:05:00Z",
+          message: pr625CommitMessage
+        }],
+        mergeCommitSha: pr625MergeSha,
+        mergeCommit: {
+          sha: pr625MergeSha,
+          committedAt: "2026-12-16T08:00:00Z",
+          message: pr625CommitMessage
+        }
       },
       {
         number: 524,
@@ -204,6 +233,18 @@ test("real snapshot counts three source-commit remediations and seven exact post
   assert.equal(result.remediationsApplied, 1);
 });
  
+test("same-PR source/merge mirror is allowed but duplicate source commits remain invalid", () => {
+  const value = snapshot();
+  const accepted = validateAgentEventSnapshot(value, manifest);
+  assert.equal(accepted.ok, true, accepted.errors.join("\n"));
+  const duplicateSource = clone(value);
+  const pr = duplicateSource.pullRequests.find(item => item.number === 625);
+  pr.commits.push({ ...pr.commits[0], sha: "e".repeat(64) });
+  const rejected = validateAgentEventSnapshot(duplicateSource, manifest);
+  assert.equal(rejected.ok, false);
+  assert.ok(rejected.errors.some(error => error.includes("duplicates eventId")));
+});
+
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));

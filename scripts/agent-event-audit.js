@@ -61,10 +61,14 @@ function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorS
     const exactSamePrMirror = expectedMirrorSource !== null &&
       prior.source === expectedMirrorSource &&
       sameEventIdentity(prior.metadata, metadata);
-    const exactSameExecutionCommit = samePrCommitScope !== null &&
+    const sourceCommitPrefix = samePrCommitScope === null ? null : samePrCommitScope + " commit ";
+    const mergeCommitPrefix = samePrCommitScope === null ? null : samePrCommitScope + " merge commit ";
+    const exactSamePrSourceMergeMirror = samePrCommitScope !== null &&
       prior.commitScope === samePrCommitScope &&
-      sameEventMetadata(prior.metadata, metadata);
-    if (!exactSamePrMirror && !exactSameExecutionCommit) {
+      sameEventMetadata(prior.metadata, metadata) &&
+      ((prior.source.startsWith(sourceCommitPrefix) && source.startsWith(mergeCommitPrefix)) ||
+       (prior.source.startsWith(mergeCommitPrefix) && source.startsWith(sourceCommitPrefix)));
+    if (!exactSamePrMirror && !exactSamePrSourceMergeMirror) {
       errors.push(source + " duplicates eventId " + metadata.eventId + " already used by " + prior.source);
     }
   } else {
