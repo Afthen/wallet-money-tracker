@@ -123,7 +123,7 @@ jobs:
             } catch (error) {
               if (error.status !== 404 && !String(error.message || error).includes("Not Found")) throw error;
             }
-            if (liveBranch.object.sha !== checkpointSha) throw new Error("task branch is ahead of the durable reservation checkpoint; run the owner-only agent-commit-apply workflow without a source_run_id to reconcile before resuming.");
+            if (liveBranch.object.sha !== checkpointSha) throw new Error("task branch is ahead of the durable reservation checkpoint; reconcile its exact live head through the owner-authorized reservation checkpoint authority before resuming.");
             core.setOutput("branch", branchRef);
             core.setOutput("source_sha", sourceSha.toLowerCase());
             core.setOutput("target_sha", targetBranchSha.toLowerCase());
@@ -381,14 +381,6 @@ jobs:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/create-checkpoint.js
-
-      - name: Create deterministic commit intent for verified workspace output
-        id: commit_intent
-        if: steps.execute.outcome == 'success' && steps.request.outputs.valid == 'true'
-        env:
-          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
-          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
-        run: node control-plane/scripts/agent-workspace/create-commit-intent.js
 
       - name: Create deterministic artifact integrity manifest
         id: manifest

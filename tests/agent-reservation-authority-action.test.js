@@ -18,10 +18,10 @@ test("authority action parses bounded transition payloads as JSON",()=>{
 
 test("checkpoint advancement verifies the exact direct-child branch commit and reserved write set",async()=>{
  const oldSha="a".repeat(64),newSha="b".repeat(64),sourceSha="c".repeat(64),targetBranchSha="d".repeat(64),reservationId="reservation-"+"e".repeat(32),occurredAt="2026-12-16T14:00:00.000Z";
- const reservation={reservationId,taskId:"issue-508",fencingToken:7,sourceSha,targetBranchSha,branch:"refs/heads/feat/508-writer",writeSet:["scripts/agent-workspace/commit-apply.js"],checkpoint:{sourceSha,checkpointSha:oldSha}};
+ const reservation={reservationId,taskId:"issue-508",fencingToken:7,sourceSha,targetBranchSha,branch:"refs/heads/feat/508-writer",writeSet:["scripts/agent-workspace/execute.js"],checkpoint:{sourceSha,checkpointSha:oldSha}};
  const checkpoint={sourceSha,expectedCheckpointSha:oldSha,checkpointSha:newSha};
  const message=["Apply verified workspace patch","","Task-Id: issue-508","Execution-Id: exec-508-1","Event-Id: commit-123-1","Run-Id: 123","Reservation-Id: "+reservationId,"Fencing-Token: 7","Source-SHA: "+sourceSha,"Target-Branch-SHA: "+targetBranchSha,"Checkpoint-SHA: "+oldSha].join("\n");
- const commit={sha:newSha,parents:[{sha:oldSha}],commit:{message,committer:{name:"Wallet Governance",email:"wallet-governance@users.noreply.github.com",date:occurredAt}},files:[{filename:"scripts/agent-workspace/commit-apply.js"}]};
+ const commit={sha:newSha,parents:[{sha:oldSha}],commit:{message,committer:{name:"Wallet Governance",email:"wallet-governance@users.noreply.github.com",date:occurredAt}},files:[{filename:"scripts/agent-workspace/execute.js"}]};
  const github={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:commit})}}};
  assert.equal(await action.verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
  const advancedReservation={...reservation,checkpoint:{sourceSha,checkpointSha:newSha}};
