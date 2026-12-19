@@ -206,7 +206,7 @@
 .add-partition-button{width:100%;margin:8px 0 12px}
 
 /* Keep the Home screen focused on balances and recent activity. */
-main{padding-top:18px}
+main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600px){main{padding-top:30px}}
 #recentTransactions .transaction-breakdown{display:none}
 .hero-card{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow)}
 .hero-top,.hero-foot{color:var(--muted)}
