@@ -43,7 +43,6 @@
 .transfer-helper-panel .form-error{margin:8px 0 0}
 @media(max-width:360px){.transfer-fields{grid-template-columns:1fr}.transfer-fields .field-label:last-child{grid-column:auto}}
 
-.reconciliation-panel .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--ink);font:12px system-ui}
 .reconciliation-entry{display:flex;justify-content:flex-start;margin:-4px 0 2px}
 .reconciliation-panel{grid-column:1/-1;display:grid;gap:11px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .reconciliation-panel[hidden]{display:none!important}
@@ -353,7 +352,7 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
   .reconcile-digital-section, .reconcile-digital-summary, .composition-grid > div,
   .inactive-partitions, .hidden-partitions, .retired-partitions,
   .retired-partition-list .account-detail, .inactive-partition-list .account-detail,
-  .transfer-helper, .edit-dialog textarea, .reconcile-dialog select,
+  .transfer-helper, .edit-dialog textarea, .reconciliation-panel select,
   .movement-mode-label select, .partition-detail-card {
     background: var(--surface-1) !important;
     color: var(--ink);
@@ -368,7 +367,7 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
   .field-label input, .movement-top input, .denom-field input,
   .date-filter-row input, .history-month-control input, .partition-type-input,
   .partition-manager-type select, .account-field input, .account-field select,
-  .new-partition-fields input, .edit-dialog textarea, .reconcile-dialog select {
+  .new-partition-fields input, .edit-dialog textarea, .reconciliation-panel select {
     background: var(--surface-input) !important;
     color: var(--ink) !important;
     border-color: var(--line) !important;
