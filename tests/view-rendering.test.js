@@ -78,7 +78,7 @@ test("movement-card template starts empty and offers registered partitions plus 
   assert.match(html, /<option value="Wallet">Wallet<\/option>/);
   assert.match(html, /class="[^"]*new-partition-button"/);
   assert.match(html, /class="new-partition-input"/);
-  assert.match(html, /class="confirm-new-partition"/);
+  assert.match(html, /class="[^"]*confirm-new-partition"/);
   assert.match(html, /class="partition-type-input" aria-label="Partition type" disabled/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
