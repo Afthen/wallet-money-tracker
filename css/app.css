@@ -206,3 +206,5 @@
 .partition-meta-row{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:22px}
 .partition-type-badge{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:#f3f6fa;color:var(--ink);font-size:9px;font-weight:700}
 #partitionVisibilityLabel{color:var(--muted);font-size:9px}
+
+@media(max-width:420px){.movement-top{flex-wrap:wrap;align-items:flex-start}.partition-picker{flex:1 1 100%}.partition-type-field{flex:1 1 0}.remove-movement{align-self:flex-end}}
