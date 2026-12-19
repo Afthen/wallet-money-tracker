@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { validateFilePath } = require("./request");
+const { validateEventMetadata } = require("../agent-event-metadata");
 
 function createCommitIntent({ request, acceptedRequest, result, runId, runAttempt }) {
   const id = String(runId || "");
@@ -14,10 +15,10 @@ function createCommitIntent({ request, acceptedRequest, result, runId, runAttemp
   }
   if (!Array.isArray(request.files) || !Array.isArray(acceptedRequest.files)) throw new Error("normalized and accepted request file inventories are required.");
   const execution = request.execution;
-  if (!execution || execution.taskId !== request.taskId || execution.runId !== id ||
-      !execution.executionId || !execution.eventId) {
+  if (!execution || execution.taskId !== request.taskId || execution.runId !== id) {
     throw new Error("normalized request execution identity differs from the owning workflow run.");
   }
+  validateEventMetadata(execution, { requireRunId: true, requireRunIdField: true });
   const identity = value => ({
     requestId: value.requestId,
     taskId: value.taskId,
