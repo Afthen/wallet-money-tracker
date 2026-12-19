@@ -17,7 +17,7 @@ const inferMovementMode = entry => {
   const digital = numeric(entry.digital) !== 0;
   return cash && digital ? "mixed" : cash ? "cash" : "digital";
 };
-const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode, transactionDateKey: value => value, formatDateHeading: key => "Friday, January 3, 2026" };
+const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode, transactionDateKey: value => value, formatDateHeading: key => "Saturday, January 3, 2026" };
 
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
@@ -62,7 +62,7 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   const actionable = view.renderTransaction(item, true, helpers);
   assert.match(plain, /transaction-icon">↗/);
   assert.match(plain, /&lt;from&gt;/);
-  assert.match(plain, /Friday, January 3, 2026/);
+  assert.match(plain, /Saturday, January 3, 2026/);
   assert.match(plain, /-₱50\.00/);
   assert.doesNotMatch(plain, /data-edit|data-delete/);
   assert.match(actionable, /data-edit="transaction-1"/);
