@@ -426,6 +426,7 @@ async function main() {
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     await choosePartition(primaryMovement, "Everyday wallet");
+    if (await primaryMovement.getAttribute("aria-label") !== "Everyday wallet composition") throw new Error("Each visible movement card must expose its selected partition name to assistive technology.");
     await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
