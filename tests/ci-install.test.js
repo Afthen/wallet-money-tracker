@@ -341,6 +341,40 @@ test("rejects a later body-edit timestamp masquerading as the source creation ev
   assert.ok(errors.some(error => error.includes("occurredAt does not match its source-native createdAt timestamp")));
 });
 
+test("validates repository-qualified external workflow run correlation", () => {
+  const { validateEventMetadata, renderEventMetadata, parseEventMetadata, toCommitTrailers } = require("../scripts/agent-event-metadata");
+  const metadata = {
+    schemaVersion: 3,
+    taskId: "issue-617",
+    executionId: "exec-core-rules-sync-617",
+    eventId: "evt-core-rules-sync-617",
+    runId: null,
+    runCorrelation: { repository: "Afthen/core-rules", runId: "50437227549" }
+  };
+  assert.equal(validateEventMetadata(metadata), metadata);
+  const parsed = parseEventMetadata(renderEventMetadata(metadata));
+  assert.deepEqual(parsed.runCorrelation, metadata.runCorrelation);
+  assert.equal(parsed.runId, null);
+  assert.doesNotMatch(toCommitTrailers(metadata), /^Run-Id:/m);
+
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runCorrelation: { repository: "Afthen", runId: "50437227549" }
+  }), /runCorrelation must identify an external owner\/repository/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runCorrelation: { repository: "Afthen/core-rules", runId: "0" }
+  }), /runCorrelation must identify an external owner\/repository/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    runId: "50437227549"
+  }), /runCorrelation requires runId to be null/);
+  assert.throws(() => validateEventMetadata({
+    ...metadata,
+    schemaVersion: 2
+  }), /runCorrelation must identify an external owner\/repository/);
+});
+
 function legacyEventMetadata(value) {
   const record = { schemaVersion: 2, ...value };
   return "<!-- agent-event:v1 -->\n```json\n" + JSON.stringify(record, null, 2) + "\n```\n<!-- /agent-event:v1 -->";
