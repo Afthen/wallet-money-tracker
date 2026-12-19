@@ -104,15 +104,14 @@ test("confirmed reconciliation is an atomic, idempotent ledger operation", () =>
   assert.doesNotMatch(storageSource, /transactions\.put\(withIndexes\(record\)\)/);
 });
 
-test("reconciliation domain and storage mirrors remain synchronized", () => {
-  const domainSource = fs.readFileSync(path.join(__dirname, "../src/cash-reconciliation.ts"), "utf8");
-  const domainRuntime = fs.readFileSync(path.join(__dirname, "../js/domain.js"), "utf8");
-  assert.match(domainSource, /export function prepareReconciliationAdjustment/);
-  assert.match(domainRuntime, /WalletDomain\.prepareReconciliationAdjustment = prepareReconciliationAdjustment/);
-  assert.match(domainSource, /Number\.isSafeInteger\(countedDigitalCents\)/);
-  assert.match(domainRuntime, /Number\.isSafeInteger\(countedDigitalCents\)/);
-  assert.match(storageSource, /WalletDomain\.prepareReconciliationAdjustment/);
-  assert.match(source, /WalletDomain\.prepareReconciliationAdjustment/);
+test("reconciliation validation remains inside the generated storage runtime", () => {
+  assert.match(storageSource, /function prepareReconciliationAdjustment/);
+  assert.match(source, /function prepareReconciliationAdjustment/);
+  assert.match(storageSource, /WalletDomain\.validatePartitionName/);
+  assert.match(source, /WalletDomain\.validatePartitionName/);
+  assert.match(storageSource, /Number\.isSafeInteger\(countedDigitalCents\)/);
+  assert.match(source, /Number\.isSafeInteger\(countedDigitalCents\)/);
+  assert.doesNotMatch(storageSource, /WalletDomain\.prepareReconciliationAdjustment/);
 });
 
 test("v4 partition registry migration is atomic and derives metadata without rewriting ledger meaning", () => {
