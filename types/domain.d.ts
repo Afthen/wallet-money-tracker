@@ -3,7 +3,7 @@
  * These types describe the persisted ledger and its accounting operations.
  */
 
-export const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1] as const;
+export declare const DENOMINATIONS: readonly [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 
 export type Denomination = (typeof DENOMINATIONS)[number];
 export type PartitionName = string;

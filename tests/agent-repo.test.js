@@ -37,11 +37,31 @@ test("detects missing or duplicated generated artifact declarations", () => {
 test("detects generated artifact mappings that drift from TypeScript configuration", () => {
   const changed = structuredClone(manifest);
   changed.generatedArtifacts[0].output = "js/stale-output.js";
-  assert.ok(validateAgentRepository(root, changed).some(error => error.includes("compilerOptions.outFile")));
+  assert.ok(validateAgentRepository(root, changed).some(error => error.includes("compiler output mapping")));
 
   const missingSource = structuredClone(manifest);
   missingSource.generatedArtifacts[0].source = "src/other-source.ts";
   assert.ok(validateAgentRepository(root, missingSource).some(error => error.includes("not listed")));
+});
+
+test("validates rootDir/outDir TypeScript output mappings", () => {
+  const current = structuredClone(manifest);
+  current.generatedArtifacts[0].source = "src/domain.ts";
+  current.generatedArtifacts[0].output = "js/domain.js";
+  current.generatedArtifacts[0].tsconfig = "tsconfig.build.json";
+  const configPath = path.join(root, "tsconfig.build.json");
+  const original = fs.readFileSync(configPath, "utf8");
+  try {
+    fs.writeFileSync(configPath, JSON.stringify({
+      compilerOptions: { rootDir: "src", outDir: "js" },
+      files: ["src/domain.ts"]
+    }));
+    assert.equal(validateAgentRepository(root, current).some(error => error.includes("compiler output mapping")), false);
+    current.generatedArtifacts[0].output = "js/wrong.js";
+    assert.ok(validateAgentRepository(root, current).some(error => error.includes("compiler output mapping")));
+  } finally {
+    fs.writeFileSync(configPath, original);
+  }
 });
 
 test("detects verification entries that point to undeclared commands", () => {

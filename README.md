@@ -42,7 +42,7 @@ Where the browser supports it, the app requests persistent storage and checks wh
 
 The maintained TypeScript sources compile to browser JavaScript:
 
-- Domain calculations and validation: `src/cash-reconciliation.ts` → `js/domain.js`
+- Domain calculations and validation: `src/domain.ts` → `js/domain.js`
 - IndexedDB persistence: `src/storage.ts` → `js/storage.js`
 - Rendering and view models: `src/view.ts` → `js/view.js`
 - Unified movement composition: `src/movement-form.ts` → `js/movement-form.js`
