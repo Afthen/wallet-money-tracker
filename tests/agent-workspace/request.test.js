@@ -272,6 +272,7 @@ test("rejects request, task, execution, run, and checkout identity mismatches", 
   assert.throws(() => make({ taskId: "other" }), /exact normalized request identity/);
   assert.throws(() => make({ checkedOutCommitSha: "c".repeat(40) }), /exact normalized request identity/);
   assert.throws(() => createCommitIntent({ request: { ...normalized, execution: { ...request.execution, runId: "999" } }, acceptedRequest, result, runId, runAttempt }), /owning workflow run/);
+  assert.throws(() => createCommitIntent({ request: { ...normalized, execution: { ...request.execution, eventId: "bad id" } }, acceptedRequest, result, runId, runAttempt }), /eventId has an invalid format/);
   assert.throws(() => createCommitIntent({ request: normalized, acceptedRequest, result: { ...result, status: "failure" }, runId, runAttempt }), /successful execution result/);
 });
 
