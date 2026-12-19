@@ -836,7 +836,6 @@ var WalletStorage;
             throw new Error("The reconciliation variance exceeds the safe integer range.");
         return { account: partition.account, displayName: partition.displayName, partitionType: snapshot.partitionType, beforeCounts, afterCounts, countDeltas, beforeDigitalCents, afterDigitalCents, digitalDeltaCents, varianceTotalCents };
     }
-
     function applyReconciliation(input) {
         if (!input || typeof input !== "object" ||
             typeof input.operationId !== "string" ||
