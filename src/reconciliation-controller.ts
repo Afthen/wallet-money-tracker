@@ -14,6 +14,7 @@ namespace WalletReconciliationController {
     counts: number[];
     digital: number;
     type: "physical" | "digital" | "mixed";
+    isRetired?: boolean;
   }
 
   export interface Dependencies {
