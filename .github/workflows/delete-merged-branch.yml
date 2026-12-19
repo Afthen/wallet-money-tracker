@@ -54,7 +54,8 @@ jobs:
             exit 0
           fi
 
-          branch_json="$(gh api "repos/$GH_REPO/branches/$head_ref" 2>/dev/null || true)"
+          head_ref_encoded="$(jq -rn --arg value "$head_ref" '$value | @uri')"
+          branch_json="$(gh api "repos/$GH_REPO/branches/$head_ref_encoded" 2>/dev/null || true)"
           if [[ -z "$branch_json" ]]; then
             echo "::notice::Head branch $head_ref is already absent."
             exit 0
