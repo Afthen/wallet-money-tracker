@@ -868,8 +868,9 @@ async function init(): Promise<void> {
       const edit = target?.closest<HTMLButtonElement>("[data-edit]") || null;
       const remove = target?.closest<HTMLButtonElement>("[data-delete]") || null;
       if (edit?.dataset.edit) await openTransactionEditor(edit.dataset.edit);
-      if (remove) {
-        try { await deleteTransaction(remove.dataset.delete); }
+      const deleteId = remove?.dataset.delete;
+      if (deleteId) {
+        try { await deleteTransaction(deleteId); }
         catch (error) { alert("Delete failed: " + (error instanceof Error ? error.message : String(error))); }
       }
     });
