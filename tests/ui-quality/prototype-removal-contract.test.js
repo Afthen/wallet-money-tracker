@@ -14,8 +14,9 @@ test("prototype round capture is absent from the deterministic UI quality workfl
   assert.match(workflow, /name: ui-quality-reports-\$\{\{ github\.run_id \}\}/);
 });
 
-test("the aggregate UI quality pipeline does not invoke prototype capture", () => {
+test("the obsolete prototype command is absent from the package manifest", () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  assert.equal(Object.hasOwn(packageJson.scripts, "ui-quality:prototypes"), false);
   assert.doesNotMatch(packageJson.scripts["ui-quality"], /ui-quality:prototypes/);
 });
 
