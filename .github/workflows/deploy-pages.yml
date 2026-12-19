@@ -15,6 +15,7 @@ on:
       - 'js/ui-controller.js'
       - 'js/reconciliation-controller.js'
       - 'js/transaction-controller.js'
+      - 'js/partition-management-controller.js'
       - 'js/app.js'
       - 'js/domain.js'
       - 'js/storage.js'
