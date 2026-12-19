@@ -75,9 +75,9 @@
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
           <div class="transfer-helper">
-            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Set up a digital transfer</button>
+            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Transfer</button>
             <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
-              <p>Move money between two digital partitions. Both sides are created together and the transfer nets to zero.</p>
+              <p>Move value between two partitions. Both sides are created together and the transfer nets to zero.</p>
               <div class="transfer-fields">
                 <label class="field-label">From<input type="text" id="transferSource" list="accountNameList" placeholder="Source partition"></label>
                 <label class="field-label">To<input type="text" id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
@@ -87,9 +87,9 @@
               <p class="form-error" id="transferError" role="alert"></p>
             </div>
           </div>
-          <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Select a partition to edit its composition</span></div>
-          <div class="movement-tabs" id="movementTabs" role="group" aria-label="Select a partition to edit"></div>
+          <div class="section-title form-section-title"><h2>Partitions in this transaction</h2></div>
           <div id="movementRows"></div>
+          <button class="secondary-button add-partition-button" id="addMovementButton" type="button">Add partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
           <p class="form-note">Combine physical cash and digital value in the same partition. Add another partition for a transfer or a multi-partition transaction.</p>
           <button class="primary-button" type="submit">Save transaction</button>
@@ -145,9 +145,9 @@
       <h2>Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
-      <div class="section-title form-section-title"><h2>Partitions in this transaction</h2><span>Select a partition to edit its composition</span></div>
-      <div class="movement-tabs" id="editMovementTabs" role="group" aria-label="Select a partition to edit"></div>
+      <div class="section-title form-section-title"><h2>Partitions in this transaction</h2></div>
       <div id="editMovementRows"></div>
+      <button class="secondary-button add-partition-button" id="addEditMovementButton" type="button">Add partition</button>
       <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
       <p class="form-note">Cash and digital values can be combined. Transfers remain grouped as one transaction. Existing source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
