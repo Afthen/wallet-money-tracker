@@ -1,6 +1,7 @@
 "use strict";
 var WalletReconciliationController;
 (function (WalletReconciliationController) {
+    let pendingReview = null;
     function getElement(id) {
         const element = document.getElementById(id);
         if (!element)
@@ -10,6 +11,18 @@ var WalletReconciliationController;
     function errorMessage(error) {
         return error instanceof Error ? error.message : String(error);
     }
+    function parseDigitalCents(raw) {
+        if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
+            throw new Error("Enter a valid digital amount using whole cents.");
+        }
+        const [whole = "", fraction = ""] = raw.split(".");
+        const cents = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2));
+        if (cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new Error("Enter a valid digital amount using whole cents.");
+        }
+        return Number(cents);
+    }
+    WalletReconciliationController.parseDigitalCents = parseDigitalCents;
     function prepareReconciliationGrid(type) {
         const form = getElement("reconcileForm");
         const cashSection = getElement("reconcileCashSection");
@@ -45,6 +58,7 @@ var WalletReconciliationController;
         getElement("reconcileDigitalCount").setAttribute("aria-label", "Digital amount counted in PHP pesos");
     }
     function refresh(dependencies) {
+        pendingReview = null;
         const account = getElement("reconcileAccount").value;
         const inputs = [...getElement("reconcileDenominations").querySelectorAll("[data-count-denom]")];
         const values = inputs.map(input => input.value.trim());
@@ -74,24 +88,119 @@ var WalletReconciliationController;
                     result.textContent = "Enter the digital balance counted to compare.";
                     return;
                 }
-                const value = Number(raw);
-                const cents = value * 100;
-                const countedCents = Math.round(cents);
-                if (!Number.isFinite(value) || !Number.isSafeInteger(countedCents) || Math.abs(cents - countedCents) > 1e-7) {
-                    result.textContent = "Enter a valid digital amount using whole cents.";
+                const countedCents = parseDigitalCents(raw);
+                const expectedCents = Math.round(detail.digital * 100);
+                if (!Number.isSafeInteger(expectedCents) || expectedCents < 0) {
+                    result.textContent = "The recorded digital balance is invalid.";
                     return;
                 }
-                const expectedCents = Math.round(detail.digital * 100);
                 output.push(WalletView.renderDigitalReconciliationResult(expectedCents, countedCents, { formatMoney: dependencies.formatMoney }));
             }
-            result.innerHTML = output.join("");
+            // The preview remains read-only until the user explicitly reviews and confirms.
+            result.innerHTML = output.join("") + '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="review">Review adjustment</button></div>';
         }
         catch (error) {
             result.textContent = errorMessage(error);
         }
     }
     WalletReconciliationController.refresh = refresh;
+    async function handleAction(event, dependencies) {
+        const target = event.target;
+        if (!target)
+            return;
+        const button = target.closest("[data-reconciliation-action]");
+        if (!button)
+            return;
+        const action = button.dataset.reconciliationAction;
+        const result = getElement("reconcileResult");
+        if (action === "cancel") {
+            pendingReview = null;
+            refresh(dependencies);
+            return;
+        }
+        if (action === "review") {
+            try {
+                const account = getElement("reconcileAccount").value;
+                const detail = dependencies.getAccountComposition()[account];
+                if (!account || !detail)
+                    throw new Error("Choose a partition.");
+                const inputs = [...getElement("reconcileDenominations").querySelectorAll("[data-count-denom]")];
+                const rawCounts = inputs.map(input => input.value.trim());
+                const expectedCounts = detail.type === "digital" ? Array(9).fill(0) : detail.counts.slice();
+                const countedCounts = detail.type === "digital" ? Array(9).fill(0) : rawCounts.map(Number);
+                if (detail.type !== "digital") {
+                    if (rawCounts.length !== 9 || rawCounts.some(value => value === ""))
+                        throw new Error("Enter all nine denomination counts to compare.");
+                    WalletDomain.calculateCashReconciliation(detail.counts, rawCounts, dependencies.denominations);
+                    if (countedCounts.some(value => !Number.isSafeInteger(value) || value < 0))
+                        throw new Error("Counted cash must use non-negative whole numbers.");
+                }
+                const expectedDigitalCents = detail.type === "physical" ? 0 : Math.round(detail.digital * 100);
+                if (!Number.isSafeInteger(expectedDigitalCents) || expectedDigitalCents < 0)
+                    throw new Error("The recorded digital balance is invalid.");
+                const countedDigitalCents = detail.type === "physical" ? 0 : parseDigitalCents(getElement("reconcileDigitalCount").value.trim());
+                const operationId = globalThis.crypto?.randomUUID?.() || "reconciliation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+                const now = new Date();
+                const createdAt = now.toISOString();
+                const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+                const totalCents = (counts, digitalCents) => {
+                    const cashCents = counts.reduce((sum, count, index) => sum + count * dependencies.denominations[index] * 100, 0);
+                    const total = cashCents + digitalCents;
+                    if (!Number.isSafeInteger(cashCents) || !Number.isSafeInteger(total))
+                        throw new Error("The reconciliation total exceeds the safe integer range.");
+                    return total;
+                };
+                pendingReview = {
+                    input: {
+                        operationId,
+                        expected: {
+                            account,
+                            displayName: detail.displayName,
+                            partitionType: detail.type,
+                            counts: expectedCounts,
+                            digitalCents: expectedDigitalCents
+                        },
+                        countedCounts,
+                        countedDigitalCents,
+                        date,
+                        createdAt
+                    },
+                    displayName: detail.displayName,
+                    beforeTotalCents: totalCents(expectedCounts, expectedDigitalCents),
+                    afterTotalCents: totalCents(countedCounts, countedDigitalCents)
+                };
+                result.innerHTML =
+                    '<p>Confirm the counted balance for <strong>' + dependencies.escapeHTML(detail.displayName) + '</strong>?</p>' +
+                        '<p>Recorded: ' + dependencies.formatMoney(pendingReview.beforeTotalCents / 100) +
+                        ' · Counted: ' + dependencies.formatMoney(pendingReview.afterTotalCents / 100) + '</p>' +
+                        '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Cancel</button>' +
+                        '<button type="button" class="primary-button" data-reconciliation-action="confirm">Confirm reconciliation</button></div>';
+            }
+            catch (error) {
+                result.textContent = errorMessage(error);
+            }
+            return;
+        }
+        if (action === "confirm" && pendingReview) {
+            button.disabled = true;
+            try {
+                const applied = await dependencies.applyReconciliation(pendingReview.input);
+                await dependencies.refreshState();
+                pendingReview = null;
+                getElement("reconcileDialog").close();
+                dependencies.toast(applied.status === "already_applied" ? "This reconciliation was already applied." : "Balances reconciled.");
+            }
+            catch (error) {
+                result.innerHTML =
+                    '<p>' + dependencies.escapeHTML(errorMessage(error)) + '</p>' +
+                        '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="cancel">Return to count</button>' +
+                        '<button type="button" class="primary-button" data-reconciliation-action="confirm">Retry confirmation</button></div>';
+            }
+        }
+    }
+    WalletReconciliationController.handleAction = handleAction;
     function open(preselectedAccount, dependencies) {
+        pendingReview = null;
         const accounts = Object.entries(dependencies.getAccountComposition())
             .sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName))
             .map(([account, detail]) => ({ account, displayName: detail.displayName }));

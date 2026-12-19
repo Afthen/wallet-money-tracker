@@ -172,7 +172,11 @@ function calculateCashReconciliation(expectedCounts, countedCounts) {
   return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
 function reconciliationDependencies() {
-  return { denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast };
+  return {
+    denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast,
+    applyReconciliation: storageFunctions.applyReconciliation,
+    refreshState
+  };
 }
 function syncReconciliationSections() {
   const detail = getAccountComposition()[$("reconcileAccount").value];
@@ -776,6 +780,7 @@ async function init() {
     $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
     $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
+    $("reconcileResult").addEventListener("click", event => { void reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()); });
     $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");

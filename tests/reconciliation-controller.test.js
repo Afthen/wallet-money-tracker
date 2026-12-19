@@ -31,9 +31,9 @@ function createHarness(accounts = {}) {
     reconcileDigitalCount: { value: "", focused: false, attributes: {}, focus() { this.focused = true; }, setAttribute(name, value) { this.attributes[name] = value; } },
     reconcileCashSection: { hidden: false, style: {}, querySelector: selector => selector === "h3" ? cashHeading : null },
     reconcileDigitalSection: { hidden: false, style: {}, querySelector: selector => selector === "h3" ? digitalHeading : null },
-    reconcileDialog: { opened: false, showModal() { this.opened = true; } }
+    reconcileDialog: { opened: false, closed: false, showModal() { this.opened = true; }, close() { this.closed = true; } }
   };
-  const calls = { calculations: [], toasts: [], controls: [] };
+  const calls = { calculations: [], toasts: [], controls: [], applied: [], refreshed: 0 };
   const context = {
     Error,
     document: { getElementById: id => elements[id] ?? null },
@@ -66,7 +66,9 @@ function createHarness(accounts = {}) {
       getAccountComposition: () => normalizedAccounts,
       escapeHTML: value => String(value),
       formatMoney: value => "₱" + value.toFixed(2),
-      toast: message => calls.toasts.push(message)
+      toast: message => calls.toasts.push(message),
+      applyReconciliation: async input => { calls.applied.push(input); return { status: "applied", transactionId: "reconciliation:" + input.operationId }; },
+      refreshState: async () => { calls.refreshed += 1; }
     }
   };
 }
@@ -117,7 +119,7 @@ test("refresh delegates the nine-count comparison and renders its result", () =>
   harness.controller.refresh(harness.dependencies);
   assert.deepEqual(Array.from(harness.calls.calculations[0].expected), [1, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.equal(harness.calls.calculations[0].counted.length, 9);
-  assert.equal(harness.elements.reconcileResult.innerHTML, "rendered:0");
+  assert.ok(harness.elements.reconcileResult.innerHTML.startsWith("rendered:0"));
   assert.equal(harness.elements.reconcileResult.hidden, false);
 });
 
@@ -142,7 +144,7 @@ test("digital-only reconciliation compares exact whole cents without cash inputs
   harness.elements.reconcileDigitalCount.value = "123.45";
   harness.controller.refresh(harness.dependencies);
   assert.deepEqual(harness.calls.digital, { expected: 12345, counted: 12345 });
-  assert.equal(harness.elements.reconcileResult.innerHTML, "digital:0");
+  assert.ok(harness.elements.reconcileResult.innerHTML.startsWith("digital:0"));
   assert.equal(harness.elements.reconcileResult.hidden, false);
 });
 
@@ -153,6 +155,17 @@ test("digital reconciliation rejects fractional cents and never rounds them sile
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.elements.reconcileResult.textContent, "Enter a valid digital amount using whole cents.");
   assert.equal(harness.calls.digital, undefined);
+});
+
+test("digital reconciliation rejects sub-cent values smaller than the former floating tolerance", () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 1, counts: Array(9).fill(0) } });
+  harness.elements.reconcileAccount.value = "wallet";
+  harness.elements.reconcileDigitalCount.value = "1.000000000001";
+  harness.controller.refresh(harness.dependencies);
+  assert.equal(harness.elements.reconcileResult.textContent, "Enter a valid digital amount using whole cents.");
+  assert.equal(harness.calls.digital, undefined);
+  assert.equal(harness.controller.parseDigitalCents("123.45"), 12345);
+  assert.throws(() => harness.controller.parseDigitalCents("1.000000000001"), /whole cents/);
 });
 
 test("mixed reconciliation requires and reports both cash denominations and digital cents in the shared grid", () => {
@@ -169,6 +182,75 @@ test("mixed reconciliation requires and reports both cash denominations and digi
   harness.controller.refresh(harness.dependencies);
   assert.equal(harness.calls.calculations.length, 1);
   assert.deepEqual(harness.calls.digital, { expected: 1025, counted: 1025 });
-  assert.equal(harness.elements.reconcileResult.innerHTML, "rendered:0digital:0");
+  assert.ok(harness.elements.reconcileResult.innerHTML.startsWith("rendered:0digital:0"));
   assert.equal(harness.elements.reconcileResult.hidden, false);
+});
+
+function actionEvent(action) {
+  return { target: { closest: () => ({ dataset: { reconciliationAction: action }, disabled: false }) } };
+}
+
+test("reconciliation review and confirmation apply the exact counted digital cents and refresh state", async () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 100, counts: Array(9).fill(0) } });
+  harness.controller.open("wallet", harness.dependencies);
+  harness.elements.reconcileDigitalCount.value = "123.45";
+  harness.controller.refresh(harness.dependencies);
+  await harness.controller.handleAction(actionEvent("review"), harness.dependencies);
+  assert.match(harness.elements.reconcileResult.innerHTML, /Confirm reconciliation/);
+  await harness.controller.handleAction(actionEvent("confirm"), harness.dependencies);
+  assert.equal(harness.calls.applied.length, 1);
+  assert.equal(harness.calls.applied[0].countedDigitalCents, 12345);
+  assert.equal(harness.calls.applied[0].expected.digitalCents, 10000);
+  assert.equal(harness.calls.refreshed, 1);
+  assert.equal(harness.elements.reconcileDialog.closed, true);
+  assert.deepEqual(harness.calls.toasts, ["Balances reconciled."]);
+});
+
+test("physical cash review commits denomination counts without inventing a digital balance", async () => {
+  const counts = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "physical", digital: 0, counts } });
+  harness.controller.open("wallet", harness.dependencies);
+  harness.inputs[0].value = "2";
+  harness.controller.refresh(harness.dependencies);
+  await harness.controller.handleAction(actionEvent("review"), harness.dependencies);
+  await harness.controller.handleAction(actionEvent("confirm"), harness.dependencies);
+  assert.equal(harness.calls.applied.length, 1);
+  assert.equal(harness.calls.applied[0].countedCounts[0], 2);
+  assert.equal(harness.calls.applied[0].countedDigitalCents, 0);
+  assert.equal(harness.calls.applied[0].expected.digitalCents, 0);
+});
+
+test("cancelling reconciliation review performs no ledger mutation", async () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 100, counts: Array(9).fill(0) } });
+  harness.controller.open("wallet", harness.dependencies);
+  harness.elements.reconcileDigitalCount.value = "123.45";
+  harness.controller.refresh(harness.dependencies);
+  await harness.controller.handleAction(actionEvent("review"), harness.dependencies);
+  await harness.controller.handleAction(actionEvent("cancel"), harness.dependencies);
+  assert.equal(harness.calls.applied.length, 0);
+  assert.equal(harness.calls.refreshed, 0);
+  assert.equal(harness.elements.reconcileDialog.closed, false);
+  assert.ok(harness.elements.reconcileResult.innerHTML.startsWith("digital:"));
+});
+
+test("confirmation retry reuses the same reconciliation operation ID after a transient failure", async () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 100, counts: Array(9).fill(0) } });
+  harness.controller.open("wallet", harness.dependencies);
+  harness.elements.reconcileDigitalCount.value = "123.45";
+  harness.controller.refresh(harness.dependencies);
+  await harness.controller.handleAction(actionEvent("review"), harness.dependencies);
+  const original = harness.dependencies.applyReconciliation;
+  let attempts = 0;
+  harness.dependencies.applyReconciliation = async input => {
+    attempts += 1;
+    harness.calls.applied.push(input);
+    if (attempts === 1) throw new Error("Temporary persistence failure.");
+    return { status: "already_applied", transactionId: "reconciliation:" + input.operationId };
+  };
+  await harness.controller.handleAction(actionEvent("confirm"), harness.dependencies);
+  await harness.controller.handleAction(actionEvent("confirm"), harness.dependencies);
+  assert.equal(harness.calls.applied.length, 2);
+  assert.equal(harness.calls.applied[0].operationId, harness.calls.applied[1].operationId);
+  assert.deepEqual(harness.calls.toasts, ["This reconciliation was already applied."]);
+  assert.equal(harness.calls.refreshed, 1);
 });
