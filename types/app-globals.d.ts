@@ -112,6 +112,13 @@ declare namespace WalletUIController {
   function toast(message: string, action?: ToastAction | null): void;
 }
 declare namespace WalletReconciliationController {
+  interface CorrectionMovementResult {
+    description: string;
+    movement: import("./domain").Movement | null;
+    beforeTotalCents: number;
+    afterTotalCents: number;
+    deltaTotalCents: number;
+  }
   interface Dependencies {
     denominations: readonly import("./domain").Denomination[];
     getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
