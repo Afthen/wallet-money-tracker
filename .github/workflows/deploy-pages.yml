@@ -21,7 +21,7 @@ on:
       - 'js/movement-form.js'
       - 'src/**/*.ts'
       - 'types/**/*.ts'
-      - 'tsconfig*.json'
+      - '**/tsconfig*.json'
       - 'icons/icon.svg'
       - 'icons/icon-192.png'
       - 'icons/icon-512.png'
