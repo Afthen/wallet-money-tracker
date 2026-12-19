@@ -9,7 +9,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: write
+  actions: read
 jobs:
   report:
     runs-on: ubuntu-24.04
