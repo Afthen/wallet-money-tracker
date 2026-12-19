@@ -60,7 +60,7 @@ async function cleanupMergedPullRequest({ github, owner, repo, pullRequestNumber
   }
 
   const listOpen = () => github.rest.pulls.list({
-    owner, repo, state: "open", head: repositoryFullName + ":" + head.ref, per_page: 100
+    owner, repo, state: "open", head: owner + ":" + head.ref, per_page: 100
   });
   const { data: openPullRequests } = await listOpen();
   const decision = evaluateBranchDeletion({

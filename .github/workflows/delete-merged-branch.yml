@@ -15,7 +15,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: merged-branch-cleanup-${{ github.event.pull_request.number || inputs.pull_request_number }}
+  group: merged-branch-cleanup-${{ github.event.pull_request.head.ref || inputs.pull_request_number }}
   cancel-in-progress: false
 
 jobs:

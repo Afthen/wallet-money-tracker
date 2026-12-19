@@ -57,13 +57,15 @@ test("fails closed for unmerged PRs, forks, default branch, protected/unknown pr
 test("rechecks the exact branch SHA and open-PR reuse immediately before deleting the ref", async () => {
   let branchReads = 0;
   let listReads = 0;
+  const listArgs = [];
   const deleted = [];
   const github = {
     rest: {
       pulls: {
         get: async () => ({ data: pullRequest() }),
-        list: async () => {
+        list: async args => {
           listReads += 1;
+          listArgs.push(args);
           return { data: [] };
         }
       },
@@ -82,6 +84,7 @@ test("rechecks the exact branch SHA and open-PR reuse immediately before deletin
   assert.equal(result.status, "deleted");
   assert.equal(branchReads, 2);
   assert.equal(listReads, 2);
+  assert.equal(listArgs[0].head, "Afthen:feature/example");
   assert.deepEqual(deleted, [{ owner: "Afthen", repo: "wallet-money-tracker", ref: "heads/feature/example" }]);
 });
 
@@ -101,6 +104,56 @@ test("does not delete when branch protection status cannot be confirmed", async 
   const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 624 });
   assert.equal(result.status, "skipped");
   assert.equal(result.reason, "branch-protection-status-unavailable");
+  assert.equal(deleted, false);
+});
+
+
+test("does not delete if the branch SHA changes between the eligibility check and deletion", async () => {
+  let branchReads = 0;
+  let deleted = false;
+  const github = {
+    rest: {
+      pulls: { get: async () => ({ data: pullRequest() }), list: async () => ({ data: [] }) },
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => {
+          branchReads += 1;
+          return { data: { commit: { sha: branchReads === 1 ? "a".repeat(40) : "b".repeat(40) } } };
+        },
+        getBranchProtection: async () => { const error = new Error("not protected"); error.status = 404; throw error; }
+      },
+      git: { deleteRef: async () => { deleted = true; } }
+    }
+  };
+  const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 624 });
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "head-sha-changed-before-delete");
+  assert.equal(deleted, false);
+});
+
+test("does not delete if another PR starts using the branch before the final check", async () => {
+  let listReads = 0;
+  let deleted = false;
+  const github = {
+    rest: {
+      pulls: {
+        get: async () => ({ data: pullRequest() }),
+        list: async () => {
+          listReads += 1;
+          return { data: listReads === 1 ? [] : [{ number: 700, state: "open", head: { ref: "feature/example", repo: { full_name: repo } } }] };
+        }
+      },
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => ({ data: { commit: { sha: "a".repeat(40) } } }),
+        getBranchProtection: async () => { const error = new Error("not protected"); error.status = 404; throw error; }
+      },
+      git: { deleteRef: async () => { deleted = true; } }
+    }
+  };
+  const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 624 });
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "another-open-pull-request-uses-branch");
   assert.equal(deleted, false);
 });
 
