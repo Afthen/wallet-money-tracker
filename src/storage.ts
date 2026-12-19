@@ -334,9 +334,30 @@ namespace WalletStorage {
     isRetired: boolean;
   }
 
+  export interface ReconciliationSnapshot {
+    account: string;
+    displayName: string;
+    partitionType: PartitionType;
+    counts: readonly number[];
+    digitalCents: number;
+  }
+
+  export interface ReconciliationAdjustment {
+    account: string;
+    displayName: string;
+    partitionType: PartitionType;
+    beforeCounts: number[];
+    afterCounts: number[];
+    countDeltas: number[];
+    beforeDigitalCents: number;
+    afterDigitalCents: number;
+    digitalDeltaCents: number;
+    varianceTotalCents: number;
+  }
+
   export interface ApplyReconciliationInput {
     operationId: string;
-    expected: WalletDomain.ReconciliationSnapshot;
+    expected: ReconciliationSnapshot;
     countedCounts: readonly number[];
     countedDigitalCents: number;
     date: string;
@@ -831,6 +852,61 @@ namespace WalletStorage {
 
 
 
+  function prepareReconciliationAdjustment(
+    snapshot: ReconciliationSnapshot,
+    countedCounts: readonly number[],
+    countedDigitalCents: number
+  ): ReconciliationAdjustment {
+    if (!snapshot || typeof snapshot !== "object") throw new Error("A reconciliation snapshot is required.");
+    const partition = WalletDomain.validatePartitionName(snapshot.displayName || snapshot.account);
+    if (partition.account !== WalletDomain.canonicalPartitionKey(snapshot.account)) throw new Error("The reconciliation snapshot has an inconsistent partition identity.");
+    if (!["physical", "digital", "mixed"].includes(snapshot.partitionType)) throw new Error("Choose a valid partition type.");
+    const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+    if (!Array.isArray(snapshot.counts) || snapshot.counts.length !== denominations.length ||
+        !Array.isArray(countedCounts) || countedCounts.length !== denominations.length) {
+      throw new Error("A reconciliation must include all nine denomination counts.");
+    }
+    const beforeCounts = snapshot.counts.map(value => {
+      if (!Number.isSafeInteger(value) || value < 0) throw new Error("The recorded denomination snapshot is invalid.");
+      return value;
+    });
+    const afterCounts = countedCounts.map(value => {
+      if (!Number.isSafeInteger(value) || value < 0) throw new Error("Counted cash must use non-negative whole numbers.");
+      return value;
+    });
+    if (!Number.isSafeInteger(snapshot.digitalCents) || snapshot.digitalCents < 0 ||
+        !Number.isSafeInteger(countedDigitalCents) || countedDigitalCents < 0) {
+      throw new Error("Digital reconciliation amounts must be non-negative safe whole cents.");
+    }
+    const beforeDigitalCents = snapshot.digitalCents;
+    const afterDigitalCents = countedDigitalCents;
+    if (snapshot.partitionType === "physical" && (beforeDigitalCents !== 0 || afterDigitalCents !== 0)) {
+      throw new Error("Physical partitions cannot contain digital balances.");
+    }
+    if (snapshot.partitionType === "digital" && (beforeCounts.some(Boolean) || afterCounts.some(Boolean))) {
+      throw new Error("Digital partitions cannot contain physical cash balances.");
+    }
+    const totalCents = (counts: readonly number[], digitalCents: number): number => {
+      let cash = 0;
+      counts.forEach((count, index) => {
+        cash += count * denominations[index]!;
+        if (!Number.isSafeInteger(cash)) throw new Error("The calculated cash total exceeds the safe integer range.");
+      });
+      const cashCents = cash * 100;
+      const total = cashCents + digitalCents;
+      if (!Number.isSafeInteger(cashCents) || !Number.isSafeInteger(total)) throw new Error("The reconciliation total exceeds the safe integer range.");
+      return total;
+    };
+    const countDeltas = afterCounts.map((count, index) => count - beforeCounts[index]!);
+    const digitalDeltaCents = afterDigitalCents - beforeDigitalCents;
+    if (countDeltas.some(value => !Number.isSafeInteger(value)) || !Number.isSafeInteger(digitalDeltaCents)) {
+      throw new Error("The reconciliation variance exceeds the safe integer range.");
+    }
+    const varianceTotalCents = totalCents(afterCounts, afterDigitalCents) - totalCents(beforeCounts, beforeDigitalCents);
+    if (!Number.isSafeInteger(varianceTotalCents)) throw new Error("The reconciliation variance exceeds the safe integer range.");
+    return { account: partition.account, displayName: partition.displayName, partitionType: snapshot.partitionType, beforeCounts, afterCounts, countDeltas, beforeDigitalCents, afterDigitalCents, digitalDeltaCents, varianceTotalCents };
+  }
+
   export function applyReconciliation(input: ApplyReconciliationInput): Promise<ApplyReconciliationResult> {
     if (!input || typeof input !== "object" ||
         typeof input.operationId !== "string" ||
@@ -841,13 +917,12 @@ namespace WalletStorage {
         typeof input.createdAt !== "string" || !input.createdAt.trim()) {
       return Promise.reject(new Error("A reconciliation date and creation time are required."));
     }
-    let adjustment: WalletDomain.ReconciliationAdjustment;
+    let adjustment: ReconciliationAdjustment;
     try {
-      adjustment = WalletDomain.prepareReconciliationAdjustment(
+      adjustment = prepareReconciliationAdjustment(
         input.expected,
         input.countedCounts,
-        input.countedDigitalCents,
-        [1000, 500, 200, 100, 50, 20, 10, 5, 1]
+        input.countedDigitalCents
       );
     } catch (error) {
       return Promise.reject(error);
