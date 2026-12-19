@@ -13,7 +13,7 @@ test("Pages deployment covers registered assets and future TypeScript source/con
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
   const push = workflow.match(/^  push:\n(.*?)(?=^  workflow_dispatch:|^permissions:)/ms);
   assert.ok(push, "main push trigger must be declared");
-  assert.equal(push[1].includes(workflowPath), false, "workflow-only changes must not trigger deployment");
+  assert.equal(push[1].includes(workflowPath), true, "Pages workflow changes must trigger deployment");
   assert.match(push[1], /branches:\s*\[main\]/);
   const pathsBlock = push[1].match(/^    paths:\n((?:^      - .*\n)+)/ms);
   assert.ok(pathsBlock, "push trigger must be path-filtered");
