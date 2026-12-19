@@ -125,10 +125,8 @@ D-04 — Android-first responsive PWA behavior
 - Do not compromise accounting correctness, data integrity, privacy, offline reliability, accessibility, or understandable user-facing behavior for agent convenience.
 - Owner-facing communication should focus on delivered product outcomes, meaningful product decisions, material risks, failures, and blockers. Do not ask the owner to inspect code or approve routine implementation details already within delegated authority.
 
-### 9.3 Task ownership and outcome completion
-- Each bounded task has one accountable owner and one reasoning agent responsible for its complete engineering lifecycle within the owner's objectives and authority. Do not spawn or depend on sub-agents or parallel reasoning-agent instances.
-- Resolve ordinary engineering choices autonomously. Ask the owner only when a genuine product decision, material user-facing trade-off, missing requirement, unavailable capability, or explicit approval gate prevents safe progress.
-- Completion requires verified product behavior and downstream effects, not merely written code or passing CI. Continue causally required in-scope work under M-10; do not create a second completion protocol.
+### 9.3 Task ownership
+Each bounded task has one accountable owner. Resolve routine engineering choices autonomously; ask the owner only when a genuine product decision, material user-facing trade-off, missing requirement, unavailable capability, or approval gate prevents safe progress.
 
 ## 10. First-class engineering and execution rules
 
@@ -143,14 +141,7 @@ These rules are mandatory operating requirements, not optional preferences. Appl
 - This freedom to replace implementation does not permit loss or corruption of user data, accounting meaning, privacy, security, or other protected invariants. Preserve the underlying user value and semantic correctness; where stored data or an external contract must transition, provide a validated migration or an explicitly authorized change in behavior. Do not mistake compatibility with an implementation for preservation of the data and meaning that matter.
 - Evaluate alternatives on end-to-end correctness, user value, maintainability, operability, performance, security, and future change cost. Prefer the clearly superior complete path, even when it requires throwing away substantial previous work. Record material trade-offs and evidence in the authoritative issue or PR.
 
-### 10.2 Persistent autonomous end-to-end execution
-- Apply CORE_RULES.md M-10: continue authorized work until the intended outcome is achieved or every remaining path is genuinely blocked.
-- Inspect meaningful results for newly exposed, causally required work and continue it when in scope. A blocked path does not stop independent work.
-- Before yielding, record a restart-safe checkpoint in the existing canonical task record. Do not claim background execution or completion beyond verified evidence.
 
-### 10.2.1 Productive use of unavoidable wait time
-- While CI, remote operations, or external dependencies are pending, advance worthwhile independent work already within scope when it does not introduce conflicting mutations or excessive context switching.
-- Use event-driven waiting or bounded polling where practical; do not busy-loop or treat repeated status checks as productive work. If no useful work or supported wait remains, preserve a checkpoint and yield.
 
 ### 10.3 One canonical development line
 - Maintain exactly one canonical, authoritative development branch for the product: `main`. There must not be competing long-lived trunks, alternate canonical branches, or parallel product histories treated as equally authoritative.
