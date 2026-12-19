@@ -736,7 +736,7 @@ async function main() {
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
     await tapAndFill(reconciliationCounts[0], "2");
     await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱1000.00")) {
+    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱1,000.00")) {
       throw new Error("Cash reconciliation did not produce the expected one-thousand-peso correction.");
     }
     await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
