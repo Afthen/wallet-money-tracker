@@ -155,6 +155,17 @@ test("digital reconciliation rejects fractional cents and never rounds them sile
   assert.equal(harness.calls.digital, undefined);
 });
 
+test("digital reconciliation rejects sub-cent values smaller than the former floating tolerance", () => {
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 1, counts: Array(9).fill(0) } });
+  harness.elements.reconcileAccount.value = "wallet";
+  harness.elements.reconcileDigitalCount.value = "1.000000000001";
+  harness.controller.refresh(harness.dependencies);
+  assert.equal(harness.elements.reconcileResult.textContent, "Enter a valid digital amount using whole cents.");
+  assert.equal(harness.calls.digital, undefined);
+  assert.equal(harness.controller.parseDigitalCents("123.45"), 12345);
+  assert.throws(() => harness.controller.parseDigitalCents("1.000000000001"), /whole cents/);
+});
+
 test("mixed reconciliation requires and reports both cash denominations and digital cents in the shared grid", () => {
   const harness = createHarness({ wallet: { displayName: "Wallet", type: "mixed", digital: 10.25, counts: [1, 0, 0, 0, 0, 0, 0, 0, 0] } });
   harness.controller.open("wallet", harness.dependencies);
