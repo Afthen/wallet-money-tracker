@@ -331,7 +331,7 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
     --ink: #edf2fb;
     --muted: #a8b4c6;
     --line: #344155;
-    --paper: #0c111a;
+    --paper: #000000;
     --card: #171d28;
     --blue: #a8bcff;
   }
