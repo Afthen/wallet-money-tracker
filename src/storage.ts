@@ -855,6 +855,8 @@ namespace WalletStorage {
     const transactionId = "reconciliation:" + input.operationId;
     const reconciliation = {
       operationId: input.operationId,
+      account: adjustment.account,
+      displayName: adjustment.displayName,
       partitionType: adjustment.partitionType,
       before: { counts: adjustment.beforeCounts, digitalCents: adjustment.beforeDigitalCents },
       after: { counts: adjustment.afterCounts, digitalCents: adjustment.afterDigitalCents },
