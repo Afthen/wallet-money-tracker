@@ -166,7 +166,7 @@ test("workflow-run enrichment does not resolve event-only IDs from issue and PR 
     "<!-- agent-event:v1 -->", fence + "json",
     JSON.stringify({ schemaVersion: 1, taskId: "issue-546", executionId: "exec-546-test", eventId: "evt-" + runId, occurredAt: "2026-12-17T00:00:00Z", runId: String(runId) }),
     fence, "<!-- /agent-event:v1 -->"
-  ].join("\\n");
+  ].join("\n");
   const snapshot = {
     issues: [{ number: 28, body: eventBody(880028) }],
     pullRequests: [{ number: 557, headSha: "a".repeat(40), body: eventBody(880557) }],
