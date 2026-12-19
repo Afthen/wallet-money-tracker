@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { sortTransactions, moneyNumber, numeric, canonicalPartitionKey, validatePartitionName, validateTransactionRecord, mergeEditedTransaction, createTransactionRecord, entryAmount, transactionNet, localDateString, formatMoney, signedMoney, escapeHTML, getAccountComposition, getTotalComposition, getRecentDescriptions, transactionDateKey, matchesDateRange, buildDigitalTransfer, calculateCashReconciliation, inferMovementMode } = require("../js/app.js");
-const { validateMovementType } = require("../js/domain.js");
+const { validateMovementType, prepareReconciliationAdjustment } = require("../js/domain.js");
 
 const validRecord = (overrides = {}) => ({
   id: "t-1",
@@ -44,6 +44,32 @@ test("equivalent partition spellings aggregate under one key while preserving mo
   assert.equal(composition.wallet.digital, 15);
   assert.equal(composition.café.displayName, "Cafe\u0301");
   assert.equal(composition.café.digital, 5);
+});
+
+
+test("prepares exact reconciliation deltas for physical, digital, and mixed partitions", () => {
+  const before = { account: "wallet", displayName: "Wallet", partitionType: "mixed", counts: [1,0,0,0,0,0,0,0,0], digitalCents: 1250 };
+  const adjustment = prepareReconciliationAdjustment(before, [2,0,0,0,0,0,0,0,0], 975, [1000,500,200,100,50,20,10,5,1]);
+  assert.deepEqual(adjustment.countDeltas, [1,0,0,0,0,0,0,0,0]);
+  assert.equal(adjustment.digitalDeltaCents, -275);
+  assert.equal(adjustment.beforeTotalCents, 101250);
+  assert.equal(adjustment.afterTotalCents, 200975);
+  assert.equal(adjustment.varianceTotalCents, 99725);
+  const digital = prepareReconciliationAdjustment({ ...before, partitionType: "digital", counts: Array(9).fill(0), digitalCents: 100 }, Array(9).fill(0), 0, [1000,500,200,100,50,20,10,5,1]);
+  assert.equal(digital.digitalDeltaCents, -100);
+  const physical = prepareReconciliationAdjustment({ ...before, partitionType: "physical", digitalCents: 0 }, [1,0,0,0,0,0,0,0,0], 0, [1000,500,200,100,50,20,10,5,1]);
+  assert.equal(physical.afterTotalCents, 100000);
+});
+
+test("rejects malformed, fractional-cent, media-incompatible, and unsafe reconciliation counts", () => {
+  const snapshot = { account: "wallet", displayName: "Wallet", partitionType: "mixed", counts: Array(9).fill(0), digitalCents: 0 };
+  const denominations = [1000,500,200,100,50,20,10,5,1];
+  assert.throws(() => prepareReconciliationAdjustment(snapshot, [1], 0, denominations), /nine/);
+  assert.throws(() => prepareReconciliationAdjustment(snapshot, [1,0,0,0,0,0,0,0,0], 1.5, denominations), /whole cents/);
+  assert.throws(() => prepareReconciliationAdjustment({ ...snapshot, partitionType: "physical" }, Array(9).fill(0), 1, denominations), /Physical partitions/);
+  assert.throws(() => prepareReconciliationAdjustment({ ...snapshot, partitionType: "digital" }, [1,0,0,0,0,0,0,0,0], 0, denominations), /Digital partitions/);
+  assert.throws(() => prepareReconciliationAdjustment(snapshot, [Number.MAX_SAFE_INTEGER,0,0,0,0,0,0,0,0], 0, denominations), /safe integer range/);
+  assert.throws(() => prepareReconciliationAdjustment({ ...snapshot, account: "other" }, Array(9).fill(0), 0, denominations), /inconsistent partition identity/);
 });
 
 test("preserves numeric and currency parser semantics", () => {
