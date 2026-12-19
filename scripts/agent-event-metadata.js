@@ -70,6 +70,17 @@ function validateEventMetadata(value, options = {}) {
   if (value.runId !== undefined && value.runId !== null && (typeof value.runId !== "string" || !isValidId(value.runId))) {
     throw new Error("runId has an invalid format.");
   }
+  if (value.runCorrelation !== undefined) {
+    const reference = value.runCorrelation;
+    if (value.schemaVersion !== 3 || !reference || typeof reference !== "object" || Array.isArray(reference) ||
+        Object.keys(reference).length !== 2 || typeof reference.repository !== "string" ||
+        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(reference.repository) ||
+        typeof reference.runId !== "string" || !/^[1-9][0-9]*$/.test(reference.runId) ||
+        !Number.isSafeInteger(Number(reference.runId))) {
+      throw new Error("runCorrelation must identify an external owner/repository and positive decimal run ID in schemaVersion 3.");
+    }
+    if (value.runId !== null) throw new Error("repository-qualified runCorrelation requires runId to be null; do not resolve an external run as local evidence.");
+  }
   if (value.recordedAt !== undefined) validateUtcTimestamp(value.recordedAt, "recordedAt");
   if (new Set([value.taskId, value.executionId, value.eventId]).size !== 3) {
     throw new Error("task, execution, and event identifiers must be distinct.");
