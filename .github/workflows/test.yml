@@ -120,6 +120,9 @@ jobs:
             if [ -f tsconfig.service-worker.json ]; then
               cp service-worker.js /tmp/service-worker.js.committed
             fi
+            if [ -f tsconfig.app.json ]; then
+              cp js/app.js /tmp/app.js.committed
+            fi
             npm run build:types
             cmp --silent /tmp/domain.js.committed js/domain.js || {
               echo "Committed js/domain.js differs from TypeScript compiler output."
@@ -168,9 +171,24 @@ jobs:
                 exit 1
               }
             fi
+            if [ -f tsconfig.app.json ]; then
+              cmp --silent /tmp/app.js.committed js/app.js || {
+                echo "Committed js/app.js differs from TypeScript compiler output."
+                diff -u /tmp/app.js.committed js/app.js
+                exit 1
+              }
+            fi
           else
             echo "No TypeScript runtime build at this commit; skipping."
           fi
+      - name: Upload generated app adapter for exact-head diagnosis
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: generated-app-adapter-${{ github.run_id }}
+          path: js/app.js
+          if-no-files-found: ignore
+          retention-days: 1
       - name: Restore Playwright browser cache
         id: playwright_cache
         if: steps.classify.outputs.browser == 'true'

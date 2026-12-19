@@ -23,6 +23,8 @@
     "src/**/*.ts"
   ],
   "exclude": [
-    "src/service-worker.ts"
+    "src/service-worker.ts",
+    "src/app.ts",
+    "types/app-globals.d.ts"
   ]
 }

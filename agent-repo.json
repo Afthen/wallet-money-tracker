@@ -76,6 +76,24 @@
       "output": "js/partition-management-controller.js",
       "buildScript": "build:types",
       "tsconfig": "tsconfig.partition-management-controller.json"
+    },
+    {
+      "source": "src/history-navigation-controller.ts",
+      "output": "js/history-navigation-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.history-navigation-controller.json"
+    },
+    {
+      "source": "src/ledger-query-controller.ts",
+      "output": "js/ledger-query-controller.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.ledger-query-controller.json"
+    },
+    {
+      "source": "src/app.ts",
+      "output": "js/app.js",
+      "buildScript": "build:types",
+      "tsconfig": "tsconfig.app.json"
     }
   ],
   "verification": [
@@ -243,7 +261,17 @@
       "tests/view-rendering.test.js",
       "tsconfig.partition-management-controller.json",
       "tsconfig.transaction-controller.json",
-      "types/transaction-controller.d.ts"
+      "types/transaction-controller.d.ts",
+      "src/app.ts",
+      "types/app-globals.d.ts",
+      "tsconfig.app.json",
+      "src/history-navigation-controller.ts",
+      "js/history-navigation-controller.js",
+      "tsconfig.history-navigation-controller.json",
+      "src/ledger-query-controller.ts",
+      "js/ledger-query-controller.js",
+      "tsconfig.ledger-query-controller.json",
+      "tests/app-adapter.contract.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
@@ -286,12 +314,21 @@
   "pages": {
     "buildInputs": [
       "agent-repo.json",
+      "js/history-navigation-controller.js",
+      "js/ledger-query-controller.js",
       "package.json",
       "scripts/build-pages-site.js",
+      "src/app.ts",
+      "src/history-navigation-controller.ts",
+      "src/ledger-query-controller.ts",
       "src/partition-management-controller.ts",
-      "tsconfig.partition-management-controller.json",
       "src/service-worker.ts",
-      "tsconfig.service-worker.json"
+      "tsconfig.app.json",
+      "tsconfig.history-navigation-controller.json",
+      "tsconfig.ledger-query-controller.json",
+      "tsconfig.partition-management-controller.json",
+      "tsconfig.service-worker.json",
+      "types/app-globals.d.ts"
     ],
     "assets": [
       "index.html",
@@ -318,7 +355,9 @@
       "design/round-2/choice-2.html",
       "design/round-2/choice-3.html",
       "design/round-2/choice-4.html",
-      "design/index.html"
+      "design/index.html",
+      "js/history-navigation-controller.js",
+      "js/ledger-query-controller.js"
     ]
   }
 }

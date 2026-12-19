@@ -16,6 +16,8 @@ on:
       - 'js/reconciliation-controller.js'
       - 'js/transaction-controller.js'
       - 'js/partition-management-controller.js'
+      - 'js/history-navigation-controller.js'
+      - 'js/ledger-query-controller.js'
       - 'js/app.js'
       - 'js/domain.js'
       - 'js/storage.js'
