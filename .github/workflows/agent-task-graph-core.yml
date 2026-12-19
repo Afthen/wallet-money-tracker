@@ -9,10 +9,13 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write
 jobs:
   detect_merge:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     outputs:
       is_merge: ${{ steps.detect.outputs.is_merge }}
     steps:
@@ -48,6 +51,11 @@ jobs:
     needs: detect_merge
     if: inputs.caller_event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: write
     steps:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
