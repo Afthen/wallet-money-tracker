@@ -8,7 +8,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const workflowPath = ".github/workflows/deploy-pages.yml";
 
-test("Pages deployment watches every allowlisted build input and published asset", () => {
+test("Pages deployment covers registered assets and future TypeScript source/config additions", () => {
   const workflow = fs.readFileSync(path.join(root, workflowPath), "utf8");
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-repo.json"), "utf8"));
   const push = workflow.match(/^  push:\n(.*?)(?=^  workflow_dispatch:|^permissions:)/ms);
