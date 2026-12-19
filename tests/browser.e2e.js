@@ -654,6 +654,12 @@ async function main() {
     });
     if (!secondColumnVisible) throw new Error("The second partition column must be reachable by horizontal scrolling.");
     await page.locator("#movementRows").evaluate(element => { element.scrollLeft = 0; });
+    const nextColumnPeek = await page.locator("#movementRows").evaluate(element => {
+      const container = element.getBoundingClientRect();
+      const next = element.querySelectorAll(".movement-card")[1].getBoundingClientRect();
+      return next.left < container.right && next.right > container.right;
+    });
+    if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region as a discoverability cue.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
