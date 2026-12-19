@@ -379,6 +379,9 @@ async function main() {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
+    if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
+    if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
+    if (!(await primaryMovement.locator(".partition-type-input").isDisabled())) throw new Error("Partition type must remain disabled until a partition is selected or created.");
     if (await primaryMovement.locator(".movement-mode").count()) throw new Error("Payment-mode selection must not be part of movement composition.");
     if (!(await primaryMovement.locator(".digital-input").isVisible()) ||
         !(await primaryMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Cash and digital coordinates must be visible together.");
@@ -891,11 +894,11 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
-      throw new Error("New transactions did not default to the most recently used partition.");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "") {
+      throw new Error("New transactions must start with an empty partition selection.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await choosePartition(cashOnlyMovement, "Everyday wallet");
+    await choosePartition(cashOnlyMovement, "Offline test wallet");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
@@ -905,12 +908,13 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
-      throw new Error("The valued-movement confirmation fixture did not retain its last-used account.");
+    if (await valuedMovement.locator(".account-input").inputValue() !== "") {
+      throw new Error("A new transaction must start with an empty partition selection.");
     }
+    await choosePartition(valuedMovement, "Offline test wallet");
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Everyday wallet") {
+    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
       throw new Error("Guided transfer did not prefill the source for a valued movement.");
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
