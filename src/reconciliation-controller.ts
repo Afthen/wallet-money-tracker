@@ -34,6 +34,18 @@ namespace WalletReconciliationController {
     return error instanceof Error ? error.message : String(error);
   }
 
+  export function parseDigitalCents(raw: string): number {
+    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(raw)) {
+      throw new Error("Enter a valid digital amount using whole cents.");
+    }
+    const [whole = "", fraction = ""] = raw.split(".");
+    const cents = BigInt(whole) * 100n + BigInt((fraction + "00").slice(0, 2));
+    if (cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("Enter a valid digital amount using whole cents.");
+    }
+    return Number(cents);
+  }
+
   function prepareReconciliationGrid(type: AccountComposition["type"] | undefined): void {
     const form = getElement<HTMLFormElement>("reconcileForm");
     const cashSection = getElement<HTMLElement>("reconcileCashSection");
@@ -100,14 +112,12 @@ namespace WalletReconciliationController {
           result.textContent = "Enter the digital balance counted to compare.";
           return;
         }
-        const value = Number(raw);
-        const cents = value * 100;
-        const countedCents = Math.round(cents);
-        if (!Number.isFinite(value) || !Number.isSafeInteger(countedCents) || Math.abs(cents - countedCents) > 1e-7) {
-          result.textContent = "Enter a valid digital amount using whole cents.";
+        const countedCents = parseDigitalCents(raw);
+        const expectedCents = Math.round(detail.digital * 100);
+        if (!Number.isSafeInteger(expectedCents) || expectedCents < 0) {
+          result.textContent = "The recorded digital balance is invalid.";
           return;
         }
-        const expectedCents = Math.round(detail.digital * 100);
         output.push(WalletView.renderDigitalReconciliationResult(expectedCents, countedCents, { formatMoney: dependencies.formatMoney }));
       }
       result.innerHTML = output.join("");
