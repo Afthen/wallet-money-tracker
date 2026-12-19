@@ -59,7 +59,7 @@ function createCommitIntent({ request, acceptedRequest, result, runId, runAttemp
     if (seen.has(value)) throw new Error("changedPaths contains a duplicate path: " + value);
     seen.add(value);
   }
-  const sorted = [...changed].sort((a, b) => a.localeCompare(b));
+  const sorted = [...changed].sort();
   if (JSON.stringify(changed) !== JSON.stringify(sorted)) throw new Error("changedPaths must be sorted deterministically.");
   if (changed.length === 0) return { status: "no_changes", changedPaths: [] };
   const commitEventId = "commit-" + id + "-" + attempt;
