@@ -17,7 +17,7 @@ const inferMovementMode = entry => {
   const digital = numeric(entry.digital) !== 0;
   return cash && digital ? "mixed" : cash ? "cash" : "digital";
 };
-const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode };
+const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode, transactionDateKey: value => value, formatDateHeading: key => "Friday, January 3, 2026" };
 
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
@@ -62,6 +62,7 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   const actionable = view.renderTransaction(item, true, helpers);
   assert.match(plain, /transaction-icon">↗/);
   assert.match(plain, /&lt;from&gt;/);
+  assert.match(plain, /Friday, January 3, 2026/);
   assert.match(plain, /-₱50\.00/);
   assert.doesNotMatch(plain, /data-edit|data-delete/);
   assert.match(actionable, /data-edit="transaction-1"/);
@@ -133,7 +134,7 @@ test("ledger view searches partition names as well as descriptions", () => {
     renderTransaction: item => '<article data-id="' + item.id + '"></article>'
   });
   assert.match(model.html, /data-id="cash"/);
-  assert.equal(model.summary, "1 of 1 transactions shown");
+  assert.equal(model.summary, "1 of 1 transaction shown");
 });
 
 test("ledger view clamps remaining count to zero below the page size", () => {
@@ -412,9 +413,10 @@ test("dashboard view model preserves a valid selected partition and singular cou
     renderAccountCard: name => name,
     renderAccountDetail: name => name,
     renderTransaction: () => ""
-  });
+  }, 1);
   assert.equal(model.selectedAccount, "wallet");
   assert.equal(model.accountCount, "1 partition");
+  assert.equal(model.transactionCount, "1 transaction");
   assert.equal(model.accountGridHTML, "wallet");
   assert.equal(model.allAccountsHTML, "wallet");
   assert.doesNotMatch(model.accountGridHTML, /empty-state-action/);
