@@ -218,10 +218,32 @@ function validateTaskGraph(issues, integrationContext = null) {
     if (metadata.checkpoint?.branch === "plan-only" && (metadata.readiness !== "queued" || (Array.isArray(metadata.writeSet) && metadata.writeSet.length > 0) || (Array.isArray(metadata.sharedResources) && metadata.sharedResources.length > 0) || metadata.integration)) errors.push("issue #" + issue.number + ": plan-only checkpoint is only valid for queued tasks with no write set, shared resources, or integration record");
     nodes.set(issue.number, { issue, metadata });
   }
+  const issueRecords = new Map(issues.filter(issue => issue && Number.isInteger(issue.number)).map(issue => [issue.number, issue]));
   for (const [number, node] of nodes) {
+    // Closed tasks are historical records, not active graph nodes. Their
+    // archived parent/child links need not keep an otherwise retired graph alive.
+    if (node.issue.state === "closed") continue;
     const parent = node.metadata.parent, children = node.metadata.children;
-    if (parent !== null) { const p = nodes.get(parent); if (!p) errors.push("issue #" + number + ": parent #" + parent + " is not in the tracked issue graph"); else if (!Array.isArray(p.metadata.children) || !p.metadata.children.includes(number)) errors.push("issue #" + number + ": parent #" + parent + " does not list this child"); }
-    for (const child of Array.isArray(children) ? children : []) { const c = nodes.get(child); if (!c) errors.push("issue #" + number + ": child #" + child + " is not in the tracked issue graph"); else if (c.metadata.parent !== number) errors.push("issue #" + number + ": child #" + child + " does not point back to this parent"); }
+    if (parent !== null) {
+      const parentNode = nodes.get(parent);
+      const parentIssue = issueRecords.get(parent);
+      if (parentIssue && parentIssue.state === "closed") {
+        errors.push("issue #" + number + ": active task cannot remain under closed parent #" + parent);
+      } else if (!parentNode && (!parentIssue || parentIssue.state !== "closed")) {
+        errors.push("issue #" + number + ": parent #" + parent + " is not in the active task graph");
+      } else if (parentNode && (!Array.isArray(parentNode.metadata.children) || !parentNode.metadata.children.includes(number))) {
+        errors.push("issue #" + number + ": parent #" + parent + " does not list this child");
+      }
+    }
+    for (const child of Array.isArray(children) ? children : []) {
+      const childNode = nodes.get(child);
+      const childIssue = issueRecords.get(child);
+      if (childNode && childNode.issue.state !== "closed" && childNode.metadata.parent !== number) {
+        errors.push("issue #" + number + ": child #" + child + " does not point back to this parent");
+      } else if (!childNode && (!childIssue || childIssue.state !== "closed")) {
+        errors.push("issue #" + number + ": child #" + child + " is not in the active task graph");
+      }
+    }
   }
   const visiting = new Set(), visited = new Set();
   function visit(number, trail) { if (visiting.has(number)) { errors.push("issue hierarchy cycle: " + [...trail, number].map(x => "#" + x).join(" -> ")); return; } if (visited.has(number)) return; visiting.add(number); const node = nodes.get(number); for (const child of node && Array.isArray(node.metadata.children) ? node.metadata.children : []) if (nodes.has(child)) visit(child, [...trail, number]); visiting.delete(number); visited.add(number); }

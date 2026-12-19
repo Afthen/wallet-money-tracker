@@ -405,6 +405,7 @@ test("issue-body edits preserve the source-native creation event timestamp", () 
 
 test("event runId accepts null or decimal strings but rejects JSON numbers", () => {
   const metadata = {
+    schemaVersion: 2,
     taskId: "task-381",
     executionId: "exec-381",
     eventId: "evt-run-id-type",
@@ -2224,4 +2225,8 @@ test("requires exactly one event for the selected source identity", () => {
   assert.throws(() => selectTypedEventMetadata(parsed, "issue", 548), /exactly one event/);
   assert.throws(() => selectTypedEventMetadata(parsed, "commit", 1), /source is invalid/);
 });
+test("closed tasks are archived and do not require reciprocal active-graph links",()=>{const parent=wrapped(metadata(1101,null,[1102]));parent.state="open";const archivedChild={number:1102,state:"closed",body:"retired without task metadata"};assert.deepEqual(validateTaskGraph([parent,archivedChild]),[]);const activeChild=wrapped(metadata(1103,1102,[]));activeChild.state="open";assert.ok(validateTaskGraph([archivedChild,activeChild]).some(error=>error.includes("active task cannot remain under closed parent #1102")));});
+
+test("archived-link tolerance never hides missing active task nodes",()=>{const parent=wrapped(metadata(1111,null,[1112]));parent.state="open";const openChild={number:1112,state:"open",body:"active but not task-bearing"};assert.ok(validateTaskGraph([parent,openChild]).some(error=>error.includes("child #1112 is not in the active task graph")));const activeChild=wrapped(metadata(1113,1112,[]));activeChild.state="open";const openParent={number:1112,state:"open",body:"active but not task-bearing"};assert.ok(validateTaskGraph([openParent,activeChild]).some(error=>error.includes("parent #1112 is not in the active task graph")));});
 })();
+
