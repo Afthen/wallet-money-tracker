@@ -201,7 +201,8 @@ test("does not delete if the branch disappears before the final check", async ()
 test("workflow grants only the required read/write scopes and runs only on merged close or owner dispatch", () => {
   const workflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/delete-merged-branch.yml"), "utf8");
   assert.match(workflow, /pull_request:\s*\n\s*types: \[closed\]/);
-  assert.match(workflow, /workflow_dispatch:/);\n  assert.match(workflow, /pull_request_number:[\\s\\S]*required: true[\\s\\S]*type: number/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /pull_request_number:[\s\S]*required: true[\s\S]*type: number/);
   assert.match(workflow, /github.event.pull_request.merged == true/);
   assert.match(workflow, /github.actor == github.repository_owner/);
   assert.match(workflow, /contents: write/);
