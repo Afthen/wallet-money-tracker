@@ -148,7 +148,7 @@
 .movement-tab small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .movement-card[hidden]{display:none!important}
 .movement-top .account-field{flex:1;min-width:0;margin:0}
-.movement-top .account-field input{width:100%}
+.movement-top .account-field input,.movement-top .account-field select{display:block;width:100%;height:44px;margin-top:6px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#fbfcfe;color:var(--ink);font:12px system-ui}.partition-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:7px;flex:1;min-width:0}.partition-picker .account-field{min-width:0}.new-partition-button{min-height:44px;padding:0 10px;white-space:nowrap}.new-partition-fields{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8faff}.new-partition-fields[hidden]{display:none}.new-partition-fields .field-label{margin:0}.new-partition-fields input{width:100%;height:44px;margin-top:5px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:12px system-ui}.new-partition-actions{display:flex;gap:6px}.new-partition-actions .secondary-button{flex:1}.new-partition-actions .text-button{flex:0 0 auto}.new-partition-error{margin:0;min-height:0}.new-partition-error:empty{display:none}
 .movement-composition{display:flex;flex-direction:column;gap:13px}
 .composition-section-title{font-size:11px;font-weight:700;color:var(--muted)}
 .movement-card .denom-grid{display:flex;flex-direction:column;gap:7px;margin:0}
