@@ -133,6 +133,7 @@ namespace WalletReconciliationController {
         }
         output.push(WalletView.renderDigitalReconciliationResult(expectedCents, countedCents, { formatMoney: dependencies.formatMoney }));
       }
+      // The preview remains read-only until the user explicitly reviews and confirms.
       result.innerHTML = output.join("") + '<div class="dialog-actions"><button type="button" class="secondary-button" data-reconciliation-action="review">Review adjustment</button></div>';
     } catch (error) {
       result.textContent = errorMessage(error);
