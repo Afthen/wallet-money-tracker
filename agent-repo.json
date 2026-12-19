@@ -314,19 +314,21 @@
   "pages": {
     "buildInputs": [
       "agent-repo.json",
+      "js/history-navigation-controller.js",
+      "js/ledger-query-controller.js",
       "package.json",
       "scripts/build-pages-site.js",
-      "src/partition-management-controller.ts",
-      "tsconfig.partition-management-controller.json",
-      "src/service-worker.ts",
-      "tsconfig.service-worker.json",
       "src/app.ts",
-      "types/app-globals.d.ts",
-      "tsconfig.app.json",
       "src/history-navigation-controller.ts",
-      "tsconfig.history-navigation-controller.json",
       "src/ledger-query-controller.ts",
-      "tsconfig.ledger-query-controller.json"
+      "src/partition-management-controller.ts",
+      "src/service-worker.ts",
+      "tsconfig.app.json",
+      "tsconfig.history-navigation-controller.json",
+      "tsconfig.ledger-query-controller.json",
+      "tsconfig.partition-management-controller.json",
+      "tsconfig.service-worker.json",
+      "types/app-globals.d.ts"
     ],
     "assets": [
       "index.html",
