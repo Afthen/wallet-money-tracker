@@ -278,7 +278,10 @@
     "buildInputs": [
       "agent-repo.json",
       "package.json",
-      "scripts/build-pages-site.js"
+      "scripts/build-pages-site.js",
+      "src/**/*.ts",
+      "tsconfig*.json",
+      "types/**/*.ts"
     ],
     "assets": [
       "index.html",
