@@ -1680,7 +1680,23 @@ function fixtureWithSchemaV3Merge() {
       {sha:"43a8288cadd63abad0420f3e90beeb95e9d9ced5c3f0dfc2282f8bc602d0e84e",message:"test: commit run correlation",committedAt:"2026-12-18T11:53:46Z",authoredAt:"2026-12-18T11:53:46Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
     ]
   });
-  snapshot.targetBranchSha="98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff";
+  const reconciliationMetadata={schemaVersion:3,taskId:"issue-528",executionId:"exec-528-reconciliation-confirmation-current-main",eventId:"evt-528-reconciliation-confirmation-current-main",runId:null};
+  const reconciliationBody="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(reconciliationMetadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:528,title:"Apply counted balances when reconciliation is confirmed",state:"closed",
+    createdAt:"2026-12-19T08:57:10Z",updatedAt:"2026-12-19T09:10:15Z",authorLogin:"owner",
+    body:reconciliationBody,headSha:"785f853cc50b2dada2d2a5f621dadef1b6a4b51c77b260870df7878a4c1b8318",
+    headRef:"feat/528-confirm-cash-reconciliation-current-main",mergedAt:"2026-12-19T09:10:15Z",
+    mergeCommitSha:"1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2",
+    mergeCommit:{sha:"1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2",
+      committedAt:"2026-12-19T09:10:15Z",message:"GitHub-created squash commit without event trailers"},
+    commits:[
+      {sha:"785f853cc50b2dada2d2a5f621dadef1b6a4b51c77b260870df7878a4c1b8318",message:"test: cover physical cash reconciliation confirmation",
+        committedAt:"2026-12-19T09:04:08Z",authoredAt:"2026-12-19T09:04:08Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
+    ]
+  });
+  snapshot.targetBranchSha="1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2";
   return snapshot;
 }
 function postMigrationManifest(overrides={}) {
@@ -1691,6 +1707,12 @@ function postMigrationManifest(overrides={}) {
       reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable merge commit and bind it to the existing timestamp-free schemaVersion 3 PR event.",
       source:"pull-request-event-record",
       eventMetadata:{schemaVersion:3,taskId:"issue-591",executionId:"exec-commit-run-correlation-591",eventId:"evt-pr-592-created-20261218",runId:null}
+    },{
+      pullRequest:528,
+      mergeCommitSha:"1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #528's existing timestamp-free schemaVersion 3 source event.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-528",executionId:"exec-528-reconciliation-confirmation-current-main",eventId:"evt-528-reconciliation-confirmation-current-main",runId:null}
     }],
     ...overrides
   });
@@ -1730,12 +1752,17 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,9);
+  assert.equal(result.remediationsApplied,10);
 
   const wrongSha=postMigrationManifest();
   wrongSha.postMigrationRemediations[0].mergeCommitSha="a".repeat(64);
   const shaResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrongSha);
   assert.ok(shaResult.errors.some(error=>error.includes("not allowlisted for this exact PR and merge SHA")));
+
+  const wrong528Sha=postMigrationManifest();
+  wrong528Sha.postMigrationRemediations[1].mergeCommitSha="b".repeat(64);
+  const wrong528ShaResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrong528Sha);
+  assert.ok(wrong528ShaResult.errors.some(error=>error.includes("not allowlisted for this exact PR and merge SHA")));
 
   const wrongIdentity=postMigrationManifest();
   wrongIdentity.postMigrationRemediations[0].eventMetadata.eventId="evt-wrong";
@@ -2187,8 +2214,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseTypedEventEnvelope, selectTypedEventMetadata, hasTypedEventMarker } = require("../scripts/agent-event-metadata.v2");
 const timestamp = "2026-12-17T12:00:00Z";
-function event(sourceType, number, eventId) { return { eventId, executionId: "exec-547-shared", occurredAt: timestamp,
-  recordedAt: "2026-12-17T12:01:00Z", runId: null, sourceId: sourceType + ":" + number, sourceType, taskId: "issue-547" }; }
+function event(sourceType, number, eventId) { return { eventId, executionId: "exec-547-shared",
+  runId: null, sourceId: sourceType + ":" + number, sourceType, taskId: "issue-547" }; }
+function legacyEvent(sourceType, number, eventId) { return { ...event(sourceType, number, eventId),
+  occurredAt: timestamp, recordedAt: "2026-12-17T12:01:00Z" }; }
 function body(events) { return "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify({ schemaVersion: 2, events }, null, 2) + "\n```\n<!-- /agent-event:v2 -->"; }
 test("parses linked issue and pull-request events with exact typed fields", () => {
   const value = body([event("issue", 547, "evt-issue"), event("pull_request", 567, "evt-pr")]);
@@ -2214,11 +2243,17 @@ test("rejects source type mismatches and unsafe source numbers", () => {
   const unsafe = event("pull_request", 567, "evt-p"); unsafe.sourceId = "pull_request:9007199254740992";
   assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), unsafe])), /safe positive source number/);
 });
-test("rejects inconsistent task identity and recordedAt before occurredAt", () => {
+test("rejects inconsistent task identity", () => {
   const different = event("pull_request", 567, "evt-p"); different.taskId = "issue-999";
   assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), different])), /share taskId/);
-  const early = event("pull_request", 567, "evt-p"); early.recordedAt = "2026-12-17T11:00:00Z";
-  assert.throws(() => parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), early])), /must not precede/);
+});
+test("retains strict parsing for historical timestamp-bearing typed events", () => {
+  const parsed = parseTypedEventEnvelope(body([legacyEvent("issue", 547, "evt-i"), legacyEvent("pull_request", 567, "evt-p")]));
+  assert.equal(parsed.events[0].occurredAt, timestamp);
+  const early = legacyEvent("pull_request", 567, "evt-p"); early.recordedAt = "2026-12-17T11:00:00Z";
+  assert.throws(() => parseTypedEventEnvelope(body([legacyEvent("issue", 547, "evt-i"), early])), /must not precede/);
+  const partial = event("issue", 547, "evt-i"); partial.occurredAt = timestamp;
+  assert.throws(() => parseTypedEventEnvelope(body([partial, event("pull_request", 567, "evt-p")])), /exactly the required source and event fields/);
 });
 test("requires exactly one event for the selected source identity", () => {
   const parsed = parseTypedEventEnvelope(body([event("issue", 547, "evt-i"), event("pull_request", 567, "evt-p")]));
