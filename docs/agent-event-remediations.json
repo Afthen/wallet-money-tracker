@@ -203,6 +203,19 @@
         "eventId": "evt-pr-592-created-20261218",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 528,
+      "mergeCommitSha": "1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2",
+      "reason": "Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #528's existing timestamp-free schemaVersion 3 source event.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-528",
+        "executionId": "exec-528-reconciliation-confirmation-current-main",
+        "eventId": "evt-528-reconciliation-confirmation-current-main",
+        "runId": null
+      }
     }
   ]
 }

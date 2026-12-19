@@ -305,10 +305,10 @@ test("validates linked issue and PR events against their distinct native timesta
   const envelope = {
     schemaVersion: 2,
     events: [
-      { eventId: "evt-505-issue-created", executionId: "exec-505-linked-open", occurredAt: issueTimestamp,
-        recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "issue:505", sourceType: "issue", taskId: "issue-505" },
-      { eventId: "evt-505-pr-opened", executionId: "exec-505-linked-open", occurredAt: prTimestamp,
-        recordedAt: "2026-12-17T23:20:00Z", runId: null, sourceId: "pull_request:505", sourceType: "pull_request", taskId: "issue-505" }
+      { eventId: "evt-505-issue-created", executionId: "exec-505-linked-open",
+        runId: null, sourceId: "issue:505", sourceType: "issue", taskId: "issue-505" },
+      { eventId: "evt-505-pr-opened", executionId: "exec-505-linked-open",
+        runId: null, sourceId: "pull_request:505", sourceType: "pull_request", taskId: "issue-505" }
     ]
   };
   const body = "<!-- agent-event:v2 -->\n```json\n" + JSON.stringify(envelope) + "\n```\n<!-- /agent-event:v2 -->";
@@ -395,7 +395,7 @@ test("validates repository-qualified external workflow run correlation", () => {
     recordedAt
   };
   assert.equal(validateEventMetadata(legacyWithRecordedAt), legacyWithRecordedAt);
-  assert.match(toCommitTrailers(legacyWithRecordedAt), /^Recorded-At: 2026-12-19T04:00:00Z$/m);
+  assert.doesNotMatch(toCommitTrailers(legacyWithRecordedAt), /^(Occurred-At|Recorded-At):/m);
 });
 
 function legacyEventMetadata(value) {

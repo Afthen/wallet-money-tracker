@@ -134,7 +134,7 @@ function toCommitTrailers(value) {
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.runCorrelation) lines.push("Run-Reference: " + value.runCorrelation.repository + "#" + value.runCorrelation.runId);
-  if (value.recordedAt && [1, 2].includes(value.schemaVersion)) lines.push("Recorded-At: " + value.recordedAt);
+  // Manual timestamps are legacy read-only evidence; never copy them into a new commit.
   return lines.join("\n");
 }
 

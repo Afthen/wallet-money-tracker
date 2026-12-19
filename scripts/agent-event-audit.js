@@ -46,13 +46,21 @@ function sameEventMetadata(left, right) {
     JSON.stringify(left.runCorrelation ?? null) === JSON.stringify(right.runCorrelation ?? null) &&
     (left.recordedAt ?? null) === (right.recordedAt ?? null);
 }
+function sameEventIdentity(left, right) {
+  return !!left && !!right &&
+    left.taskId === right.taskId &&
+    left.executionId === right.executionId &&
+    left.eventId === right.eventId &&
+    (left.runId ?? null) === (right.runId ?? null) &&
+    JSON.stringify(left.runCorrelation ?? null) === JSON.stringify(right.runCorrelation ?? null);
+}
 
 function registerEventId(metadata, source, seenEventIds, errors, expectedMirrorSource = null, samePrCommitScope = null) {
   const prior = seenEventIds.get(metadata.eventId);
   if (prior) {
     const exactSamePrMirror = expectedMirrorSource !== null &&
       prior.source === expectedMirrorSource &&
-      sameEventMetadata(prior.metadata, metadata);
+      sameEventIdentity(prior.metadata, metadata);
     const exactSameExecutionCommit = samePrCommitScope !== null &&
       prior.commitScope === samePrCommitScope &&
       sameEventMetadata(prior.metadata, metadata);
@@ -280,7 +288,8 @@ const HISTORICAL_REMEDIATION_ALLOWLIST = new Map([
   [524, "f5a41899431d994d9129f9b24d94820cb1954bc841aa5e51e5d67354176492bc"]
 ]);
 const POST_MIGRATION_REMEDIATION_ALLOWLIST = new Map([
-  [592, "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff"]
+  [592, "98c4897509bbbdc7845784bcd5d9cca80286717c065593a2697cdebfd052bfff"],
+  [528, "1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2"]
 ]);
 const SOURCE_COMMIT_REMEDIATION_CUTOFF = "2026-12-16T02:00:37Z";
 const SOURCE_COMMIT_REMEDIATION_ALLOWLIST = new Map([
