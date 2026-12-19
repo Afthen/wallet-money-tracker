@@ -3,10 +3,32 @@ name: Deterministic UI quality
 on:
   pull_request:
     branches: [main]
+    paths:
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - 'src/**'
+      - 'icons/**'
+      - 'manifest.json'
+      - 'scripts/ui-quality/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
   push:
     branches:
       - main
       - "ui-baseline-candidate/**"
+    paths:
+      - 'index.html'
+      - 'css/**'
+      - 'js/**'
+      - 'src/**'
+      - 'icons/**'
+      - 'manifest.json'
+      - 'scripts/ui-quality/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
     inputs:
       update_visual_baselines:
