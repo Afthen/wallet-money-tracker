@@ -10,6 +10,11 @@ const {
 } = require("./agent-event-audit");
 const { renderEventMetadata } = require("./agent-event-metadata");
 
+function renderLegacyEventMetadata(value) {
+  const record = { schemaVersion: 1, ...value };
+  return "<!-- agent-event:v1 -->\\n```json\\n" + JSON.stringify(record, null, 2) + "\\n```\\n<!-- /agent-event:v1 -->";
+}
+
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
 const historicalRecords = manifest.sourceCommitRemediations;
 const pr513Records = manifest.pr513SourceCommitRemediations;
@@ -107,7 +112,7 @@ function snapshot(commits = records.map(commitFor)) {
         mergedAt: "2026-12-16T07:47:56Z",
         eventTracked: true,
         headSha: pr524HeadSha,
-        body: renderEventMetadata({ taskId: pr524Event.taskId, executionId: pr524Event.executionId, eventId: pr524Event.eventId, runId: pr524Event.runId, recordedAt: pr524Event.recordedAt }),
+        body: renderLegacyEventMetadata({ taskId: pr524Event.taskId, executionId: pr524Event.executionId, eventId: pr524Event.eventId, occurredAt: pr524Event.occurredAt, runId: pr524Event.runId, recordedAt: pr524Event.recordedAt }),
         commits: [{
           sha: pr524HeadSha,
           committedAt: "2026-12-16T07:26:50Z",
