@@ -134,7 +134,8 @@ function classifyChangedFiles(changedFiles) {
     return { scope: "ui", reason: "browser UI, PWA, or rendered-flow behavior changed" };
   }
 
-  if (paths.every(file => GOVERNANCE_PREFIXES.some(prefix => file.startsWith(prefix)) || DOC_PATTERN.test(file) || file.startsWith("docs/"))) {
+  if (paths.some(file => GOVERNANCE_PREFIXES.some(prefix => file.startsWith(prefix))) &&
+      paths.every(file => GOVERNANCE_PREFIXES.some(prefix => file.startsWith(prefix)) || DOC_PATTERN.test(file) || file.startsWith("docs/"))) {
     return { scope: "governance", reason: "agent orchestration, repository governance, or governance documentation changed" };
   }
 
