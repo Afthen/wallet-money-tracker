@@ -23,13 +23,13 @@ test("Pages deployment covers registered assets and future TypeScript source/con
   }).filter(Boolean));
 
   const expected = [...new Set([...manifest.pages.buildInputs, ...manifest.pages.assets])].sort();
-  for (const pattern of ["src/**/*.ts", "types/**/*.ts", "tsconfig*.json"]) {
+  for (const pattern of ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json"]) {
     assert.ok(watched.has(pattern), "TypeScript deployment trigger is missing: " + pattern);
   }
   const isCovered = (input, pattern) => {
     if (pattern === "src/**/*.ts") return input.startsWith("src/") && input.endsWith(".ts");
     if (pattern === "types/**/*.ts") return input.startsWith("types/") && input.endsWith(".ts");
-    if (pattern === "tsconfig*.json") return /^tsconfig.*\.json$/.test(input);
+    if (pattern === "**/tsconfig*.json") return /^(?:.*\/)?tsconfig.*\.json$/.test(input);
     return input === pattern;
   };
   for (const input of expected) {
