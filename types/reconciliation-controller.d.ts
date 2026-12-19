@@ -42,3 +42,23 @@ declare namespace WalletView {
     escapeHTML: (value: unknown) => string
   ): { accountsHTML: string; denominationsHTML: string };
 }
+
+declare namespace WalletReconciliationController {
+  interface CorrectionMovementInput {
+    account: string;
+    displayName: string;
+    expectedCounts: readonly number[];
+    countedCounts: readonly number[];
+    expectedDigitalCents: number;
+    countedDigitalCents: number;
+    denominations: readonly import("./domain").Denomination[];
+  }
+  interface CorrectionMovementResult {
+    description: string;
+    movement: import("./domain").Movement | null;
+    beforeTotalCents: number;
+    afterTotalCents: number;
+    deltaTotalCents: number;
+  }
+  function buildCorrectionMovement(input: CorrectionMovementInput): CorrectionMovementResult;
+}
