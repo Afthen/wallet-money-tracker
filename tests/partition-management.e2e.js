@@ -190,7 +190,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
-    await page.locator("#backToPartitions").click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
