@@ -35,7 +35,7 @@ namespace WalletReconciliationController {
   }
 
   export function parseDigitalCents(raw: string): number {
-    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(raw)) {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
       throw new Error("Enter a valid digital amount using whole cents.");
     }
     const [whole = "", fraction = ""] = raw.split(".");
