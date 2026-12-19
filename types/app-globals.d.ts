@@ -87,11 +87,11 @@ declare namespace WalletView {
   function renderAccountDetail(name: string, account: WalletDomain.AccountComposition, helpers: unknown): string;
   function renderAccountCard(name: string, account: WalletDomain.AccountComposition, helpers: unknown): string;
   function renderPartitionActivity(item: AppTransaction, accountKey: string, helpers: unknown): string;
-  function renderPartitionDetail(account: unknown, transactions: readonly AppTransaction[], helpers: unknown): string;
+  function buildPartitionDetailView(name: string, account: WalletDomain.AccountComposition | null, transactions: readonly AppTransaction[], helpers: unknown): {name:string;balance:string;cashBalance:string;digitalBalance:string;denominationsHTML:string;activityHTML:string;seeAllHidden:boolean};
   function renderTransaction(item: AppTransaction, actions: boolean, helpers: unknown): string;
   function renderMovementTemplate(account: string, helpers: unknown): string;
   function renderAccountFilters(accounts: readonly WalletStorage.AccountSummary[], selected: string, escapeHTML: (value: unknown) => string): string;
-  function buildDashboardViewModel(accounts: unknown, total: unknown, recent: unknown, helpers: unknown): {accountHTML:string;recentHTML:string};
+  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletDomain.AccountComposition>>, aggregate: WalletDomain.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
   function buildPartitionDetailView(name: string, account: unknown, transactions: readonly AppTransaction[], helpers: unknown): {html:string};
   function buildLedgerView(transactions: readonly AppTransaction[], query: string, start: string, end: string, selected: string, count: number, helpers: unknown): {html:string};
 }
@@ -135,22 +135,15 @@ declare namespace WalletPartitionManagementController {
     getPartitions(): readonly WalletStorage.PartitionRecord[];
     createPartition(name: unknown, type: "physical" | "digital" | "mixed"): Promise<unknown>;
     updatePartition(account: string, changes: {type?:"physical"|"digital"|"mixed";isHidden?:boolean}): Promise<unknown>;
-    retirePartition(account: string): Promise<unknown>;
-    reactivatePartition(account: string): Promise<unknown>;
     refreshState(): Promise<void>;
     toast(message: string): void;
     setError(message: string): void;
     clearNewPartitionName(): void;
     focusNewPartitionName(): void;
   }
-  function create(dependencies: Dependencies): {
-    render(dependencies: Dependencies): string;
-    create(name: string, type: "physical" | "digital" | "mixed", dependencies: Dependencies): Promise<void>;
-    updateType(select: HTMLSelectElement, dependencies: Dependencies): Promise<void>;
-    toggleVisibility(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
-    retire(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
-    reactivate(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
-  };
+  function createManagedPartition(name: unknown, type: unknown, dependencies: Dependencies): Promise<void>;
+  function updateManagedPartitionType(account: string, nextType: unknown, select: {value:string}, dependencies: Dependencies): Promise<void>;
+  function toggleManagedPartitionVisibility(account: string, dependencies: Dependencies): Promise<void>;
 }
 declare namespace WalletHistoryNavigationController {
   type HistoryPeriod = "day" | "week" | "month";
