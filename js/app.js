@@ -474,6 +474,7 @@ function syncMovementPartitionType(card) {
   }
   const key = canonicalPartitionKey(selectedValue);
   const partition = partitionRegistry.find(item => item.account === key);
+  card.setAttribute("aria-label", (name.value.trim() || "Unassigned partition") + " composition");
   if (partition) {
     type.value = partition.type;
     type.disabled = true;
