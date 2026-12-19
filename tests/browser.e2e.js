@@ -753,8 +753,8 @@ async function main() {
     await transaction.waitFor();
     await transaction.locator(".transaction-breakdown summary").click();
     if (await transaction.locator('[data-movement-mode="digital"]').count() !== 2) throw new Error("Grouped transfer movements should each receive a digital composition label.");
-    page.once("dialog", dialog => dialog.accept());
     await transaction.locator('[data-delete]').click();
+    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) throw new Error("Undoable transaction deletion must not require a blocking confirmation.");
     await page.getByText("Transaction deleted").waitFor();
     await page.locator("#toast .toast-action").click();
     await page.locator("#ledgerTransactions").getByText("E2E savings transfer").waitFor();
