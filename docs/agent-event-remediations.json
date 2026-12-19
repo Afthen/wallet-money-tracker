@@ -216,6 +216,19 @@
         "eventId": "evt-528-reconciliation-confirmation-current-main",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 501,
+      "mergeCommitSha": "899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11",
+      "reason": "Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub rebase result and bind it only to PR #501's existing timestamp-free schemaVersion 3 source event; the empty final identity commit was not retained by GitHub's rebase operation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-501",
+        "executionId": "exec-501-home-and-theme-simplification",
+        "eventId": "evt-501-home-theme-simplification-open-20261219",
+        "runId": null
+      }
     }
   ]
 }
