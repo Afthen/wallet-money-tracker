@@ -14,10 +14,10 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmitOnError": true,
-    "rootDir": "../src",
-    "outDir": "../js"
+    "rootDir": "src",
+    "outDir": "js"
   },
   "files": [
-    "../src/partition-management-controller.ts"
+    "src/partition-management-controller.ts"
   ]
 }

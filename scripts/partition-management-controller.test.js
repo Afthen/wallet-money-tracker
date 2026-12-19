@@ -6,9 +6,9 @@ const os = require("node:os");
 const path = require("node:path");
 const ts = require("typescript");
 const root = path.resolve(__dirname, "..");
-const configPath = path.join(__dirname, "tsconfig.partition-management-controller.json");
+const configPath = path.join(root, "tsconfig.partition-management-controller.json");
 const config = ts.readConfigFile(configPath, ts.sys.readFile);
-const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, __dirname);
+const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
 const program = ts.createProgram(parsed.fileNames, parsed.options);
 const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
 if (diagnostics.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(diagnostics, {

@@ -88,6 +88,24 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
 
+    await page.evaluate(() => {
+      const controller = globalThis.WalletPartitionManagementController;
+      if (!controller) throw new Error("Partition management controller was not loaded before the app adapter.");
+      const calls = { create: 0, updateType: 0, visibility: 0 };
+      const wrap = (method, key) => {
+        const original = controller[method];
+        if (typeof original !== "function") throw new Error("Missing partition controller method: " + method);
+        controller[method] = (...args) => {
+          calls[key] += 1;
+          return original(...args);
+        };
+      };
+      wrap("createManagedPartition", "create");
+      wrap("updateManagedPartitionType", "updateType");
+      wrap("toggleManagedPartitionVisibility", "visibility");
+      globalThis.__partitionManagementControllerCalls = calls;
+    });
+
     // Physical-only reconciliation is independently read-only and hides digital inputs.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Physical Wallet");
@@ -395,6 +413,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     if (!retirement.retiredHistoryPreserved) throw new Error("Retired partition history did not remain discoverable.");
 
+    const controllerCalls = await page.evaluate(() => globalThis.__partitionManagementControllerCalls);
     await page.evaluate(async () => {
       const partition = await WalletStorage.createPartition("UI Retirement Candidate", "digital");
       await WalletStorage.updatePartition(partition.account, { isHidden: true });
@@ -472,6 +491,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const uiLifecyclePartition = afterUiLifecycle.partitions.find(item => item.displayName === "UI Retirement Candidate");
     if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
       throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
+    }
+    if (!controllerCalls || controllerCalls.create < 1 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
+      throw new Error("The app adapter did not delegate create, type, and visibility actions to the typed partition controller: " + JSON.stringify(controllerCalls));
     }
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
 
