@@ -68,8 +68,6 @@ declare namespace WalletStorage {
   interface AccountSummary { account: string; displayName: string; transactionCount: number; counts: number[]; digitalCents: number; }
   interface PartitionRecord { account: string; displayName: string; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; }
   interface PersistenceStatus { persisted: boolean; }
-  interface ApplyReconciliationInput { operationId: string; expected: unknown; countedCounts: readonly number[]; countedDigitalCents: number; date: string; createdAt: string; }
-  interface ApplyReconciliationResult { status: "applied" | "already_applied"; transactionId: string; }
   function openDatabase(dateKeyResolver: (value: unknown) => string): Promise<void>;
   function getAllTransactions(): Promise<AppTransaction[]>;
   function saveTransaction(item: AppTransaction): Promise<void>;
@@ -85,7 +83,6 @@ declare namespace WalletStorage {
   function updatePartition(account: string, changes: {type?:"physical"|"digital"|"mixed";isHidden?:boolean}): Promise<PartitionRecord>;
   function retirePartition(account: string): Promise<PartitionRecord>;
   function reactivatePartition(account: string): Promise<PartitionRecord>;
-  function applyReconciliation(input: ApplyReconciliationInput): Promise<ApplyReconciliationResult>;
   function deleteTransaction(id: string): Promise<void>;
   function restoreDeletedTransaction(item: AppTransaction): Promise<void>;
   function requestPersistentStorage(): Promise<PersistenceStatus>;
