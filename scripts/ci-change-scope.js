@@ -20,7 +20,7 @@ const FULL_EXACT = new Set([
 const STORAGE_EXACT = new Set([
   "src/storage.ts",
   "js/storage.js",
-  "src/cash-reconciliation.ts",
+  "src/domain.ts",
   "js/domain.js",
   "src/transaction-controller.ts",
   "js/transaction-controller.js",
