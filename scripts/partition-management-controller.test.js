@@ -72,9 +72,9 @@ test("missing partitions are no-ops", async () => {
 });
 test("generated JavaScript matches strict TypeScript compiler output byte-for-byte", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wallet-partition-"));
-  const output = path.join(dir, "generated.js");
+  const output = path.join(dir, "partition-management-controller.js");
   try {
-    const p = ts.createProgram(parsed.fileNames, { ...parsed.options, outFile: output });
+    const p = ts.createProgram(parsed.fileNames, { ...parsed.options, outDir: dir });
     assert.deepEqual(ts.getPreEmitDiagnostics(p), []);
     const result = p.emit();
     assert.equal(result.emitSkipped, false);
