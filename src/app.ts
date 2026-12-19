@@ -17,7 +17,7 @@ const transactionControllerFunctions = globalThis.WalletTransactionController;
 const partitionManagementControllerFunctions = globalThis.WalletPartitionManagementController;
 const historyNavigationControllerFunctions = globalThis.WalletHistoryNavigationController;
 const ledgerQueryControllerFunctions = globalThis.WalletLedgerQueryController;
-const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1] as const;
 const $ = (id: string): AppElement => {
   const element = document.getElementById(id);
   if (!element) throw new Error("Required app element is missing: " + id);
