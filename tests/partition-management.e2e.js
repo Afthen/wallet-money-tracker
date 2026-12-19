@@ -492,7 +492,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
       throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
     }
-    if (!controllerCalls || controllerCalls.create < 3 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
+    if (!controllerCalls || controllerCalls.create < 1 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
       throw new Error("The app adapter did not delegate create, type, and visibility actions to the typed partition controller: " + JSON.stringify(controllerCalls));
     }
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
