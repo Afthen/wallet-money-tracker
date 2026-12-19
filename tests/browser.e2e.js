@@ -899,6 +899,7 @@ async function main() {
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
     await choosePartition(cashOnlyMovement, "Offline test wallet");
+    if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
