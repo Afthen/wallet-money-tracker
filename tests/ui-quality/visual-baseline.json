@@ -9,25 +9,150 @@
     "reducedMotion": "reduce"
   },
   "screenshots": {
-    "home-empty@phone-360": {"width":360,"height":800,"pixelSha256":"b64a98245b47102ee4d84abd33bc1f20278e938107c19b23b251d7607d3080f5"},
-    "add-empty@phone-360": {"width":360,"height":800,"pixelSha256":"34f20c7131389b93c7876f933a0f8920f4eed6254df06a913b513f56877e0492"},
-    "activity-empty@phone-360": {"width":360,"height":800,"pixelSha256":"0afcc700a33b422a1da4cb9916fda689d4cae750310b9f6305a9a1a6b7fa01cd"},
-    "partitions-empty@phone-360": {"width":360,"height":800,"pixelSha256":"33165bad5dd10b4c9fa8a26c6a6e5a0d5d0c37f5948230572fa43270a63d5e3a"},
-    "home-empty@phone-390": {"width":390,"height":844,"pixelSha256":"73dd3ee8a13c66fbdaf8b2eea4c52d4c016c991eb46c76471152bacfdbd67ca8"},
-    "add-empty@phone-390": {"width":390,"height":844,"pixelSha256":"583e01a174f74d01e8b58209ca36c0e441bb34acd7799886af65aa51b6b1e574"},
-    "activity-empty@phone-390": {"width":390,"height":844,"pixelSha256":"34060a3963aee520c58459322ddb359588133f7dc1f3fbda9bd499100a2f2d68"},
-    "partitions-empty@phone-390": {"width":390,"height":844,"pixelSha256":"8e85c47aa547ff68c33201581cec2cb893b6c89f42e697588a84bee749d93169"},
-    "home-populated@phone-360": {"width":360,"height":800,"pixelSha256":"b7db45337053f74750c12ed7c7c2e2efe3780df9a3f30b4b3c699b9f3fb3b071"},
-    "activity-populated@phone-360": {"width":360,"height":800,"pixelSha256":"9d454e6cf8f02536e84730fdac4df4d5439ca2a6ade1630f9af1905d57273bee"},
-    "add-populated@phone-360": {"width":360,"height":800,"pixelSha256":"886386ab4dd47f4d10aebf7364b0008c22c36387341ba7398ac5e6bf9a547f9c"},
-    "partitions-populated@phone-360": {"width":360,"height":800,"pixelSha256":"bf27d36c4f90442779d3327ea01b66d73f64f5736fcc7316bf024e02574b8cb7"},
-    "partition-detail@phone-360": {"width":360,"height":800,"pixelSha256":"c96d996049d1fe7a8000dd16dd53a4b5dfdce42a233c1890d80ceb0e731eb808"},
-    "home-populated@phone-390": {"width":390,"height":844,"pixelSha256":"3373dbd5a3373efc298ae4dd08dd7719df5562869515e0a15499901388afc59d"},
-    "activity-populated@phone-390": {"width":390,"height":844,"pixelSha256":"8f8f09d7b0cbdcac4e7add97d89ea4c099d68bee53985d450e338c64d43e64d9"},
-    "add-populated@phone-390": {"width":390,"height":844,"pixelSha256":"63f94872b12c86b7ef62ec535d3955050dcdeb9b3692928c2c3e4616d917e31b"},
-    "partitions-populated@phone-390": {"width":390,"height":844,"pixelSha256":"3f1e32fb731c5d26d149582f8b92cb8824ef6c5880614782980077b51d1e53ff"},
-    "partition-detail@phone-390": {"width":390,"height":844,"pixelSha256":"082c3c8fa0e5bb7223a891eeb8a7ab0eb46ecddced284fe490addb171b019c17"},
-    "transaction-edit-dialog@phone-390": {"width":390,"height":844,"pixelSha256":"578b48120f35cb2e42e0efd432fc34ed70a76740e74cd4eb885b4753b0817162"},
-    "cash-reconciliation-dialog@phone-390": {"width":390,"height":844,"pixelSha256":"1d823ee01b906de6ff1fdf3d1015aa01cf9581b88b581c24480802dc9e5b0867"}
+    "home-empty@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "b64a98245b47102ee4d84abd33bc1f20278e938107c19b23b251d7607d3080f5"
+    },
+    "add-empty@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "34f20c7131389b93c7876f933a0f8920f4eed6254df06a913b513f56877e0492"
+    },
+    "activity-empty@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "0afcc700a33b422a1da4cb9916fda689d4cae750310b9f6305a9a1a6b7fa01cd"
+    },
+    "partitions-empty@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "33165bad5dd10b4c9fa8a26c6a6e5a0d5d0c37f5948230572fa43270a63d5e3a"
+    },
+    "home-empty@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "73dd3ee8a13c66fbdaf8b2eea4c52d4c016c991eb46c76471152bacfdbd67ca8"
+    },
+    "add-empty@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "583e01a174f74d01e8b58209ca36c0e441bb34acd7799886af65aa51b6b1e574"
+    },
+    "activity-empty@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "34060a3963aee520c58459322ddb359588133f7dc1f3fbda9bd499100a2f2d68"
+    },
+    "partitions-empty@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "8e85c47aa547ff68c33201581cec2cb893b6c89f42e697588a84bee749d93169"
+    },
+    "home-populated@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "b7db45337053f74750c12ed7c7c2e2efe3780df9a3f30b4b3c699b9f3fb3b071"
+    },
+    "activity-populated@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "9d454e6cf8f02536e84730fdac4df4d5439ca2a6ade1630f9af1905d57273bee"
+    },
+    "add-populated@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "886386ab4dd47f4d10aebf7364b0008c22c36387341ba7398ac5e6bf9a547f9c"
+    },
+    "partitions-populated@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "bf27d36c4f90442779d3327ea01b66d73f64f5736fcc7316bf024e02574b8cb7"
+    },
+    "partition-detail@phone-360": {
+      "width": 360,
+      "height": 800,
+      "pixelSha256": "c96d996049d1fe7a8000dd16dd53a4b5dfdce42a233c1890d80ceb0e731eb808"
+    },
+    "home-populated@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "3373dbd5a3373efc298ae4dd08dd7719df5562869515e0a15499901388afc59d"
+    },
+    "activity-populated@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "8f8f09d7b0cbdcac4e7add97d89ea4c099d68bee53985d450e338c64d43e64d9"
+    },
+    "add-populated@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "63f94872b12c86b7ef62ec535d3955050dcdeb9b3692928c2c3e4616d917e31b"
+    },
+    "partitions-populated@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "3f1e32fb731c5d26d149582f8b92cb8824ef6c5880614782980077b51d1e53ff"
+    },
+    "partition-detail@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "082c3c8fa0e5bb7223a891eeb8a7ab0eb46ecddced284fe490addb171b019c17"
+    },
+    "transaction-edit-dialog@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "578b48120f35cb2e42e0efd432fc34ed70a76740e74cd4eb885b4753b0817162"
+    },
+    "cash-reconciliation-dialog@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "1d823ee01b906de6ff1fdf3d1015aa01cf9581b88b581c24480802dc9e5b0867"
+    },
+    "home-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "9d5ff28007cde42698df641f0638006d24b5fef897f8d54d6d133788eb938fc6"
+    },
+    "add-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "f8df573948bf9a5d545d78e07974eb6aafaa850276809ef453d6c03eca7de864"
+    },
+    "activity-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "5db6f4ef6602d25a9a0e50eb22cc3bd122c89ce9c1a4e0d647cb54d9514bf5f4"
+    },
+    "partitions-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "064f6f9cbe1e198f1745e7cfff5903832e84bad25e61cfd1cc6559579f618b83"
+    },
+    "home-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "5ad497b5307ffa9ba274aebabf534605cace8df1f0dfbe033a6500aa5af4dc73"
+    },
+    "activity-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "e3c82e7679a44e1deaf4efa7a87abe7dc506f99cebeb124a8d5adad8e745cc5b"
+    },
+    "add-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "c18a9393b334bb0d61879763a2b5c1dec2ae75a0ed23a10fddc7934af1b7e358"
+    },
+    "partitions-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "06caf26254e350618f1be570844a34f174d9b9436439d7a3e0fa0f6e62b95ba8"
+    },
+    "partition-detail@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "f6cb3895c3667b7884fd24ba1d2b76fef6d155b9115f4e178b0fd4ceeb4036e4"
+    }
   }
 }
