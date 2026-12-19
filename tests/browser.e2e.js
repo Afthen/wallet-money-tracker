@@ -635,6 +635,7 @@ async function main() {
     }
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
+    await page.locator("#transferAmount").dispatchEvent("change");
     await page.locator("#transferAmount").press("Tab");
     if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
       throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
