@@ -144,6 +144,7 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     taskId: values["Task-Id"],
     executionId: values["Execution-Id"],
     eventId: values["Event-Id"],
+    ...(values["Run-Reference"] ? { schemaVersion: 3 } : {}),
     ...(values["Occurred-At"] ? { occurredAt: values["Occurred-At"] } : {}),
     runId: values["Run-Id"] || null,
     ...(values["Run-Reference"] ? { runCorrelation: (() => { const match = values["Run-Reference"].match(/^([A-Za-z0-9_.-]+[/][A-Za-z0-9_.-]+)#([1-9][0-9]*)$/); return match ? { repository: match[1], runId: match[2] } : { invalidReference: values["Run-Reference"] }; })() } : {})
