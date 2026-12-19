@@ -1015,37 +1015,21 @@ test("captures exact workflow run attempts when task evidence declares runAttemp
   }]);
 });
 
-test("correlates workspace event run IDs from controller-owned source checkpoints without REST inventory", async () => {
+test("does not resolve event run IDs from controller-owned source checkpoints", async () => {
   const task = { checkpoint: { base: HEAD } };
   const event = {
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
-    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
-    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
+    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
+    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const calls = [];
-  const graphql = async (query, variables) => {
-    calls.push({ query, variables });
-    assert.ok(query.includes("object(oid:$sha0)"));
-    return { repository: { commit0: { checkSuites: { nodes: [{
-      status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
-      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
-      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
-        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
-        workflow: { databaseId: 9, name: "Agent workspace" } }
-    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
-  };
+  const graphql = async () => { calls.push(true); throw new Error("event correlation must not trigger local workflow lookup"); };
   const runs = await captureWorkflowRuns(graphql, "owner", "repo", [issue]);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].variables.sha0, HEAD);
-  assert.equal(runs.length, 1);
-  assert.equal(runs[0].id, RUN_ID);
-  assert.equal(runs[0].headSha, HEAD);
-  assert.equal(runs[0].event, "issues");
-  assert.equal(runs[0].status, "completed");
-  assert.equal(runs[0].conclusion, "failure");
+  assert.equal(calls.length, 0);
+  assert.deepEqual(runs, []);
 });
 
 test("validates repository-scoped immutable evidence cache entries", () => {
@@ -1073,36 +1057,23 @@ test("validates repository-scoped immutable evidence cache entries", () => {
   assert.ok(bounded.prunedEntries > 0);
 });
 
-test("reuses completed event-only workflow evidence from the immutable cache", async () => {
+test("does not cache event-only workflow correlations as local run evidence", async () => {
   const task = { checkpoint: { base: HEAD } };
   const event = {
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401-cache", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\n\`\`\`json\n" + JSON.stringify(task) +
-    "\n\`\`\`\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n\`\`\`json\n" +
-    JSON.stringify(event) + "\n\`\`\`\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
+    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
+    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const state = createEvidenceCache(null, "owner/repo");
-  let calls = 0;
-  const graphql = async () => {
-    calls += 1;
-    return { repository: { commit0: { checkSuites: { nodes: [{
-      status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-15T00:14:07Z",
-      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
-      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
-        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
-        workflow: { databaseId: 9, name: "Agent workspace" } }
-    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
-  };
   const args = [ "owner", "repo", [issue], [], new Map(), new Map(), null, [], state.cache, state.metrics ];
-  const first = await captureWorkflowRuns(graphql, ...args);
-  assert.equal(first[0].id, RUN_ID);
-  assert.equal(calls, 1);
-  const second = await captureWorkflowRuns(async () => { throw new Error("cache hit must not query GraphQL"); }, ...args);
-  assert.equal(second[0].id, RUN_ID);
-  assert.equal(calls, 1);
-  assert.equal(state.metrics.workflowRunHits, 1);
+  const first = await captureWorkflowRuns(async () => { throw new Error("event correlation must not query GraphQL"); }, ...args);
+  assert.deepEqual(first, []);
+  const second = await captureWorkflowRuns(async () => { throw new Error("event correlation must not query GraphQL"); }, ...args);
+  assert.deepEqual(second, []);
+  assert.equal(state.metrics.workflowRunHits, 0);
 });
 
 test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
