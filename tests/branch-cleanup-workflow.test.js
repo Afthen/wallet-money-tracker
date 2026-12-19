@@ -9,7 +9,7 @@ const { evaluateBranchDeletion, cleanupMergedPullRequest } = require("../scripts
 const repo = "Afthen/wallet-money-tracker";
 function pullRequest(overrides = {}) {
   return {
-    number: 624,
+    number: 671,
     state: "closed",
     merged: true,
     head: { ref: "feature/example", sha: "a".repeat(40), repo: { full_name: repo } },
@@ -153,10 +153,55 @@ test("does not delete if another PR starts using the branch before the final che
   assert.equal(deleted, false);
 });
 
+test("does not delete if branch protection becomes active before the final check", async () => {
+  let branchReads = 0;
+  let deleted = false;
+  const github = {
+    rest: {
+      pulls: { get: async () => ({ data: pullRequest() }), list: async () => ({ data: [] }) },
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => {
+          branchReads += 1;
+          return { data: { commit: { sha: "a".repeat(40) }, protected: branchReads === 1 ? false : true } };
+        }
+      },
+      git: { deleteRef: async () => { deleted = true; } }
+    }
+  };
+  const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 671 });
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "branch-protection-not-confirmed-absent");
+  assert.equal(deleted, false);
+});
+
+test("does not delete if the branch disappears before the final check", async () => {
+  let branchReads = 0;
+  let deleted = false;
+  const github = {
+    rest: {
+      pulls: { get: async () => ({ data: pullRequest() }), list: async () => ({ data: [] }) },
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => {
+          branchReads += 1;
+          if (branchReads === 2) throw Object.assign(new Error("Not Found"), { status: 404 });
+          return { data: { commit: { sha: "a".repeat(40) }, protected: false } };
+        }
+      },
+      git: { deleteRef: async () => { deleted = true; } }
+    }
+  };
+  const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 671 });
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "branch-no-longer-exists");
+  assert.equal(deleted, false);
+});
+
 test("workflow grants only the required read/write scopes and runs only on merged close or owner dispatch", () => {
   const workflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/delete-merged-branch.yml"), "utf8");
   assert.match(workflow, /pull_request:\s*\n\s*types: \[closed\]/);
-  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /workflow_dispatch:/);\n  assert.match(workflow, /pull_request_number:[\\s\\S]*required: true[\\s\\S]*type: number/);
   assert.match(workflow, /github.event.pull_request.merged == true/);
   assert.match(workflow, /github.actor == github.repository_owner/);
   assert.match(workflow, /contents: write/);
