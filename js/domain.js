@@ -296,9 +296,83 @@ var WalletDomain;
         return descriptions;
     }
     WalletDomain.getRecentDescriptions = getRecentDescriptions;
+    function prepareReconciliationAdjustment(snapshot, countedCounts, countedDigitalCents, denominations) {
+        if (!snapshot || typeof snapshot !== "object")
+            throw new Error("A reconciliation snapshot is required.");
+        const partition = validatePartitionName(snapshot.displayName || snapshot.account);
+        if (partition.account !== canonicalPartitionKey(snapshot.account))
+            throw new Error("The reconciliation snapshot has an inconsistent partition identity.");
+        if (!["physical", "digital", "mixed"].includes(snapshot.partitionType))
+            throw new Error("Choose a valid partition type.");
+        if (!Array.isArray(snapshot.counts) || snapshot.counts.length !== 9 ||
+            !Array.isArray(countedCounts) || countedCounts.length !== 9 || denominations.length !== 9)
+            throw new Error("A reconciliation must include all nine denomination counts.");
+        const beforeCounts = snapshot.counts.map(value => {
+            if (!Number.isSafeInteger(value) || value < 0)
+                throw new Error("The recorded denomination snapshot is invalid.");
+            return value;
+        });
+        const afterCounts = countedCounts.map(value => {
+            if (!Number.isSafeInteger(value) || value < 0)
+                throw new Error("Counted cash must use non-negative whole numbers.");
+            return value;
+        });
+        if (!Number.isSafeInteger(snapshot.digitalCents) || snapshot.digitalCents < 0 ||
+            !Number.isSafeInteger(countedDigitalCents) || countedDigitalCents < 0)
+            throw new Error("Digital reconciliation amounts must be non-negative safe whole cents.");
+        const beforeDigitalCents = snapshot.digitalCents;
+        const afterDigitalCents = countedDigitalCents;
+        if (snapshot.partitionType === "physical" && (beforeDigitalCents !== 0 || afterDigitalCents !== 0))
+            throw new Error("Physical partitions cannot contain digital balances.");
+        if (snapshot.partitionType === "digital" && (beforeCounts.some(Boolean) || afterCounts.some(Boolean)))
+            throw new Error("Digital partitions cannot contain physical cash balances.");
+        const totalCents = (counts, digitalCents) => {
+            let cash = 0;
+            counts.forEach((count, index) => {
+                const denomination = denominations[index];
+                if (!Number.isSafeInteger(denomination) || denomination <= 0)
+                    throw new Error("The denomination configuration is invalid.");
+                cash += count * denomination;
+                if (!Number.isSafeInteger(cash))
+                    throw new Error("The calculated cash total exceeds the safe integer range.");
+            });
+            const cashCents = cash * 100;
+            const total = cashCents + digitalCents;
+            if (!Number.isSafeInteger(cashCents) || !Number.isSafeInteger(total))
+                throw new Error("The reconciliation total exceeds the safe integer range.");
+            return total;
+        };
+        const countDeltas = afterCounts.map((count, index) => count - beforeCounts[index]);
+        if (countDeltas.some(value => !Number.isSafeInteger(value)))
+            throw new Error("A reconciliation denomination variance exceeds the safe integer range.");
+        const digitalDeltaCents = afterDigitalCents - beforeDigitalCents;
+        if (!Number.isSafeInteger(digitalDeltaCents))
+            throw new Error("The digital reconciliation variance exceeds the safe integer range.");
+        const beforeTotalCents = totalCents(beforeCounts, beforeDigitalCents);
+        const afterTotalCents = totalCents(afterCounts, afterDigitalCents);
+        const varianceTotalCents = afterTotalCents - beforeTotalCents;
+        if (!Number.isSafeInteger(varianceTotalCents))
+            throw new Error("The reconciliation variance exceeds the safe integer range.");
+        return {
+            account: partition.account,
+            displayName: partition.displayName,
+            partitionType: snapshot.partitionType,
+            beforeCounts,
+            afterCounts,
+            countDeltas,
+            beforeDigitalCents,
+            afterDigitalCents,
+            digitalDeltaCents,
+            beforeTotalCents,
+            afterTotalCents,
+            varianceTotalCents
+        };
+    }
+
     function formatMoney(value) {
         return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
     }
+    WalletDomain.prepareReconciliationAdjustment = prepareReconciliationAdjustment;
     WalletDomain.formatMoney = formatMoney;
     function signedMoney(value) {
         return (value > 0 ? "+" : "") + formatMoney(value);
