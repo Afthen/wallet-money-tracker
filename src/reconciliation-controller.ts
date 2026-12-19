@@ -1,9 +1,17 @@
 namespace WalletReconciliationController {
   type Denomination = 1000 | 500 | 200 | 100 | 50 | 20 | 10 | 5 | 1;
 
+  interface ReconciliationAccountComposition {
+    displayName: string;
+    counts: number[];
+    digital: number;
+    type: "physical" | "digital" | "mixed";
+    isRetired?: boolean;
+  }
+
   export interface Dependencies {
     denominations: readonly Denomination[];
-    getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
+    getAccountComposition(): Readonly<Record<string, ReconciliationAccountComposition>>;
     escapeHTML(value: unknown): string;
     formatMoney(value: number): string;
     toast(message: string): void;
