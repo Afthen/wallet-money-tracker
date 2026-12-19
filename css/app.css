@@ -215,6 +215,10 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
 .hero-composition strong{color:var(--ink)}
 .hero-composition small{color:var(--muted)}
 .transaction-meta{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+.transaction-main{flex:1 1 150px;min-width:0}
+.transaction-amount{flex:0 0 auto}
+.transaction-breakdown{flex:1 0 100%;width:100%;margin-top:4px}
+.transaction-breakdown summary{font-size:10px;line-height:1.3;color:var(--muted);min-height:28px}
 .movement-card .denom-grid{gap:9px}
 .denom-stepper{grid-template-columns:44px minmax(0,96px) 44px;gap:7px}
 .denom-stepper input{min-width:96px;height:44px;font-size:14px}
