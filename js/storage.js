@@ -781,11 +781,13 @@ var WalletStorage;
     function applyReconciliation(input) {
         if (!input || typeof input !== "object" ||
             typeof input.operationId !== "string" ||
-            !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.operationId))
+            !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.operationId)) {
             return Promise.reject(new Error("A valid stable reconciliation operation ID is required."));
+        }
         if (typeof input.date !== "string" || !input.date.trim() ||
-            typeof input.createdAt !== "string" || !input.createdAt.trim())
+            typeof input.createdAt !== "string" || !input.createdAt.trim()) {
             return Promise.reject(new Error("A reconciliation date and creation time are required."));
+        }
         let adjustment;
         try {
             adjustment = WalletDomain.prepareReconciliationAdjustment(input.expected, input.countedCounts, input.countedDigitalCents, [1000, 500, 200, 100, 50, 20, 10, 5, 1]);
@@ -812,11 +814,11 @@ var WalletStorage;
             date: input.date,
             description: "Balance reconciliation",
             entries: [{
-                account: adjustment.account,
-                displayName: adjustment.displayName,
-                counts: adjustment.countDeltas,
-                digital: adjustment.digitalDeltaCents / 100
-            }],
+                    account: adjustment.account,
+                    displayName: adjustment.displayName,
+                    counts: adjustment.countDeltas,
+                    digital: adjustment.digitalDeltaCents / 100
+                }],
             imported: false,
             createdAt: input.createdAt,
             type: "reconciliation",
@@ -835,7 +837,7 @@ var WalletStorage;
         let existing;
         let partition;
         let summary;
-        const abort = message => {
+        const abort = (message) => {
             failure = new Error(message);
             try {
                 tx.abort();
@@ -847,9 +849,10 @@ var WalletStorage;
             if (pending !== 0)
                 return;
             if (existing) {
-                if (existing.type !== "reconciliation" ||
-                    JSON.stringify(existing.reconciliation) !== JSON.stringify(reconciliation) ||
-                    existing.date !== input.date) {
+                const prior = existing;
+                if (prior.type !== "reconciliation" ||
+                    JSON.stringify(prior.reconciliation) !== JSON.stringify(reconciliation) ||
+                    prior.date !== input.date) {
                     abort("This reconciliation operation ID was already used with a different payload.");
                     return;
                 }
