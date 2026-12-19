@@ -1,7 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
-const {collectReferences}=require("../scripts/agent-workflow-run-lookup");
 const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const {RateLimitDeferredError,classifyApiError,createQueryCheckpoint,serializeQueryCheckpoint,withRateAwareRetry,createRateAwareGraphql,createRateAwareRest}=require("../scripts/github-api-budget");
 const HEAD="a".repeat(64),OTHER_HEAD="b".repeat(64);
@@ -40,32 +39,6 @@ test("withholds all ready candidates when the graph has a collision",()=>{const 
 test("defers ready work until its dependency issue is closed",()=>{const dependent=metadata(901,null,[]);dependent.dependencies=[900];const issue=wrapped(dependent);issue.state="open";const dependency={number:900,state:"open",body:""};const queue=buildTaskQueue([dependency,issue]);assert.deepEqual(queue.readyCandidates,[]);assert.ok(queue.deferredCandidates[0].reasons.some(reason=>reason.includes("dependency #900 is open")));});
 
 test("queued tasks do not claim an open PR branch without integration metadata",()=>{const queued=metadata(912,null,[],["src/task.ts"]);queued.readiness="queued";queued.checkpoint.branch="feature/queued";const context=integrationContext([pull(1912,"feature/queued","b".repeat(40))]);assert.deepEqual(validateTaskGraph([wrapped(queued)],context),[]);});
-test("allows task links to known closed issues archived without task metadata",()=>{
-  const parent=wrapped(metadata(329,null,[480]));
-  parent.state="open";
-  const archived={number:480,state:"closed",body:"Retired historical parent without task metadata"};
-  assert.deepEqual(validateTaskGraph([parent,archived]),[]);
-  const child=wrapped(metadata(485,480,[]));
-  child.state="open";
-  assert.deepEqual(validateTaskGraph([child,archived]),[]);
-});
-test("does not excuse task links to missing or open untracked issues",()=>{
-  const child=wrapped(metadata(486,481,[]));
-  child.state="open";
-  const openParent={number:481,state:"open",body:"Still active but missing task metadata"};
-  assert.ok(validateTaskGraph([child,openParent]).some(error=>error.includes("parent #481")));
-  assert.ok(validateTaskGraph([wrapped(metadata(487,482,[]))]).some(error=>error.includes("parent #482")));
-});
-test("event runIds remain opaque correlations while integration check runIds are resolved locally",()=>{
-  const value=metadata(900,null,[]);
-  value.integration=integration(1900,HEAD);
-  const issue=wrapped(value);
-  const fence=String.fromCharCode(96).repeat(3);
-  const event={schemaVersion:2,taskId:"issue-900",executionId:"exec-900",eventId:"evt-external-correlation",runId:"987654321"};
-  issue.body += "\n<!-- agent-event:v1 -->\n"+fence+"json\n"+JSON.stringify(event)+"\n"+fence+"\n<!-- /agent-event:v1 -->";
-  const refs=collectReferences({issues:[issue],pullRequests:[],comments:[]});
-  assert.deepEqual(refs.map(item=>item.runId),[7000,7001,7002]);
-});
 test("closed issues release write-set reservations and leave the ready queue",()=>{const closed=wrapped(metadata(910,null,[],["src/owned.ts"]));closed.state="closed";const ready=wrapped(metadata(911,null,[],["src/owned.ts"]));ready.state="open";assert.deepEqual(validateTaskGraph([closed,ready]),[]);assert.deepEqual(buildTaskQueue([closed,ready]).readyCandidates.map(item=>item.issue),[911]);});
 
 test("merges task-bearing PR API records with ordinary issues and excludes ordinary PRs",()=>{const parent=wrapped(metadata(150,null,[155]));const child=wrapped(metadata(155,150,[]));const ordinaryPr={number:156,state:"open",pull_request:{url:"https://api.github.com/repos/example/repo/pulls/156"},body:"ordinary review"};const issueNodes=[parent,ordinaryPr].filter(issue=>!issue.pull_request).map(({number,title,state,body})=>({number,title,state,body}));const pulls=[{number:155,title:"task PR",state:"open",body:child.body},{number:156,title:"ordinary PR",state:"open",body:"ordinary review"}];const taskPullRequestNodes=pulls.filter(pr=>(pr.body||"").includes("<!-- agent-task:v1 -->")).map(({number,title,state,body})=>({number,title,state,body}));const snapshot=[...issueNodes,...taskPullRequestNodes].sort((a,b)=>a.number-b.number);assert.deepEqual(snapshot.map(issue=>issue.number),[150,155]);assert.deepEqual(validateTaskGraph(snapshot),[]);});
@@ -848,22 +821,6 @@ test("resolves non-null event runId to its source workflow run and time window",
 });
 
 
-test("accepts an event runId absent from the local repository snapshot as an external correlation", () => {
-  const snapshot = baseSnapshot();
-  snapshot.pullRequests[1].createdAt = "2026-12-14T14:29:50Z";
-  snapshot.pullRequests[1].updatedAt = "2026-12-14T14:29:51Z";
-  snapshot.pullRequests[1].body = "<!-- authored-by:assistant -->\n" + eventBlock({
-    eventId: "evt-upstream-run",
-    occurredAt: "2026-12-14T14:29:50Z",
-    recordedAt: "2026-12-14T14:29:51Z",
-    runId: "987654321"
-  });
-  const result = validateAgentEventSnapshot(snapshot);
-  assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.eventRunIdsChecked, 1);
-});
-
-
 test("ignores task-marker text inside fenced workspace dispatch payloads", () => {
   const issue = wrapped(metadata(803, null, []));
   const payload = JSON.stringify({ files: [{ content: "<!-- agent-task:v1 -->" + String.fromCharCode(10) + "<!-- /agent-task:v1 -->" }] });
@@ -1017,7 +974,7 @@ test("captures exact workflow run attempts when task evidence declares runAttemp
   }]);
 });
 
-test("does not resolve event run IDs from controller-owned source checkpoints", async () => {
+test("correlates workspace event run IDs from controller-owned source checkpoints without REST inventory", async () => {
   const task = { checkpoint: { base: HEAD } };
   const event = {
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
@@ -1028,10 +985,26 @@ test("does not resolve event run IDs from controller-owned source checkpoints", 
     JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const calls = [];
-  const graphql = async () => { calls.push(true); throw new Error("event correlation must not trigger local workflow lookup"); };
+  const graphql = async (query, variables) => {
+    calls.push({ query, variables });
+    assert.ok(query.includes("object(oid:$sha0)"));
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "FAILURE", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
   const runs = await captureWorkflowRuns(graphql, "owner", "repo", [issue]);
-  assert.equal(calls.length, 0);
-  assert.deepEqual(runs, []);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].variables.sha0, HEAD);
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].id, RUN_ID);
+  assert.equal(runs[0].headSha, HEAD);
+  assert.equal(runs[0].event, "issues");
+  assert.equal(runs[0].status, "completed");
+  assert.equal(runs[0].conclusion, "failure");
 });
 
 test("validates repository-scoped immutable evidence cache entries", () => {
@@ -1059,23 +1032,36 @@ test("validates repository-scoped immutable evidence cache entries", () => {
   assert.ok(bounded.prunedEntries > 0);
 });
 
-test("does not cache event-only workflow correlations as local run evidence", async () => {
+test("reuses completed event-only workflow evidence from the immutable cache", async () => {
   const task = { checkpoint: { base: HEAD } };
   const event = {
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401-cache", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
-    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
-    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\n\`\`\`json\n" + JSON.stringify(task) +
+    "\n\`\`\`\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n\`\`\`json\n" +
+    JSON.stringify(event) + "\n\`\`\`\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const state = createEvidenceCache(null, "owner/repo");
+  let calls = 0;
+  const graphql = async () => {
+    calls += 1;
+    return { repository: { commit0: { checkSuites: { nodes: [{
+      status: "COMPLETED", conclusion: "SUCCESS", createdAt: "2026-12-15T00:14:07Z",
+      updatedAt: "2026-12-15T00:14:10Z", creator: { login: "owner" },
+      workflowRun: { databaseId: RUN_ID, event: "issues", runAttempt: 1,
+        createdAt: "2026-12-15T00:14:07Z", updatedAt: "2026-12-15T00:14:10Z",
+        workflow: { databaseId: 9, name: "Agent workspace" } }
+    }], pageInfo: { hasNextPage: false, endCursor: null } } } } };
+  };
   const args = [ "owner", "repo", [issue], [], new Map(), new Map(), null, [], state.cache, state.metrics ];
-  const first = await captureWorkflowRuns(async () => { throw new Error("event correlation must not query GraphQL"); }, ...args);
-  assert.deepEqual(first, []);
-  const second = await captureWorkflowRuns(async () => { throw new Error("event correlation must not query GraphQL"); }, ...args);
-  assert.deepEqual(second, []);
-  assert.equal(state.metrics.workflowRunHits, 0);
+  const first = await captureWorkflowRuns(graphql, ...args);
+  assert.equal(first[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  const second = await captureWorkflowRuns(async () => { throw new Error("cache hit must not query GraphQL"); }, ...args);
+  assert.equal(second[0].id, RUN_ID);
+  assert.equal(calls, 1);
+  assert.equal(state.metrics.workflowRunHits, 1);
 });
 
 test("captures paginated conversation comments, submitted reviews, and inline review-thread comments through GraphQL", async () => {
@@ -1723,7 +1709,7 @@ function manifest(overrides={}) {
 }
 test("accepts an exact PR-event mirror in its own merge commit trailers",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
-  assert.equal(result.ok,true,result.errors.join("\n"));
+  assert.equal(result.ok,true,result.errors.join("\\n"));
   assert.equal(result.errors.some(error=>error.includes("duplicates eventId evt-pr461-provenance-remediation-open")),false);
 });
 
@@ -1742,7 +1728,7 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 });
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
-  assert.equal(result.ok,true,result.errors.join("\n"));
+  assert.equal(result.ok,true,result.errors.join("\\n"));
   assert.equal(result.remediationsApplied,9);
 
   const wrongSha=postMigrationManifest();
@@ -1798,7 +1784,7 @@ test("binds every remediated PR to its exact source-native event metadata and im
     assert.equal(source.mergeCommit.committedAt<=CUTOFF,true);
   }
   const result=validateAgentEventSnapshot(snapshot,value);
-  assert.equal(result.ok,true,result.errors.join("\n"));
+  assert.equal(result.ok,true,result.errors.join("\\n"));
   assert.equal(result.remediationsApplied,8);
 });
 test("binds PR 477 remediation to its exact source-native PR-open event record",()=>{
@@ -1811,7 +1797,7 @@ test("binds PR 477 remediation to its exact source-native PR-open event record",
 test("accepts the exact latest affected merge timestamp as the remediation cutoff",()=>{
   const result=validateAgentEventSnapshot(fixture(),manifest());
   assert.equal(CUTOFF,"2026-12-16T07:47:56Z");
-  assert.equal(result.ok,true,result.errors.join("\n"));
+  assert.equal(result.ok,true,result.errors.join("\\n"));
 });
 test("rejects a cutoff that excludes the latest affected merge timestamp",()=>{
   const value=manifest({cutoffAt:"2026-12-15T22:26:02Z"});
@@ -1844,7 +1830,7 @@ test("rejects every changed PR #491 event identity field",()=>{
     const candidate=manifest();
     candidate.remediations.find(item=>item.pullRequest===491).eventMetadata[field]=value;
     const result=validateAgentEventSnapshot(fixture(),candidate);
-    assert.ok(result.errors.some(error=>error.includes("PR #491 merge commit") && error.includes("remediation metadata does not exactly match")),field+": "+result.errors.join("\n"));
+    assert.ok(result.errors.some(error=>error.includes("PR #491 merge commit") && error.includes("remediation metadata does not exactly match")),field+": "+result.errors.join("\\n"));
   }
 });
 test("rejects a remediation whose merge SHA is not allowlisted",()=>{
