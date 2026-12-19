@@ -474,7 +474,11 @@ function renderMovementTabs(containerId) {
   }));
 }
 function movementTemplate(account = "") {
-  return viewFunctions.renderMovementTemplate(account, { denominations: DENOMINATIONS, escapeHTML });
+  return viewFunctions.renderMovementTemplate(account, {
+    denominations: DENOMINATIONS,
+    escapeHTML,
+    partitions: partitionRegistry
+  });
 }
 function syncMovementPartitionType(card) {
   const name = card.querySelector(".account-input");
@@ -487,7 +491,7 @@ function syncMovementPartitionType(card) {
     type.disabled = true;
     type.dataset.currentType = partition.type;
   } else {
-    type.disabled = false;
+    type.disabled = !key;
     type.value = type.dataset.newType || "physical";
   }
 }
@@ -502,8 +506,58 @@ function addMovementRow(account, containerId = "movementRows") {
   syncMovementPartitionType(card);
   const name = card.querySelector(".account-input");
   const type = card.querySelector(".partition-type-input");
-  name.addEventListener("input", () => syncMovementPartitionType(card));
-  name.addEventListener("change", () => syncMovementPartitionType(card));
+  const newButton = card.querySelector(".new-partition-button");
+  const newFields = card.querySelector(".new-partition-fields");
+  const newName = card.querySelector(".new-partition-input");
+  const newError = card.querySelector(".new-partition-error");
+  const confirmNew = card.querySelector(".confirm-new-partition");
+  const cancelNew = card.querySelector(".cancel-new-partition");
+  name.addEventListener("change", () => {
+    syncMovementPartitionType(card);
+    updateEntryTotal(containerId);
+  });
+  newButton.addEventListener("click", () => {
+    newFields.hidden = false;
+    newName.focus();
+  });
+  cancelNew.addEventListener("click", () => {
+    newFields.hidden = true;
+    newName.value = "";
+    newError.textContent = "";
+  });
+  confirmNew.addEventListener("click", () => {
+    const displayName = newName.value.trim();
+    if (!displayName) {
+      newError.textContent = "Enter a partition name.";
+      newName.focus();
+      return;
+    }
+    const key = canonicalPartitionKey(displayName);
+    const existing = partitionRegistry.find(item => item.account === key);
+    if (existing) {
+      name.value = existing.displayName || existing.account;
+    } else {
+      const duplicate = [...$(containerId).querySelectorAll(".account-input")].some(input =>
+        input !== name && canonicalPartitionKey(input.value) === key
+      );
+      if (duplicate) {
+        newError.textContent = "This partition is already used in this transaction.";
+        newName.focus();
+        return;
+      }
+      const option = document.createElement("option");
+      option.value = displayName;
+      option.textContent = displayName;
+      option.dataset.newPartition = "true";
+      name.appendChild(option);
+      name.value = displayName;
+    }
+    newFields.hidden = true;
+    newName.value = "";
+    newError.textContent = "";
+    syncMovementPartitionType(card);
+    updateEntryTotal(containerId);
+  });
   type.addEventListener("change", () => { type.dataset.newType = type.value; });
   return card;
 }
