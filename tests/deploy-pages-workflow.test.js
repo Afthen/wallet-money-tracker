@@ -23,6 +23,7 @@ test("Pages deployment covers registered assets and future TypeScript source/con
   }).filter(Boolean));
 
   const expected = [...new Set([...manifest.pages.buildInputs, ...manifest.pages.assets])].sort();
+  assert.ok(watched.has(".github/workflows/deploy-pages.yml"), "Pages workflow changes must trigger deployment.");
   for (const pattern of ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json"]) {
     assert.ok(watched.has(pattern), "TypeScript deployment trigger is missing: " + pattern);
   }
@@ -37,7 +38,7 @@ test("Pages deployment covers registered assets and future TypeScript source/con
   }
   for (const pattern of watched) {
     assert.ok(expected.some(input => isCovered(input, pattern)) ||
-      ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json"].includes(pattern),
+      ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json", ".github/workflows/deploy-pages.yml"].includes(pattern),
       "Unexpected deployment path pattern: " + pattern);
   }
   assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
