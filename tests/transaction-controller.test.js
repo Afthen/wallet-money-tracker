@@ -122,6 +122,15 @@ test("undo validates the record before restoring and refreshing", async () => {
   assert.equal(h.calls.refreshes, 1);
 });
 
+test("guided transfer treats blank numeric inputs as an empty draft", () => {
+  const h = createHarness({ confirm: false });
+  const result = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [
+    { account: "Cash", digital: "", counts: ["", "", "", "", "", "", "", "", ""] }
+  ]);
+  assert.equal(result.length, 2);
+  assert.equal(h.calls.confirmations.length, 0);
+});
+
 test("guided transfer preserves neutrality and confirms only when replacing valued draft movements", () => {
   const h = createHarness({ confirm: false });
   const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", []);
