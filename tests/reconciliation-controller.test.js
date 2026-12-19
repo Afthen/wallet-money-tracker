@@ -175,7 +175,7 @@ test("mixed reconciliation groups cash and digital differences in one movement",
   harness.controller.open("wallet", harness.dependencies);
   harness.inputs.forEach(input => { input.value = "0"; });
   harness.inputs[0].value = "0";
-  harness.elements.reconcileDigitalCount.value = "160.25";
+  harness.elements.reconcileDigitalCount.value = "1160.25";
   harness.controller.refresh(harness.dependencies);
   assert.match(harness.elements.reconcileResult.innerHTML, /Adjustment \+₱150\.00/);
 });
