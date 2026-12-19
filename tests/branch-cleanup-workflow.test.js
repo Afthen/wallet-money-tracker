@@ -101,7 +101,7 @@ test("does not delete when branch protection status cannot be confirmed", async 
   };
   const result = await cleanupMergedPullRequest({ github, owner: "Afthen", repo: "wallet-money-tracker", pullRequestNumber: 624 });
   assert.equal(result.status, "skipped");
-  assert.equal(result.reason, "branch-protection-status-unavailable");
+  assert.equal(result.reason, "branch-protection-not-confirmed-absent");
   assert.equal(deleted, false);
 });
 
@@ -142,7 +142,7 @@ test("does not delete if another PR starts using the branch before the final che
       },
       repos: {
         get: async () => ({ data: { default_branch: "main" } }),
-        getBranch: async () => ({ data: { commit: { sha: "a".repeat(40) } } }),
+        getBranch: async () => ({ data: { commit: { sha: "a".repeat(40) }, protected: false } }),
       },
       git: { deleteRef: async () => { deleted = true; } }
     }
