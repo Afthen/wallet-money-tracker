@@ -352,6 +352,14 @@ async function main() {
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.evaluate(installUxInstrumentation);
+    if (await page.locator(".topbar").count() !== 0) throw new Error("The persistent app-title header must not consume Home screen space.");
+    await page.emulateMedia({ colorScheme: "light" });
+    const lightHero = await page.locator(".hero-card").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, image: getComputedStyle(element).backgroundImage }));
+    if (lightHero.background !== "rgb(255, 255, 255)" || lightHero.image !== "none") throw new Error("The tracked-balance card must use the light surface in light mode.");
+    await page.emulateMedia({ colorScheme: "dark" });
+    const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, hero: getComputedStyle(document.querySelector(".hero-card")).backgroundColor }));
+    if (darkTheme.body !== "rgb(0, 0, 0)" || darkTheme.hero !== "rgb(16, 16, 16)") throw new Error("Dark mode must use a neutral black canvas and dark tracked-balance surface.");
+    await page.emulateMedia({ colorScheme: "light" });
     await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
     const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
@@ -400,6 +408,8 @@ async function main() {
     await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove partition");
     await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Unified composition did not combine digital and cash amounts.");
+    const thousandCountWidth = await primaryMovement.locator('[data-denom="1000"]').evaluate(input => input.getBoundingClientRect().width);
+    if (thousandCountWidth < 96) throw new Error("The ₱1,000 denomination count field is too narrow to read and edit comfortably.");
     await primaryMovement.locator('[data-denom-step="-1"]').last().click();
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("100.00")) throw new Error("Cash decrement did not update the movement total.");
     await primaryMovement.locator('[data-denom-step="1"]').last().click();
@@ -478,6 +488,9 @@ async function main() {
     const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
+    const recentMeta = await page.locator("#recentTransactions .transaction-item").first().locator(".transaction-meta").innerText();
+    if (!recentMeta.includes("Friday, January 2, 2026")) throw new Error("Recent activity must show the full weekday and calendar date.");
+    if (await page.locator("#recentTransactions .transaction-breakdown:visible").count() !== 0) throw new Error("Movement details must not dominate or crowd the Home recent-activity list.");
     await endUxTask();
     await page.waitForFunction(() => {
       const status = document.querySelector("#storageStatusPill")?.getAttribute("aria-label") || "";
