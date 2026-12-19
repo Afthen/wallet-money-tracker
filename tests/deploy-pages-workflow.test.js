@@ -42,8 +42,7 @@ test("Pages deployment covers registered assets and future TypeScript source/con
       "Unexpected deployment path pattern: " + pattern);
   }
   const nodeSetup = workflow.indexOf("      - name: Set up Node.js");
-  const dependencyInstall = workflow.indexOf("      - name: Install locked build dependencies
-        run: npm ci", nodeSetup);
+  const dependencyInstall = workflow.indexOf("      - name: Install locked build dependencies\n        run: npm ci", nodeSetup);
   const typeCompile = workflow.indexOf("      - name: Compile TypeScript browser sources", nodeSetup);
   assert.ok(nodeSetup >= 0 && dependencyInstall > nodeSetup && typeCompile > dependencyInstall,
     "Pages must install lockfile-pinned compiler dependencies before compiling TypeScript");
