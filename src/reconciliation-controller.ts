@@ -172,7 +172,9 @@ namespace WalletReconciliationController {
         if (!Number.isSafeInteger(expectedDigitalCents) || expectedDigitalCents < 0) throw new Error("The recorded digital balance is invalid.");
         const countedDigitalCents = detail.type === "physical" ? 0 : parseDigitalCents(getElement<HTMLInputElement>("reconcileDigitalCount").value.trim());
         const operationId = globalThis.crypto?.randomUUID?.() || "reconciliation-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-        const createdAt = new Date().toISOString();
+        const now = new Date();
+        const createdAt = now.toISOString();
+        const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
         const totalCents = (counts: readonly number[], digitalCents: number) => {
           const cashCents = counts.reduce((sum, count, index) => sum + count * dependencies.denominations[index]! * 100, 0);
           const total = cashCents + digitalCents;
@@ -191,7 +193,7 @@ namespace WalletReconciliationController {
             },
             countedCounts,
             countedDigitalCents,
-            date: createdAt.slice(0, 10),
+            date,
             createdAt
           },
           displayName: detail.displayName,
