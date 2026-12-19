@@ -915,10 +915,18 @@ async function main() {
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
     await choosePartition(cashOnlyMovement, "Offline test wallet");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") throw new Error("Existing partition selection was not retained for the second offline transaction.");
     if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
-    await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1,042.50"));
+    await offlinePage.waitForFunction(() => {
+      const total = document.querySelector("#totalBalance")?.textContent || "";
+      const error = document.querySelector("#formError")?.textContent || "";
+      return total.includes("1,042.50") || Boolean(error.trim());
+    }, null, { timeout: 10000 });
+    const offlineTotal = await offlinePage.locator("#totalBalance").innerText();
+    const offlineError = await offlinePage.locator("#formError").innerText();
+    if (!offlineTotal.includes("1,042.50")) throw new Error("Second offline transaction failed: " + offlineError);
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
 
     await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
