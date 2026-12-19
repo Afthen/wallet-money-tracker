@@ -69,6 +69,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked build dependencies
+        run: npm ci
       - name: Compile TypeScript browser sources
         run: npm run build:types
       - name: Verify generated browser outputs
