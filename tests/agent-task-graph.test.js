@@ -60,7 +60,9 @@ test("event runIds remain opaque correlations while integration check runIds are
   const value=metadata(900,null,[]);
   value.integration=integration(1900,HEAD);
   const issue=wrapped(value);
-  issue.body += "\\n" + eventBlock({eventId:"evt-external-correlation",runId:"987654321"});
+  const fence=String.fromCharCode(96).repeat(3);
+  const event={schemaVersion:2,taskId:"issue-900",executionId:"exec-900",eventId:"evt-external-correlation",runId:"987654321"};
+  issue.body += "\n<!-- agent-event:v1 -->\n"+fence+"json\n"+JSON.stringify(event)+"\n"+fence+"\n<!-- /agent-event:v1 -->";
   const refs=collectReferences({issues:[issue],pullRequests:[],comments:[]});
   assert.deepEqual(refs.map(item=>item.runId),[7000,7001,7002]);
 });
@@ -1021,9 +1023,9 @@ test("does not resolve event run IDs from controller-owned source checkpoints", 
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
-    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
-    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
+    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
+    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const calls = [];
   const graphql = async () => { calls.push(true); throw new Error("event correlation must not trigger local workflow lookup"); };
@@ -1063,9 +1065,9 @@ test("does not cache event-only workflow correlations as local run evidence", as
     schemaVersion: 1, taskId: "issue-401", executionId: "exec-401",
     eventId: "evt-401-cache", occurredAt: "2026-12-15T00:14:04Z", runId: String(RUN_ID)
   };
-  const body = "<!-- agent-task:v1 -->\\n```json\\n" + JSON.stringify(task) +
-    "\\n```\\n<!-- /agent-task:v1 -->\\n<!-- agent-event:v1 -->\\n```json\\n" +
-    JSON.stringify(event) + "\\n```\\n<!-- /agent-event:v1 -->";
+  const body = "<!-- agent-task:v1 -->\n```json\n" + JSON.stringify(task) +
+    "\n```\n<!-- /agent-task:v1 -->\n<!-- agent-event:v1 -->\n```json\n" +
+    JSON.stringify(event) + "\n```\n<!-- /agent-event:v1 -->";
   const issue = { number: 401, body };
   const state = createEvidenceCache(null, "owner/repo");
   const args = [ "owner", "repo", [issue], [], new Map(), new Map(), null, [], state.cache, state.metrics ];
