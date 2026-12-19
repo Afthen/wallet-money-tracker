@@ -356,7 +356,7 @@ test("validates repository-qualified external workflow run correlation", () => {
   assert.deepEqual(parsed.runCorrelation, metadata.runCorrelation);
   assert.equal(parsed.runId, null);
   assert.doesNotMatch(toCommitTrailers(metadata), /^Run-Id:/m);
-  assert.match(toCommitTrailers(metadata), /^Run-Reference: Afthen\\/core-rules#50437227549$/m);
+  assert.match(toCommitTrailers(metadata), /^Run-Reference: Afthen[/]core-rules#50437227549$/m);
   const { validateCommitMetadata } = require("../scripts/agent-event-audit");
   const commitErrors = [];
   const committed = validateCommitMetadata(
