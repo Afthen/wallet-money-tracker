@@ -635,6 +635,7 @@ async function main() {
     }
     await tapAndFill(page.locator("#transferDestination"), "Savings");
     await tapAndFill(page.locator("#transferAmount"), "25");
+    await page.locator("#transferAmount").press("Tab");
     if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
       throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
     }
@@ -822,6 +823,7 @@ async function main() {
       await tapAndFill(page.locator("#transferSource"), source);
       await tapAndFill(page.locator("#transferDestination"), destination);
       await tapAndFill(page.locator("#transferAmount"), amount);
+      await page.locator("#transferAmount").press("Tab");
       await page.locator('#transactionForm button[type="submit"]').click();
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
@@ -1002,6 +1004,7 @@ async function main() {
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
     await tapAndFill(offlinePage.locator("#transferAmount"), "1");
+    await offlinePage.locator("#transferAmount").press("Tab");
     if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
       throw new Error("Replacing draft movements with the transfer preset must not require a blocking confirmation.");
     }
