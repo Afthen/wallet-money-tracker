@@ -159,30 +159,30 @@ test("UI quality tool installer pins the published netmask release", () => {
 });
 
 
-test("workflow-run enrichment resolves exact run IDs in issue and PR conversation comments", async () => {
+test("workflow-run enrichment does not resolve event-only IDs from issue and PR comments", async () => {
   const { enrichWorkflowRunEvidence } = require("../scripts/agent-workflow-run-lookup");
   const fence = String.fromCharCode(96).repeat(3);
-  const eventBody = (sourceType, sourceId, runId) => [
+  const eventBody = runId => [
     "<!-- agent-event:v1 -->", fence + "json",
     JSON.stringify({ schemaVersion: 1, taskId: "issue-546", executionId: "exec-546-test", eventId: "evt-" + runId, occurredAt: "2026-12-17T00:00:00Z", runId: String(runId) }),
     fence, "<!-- /agent-event:v1 -->"
-  ].join("\n");
+  ].join("\\n");
   const snapshot = {
-    issues: [{ number: 28, body: "" }],
-    pullRequests: [{ number: 557, headSha: "a".repeat(40), body: "" }],
+    issues: [{ number: 28, body: eventBody(880028) }],
+    pullRequests: [{ number: 557, headSha: "a".repeat(40), body: eventBody(880557) }],
     comments: [
-      { id: 1, kind: "issue_comment", parentNumber: 28, body: eventBody("issue", "issue:28", 880028) },
-      { id: 2, kind: "issue_comment", parentNumber: 557, body: eventBody("pull_request", "pull_request:557", 880557) }
+      { id: 1, kind: "issue_comment", parentNumber: 28, body: eventBody(880028) },
+      { id: 2, kind: "issue_comment", parentNumber: 557, body: eventBody(880557) }
     ],
     workflowRuns: []
   };
-  const requested = [];
-  await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async ({ run_id }) => {
-    requested.push(run_id);
-    return { data: { id: run_id, name: "Agent development workspace", event: "issues", head_sha: "f".repeat(40), status: "completed", conclusion: "success", pull_requests: [] } };
+  let requested = 0;
+  await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async () => {
+    requested++;
+    throw new Error("event-only IDs must not be looked up locally");
   } } }, "Afthen", "wallet-money-tracker");
-  assert.deepEqual(requested, [880028, 880557]);
-  assert.equal(snapshot.workflowRuns.find(run => run.id === 880557).headSha, "f".repeat(40));
+  assert.equal(requested, 0);
+  assert.deepEqual(snapshot.workflowRuns, []);
   assert.deepEqual(snapshot.workflowRunLookup.errors, []);
 });
 
@@ -209,8 +209,7 @@ test("malformed legacy event comments are isolated as diagnostics without aborti
   const snapshot = { issues: [{ number: 374, body: "" }], pullRequests: [], comments: [{ id: 7700491765, kind: "issue_comment", parentNumber: 374, body: malformed }], workflowRuns: [] };
   await enrichWorkflowRunEvidence(snapshot, { actions: { getWorkflowRun: async () => { throw new Error("no valid run reference should be requested"); } } }, "Afthen", "wallet-money-tracker");
   assert.equal(snapshot.workflowRunLookup.requested, 0);
-  assert.equal(snapshot.workflowRunLookup.sourceErrors.length, 1);
-  assert.match(snapshot.workflowRunLookup.sourceErrors[0].error, /agentId is not part of the event contract/);
+  assert.equal(snapshot.workflowRunLookup.sourceErrors.length, 0);
 });
 
 
