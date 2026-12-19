@@ -21,8 +21,19 @@ function fakeCard({ account = " Wallet ", digital = "0", counts = {} } = {}) {
   for (const denomination of denominations) {
     controls.set('[data-denom="' + denomination + '"]', { value: String(counts[denomination] ?? 0) });
   }
-  const card = { querySelector: selector => controls.get(selector) || null };
-  return { card, controls };
+  const numericControls = [...controls.entries()]
+    .filter(([selector]) => selector.startsWith('[data-denom="') || selector === ".digital-input")
+    .map(([, input]) => {
+      input.setAttribute = (name, value) => { input[name] = value; };
+      input.removeAttribute = name => { delete input[name]; };
+      return input;
+    });
+  const card = {
+    dataset: {},
+    querySelector: selector => controls.get(selector) || null,
+    querySelectorAll: selector => selector === "[data-denom], .digital-input" ? numericControls : []
+  };
+  return { card, controls, numericControls };
 }
 
 test("account-only empty movements are replaceable but monetary and zero-net cash exchanges are preserved", () => {
@@ -146,4 +157,26 @@ test("movement row creation wires denomination steppers and protects the final r
   assert.equal(rows.children.length, 1);
   assert.equal(totalRefreshes, 5);
   assert.equal(rows.children[0], second);
+});
+
+
+test("digital amounts accept exact decimal cents and reject positive or negative sub-cent values", () => {
+  for (const digital of ["0.001", "-0.001", "0.009", "-0.009", "1e-3", "Infinity", "NaN", "90071992547409.92"]) {
+    const { card } = fakeCard({ digital });
+    assert.throws(() => form.readMovement(card, helpers), /decimal notation|whole cents|safe integer-cent/);
+  }
+  for (const [digital, expected] of [["0.1", 0.1], ["0.01", 0.01], ["1", 1], ["1.0", 1], ["1.00", 1], ["-12.34", -12.34]]) {
+    const { card } = fakeCard({ digital });
+    assert.equal(form.readMovement(card, helpers).digital, expected);
+  }
+});
+
+test("movement totals visibly flag invalid cents without throwing during editing", () => {
+  const invalid = fakeCard({ digital: "0.001" });
+  const container = { querySelectorAll: selector => selector === ".movement-card" ? [invalid.card] : [] };
+  const total = { textContent: "" };
+  assert.doesNotThrow(() => form.updateMovementTotals(container, total, helpers));
+  assert.equal(invalid.card.dataset.invalid, "true");
+  assert.equal(total.textContent, "Check amounts");
+  assert.equal(invalid.controls.get(".digital-input")["aria-invalid"], "true");
 });
