@@ -139,7 +139,9 @@ function signedMoney(value: number): string {
 function escapeHTML(value: unknown): string {
   return domainFunctions.escapeHTML(value);
 }
-function getAccountComposition(records?: AppTransaction[]): Record<string, WalletDomain.AccountComposition> {
+function getAccountComposition(records: AppTransaction[]): Record<string, WalletDomain.AccountComposition>;
+function getAccountComposition(): Record<string, WalletApp.AccountComposition>;
+function getAccountComposition(records?: AppTransaction[]): Record<string, WalletDomain.AccountComposition> | Record<string, WalletApp.AccountComposition> {
   if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
   const composition = new Map(accountSummaries.map(summary => {
@@ -245,10 +247,10 @@ function closeCashReconciliation(): void {
   reconciliationControllerFunctions.close();
   $("reconcilePanelToggle").setAttribute("aria-expanded", "false");
 }
-function renderAccountDetail(name: string, account: WalletDomain.AccountComposition): string {
+function renderAccountDetail(name: string, account: WalletApp.AccountComposition): string {
   return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
 }
-function renderAccountCard(name: string, account: WalletDomain.AccountComposition): string {
+function renderAccountCard(name: string, account: WalletApp.AccountComposition): string {
   return viewFunctions.renderAccountCard(name, account, { escapeHTML, formatMoney });
 }
 function renderPartitionActivity(item: AppTransaction, accountKey: string): string {
