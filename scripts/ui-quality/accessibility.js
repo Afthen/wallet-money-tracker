@@ -71,9 +71,7 @@ async function main() {
     const currentDate = new Date();
     await page.locator("#dateInput").fill([currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, "0"), String(currentDate.getDate()).padStart(2, "0")].join("-"));
     const movement = page.locator("#movementRows .movement-card").first();
-    await movement.locator(".new-partition-button").click();
-    await movement.locator(".new-partition-input").fill("Accessibility wallet");
-    await movement.locator(".confirm-new-partition").click();
+    await movement.locator(".account-input").selectOption({ label: "Accessibility wallet" });
     await movement.locator(".digital-input").fill("100");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#toast").waitFor({ state: "visible" }).catch(() => {});
