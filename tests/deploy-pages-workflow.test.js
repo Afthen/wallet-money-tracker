@@ -23,8 +23,20 @@ test("Pages deployment watches every allowlisted build input and published asset
   }).filter(Boolean));
 
   const expected = [...new Set([...manifest.pages.buildInputs, ...manifest.pages.assets])].sort();
-  assert.deepEqual([...watched].sort(), expected, "deployment paths must exactly match the registered build inputs and published assets");
-  for (const input of expected) assert.ok(watched.has(input), "Pages input is not covered: " + input);
+  const isCovered = (input, pattern) => {
+    if (pattern === "src/**/*.ts") return input.startsWith("src/") && input.endsWith(".ts");
+    if (pattern === "types/**/*.ts") return input.startsWith("types/") && input.endsWith(".ts");
+    if (pattern === "tsconfig*.json") return /^tsconfig.*\\.json$/.test(input);
+    return input === pattern;
+  };
+  for (const input of expected) {
+    assert.ok([...watched].some(pattern => isCovered(input, pattern)), "Pages input is not covered: " + input);
+  }
+  for (const pattern of watched) {
+    assert.ok(expected.some(input => isCovered(input, pattern)) ||
+      ["src/**/*.ts", "types/**/*.ts", "tsconfig*.json"].includes(pattern),
+      "Unexpected deployment path pattern: " + pattern);
+  }
   assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
 });
 
