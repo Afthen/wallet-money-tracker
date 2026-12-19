@@ -21,7 +21,7 @@ function parseTypedEventEnvelope(body){
   if(Date.parse(x.recordedAt)<Date.parse(x.occurredAt))throw Error("typed event recordedAt must not precede occurredAt.");
   if(ids.has(x.eventId))throw Error("typed event eventId values must be unique.");if(sources.has(x.sourceId))throw Error("typed event source identities must be unique.");
   if(task!==null&&x.taskId!==task)throw Error("all typed events in one envelope must share taskId.");if(execution!==null&&x.executionId!==execution)throw Error("all typed events in one envelope must share executionId.");
-  ids.add(x.eventId);sources.add(x.sourceId);types.add(x.sourceType);task=x.taskId;execution=x.executionId;normalizedEvents.push(metadata);
+  ids.add(x.eventId);sources.add(x.sourceId);types.add(x.sourceType);task=x.taskId;execution=x.executionId;normalizedEvents.push(x);
  }
  if(!types.has("issue")||!types.has("pull_request"))throw Error("typed event envelope must include both issue and pull_request sources.");e.events=normalizedEvents;return e;
 }
