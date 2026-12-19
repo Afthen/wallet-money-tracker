@@ -203,9 +203,41 @@ async function captureWorkflowRunsRest(rest, owner, repo, issues, pullRequests =
       }
     }
   }
-  // Event and commit Run-Ids are correlation-only. Do not resolve them
-  // against this repository; strict local run lookup is reserved for task
-  // integration.checks above.
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration
+          ? prByNumber.get(parsed.metadata.integration.pullRequest)
+          : null;
+        rememberRun(Number(event.runId), associatedPr && associatedPr.headSha);
+      }
+    } catch {}
+  }
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) rememberRun(Number(event.runId), pr.headSha);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
+    const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
+    const runId = trailers.values["Run-Id"];
+    if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
+  };
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headRefOid);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headRefOid);
+  }
 
   const runsById = new Map();
   const headShas = [...new Set(headShaByRunId.values())].sort();
@@ -350,9 +382,41 @@ async function captureWorkflowRuns(graphqlOrRest, owner, repo, issues, pullReque
       }
     }
   }
-  // Event and commit Run-Ids are correlation-only. Do not resolve them
-  // against this repository; strict local run lookup is reserved for task
-  // integration.checks above.
+  for (const issue of issues) {
+    const body = typeof issue.body === "string" ? issue.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) {
+        const parsed = parseTaskMetadata(body);
+        const associatedPr = parsed.metadata && parsed.metadata.integration ? prByNumber.get(parsed.metadata.integration.pullRequest) : null;
+        const checkpoint = parsed.metadata && parsed.metadata.checkpoint;
+        const sourceSha = checkpoint && (checkpoint.sourceSha || checkpoint.base || checkpoint.headSha || checkpoint.head);
+        rememberRun(Number(event.runId), (associatedPr && associatedPr.headRefOid) || sourceSha);
+      }
+    } catch {}
+  }
+  for (const pr of pullRequests) {
+    const body = typeof pr.body === "string" ? pr.body : "";
+    if (!body.includes("<!-- agent-event:v1 -->")) continue;
+    try {
+      const event = parseEventMetadata(body);
+      if (typeof event.runId === "string" && isDecimalInteger(event.runId)) rememberRun(Number(event.runId), pr.headRefOid);
+    } catch {}
+  }
+  const addRunIdFromMessage = (message, headSha) => {
+    const trailers = parseKnownTrailers(message, new Set(["Run-Id"]));
+    const runId = trailers.values["Run-Id"];
+    if (!trailers.duplicates.includes("Run-Id") && isDecimalInteger(runId)) rememberRun(Number(runId), headSha);
+  };
+  for (const [number, commits] of commitsByNumber) {
+    const pr = prByNumber.get(number);
+    for (const commit of commits) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
+  for (const [number, commit] of mergeCommitsByNumber) {
+    const pr = prByNumber.get(number);
+    if (commit && !commit.unavailable) addRunIdFromMessage(commit.message, pr && pr.headSha);
+  }
 
   const runsById = new Map();
   for (const id of ids) {
