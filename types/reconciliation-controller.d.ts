@@ -1,4 +1,15 @@
 declare namespace WalletDomain {
+  interface AccountComposition {
+    displayName: string;
+    counts: number[];
+    cash: number;
+    digital: number;
+    total: number;
+    transactionCount: number;
+    type: "physical" | "digital" | "mixed";
+    isHidden: boolean;
+    isRetired: boolean;
+  }
   function canonicalPartitionKey(value: unknown): string;
   function validatePartitionName(value: unknown): { account: string; displayName: string };
   function calculateCashReconciliation(
