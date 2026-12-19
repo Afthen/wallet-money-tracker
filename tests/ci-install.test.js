@@ -269,6 +269,65 @@ test("event audit accepts source-native conversation comments emitted after thei
   assert.equal(result.eventRunIdsChecked, 1);
 });
 
+
+test("snapshot capture does not resolve event-only run IDs against local Actions", async () => {
+  const { captureWorkflowRuns } = require("../scripts/github-task-snapshot");
+  const fence = String.fromCharCode(96).repeat(3);
+  const body = [
+    "<!-- agent-event:v1 -->", fence + "json",
+    JSON.stringify({ schemaVersion: 3, taskId: "issue-546", executionId: "exec-external-run", eventId: "evt-external-run", runId: "987654321" }),
+    fence, "<!-- /agent-event:v1 -->"
+  ].join("\n");
+  let calls = 0;
+  const runs = await captureWorkflowRuns(async () => {
+    calls++;
+    throw new Error("event-only IDs must not trigger local workflow inventory");
+  }, "Afthen", "wallet-money-tracker", [{ number: 546, body }]);
+  assert.equal(calls, 0);
+  assert.deepEqual(runs, []);
+});
+
+test("event audit preserves an external run correlation when no local run exists", () => {
+  const { validateAgentEventSnapshot } = require("../scripts/agent-event-audit");
+  const fence = String.fromCharCode(96).repeat(3);
+  const eventBody = [
+    "<!-- agent-event:v1 -->", fence + "json",
+    JSON.stringify({
+      schemaVersion: 1,
+      taskId: "issue-546",
+      executionId: "exec-external-run-correlation",
+      eventId: "evt-external-run-correlation",
+      occurredAt: "2026-12-16T09:40:00Z",
+      runId: "987654321"
+    }),
+    fence, "<!-- /agent-event:v1 -->"
+  ].join("\n");
+  const snapshot = {
+    issues: [{ number: 28, body: "", createdAt: "2020-01-01T00:00:00Z" }],
+    pullRequests: [{
+      number: 380,
+      createdAt: "2026-12-14T14:00:00Z",
+      mergedAt: "2026-12-14T14:24:32Z",
+      mergeCommitSha: "a".repeat(40),
+      mergeCommit: { sha: "a".repeat(40), committedAt: "2026-12-14T14:24:30Z", message: "activation" },
+      commits: [],
+      body: ""
+    }],
+    comments: [{
+      id: 990002,
+      kind: "issue_comment",
+      parentNumber: 28,
+      body: eventBody,
+      createdAt: "2026-12-16T09:40:00Z"
+    }],
+    workflowRuns: []
+  };
+  const result = validateAgentEventSnapshot(snapshot, { schemaVersion: 1, authorization: "owner-directed-history-preserving-remediation", cutoffAt: "2026-12-16T07:47:56Z", remediations: [], sourceCommitRemediationCutoffAt: "2026-12-16T02:00:37Z", sourceCommitRemediations: [], pr513SourceCommitRemediationCutoffAt: "2026-12-16T05:11:48Z", pr513SourceCommitRemediations: [] });
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.commentsChecked, 1);
+  assert.equal(result.eventRunIdsChecked, 1);
+});
+
 test("does not overwrite a workflow run source SHA from another commit inventory", async () => {
   const { captureWorkflowRuns } = require("../scripts/github-task-snapshot");
   const sourceA = "a".repeat(64), sourceB = "b".repeat(64), runA = 771, runB = 772;
