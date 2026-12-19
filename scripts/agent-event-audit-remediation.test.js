@@ -12,7 +12,13 @@ const { renderEventMetadata } = require("./agent-event-metadata");
 
 function renderLegacyEventMetadata(value) {
   const record = { schemaVersion: 1, ...value };
-  return "<!-- agent-event:v1 -->\\n```json\\n" + JSON.stringify(record, null, 2) + "\\n```\\n<!-- /agent-event:v1 -->";
+  return [
+    "<!-- agent-event:v1 -->",
+    "```json",
+    JSON.stringify(record, null, 2),
+    "```",
+    "<!-- /agent-event:v1 -->"
+  ].join("\n");
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
