@@ -107,8 +107,17 @@ declare namespace WalletUIController {
   function toast(message: string, action?: ToastAction | null): void;
 }
 declare namespace WalletReconciliationController {
-  function refresh(dependencies: unknown): void;
-  function open(account: string, dependencies: unknown): void;
+  interface Dependencies {
+    denominations: readonly number[];
+    getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
+    escapeHTML(value: unknown): string;
+    formatMoney(value: number): string;
+    toast(message: string): void;
+    applyReconciliation(input: WalletStorage.ApplyReconciliationInput): Promise<WalletStorage.ApplyReconciliationResult>;
+    refreshState(): Promise<void>;
+  }
+  function refresh(dependencies: Dependencies): void;
+  function open(account: string, dependencies: Dependencies): void;
 }
 declare namespace WalletTransactionController {
   interface Controller {
@@ -122,7 +131,26 @@ declare namespace WalletTransactionController {
   function create(dependencies: unknown): Controller;
 }
 declare namespace WalletPartitionManagementController {
-  function create(dependencies: unknown): unknown;
+  interface Dependencies {
+    getPartitions(): readonly WalletStorage.PartitionRecord[];
+    createPartition(name: unknown, type: "physical" | "digital" | "mixed"): Promise<unknown>;
+    updatePartition(account: string, changes: {type?:"physical"|"digital"|"mixed";isHidden?:boolean}): Promise<unknown>;
+    retirePartition(account: string): Promise<unknown>;
+    reactivatePartition(account: string): Promise<unknown>;
+    refreshState(): Promise<void>;
+    toast(message: string): void;
+    setError(message: string): void;
+    clearNewPartitionName(): void;
+    focusNewPartitionName(): void;
+  }
+  function create(dependencies: Dependencies): {
+    render(dependencies: Dependencies): string;
+    create(name: string, type: "physical" | "digital" | "mixed", dependencies: Dependencies): Promise<void>;
+    updateType(select: HTMLSelectElement, dependencies: Dependencies): Promise<void>;
+    toggleVisibility(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
+    retire(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
+    reactivate(button: HTMLButtonElement, dependencies: Dependencies): Promise<void>;
+  };
 }
 declare namespace WalletHistoryNavigationController {
   type HistoryPeriod = "day" | "week" | "month";
