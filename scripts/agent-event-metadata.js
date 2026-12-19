@@ -60,10 +60,9 @@ function validateEventMetadata(value, options = {}) {
   for (const field of ["taskId", "executionId", "eventId"]) {
     if (typeof value[field] !== "string" || !isValidId(value[field])) throw new Error(field + " has an invalid format.");
   }
-  // Timestamp fields are accepted only when parsing explicit legacy schema v1/v2 records.
-  const legacyTimestampSchema = [1, 2].includes(value.schemaVersion);
-  if (value.occurredAt !== undefined && !legacyTimestampSchema) throw new Error("new event metadata must use GitHub source-native timestamps; occurredAt is legacy-only.");
-  if (value.recordedAt !== undefined && !legacyTimestampSchema) throw new Error("new event metadata must use GitHub source-native timestamps; recordedAt is legacy-only.");
+  // Schema v3 is the new persisted contract; older and unversioned intermediate records remain readable.
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "occurredAt")) throw new Error("schemaVersion 3 event metadata must use GitHub source-native timestamps; occurredAt is legacy-only.");
+  if (value.schemaVersion === 3 && Object.hasOwn(value, "recordedAt")) throw new Error("schemaVersion 3 event metadata must use GitHub source-native timestamps; recordedAt is legacy-only.");
   if (value.occurredAt !== undefined) validateUtcTimestamp(value.occurredAt);
   if (options.requireRunIdField && !Object.hasOwn(value, "runId")) throw new Error("runId field must be present (null when not applicable).");
   if (options.requireRunId && (typeof value.runId !== "string" || !isValidId(value.runId))) {
