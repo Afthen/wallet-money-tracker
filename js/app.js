@@ -760,6 +760,8 @@ async function submitTransaction(event) {
         });
         $("transactionForm").reset();
         $("movementRows").innerHTML = "";
+        reconciliationRows.clear();
+        closeCashReconciliation();
         addMovementRow("");
         $("dateInput").value = localDateString();
         $("formError").textContent = "";
