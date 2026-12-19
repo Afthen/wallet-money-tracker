@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'agent-repo.json'
+      - '.github/workflows/deploy-pages.yml'
       - 'package.json'
       - 'scripts/build-pages-site.js'
       - 'index.html'
