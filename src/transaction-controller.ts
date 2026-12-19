@@ -64,9 +64,12 @@ namespace WalletTransactionController {
       source: unknown,
       destination: unknown,
       amount: unknown,
-      _currentMovements: readonly Movement[]
-    ): readonly Movement[] {
-      return dependencies.buildDigitalTransfer(source, destination, amount);
+      currentMovements: readonly Movement[]
+    ): readonly Movement[] | null {
+      const entries = dependencies.buildDigitalTransfer(source, destination, amount);
+      if (dependencies.hasMonetaryValues(currentMovements) &&
+          !dependencies.confirm("Replace the current partition movements with this transfer?")) return null;
+      return entries;
     }
 
     return {

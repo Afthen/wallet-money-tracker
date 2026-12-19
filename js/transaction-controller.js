@@ -55,8 +55,12 @@ var WalletTransactionController;
             await dependencies.restoreDeletedTransaction(validated);
             await dependencies.refreshState();
         }
-        function prepareGuidedTransfer(source, destination, amount, _currentMovements) {
-            return dependencies.buildDigitalTransfer(source, destination, amount);
+        function prepareGuidedTransfer(source, destination, amount, currentMovements) {
+            const entries = dependencies.buildDigitalTransfer(source, destination, amount);
+            if (dependencies.hasMonetaryValues(currentMovements) &&
+                !dependencies.confirm("Replace the current partition movements with this transfer?"))
+                return null;
+            return entries;
         }
         return {
             getTransaction: (id) => dependencies.getTransaction(id),

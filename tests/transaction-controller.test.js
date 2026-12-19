@@ -44,6 +44,7 @@ function createHarness(options = {}) {
     deleteTransaction: async id => { calls.deletes.push(id); stored.delete(id); },
     restoreDeletedTransaction: async item => { calls.restores.push(item); stored.set(item.id, item); },
     refreshState: async () => { calls.refreshes += 1; },
+    confirm: message => { calls.confirmations.push(message); return options.confirm !== false; },
     now: () => "2026-12-13T00:00:00.000Z",
     createId: () => "generated-id"
   };
@@ -121,15 +122,15 @@ test("undo validates the record before restoring and refreshing", async () => {
   assert.equal(h.calls.refreshes, 1);
 });
 
-test("guided transfer preserves neutrality and replaces draft movements without a confirmation dialog", () => {
-  const h = createHarness();
+test("guided transfer preserves neutrality and confirms only when replacing valued draft movements", () => {
+  const h = createHarness({ confirm: false });
   const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", []);
   assert.equal(transfer.length, 2);
   assert.equal(transfer[0].digital + transfer[1].digital, 0);
   assert.equal(h.calls.confirmations.length, 0);
-  const replacement = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [movement("Existing", 5)]);
-  assert.equal(replacement.length, 2);
-  assert.equal(h.calls.confirmations.length, 0);
+  const cancelled = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [movement("Existing", 5)]);
+  assert.equal(cancelled, null);
+  assert.equal(h.calls.confirmations.length, 1);
 });
 
 test("guided transfer rejects invalid values without mutating application state", () => {
@@ -161,6 +162,7 @@ test("failed persistence never triggers a state refresh", async () => {
     deleteTransaction: async () => { throw new Error("storage unavailable"); },
     restoreDeletedTransaction: async () => { throw new Error("storage unavailable"); },
     refreshState: async () => { failed.calls.refreshes += 1; },
+    confirm: () => true,
     now: () => "2026-12-13T00:00:00.000Z",
     createId: () => "new"
   };

@@ -1005,9 +1005,11 @@ async function main() {
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
     await tapAndFill(offlinePage.locator("#transferAmount"), "1");
+    await offlinePage.locator("#transferAmount").dispatchEvent("change");
+    offlinePage.once("dialog", dialog => dialog.accept());
     await offlinePage.locator("#transferAmount").press("Tab");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
-      throw new Error("Replacing draft movements with the transfer preset must not require a blocking confirmation.");
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("Replacing genuinely valued movements must retain one explicit confirmation.");
     }
     if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
