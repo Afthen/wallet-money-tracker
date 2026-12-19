@@ -186,8 +186,18 @@ function validateAgentRepository(rootDirectory, manifest) {
         } else {
           try {
             const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-            if (config.compilerOptions?.outFile !== artifact.output) {
-              errors.push(prefix + " output does not match " + artifact.tsconfig + " compilerOptions.outFile.");
+            const options = config.compilerOptions || {};
+            let expectedOutput = null;
+            if (typeof options.outFile === "string") {
+              expectedOutput = options.outFile;
+            } else if (typeof options.rootDir === "string" && typeof options.outDir === "string") {
+              const relativeSource = path.relative(options.rootDir, artifact.source);
+              if (!relativeSource.startsWith("..") && !path.isAbsolute(relativeSource)) {
+                expectedOutput = path.posix.join(options.outDir.replace(/\\\\/g, "/"), relativeSource.replace(/\\\\/g, "/").replace(/\\.tsx?$/i, ".js"));
+              }
+            }
+            if (expectedOutput !== artifact.output) {
+              errors.push(prefix + " output does not match " + artifact.tsconfig + " compiler output mapping.");
             }
             if (!Array.isArray(config.files) || !config.files.includes(artifact.source)) {
               errors.push(prefix + " source is not listed in " + artifact.tsconfig + " files.");
