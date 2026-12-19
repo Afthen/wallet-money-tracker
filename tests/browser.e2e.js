@@ -933,7 +933,7 @@ async function main() {
     await offlinePage.evaluate(installUxInstrumentation);
     const cachedShell = await offlinePage.evaluate(async () => {
       const names = await caches.keys();
-      const appShellCaches = names.filter(name => /^wallet-money-tracker-v\\d+$/.test(name));
+      const appShellCaches = names.filter(name => /^wallet-money-tracker-v\d+$/.test(name));
       if (appShellCaches.length !== 1) return { names, appShellName: null, paths: [] };
       const current = await caches.open(appShellCaches[0]);
       const paths = (await current.keys()).map(request => new URL(request.url).pathname);
