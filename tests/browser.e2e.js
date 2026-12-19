@@ -1005,8 +1005,8 @@ async function main() {
     }
     await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
     await tapAndFill(offlinePage.locator("#transferAmount"), "1");
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
     offlinePage.once("dialog", dialog => dialog.accept());
+    await offlinePage.locator("#transferAmount").dispatchEvent("change");
     await offlinePage.locator("#transferAmount").press("Tab");
     if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
       throw new Error("Replacing genuinely valued movements must retain one explicit confirmation.");
