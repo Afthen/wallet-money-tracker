@@ -385,6 +385,16 @@ test("validates repository-qualified external workflow run correlation", () => {
     ...metadata,
     schemaVersion: 2
   }), /runCorrelation must identify an external owner\/repository/);
+  const recordedAt = "2026-12-19T04:00:00Z";
+  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt }), /schemaVersion 3 event metadata must not add a manually authored recording timestamp/);
+  assert.throws(() => renderEventMetadata({ ...metadata, recordedAt }), /new event metadata must not add a manually authored recording timestamp/);
+  assert.throws(() => toCommitTrailers({ ...metadata, recordedAt }), /new commit trailers must not add a manually authored recording timestamp/);
+  const legacyWithRecordedAt = {
+    schemaVersion: 2, taskId: "issue-617", executionId: "exec-legacy-617",
+    eventId: "evt-legacy-617", runId: null, occurredAt: "2026-12-18T23:00:00Z",
+    recordedAt
+  };
+  assert.equal(validateEventMetadata(legacyWithRecordedAt), legacyWithRecordedAt);
 });
 
 function legacyEventMetadata(value) {
