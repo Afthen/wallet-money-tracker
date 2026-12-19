@@ -206,6 +206,20 @@ test("reconciliation review and confirmation apply the exact counted digital cen
   assert.deepEqual(harness.calls.toasts, ["Balances reconciled."]);
 });
 
+test("physical cash review commits denomination counts without inventing a digital balance", async () => {
+  const counts = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+  const harness = createHarness({ wallet: { displayName: "Wallet", type: "physical", digital: 0, counts } });
+  harness.controller.open("wallet", harness.dependencies);
+  harness.inputs[0].value = "2";
+  harness.controller.refresh(harness.dependencies);
+  await harness.controller.handleAction(actionEvent("review"), harness.dependencies);
+  await harness.controller.handleAction(actionEvent("confirm"), harness.dependencies);
+  assert.equal(harness.calls.applied.length, 1);
+  assert.equal(harness.calls.applied[0].countedCounts[0], 2);
+  assert.equal(harness.calls.applied[0].countedDigitalCents, 0);
+  assert.equal(harness.calls.applied[0].expected.digitalCents, 0);
+});
+
 test("cancelling reconciliation review performs no ledger mutation", async () => {
   const harness = createHarness({ wallet: { displayName: "Wallet", type: "digital", digital: 100, counts: Array(9).fill(0) } });
   harness.controller.open("wallet", harness.dependencies);
