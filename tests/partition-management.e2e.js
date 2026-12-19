@@ -141,6 +141,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#movementRows .account-input").first().waitFor({ state: "visible", timeout: 10000 });
+    await choosePartition(page, "Digital Wallet");
     await page.locator('#movementRows [data-denom="1"]').first().evaluate(input => { input.value = "1"; input.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Rejected incompatible cash movement");
