@@ -13,6 +13,7 @@ const uiControllerFunctions = typeof window !== "undefined"
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
 if (typeof module !== "undefined" && module.exports) require("./transaction-controller.js");
 const transactionControllerFunctions = globalThis.WalletTransactionController;
+const partitionManagementControllerFunctions = globalThis.WalletPartitionManagementController;
 const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const $ = (id) => document.getElementById(id);
 let transactions = [];
@@ -257,50 +258,38 @@ function openPartitionManager() {
   $("partitionManagerDialog").showModal();
   $("newPartitionName").focus();
 }
+function partitionManagementDependencies() {
+  return {
+    getPartitions: () => partitionRegistry,
+    createPartition: (name, type) => storageFunctions.createPartition(name, type),
+    updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
+    refreshState,
+    toast,
+    setError: message => { $("partitionManagerError").textContent = message; },
+    clearNewPartitionName: () => { $("newPartitionName").value = ""; },
+    focusNewPartitionName: () => { $("newPartitionName").focus(); }
+  };
+}
 async function createManagedPartition() {
-  const error = $("partitionManagerError");
-  error.textContent = "";
-  try {
-    await storageFunctions.createPartition($("newPartitionName").value, $("newPartitionType").value);
-    $("newPartitionName").value = "";
-    await refreshState();
-    $("newPartitionName").focus();
-    toast("Partition created");
-  } catch (failure) {
-    error.textContent = failure.name === "ConstraintError"
-      ? "A partition with this name already exists."
-      : failure.message;
-  }
+  await partitionManagementControllerFunctions.createManagedPartition(
+    $("newPartitionName").value,
+    $("newPartitionType").value,
+    partitionManagementDependencies()
+  );
 }
 async function updateManagedPartitionType(select) {
-  const account = select.dataset.partitionType;
-  const partition = partitionRegistry.find(item => item.account === account);
-  if (!partition) return;
-  const previous = partition.type;
-  $("partitionManagerError").textContent = "";
-  try {
-    await storageFunctions.updatePartition(account, { type: select.value });
-    await refreshState();
-    toast("Partition type updated");
-  } catch (failure) {
-    select.value = previous;
-    $("partitionManagerError").textContent = failure.name === "AbortError" || failure.message === "Partition update was interrupted."
-      ? "This type would exclude a non-zero cash or digital balance. Adjust the balance before changing the type."
-      : failure.message;
-  }
+  await partitionManagementControllerFunctions.updateManagedPartitionType(
+    select.dataset.partitionType,
+    select.value,
+    select,
+    partitionManagementDependencies()
+  );
 }
 async function toggleManagedPartitionVisibility(button) {
-  const account = button.dataset.togglePartitionHidden;
-  const partition = partitionRegistry.find(item => item.account === account);
-  if (!partition) return;
-  $("partitionManagerError").textContent = "";
-  try {
-    await storageFunctions.updatePartition(account, { isHidden: !partition.isHidden });
-    await refreshState();
-    toast(partition.isHidden ? "Partition shown" : "Partition hidden");
-  } catch (failure) {
-    $("partitionManagerError").textContent = failure.message;
-  }
+  await partitionManagementControllerFunctions.toggleManagedPartitionVisibility(
+    button.dataset.togglePartitionHidden,
+    partitionManagementDependencies()
+  );
 }
 async function retireManagedPartition(button) {
   const account = button.dataset.retirePartition;
