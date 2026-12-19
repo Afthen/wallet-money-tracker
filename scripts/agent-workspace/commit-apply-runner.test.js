@@ -7,7 +7,7 @@ const SOURCE="a".repeat(64),TARGET="b".repeat(64),BRANCH="refs/heads/feat/508-le
 function metadata(){return{schemaVersion:1,issue:508,readiness:"active",writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[],checkpoint:{branch:BRANCH,base:SOURCE}};}
 function issueBody(value=metadata()){return"Task\n<!-- agent-task:v1 -->\n```json\n"+JSON.stringify(value,null,2)+"\n```\n<!-- /agent-task:v1 -->";}
 function activeReservation(){
- const request=reservation.normalizeRequest({taskId:"repository-checks",ownerId:"afthen",branch:BRANCH,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[]});
+ const request=reservation.normalizeRequest({taskId:"issue-508",ownerId:"afthen",branch:BRANCH,sourceSha:SOURCE,targetBranchSha:TARGET,writeSet:["scripts/agent-workspace/commit-apply.js"],sharedResources:[]});
  return reservation.acquire(reservation.createEmptyRegistry("2026-12-16T13:00:00.000Z"),request,{now:"2026-12-16T13:00:00.000Z",checkpoint:{sourceSha:SOURCE,checkpointSha:TARGET}});
 }
 test("parses exactly one versioned task metadata block",()=>{
