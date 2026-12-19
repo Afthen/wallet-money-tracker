@@ -17,7 +17,7 @@ const inferMovementMode = entry => {
   const digital = numeric(entry.digital) !== 0;
   return cash && digital ? "mixed" : cash ? "cash" : "digital";
 };
-const helpers = { denominations, escapeHTML, formatMoney, signedMoney, entryAmount, numeric, transactionNet, inferMovementMode };
+const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode };
 
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
@@ -70,20 +70,26 @@ test("transaction rendering preserves signed movements and optional edit/delete 
   assert.match(actionable, /aria-label="Delete transaction"/);
 });
 
-test("movement-card template preserves denomination inputs and escapes the partition value", () => {
-  const account = 'Wallet <img src=x onerror=alert(1)>';
-  const html = view.renderMovementTemplate(account, helpers);
+test("movement-card template starts empty and offers registered partitions plus a separate new-partition action", () => {
+  const html = view.renderMovementTemplate("", helpers);
   assert.equal((html.match(/data-denom="/g) || []).length, 9);
   assert.deepEqual([...html.matchAll(/data-denom="(\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
-  assert.equal((html.match(/value="0"/g) || []).length, 10);
-  assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;"/);
-  assert.match(html, /aria-label="Partition name"/);
-  assert.match(html, /class="partition-type-input"/);
-  assert.match(html, /option value="physical" selected>Physical/);
+  assert.match(html, /<option value="">Select partition<\/option>/);
+  assert.match(html, /<option value="Wallet">Wallet<\/option>/);
+  assert.match(html, /class="new-partition-button"/);
+  assert.match(html, /class="new-partition-input"/);
+  assert.match(html, /class="confirm-new-partition"/);
+  assert.match(html, /class="partition-type-input" aria-label="Partition type" disabled/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
-  assert.doesNotMatch(html, /movement-mode|denom-details/);
+  assert.doesNotMatch(html, /movement-mode|denom-details|list="accountNameList"/);
+});
+
+test("movement-card template safely preserves an unknown historical partition name", () => {
+  const account = 'Wallet <img src=x onerror=alert(1)>';
+  const html = view.renderMovementTemplate(account, helpers);
+  assert.match(html, /value="Wallet &lt;img src=x onerror=alert\(1\)&gt;" selected/);
   assert.doesNotMatch(html, /<img/);
 });
 
