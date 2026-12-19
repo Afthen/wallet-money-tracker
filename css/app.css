@@ -396,3 +396,84 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
   .transfer-helper { background: var(--surface-2) !important; }
   .retired-partitions, .inactive-partitions, .hidden-partitions { background: var(--surface-2) !important; }
 }
+
+
+/* Dark-scheme completion: semantic foreground/background pairs for less common
+   panels and inline states. Keep text tokens paired with the surface they sit on. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-1: #101010;
+    --surface-2: #181818;
+    --surface-3: #242424;
+    --surface-input: #090909;
+    --ink: #f5f5f5;
+    --muted: #b4b4bd;
+    --line: #34343a;
+    --paper: #000;
+    --card: #101010;
+  }
+  .reconcile-result,
+  .reconcile-totals span,
+  .reconcile-mismatches > div,
+  .composition-empty,
+  .account-detail-copy small,
+  .movement-title,
+  .inactive-partitions > summary,
+  .inactive-partitions > summary::after,
+  .partition-manager-copy small,
+  .partition-manager-type,
+  .reconcile-digital-summary > span,
+  .date-filter-row label,
+  .ledger-day-heading,
+  .transaction-breakdown summary,
+  .transfer-helper-panel > p:first-child {
+    color: var(--muted) !important;
+  }
+  .reconcile-totals b,
+  .reconcile-mismatches > div span:first-child,
+  .movement-amount,
+  .entry-total strong,
+  .composition-grid strong,
+  .reconcile-digital-summary b,
+  .partition-type-input,
+  .partition-manager-row,
+  .transaction-breakdown,
+  .dialog-panel,
+  .composition-grid > div,
+  .hero-composition > div {
+    color: var(--ink) !important;
+  }
+  .composition-grid > div,
+  .hero-composition > div,
+  .transaction-breakdown,
+  .dialog-panel,
+  .partition-manager-row,
+  .reconcile-digital-section,
+  .reconcile-digital-summary,
+  .new-partition-fields,
+  .inactive-partitions,
+  .hidden-partitions,
+  .retired-partitions,
+  .transfer-helper,
+  .account-detail {
+    background: var(--surface-2) !important;
+    border-color: var(--line) !important;
+  }
+  .composition-denominations span,
+  .inactive-count,
+  .partition-type-badge,
+  .movement-type-label,
+  .transaction-icon {
+    background: var(--surface-3) !important;
+    color: #e6e6eb !important;
+    border-color: var(--line) !important;
+  }
+  .reconcile-variance.balanced,
+  .reconcile-match-note { color: #72d6a7 !important; }
+  .reconcile-variance.unbalanced,
+  .form-error { color: #ff9aa5 !important; }
+  .positive { color: #72d6a7 !important; }
+  .negative { color: #ff9aa5 !important; }
+  .partition-type-input:disabled { background: #202026 !important; color: #b4b4bd !important; }
+  .app-update-notice, .toast { background: #181818 !important; color: #f5f5f5 !important; }
+}
