@@ -395,6 +395,7 @@ test("validates repository-qualified external workflow run correlation", () => {
     recordedAt
   };
   assert.equal(validateEventMetadata(legacyWithRecordedAt), legacyWithRecordedAt);
+  assert.match(toCommitTrailers(legacyWithRecordedAt), /^Recorded-At: 2026-12-19T04:00:00Z$/m);
 });
 
 function legacyEventMetadata(value) {
