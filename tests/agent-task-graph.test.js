@@ -1696,7 +1696,24 @@ function fixtureWithSchemaV3Merge() {
         committedAt:"2026-12-19T09:04:08Z",authoredAt:"2026-12-19T09:04:08Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
     ]
   });
-  snapshot.targetBranchSha="1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2";
+  const homeMetadata={schemaVersion:3,taskId:"issue-501",executionId:"exec-501-home-and-theme-simplification",eventId:"evt-501-home-theme-simplification-open-20261219",runId:null};
+  const homeBody="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(homeMetadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:501,title:"Home and theme simplification",state:"closed",
+    createdAt:"2026-12-19T09:26:41Z",updatedAt:"2026-12-19T09:46:54Z",authorLogin:"owner",
+    body:homeBody,headSha:"00ca630c9d3e3d8a45f9915d9cd2a23f093b1e857de86e887ef4db887330d0e5",
+    headRef:"feat/501-home-and-theme-simplification-current-main",mergedAt:"2026-12-19T09:46:54Z",
+    mergeCommitSha:"899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11",
+    mergeCommit:{sha:"899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11",
+      committedAt:"2026-12-19T09:46:53Z",message:"fix: render dates in the requested full month-day-year order"},
+    commits:[
+      {sha:"00ca630c9d3e3d8a45f9915d9cd2a23f093b1e857de86e887ef4db887330d0e5",
+        message:"chore: finalize Home and theme simplification",
+        committedAt:"2026-12-19T09:44:26Z",authoredAt:"2026-12-19T09:44:26Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
+    ]
+  });
+  snapshot.targetBranchSha="899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11";
   return snapshot;
 }
 function postMigrationManifest(overrides={}) {
@@ -1713,6 +1730,12 @@ function postMigrationManifest(overrides={}) {
       reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #528's existing timestamp-free schemaVersion 3 source event.",
       source:"pull-request-event-record",
       eventMetadata:{schemaVersion:3,taskId:"issue-528",executionId:"exec-528-reconciliation-confirmation-current-main",eventId:"evt-528-reconciliation-confirmation-current-main",runId:null}
+    },{
+      pullRequest:501,
+      mergeCommitSha:"899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub rebase result and bind it only to PR #501's existing timestamp-free schemaVersion 3 source event; the empty final identity commit was not retained by GitHub's rebase operation.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-501",executionId:"exec-501-home-and-theme-simplification",eventId:"evt-501-home-theme-simplification-open-20261219",runId:null}
     }],
     ...overrides
   });
@@ -1752,12 +1775,20 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,10);
+  assert.equal(result.remediationsApplied,11);
+  const homeRemediation=postMigrationManifest().postMigrationRemediations.find(record=>record.pullRequest===501);
+  assert.equal("occurredAt" in homeRemediation.eventMetadata,false);
+  assert.equal("recordedAt" in homeRemediation.eventMetadata,false);
 
   const wrongSha=postMigrationManifest();
   wrongSha.postMigrationRemediations[0].mergeCommitSha="a".repeat(64);
   const shaResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrongSha);
   assert.ok(shaResult.errors.some(error=>error.includes("not allowlisted for this exact PR and merge SHA")));
+
+  const wrong501Sha=postMigrationManifest();
+  wrong501Sha.postMigrationRemediations[2].mergeCommitSha="c".repeat(64);
+  const wrong501ShaResult=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),wrong501Sha);
+  assert.ok(wrong501ShaResult.errors.some(error=>error.includes("not allowlisted for this exact PR and merge SHA")));
 
   const wrong528Sha=postMigrationManifest();
   wrong528Sha.postMigrationRemediations[1].mergeCommitSha="b".repeat(64);
