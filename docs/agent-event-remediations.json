@@ -306,6 +306,19 @@
         "eventId": "evt-660-pr-remove-sheets-export-20261219",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 655,
+      "mergeCommitSha": "9b17448a4e7cb72547efa98ac5f82b8868aee9ba1912a12c84af92108222253b",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. The GitHub PR object retains its immutable squash merge SHA, which lacks trailers; bind that exact merge SHA to the PR's existing timestamp-free schemaVersion 3 source event. The separate latest-main commit preserves the merge tree/parent and carries native trailers.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-655",
+        "executionId": "exec-wallet-merge-event-remediation-655",
+        "eventId": "evt-wallet-merge-event-remediation-issue-655",
+        "runId": null
+      }
     }
   ]
 }
