@@ -19,7 +19,8 @@ const choosePartition = async (card, name) => {
   const options = await select.locator("option").evaluateAll(items => items.map(option => option.value));
   if (options.includes(name)) {
     await tapAndSelect(select, name);
-    return;
+    if (await select.inputValue() === name) return;
+    throw new Error("Existing partition could not be selected: " + name + " (selected: " + await select.inputValue() + ")");
   }
   await card.locator(".new-partition-button").click();
   await tapAndFill(card.locator(".new-partition-input"), name);
@@ -426,6 +427,14 @@ async function main() {
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     await choosePartition(primaryMovement, "Everyday wallet");
+    const selectedMovements = await page.locator("#movementRows .movement-card").evaluateAll(cards => cards.map(card => ({
+      account: card.querySelector(".account-input")?.value || "",
+      digital: card.querySelector(".digital-input")?.value || "",
+      cash: [...card.querySelectorAll("[data-denom]")].map(input => input.value)
+    })));
+    if (selectedMovements.length !== 1 || selectedMovements[0].account !== "Everyday wallet") {
+      throw new Error("Unexpected movement state before save: " + JSON.stringify(selectedMovements));
+    }
     if (await primaryMovement.getAttribute("aria-label") !== "Everyday wallet composition") throw new Error("Each visible movement card must expose its selected partition name to assistive technology.");
     await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
