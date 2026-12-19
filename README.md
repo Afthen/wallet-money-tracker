@@ -4,7 +4,7 @@ An Android-first personal money tracker built with HTML, CSS, and TypeScript-aut
 
 ## Start with a new wallet
 
-A fresh installation opens directly into an empty wallet. Open **Add**, enter a description and date, name a partition, and record its physical cash and/or digital value. Save the transaction to create the partition and immediately update the wallet balance and activity.
+A fresh installation opens directly into an empty wallet. Open **Add**, enter a description and date, select an existing partition or create a new one, and record its physical cash and/or digital value. Save the transaction to create the partition and immediately update the wallet balance and activity.
 
 **Spreadsheet/TSV import and portable backup/restore are not supported user workflows.** The wallet is designed for one owner and one phone; it does not synchronize or transfer wallet data between devices.
 
@@ -42,7 +42,7 @@ Where the browser supports it, the app requests persistent storage and checks wh
 
 The maintained TypeScript sources compile to browser JavaScript:
 
-- Domain calculations and validation: `src/cash-reconciliation.ts` → `js/domain.js`
+- Domain calculations and validation: `src/domain.ts` → `js/domain.js`
 - IndexedDB persistence: `src/storage.ts` → `js/storage.js`
 - Rendering and view models: `src/view.ts` → `js/view.js`
 - Unified movement composition: `src/movement-form.ts` → `js/movement-form.js`
