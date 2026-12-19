@@ -103,10 +103,19 @@ namespace WalletView {
 
   export function renderMovementTemplate(
     account: string,
-    helpers: Pick<ViewHelpers, "denominations" | "escapeHTML">
+    helpers: Pick<ViewHelpers, "denominations" | "escapeHTML"> & {
+      partitions: readonly { account: string; displayName?: string }[];
+    }
   ): string {
     const denominationFields = [...helpers.denominations].reverse().map(value => '<label class="denom-field"><span>₱' + value + '</span><span class="denom-stepper"><button type="button" data-denom-step="-1" aria-label="Decrease ₱' + value + ' cash count">−</button><input type="number" step="1" inputmode="numeric" data-denom="' + value + '" value="0" aria-label="₱' + value + ' cash count"><button type="button" data-denom-step="1" aria-label="Increase ₱' + value + ' cash count">+</button></span></label>').join("");
-    return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><label class="field-label account-field">Partition<input class="account-input" list="accountNameList" value="' + helpers.escapeHTML(account) + '" aria-label="Partition name" placeholder="Partition name"></label><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type"><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
+    const options = helpers.partitions.map(partition => {
+      const value = partition.displayName || partition.account;
+      return '<option value="' + helpers.escapeHTML(value) + '"' + (value === account ? " selected" : "") + '>' + helpers.escapeHTML(value) + '</option>';
+    }).join("");
+    const legacyOption = account && !helpers.partitions.some(partition => (partition.displayName || partition.account) === account)
+      ? '<option value="' + helpers.escapeHTML(account) + '" selected>' + helpers.escapeHTML(account) + '</option>'
+      : "";
+    return '<section class="movement-card" role="group" aria-label="Partition composition"><div class="movement-top"><div class="partition-picker"><label class="field-label account-field">Partition<select class="account-input" aria-label="Select existing partition"><option value="">Select partition</option>' + options + legacyOption + '</select></label><button class="text-button new-partition-button" type="button">New partition</button><div class="new-partition-fields" hidden><label class="field-label">New partition name<input class="new-partition-input" type="text" autocomplete="off" placeholder="Partition name"></label><div class="new-partition-actions"><button class="secondary-button confirm-new-partition" type="button">Use partition</button><button class="text-button cancel-new-partition" type="button">Cancel</button></div><p class="form-error new-partition-error" role="alert"></p></div></div><label class="field-label partition-type-field">Type<select class="partition-type-input" aria-label="Partition type" disabled><option value="physical" selected>Physical</option><option value="digital">Digital</option><option value="mixed">Mixed</option></select></label><button class="remove-movement" type="button" aria-label="Remove partition movement">×</button></div><div class="movement-composition"><div class="composition-section-title">Physical cash</div><div class="denom-grid">' + denominationFields + '</div><label class="field-label digital-field">Digital amount (₱)<input class="digital-input" type="number" step="0.01" inputmode="decimal" value="0"></label></div><div class="movement-amount">Movement total: <span class="movement-value">₱0.00</span></div></section>';
   }
 
   export function renderTransaction(
