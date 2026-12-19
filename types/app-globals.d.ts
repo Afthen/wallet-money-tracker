@@ -71,14 +71,6 @@ declare namespace WalletApp {
     isHidden: boolean;
     isRetired: boolean;
   }
-}
-declare namespace WalletApp {
-  interface AccountComposition extends WalletDomain.AccountComposition {
-    transactionCount: number;
-    type: "physical" | "digital" | "mixed";
-    isHidden: boolean;
-    isRetired: boolean;
-  }
   interface TotalComposition extends WalletDomain.TotalComposition {
     counts: number[];
   }
