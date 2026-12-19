@@ -41,7 +41,12 @@ test("Pages deployment covers registered assets and future TypeScript source/con
       ["src/**/*.ts", "types/**/*.ts", "**/tsconfig*.json", ".github/workflows/deploy-pages.yml"].includes(pattern),
       "Unexpected deployment path pattern: " + pattern);
   }
-  assert.match(workflow, /^  workflow_dispatch:\s*$/m, "manual deployment must remain available");
+  const nodeSetup = workflow.indexOf("      - name: Set up Node.js");
+  const dependencyInstall = workflow.indexOf("      - name: Install locked build dependencies\\n        run: npm ci", nodeSetup);
+  const typeCompile = workflow.indexOf("      - name: Compile TypeScript browser sources", nodeSetup);
+  assert.ok(nodeSetup >= 0 && dependencyInstall > nodeSetup && typeCompile > dependencyInstall,
+    "Pages must install lockfile-pinned compiler dependencies before compiling TypeScript");
+  assert.match(workflow, /^  workflow_dispatch:\\s*$/m, "manual deployment must remain available");
 });
 
 test("Pages upload and deploy use the same per-run-attempt artifact identity", () => {
