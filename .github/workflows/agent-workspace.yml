@@ -374,6 +374,16 @@ jobs:
             node -e 'const fs=require("node:fs"),p=process.env.AGENT_WORKSPACE_OUTPUT+"/result.json";const r=JSON.parse(fs.readFileSync(p,"utf8"));r.status="failure";r.finishedAt=new Date().toISOString();r.errors=["trusted control-plane checkout failed before finalization"];fs.writeFileSync(p,JSON.stringify(r,null,2)+"\n");'
           fi
 
+      - name: Create deterministic commit intent for verified workspace output
+        id: commit_intent
+        if: steps.execute.outcome == 'success' && steps.request.outputs.valid == 'true'
+        env:
+          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
+          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: node control-plane/scripts/agent-workspace/create-commit-intent.js
+
       - name: Create durable per-iteration checkpoint
         id: checkpoint
         if: always() && steps.control_checkout.outcome == 'success' && (github.event_name == 'workflow_dispatch' || steps.dispatch_key.outcome != 'success' || steps.dispatch_key.outputs.execute == 'true')
@@ -381,14 +391,6 @@ jobs:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
         run: node control-plane/scripts/agent-workspace/create-checkpoint.js
-
-      - name: Create deterministic commit intent for verified workspace output
-        id: commit_intent
-        if: steps.execute.outcome == 'success' && steps.request.outputs.valid == 'true'
-        env:
-          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
-          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
-        run: node control-plane/scripts/agent-workspace/create-commit-intent.js
 
       - name: Create deterministic artifact integrity manifest
         id: manifest
@@ -430,11 +432,12 @@ jobs:
           BROWSER: ${{ steps.browser.outcome }}
           BROWSER_DEPS: ${{ steps.browser_deps.outcome }}
           EXECUTE: ${{ steps.execute.outcome }}
+          COMMIT_INTENT: ${{ steps.commit_intent.outcome }}
           MANIFEST: ${{ steps.manifest.outcome }}
           CHECKPOINT: ${{ steps.checkpoint.outcome }}
           VERIFY_CHECKPOINT: ${{ steps.verify_checkpoint.outcome }}
         run: |
-          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
+          for outcome in "$CONTROL_CHECKOUT" "$NODE_SETUP" "$DISPATCH_KEY" "$REQUEST_OUTCOME" "$TARGET_CHECKOUT" "$PREPARE" "$DEPENDENCIES" "$APT_SOURCES" "$BROWSER" "$BROWSER_DEPS" "$EXECUTE" "$COMMIT_INTENT" "$CHECKPOINT" "$MANIFEST" "$VERIFY_CHECKPOINT"; do
             if [ "$outcome" = "failure" ]; then
               echo "::error::The workspace task failed. Inspect the uploaded result artifact."
               exit 1
