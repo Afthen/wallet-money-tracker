@@ -166,7 +166,7 @@ function validateIntegrationQueue(nodes, context) {
           !["none", "approved"].includes(integration.reviewState.decision)) errors.push(prefix + "eligible candidates require resolved review threads and no changes-requested review");
       for (const dependency of Array.isArray(node.metadata.dependencies) ? node.metadata.dependencies : []) {
         const dependencyNode = nodes.get(dependency);
-        if (!(dependencyNode ? dependencyNode.issue.state === "closed" : isArchivedIssue(dependency))) errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
+        if (!dependencyNode || dependencyNode.issue.state !== "closed") errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
       }
       const checks = Array.isArray(integration.checks) ? integration.checks : [];
       for (const requiredName of policy.requiredChecks) {
@@ -194,8 +194,6 @@ function validateTaskGraph(issues, integrationContext = null) {
   const errors = [];
   if (!Array.isArray(issues)) return ["issue snapshot must be an array"];
   const nodes = new Map();
-  const issueRecords = new Map(issues.filter(issue => issue && Number.isInteger(issue.number)).map(issue => [issue.number, issue]));
-  const isArchivedIssue = number => issueRecords.get(number)?.state === "closed";
   for (const issue of issues) {
     if (!issue || !Number.isInteger(issue.number) || issue.number < 1) { errors.push("each issue must have a positive integer number"); continue; }
     if (nodes.has(issue.number)) { errors.push("duplicate issue number in snapshot: #" + issue.number); continue; }
@@ -222,8 +220,8 @@ function validateTaskGraph(issues, integrationContext = null) {
   }
   for (const [number, node] of nodes) {
     const parent = node.metadata.parent, children = node.metadata.children;
-    if (parent !== null) { const p = nodes.get(parent); if (!p && !isArchivedIssue(parent)) errors.push("issue #" + number + ": parent #" + parent + " is not in the tracked issue graph or a known closed archive"); else if (p && (!Array.isArray(p.metadata.children) || !p.metadata.children.includes(number))) errors.push("issue #" + number + ": parent #" + parent + " does not list this child"); }
-    for (const child of Array.isArray(children) ? children : []) { const c = nodes.get(child); if (!c && !isArchivedIssue(child)) errors.push("issue #" + number + ": child #" + child + " is not in the tracked issue graph or a known closed archive"); else if (c && c.metadata.parent !== number) errors.push("issue #" + number + ": child #" + child + " does not point back to this parent"); }
+    if (parent !== null) { const p = nodes.get(parent); if (!p) errors.push("issue #" + number + ": parent #" + parent + " is not in the tracked issue graph"); else if (!Array.isArray(p.metadata.children) || !p.metadata.children.includes(number)) errors.push("issue #" + number + ": parent #" + parent + " does not list this child"); }
+    for (const child of Array.isArray(children) ? children : []) { const c = nodes.get(child); if (!c) errors.push("issue #" + number + ": child #" + child + " is not in the tracked issue graph"); else if (c.metadata.parent !== number) errors.push("issue #" + number + ": child #" + child + " does not point back to this parent"); }
   }
   const visiting = new Set(), visited = new Set();
   function visit(number, trail) { if (visiting.has(number)) { errors.push("issue hierarchy cycle: " + [...trail, number].map(x => "#" + x).join(" -> ")); return; } if (visited.has(number)) return; visiting.add(number); const node = nodes.get(number); for (const child of node && Array.isArray(node.metadata.children) ? node.metadata.children : []) if (nodes.has(child)) visit(child, [...trail, number]); visiting.delete(number); visited.add(number); }
