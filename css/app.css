@@ -268,3 +268,32 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
   dialog::backdrop{background:rgba(0,0,0,.78)}
   .toast{background:#111;color:#fff;border:1px solid #333}
 }
+
+
+/* Partition movements are side-by-side columns on phone-sized screens. */
+#movementRows,
+#editMovementRows {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding: 2px 1px 12px;
+}
+#movementRows > .movement-card,
+#editMovementRows > .movement-card {
+  flex: 0 0 min(78vw, 320px);
+  min-width: 0;
+  margin: 0;
+  scroll-snap-align: start;
+}
+@media (min-width: 760px) {
+  #movementRows > .movement-card,
+  #editMovementRows > .movement-card {
+    flex-basis: 320px;
+  }
+}

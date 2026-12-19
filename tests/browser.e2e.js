@@ -351,6 +351,16 @@ async function main() {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    const movementColumnStyle = await page.locator("#movementRows").evaluate(element => ({
+      display: getComputedStyle(element).display,
+      overflowX: getComputedStyle(element).overflowX,
+      cardFlexBasis: getComputedStyle(element.querySelector(".movement-card")).flexBasis
+    }));
+    if (movementColumnStyle.display !== "flex" ||
+        !["auto", "scroll"].includes(movementColumnStyle.overflowX) ||
+        movementColumnStyle.cardFlexBasis === "auto") {
+      throw new Error("Transaction partition movements must render as horizontally scrollable columns.");
+    }
     await page.evaluate(installUxInstrumentation);
     if (await page.locator(".topbar").count() !== 0) throw new Error("The persistent app-title header must not consume Home screen space.");
     await page.emulateMedia({ colorScheme: "light" });
@@ -628,6 +638,22 @@ async function main() {
     }
     await page.getByText("Balanced transfer movements added").waitFor();
     if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
+    const movementColumns = await page.locator("#movementRows").evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      cardCount: element.querySelectorAll(".movement-card").length
+    }));
+    if (movementColumns.cardCount !== 2 || movementColumns.scrollWidth <= movementColumns.clientWidth) {
+      throw new Error("Two partition movements must occupy separate horizontally scrollable columns.");
+    }
+    await page.locator("#movementRows").evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    const secondColumnVisible = await page.locator("#movementRows .movement-card").nth(1).evaluate(card => {
+      const container = card.parentElement.getBoundingClientRect();
+      const column = card.getBoundingClientRect();
+      return column.left >= container.left - 1 && column.right <= container.right + 1;
+    });
+    if (!secondColumnVisible) throw new Error("The second partition column must be reachable by horizontal scrolling.");
+    await page.locator("#movementRows").evaluate(element => { element.scrollLeft = 0; });
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
