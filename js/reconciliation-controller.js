@@ -23,7 +23,6 @@ var WalletReconciliationController;
         return Number(cents);
     }
     WalletReconciliationController.parseDigitalCents = parseDigitalCents;
-
     function buildCorrectionMovement(input) {
         if (!input.account.trim() || !input.displayName.trim()) {
             throw new Error("A reconciliation correction needs a partition identity and display name.");
@@ -44,7 +43,8 @@ var WalletReconciliationController;
             const denomination = input.denominations[index];
             const expected = input.expectedCounts[index];
             const counted = input.countedCounts[index];
-            if (!Number.isSafeInteger(denomination) || denomination <= 0 ||
+            if (denomination === undefined || expected === undefined || counted === undefined ||
+                !Number.isSafeInteger(denomination) || denomination <= 0 ||
                 !Number.isSafeInteger(expected) || expected < 0 ||
                 !Number.isSafeInteger(counted) || counted < 0) {
                 throw new Error("Cash reconciliation counts must be non-negative whole numbers.");
@@ -87,7 +87,6 @@ var WalletReconciliationController;
         };
     }
     WalletReconciliationController.buildCorrectionMovement = buildCorrectionMovement;
-
     function prepareReconciliationGrid(type) {
         const form = getElement("reconcileForm");
         const cashSection = getElement("reconcileCashSection");
