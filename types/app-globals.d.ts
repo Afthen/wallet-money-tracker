@@ -96,7 +96,7 @@ declare namespace WalletView {
   function renderTransaction(item: AppTransaction, actions: boolean, helpers: unknown): string;
   function renderMovementTemplate(account: string, helpers: unknown): string;
   function renderAccountFilters(accounts: readonly {account:string;displayName:string}[], selected: string, escapeHTML: (value: unknown) => string): string;
-  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletDomain.AccountComposition>>, aggregate: WalletDomain.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
+  function buildDashboardViewModel(accounts: Readonly<Record<string, ReconciliationAccountComposition>>, aggregate: WalletDomain.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
   function buildPartitionDetailView(name: string, account: unknown, transactions: readonly AppTransaction[], helpers: unknown): {html:string};
   function buildLedgerView(transactions: readonly AppTransaction[], query: string, start: string, end: string, selected: string, count: number, helpers: unknown): {html:string};
 }
@@ -112,6 +112,13 @@ declare namespace WalletUIController {
   function toast(message: string, action?: ToastAction | null): void;
 }
 declare namespace WalletReconciliationController {
+  interface ReconciliationAccountComposition {
+    displayName: string;
+    counts: number[];
+    digital: number;
+    type: "physical" | "digital" | "mixed";
+    isRetired?: boolean;
+  }
   interface CorrectionMovementResult {
     description: string;
     movement: import("./domain").Movement | null;
