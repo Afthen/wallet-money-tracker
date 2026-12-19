@@ -24,7 +24,7 @@
   },
   "generatedArtifacts": [
     {
-      "source": "src/cash-reconciliation.ts",
+      "source": "src/domain.ts",
       "output": "js/domain.js",
       "buildScript": "build:types",
       "tsconfig": "tsconfig.build.json"
@@ -246,7 +246,7 @@
       "types/domain.ts",
       "tests/types/domain.contract.ts",
       "tests/typescript.test.js",
-      "src/cash-reconciliation.ts",
+      "src/domain.ts",
       "src/storage.ts",
       "src/view.ts",
       "src/movement-form.ts",
