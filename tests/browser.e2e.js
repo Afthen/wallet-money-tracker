@@ -1012,6 +1012,10 @@ async function main() {
       throw new Error("Replacing genuinely valued movements must retain one explicit confirmation without repeating on blur.");
     }
     if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
+    await offlinePage.locator("#transferAmount").dispatchEvent("change");
+    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
+      throw new Error("A completed guided transfer must not prompt again on a repeated change event.");
+    }
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
