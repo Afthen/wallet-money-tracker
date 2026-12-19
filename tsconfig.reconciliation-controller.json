@@ -6,7 +6,7 @@
       "DOM",
       "DOM.Iterable"
     ],
-    "module": "none",
+    "module": "ESNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -15,7 +15,8 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmitOnError": true,
-    "outFile": "js/reconciliation-controller.js"
+    "rootDir": "src",
+    "outDir": "js"
   },
   "files": [
     "types/reconciliation-controller.d.ts",
