@@ -43,7 +43,15 @@
 .transfer-helper-panel .form-error{margin:8px 0 0}
 @media(max-width:360px){.transfer-fields{grid-template-columns:1fr}.transfer-fields .field-label:last-child{grid-column:auto}}
 
-.reconcile-dialog .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--ink);font:12px system-ui}
+.reconciliation-panel .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--ink);font:12px system-ui}
+.reconciliation-entry{display:flex;justify-content:flex-start;margin:-4px 0 2px}
+.reconciliation-panel{grid-column:1/-1;display:grid;gap:11px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.reconciliation-panel[hidden]{display:none!important}
+.reconciliation-panel-heading{display:flex;align-items:center;justify-content:space-between;margin:0}
+.reconciliation-panel-heading h2{font-size:13px}
+.reconciliation-panel>section h3{margin:0 0 7px;font-size:11px;color:var(--muted)}
+.reconciliation-panel .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-input);color:var(--ink);font:12px system-ui}
+.reconcile-add-button{width:100%;margin-top:10px}
 .reconcile-denominations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
 .reconcile-denominations input{display:block;width:100%;height:38px;margin-top:5px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:12px system-ui}
 .reconcile-result{border:1px solid var(--line);border-radius:12px;padding:13px;font-size:11px;color:var(--muted);line-height:1.5}
