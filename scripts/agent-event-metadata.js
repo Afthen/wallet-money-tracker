@@ -125,7 +125,7 @@ function parseEventMetadata(body) {
 }
 
 function toCommitTrailers(value) {
-  if (Object.hasOwn(value || {}, "recordedAt")) throw new Error("new commit trailers must not add a manually authored recording timestamp.");
+  if (Object.hasOwn(value || {}, "recordedAt") && ![1, 2].includes(value.schemaVersion)) throw new Error("new commit trailers must not add a manually authored recording timestamp.");
   validateEventMetadata(value);
   const lines = [
     "Task-Id: " + value.taskId,
@@ -134,6 +134,7 @@ function toCommitTrailers(value) {
   ];
   if (value.runId) lines.push("Run-Id: " + value.runId);
   if (value.runCorrelation) lines.push("Run-Reference: " + value.runCorrelation.repository + "#" + value.runCorrelation.runId);
+  if (value.recordedAt && [1, 2].includes(value.schemaVersion)) lines.push("Recorded-At: " + value.recordedAt);
   return lines.join("\n");
 }
 
