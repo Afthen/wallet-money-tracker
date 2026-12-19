@@ -254,3 +254,146 @@ test("confirmation retry reuses the same reconciliation operation ID after a tra
   assert.deepEqual(harness.calls.toasts, ["This reconciliation was already applied."]);
   assert.equal(harness.calls.refreshed, 1);
 });
+
+
+function correctionInput(overrides = {}) {
+  return {
+    account: "wallet",
+    displayName: "Wallet",
+    expectedCounts: Array(9).fill(0),
+    countedCounts: Array(9).fill(0),
+    expectedDigitalCents: 0,
+    countedDigitalCents: 0,
+    denominations,
+    ...overrides
+  };
+}
+
+test("cash reconciliation creates one positive signed movement for the counted difference", () => {
+  const harness = createHarness();
+  const expectedCounts = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+  const countedCounts = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  const result = harness.controller.buildCorrectionMovement(correctionInput({ expectedCounts, countedCounts }));
+
+  assert.equal(result.description, "Balance reconciliation: Wallet");
+  assert.equal(result.beforeTotalCents, 100000);
+  assert.equal(result.afterTotalCents, 200000);
+  assert.equal(result.deltaTotalCents, 100000);
+  assert.deepEqual(Array.from(result.movement.counts), [1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(result.movement.digital, 0);
+  assert.equal(result.movement.amount, 1000);
+  assert.equal(result.movement.account, "wallet");
+  assert.equal(result.movement.displayName, "Wallet");
+});
+
+test("cash reconciliation preserves negative correction signs", () => {
+  const harness = createHarness();
+  const result = harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: [2, 0, 0, 0, 0, 0, 0, 0, 0],
+    countedCounts: [1, 0, 0, 0, 0, 0, 0, 0, 0]
+  }));
+
+  assert.equal(result.deltaTotalCents, -100000);
+  assert.deepEqual(Array.from(result.movement.counts), [-1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(result.movement.amount, -1000);
+});
+
+test("digital reconciliation converts exact cents into the standard movement amount", () => {
+  const harness = createHarness();
+  const result = harness.controller.buildCorrectionMovement(correctionInput({
+    expectedDigitalCents: 12345,
+    countedDigitalCents: 23456
+  }));
+
+  assert.equal(result.beforeTotalCents, 12345);
+  assert.equal(result.afterTotalCents, 23456);
+  assert.equal(result.deltaTotalCents, 11111);
+  assert.equal(result.movement.digital, 111.11);
+  assert.equal(result.movement.amount, 111.11);
+  assert.deepEqual(Array.from(result.movement.counts), Array(9).fill(0));
+});
+
+test("mixed reconciliation groups cash and digital corrections in one movement", () => {
+  const harness = createHarness();
+  const result = harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: [1, 0, 0, 0, 0, 0, 0, 0, 0],
+    countedCounts: Array(9).fill(0),
+    expectedDigitalCents: 10000,
+    countedDigitalCents: 25000
+  }));
+
+  assert.equal(result.beforeTotalCents, 110000);
+  assert.equal(result.afterTotalCents, 25000);
+  assert.equal(result.deltaTotalCents, -85000);
+  assert.deepEqual(Array.from(result.movement.counts), [-1, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(result.movement.digital, 150);
+  assert.equal(result.movement.amount, -850);
+});
+
+test("an unchanged balance returns no movement and a zero correction", () => {
+  const harness = createHarness();
+  const counts = [1, 2, 0, 0, 0, 0, 0, 0, 0];
+  const result = harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: counts,
+    countedCounts: counts.slice(),
+    expectedDigitalCents: 12345,
+    countedDigitalCents: 12345
+  }));
+
+  assert.equal(result.movement, null);
+  assert.equal(result.deltaTotalCents, 0);
+  assert.equal(result.beforeTotalCents, result.afterTotalCents);
+});
+
+test("equal-value denomination changes remain auditable even when the net amount is zero", () => {
+  const harness = createHarness();
+  const result = harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: [1, 0, 0, 0, 0, 0, 0, 0, 0],
+    countedCounts: [0, 0, 0, 10, 0, 0, 0, 0, 0]
+  }));
+
+  assert.notEqual(result.movement, null);
+  assert.equal(result.deltaTotalCents, 0);
+  assert.equal(result.movement.amount, 0);
+  assert.deepEqual(Array.from(result.movement.counts), [-1, 0, 0, 10, 0, 0, 0, 0, 0]);
+});
+
+test("reconciliation corrections reject invalid counts, cents, and incomplete denomination sets", () => {
+  const harness = createHarness();
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    countedCounts: [-1, 0, 0, 0, 0, 0, 0, 0, 0]
+  })), /non-negative whole numbers/);
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    countedCounts: [0.5, 0, 0, 0, 0, 0, 0, 0, 0]
+  })), /non-negative whole numbers/);
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    countedDigitalCents: -1
+  })), /whole cents/);
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: [0],
+    countedCounts: [0]
+  })), /all nine denomination counts/);
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    account: " "
+  })), /partition identity/);
+});
+
+test("reconciliation corrections reject unsafe totals before producing a movement", () => {
+  const harness = createHarness();
+  assert.throws(() => harness.controller.buildCorrectionMovement(correctionInput({
+    expectedCounts: [Number.MAX_SAFE_INTEGER, 0, 0, 0, 0, 0, 0, 0, 0]
+  })), /safe integer range/);
+});
+
+test("reconciliation correction construction does not mutate the recorded or counted snapshots", () => {
+  const harness = createHarness();
+  const expectedCounts = [1, 0, 0, 0, 0, 0, 0, 0, 0];
+  const countedCounts = [2, 0, 0, 0, 0, 0, 0, 0, 0];
+  const expectedSnapshot = expectedCounts.slice();
+  const countedSnapshot = countedCounts.slice();
+
+  harness.controller.buildCorrectionMovement(correctionInput({ expectedCounts, countedCounts }));
+
+  assert.deepEqual(expectedCounts, expectedSnapshot);
+  assert.deepEqual(countedCounts, countedSnapshot);
+});
