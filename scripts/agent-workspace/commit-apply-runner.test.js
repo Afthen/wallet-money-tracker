@@ -149,3 +149,29 @@ test("workspace workflow writes commit intent before checkpoint and includes fai
  assert.match(workflow,/"\$COMMIT_INTENT"/);
  assert.match(workflow,/GITHUB_RUN_ATTEMPT: \$\{\{ github\.run_attempt \}\}/);
 });
+
+
+test("commit-intent producer rejects a tampered accepted file inventory",()=>{
+ const tampered={...intentAcceptedRequest,files:[{...intentAcceptedRequest.files[0],sha256:"0".repeat(64)}]};
+ assert.throws(()=>createCommitIntent({
+  request:intentRequest,acceptedRequest:tampered,result:intentResult,
+  runId:intentRunId,runAttempt:intentRunAttempt
+ }),/accepted request file inventory/);
+});
+
+test("main writes a deterministic commit-intent artifact only for changed output",()=>{
+ const root=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"commit-intent-write-"));
+ const input=path.join(root,"input"),output=path.join(root,"output");
+ fs.mkdirSync(input);fs.mkdirSync(output);
+ fs.writeFileSync(path.join(input,"request.json"),JSON.stringify(intentRequest));
+ fs.writeFileSync(path.join(output,"request.json"),JSON.stringify(intentAcceptedRequest));
+ fs.writeFileSync(path.join(output,"result.json"),JSON.stringify(intentResult));
+ const outcome=require("./create-commit-intent").main({
+  AGENT_WORKSPACE_INPUT:input,AGENT_WORKSPACE_OUTPUT:output,GITHUB_RUN_ID:intentRunId,GITHUB_RUN_ATTEMPT:intentRunAttempt
+ });
+ const artifact=JSON.parse(fs.readFileSync(path.join(output,"commit-intent.json"),"utf8"));
+ assert.equal(outcome.status,"ready");
+ assert.equal(artifact.commitEventId,"commit-"+intentRunId+"-"+intentRunAttempt);
+ assert.deepEqual(artifact.changedPaths,["src/example.js"]);
+ fs.rmSync(root,{recursive:true,force:true});
+});
