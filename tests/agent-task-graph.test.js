@@ -1334,6 +1334,7 @@ test("task-graph caller delegates to the trusted reusable core without local exe
   const caller = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph.yml"), "utf8");
   const template = fs.readFileSync(path.join(root, ".github/audit-caller-templates/agent-task-graph.yml"), "utf8");
   const core = fs.readFileSync(path.join(root, ".github/workflows/agent-task-graph-core.yml"), "utf8");
+  const branchCore = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-core.yml"), "utf8");
   const branchCaller = fs.readFileSync(path.join(root, ".github/workflows/branch-lifecycle-audit.yml"), "utf8");
   const branchTemplate = fs.readFileSync(path.join(root, ".github/audit-caller-templates/branch-lifecycle-audit.yml"), "utf8");
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "agent-audit-caller-manifest.json"), "utf8"));
@@ -1343,6 +1344,10 @@ test("task-graph caller delegates to the trusted reusable core without local exe
   assert.match(branchCaller, /actions: read/);
   assert.doesNotMatch(caller, /actions: write/);
   assert.doesNotMatch(branchCaller, /actions: write/);
+  assert.match(core, /actions: read/);
+  assert.match(branchCore, /actions: read/);
+  assert.doesNotMatch(core, /actions: write/);
+  assert.doesNotMatch(branchCore, /actions: write/);
   assert.equal(manifest.callers[".github/workflows/agent-task-graph.yml"].template, ".github/audit-caller-templates/agent-task-graph.yml");
   assert.equal(manifest.callers[".github/workflows/branch-lifecycle-audit.yml"].template, ".github/audit-caller-templates/branch-lifecycle-audit.yml");
   assert.ok(caller.includes("uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main"));
