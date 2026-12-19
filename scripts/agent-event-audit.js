@@ -680,11 +680,10 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       continue;
     }
     const run = workflow.runMap.get(Number(runId));
-    // Event runId is a correlation identifier, not proof that the run belongs
-    // to this repository. A run absent from this repository's bounded snapshot
-    // may be hosted by an upstream repository; local integration evidence is
-    // validated separately and remains strict in validateWorkflowEvidence.
-    if (!run) continue;
+    if (!run || (run.unavailable && !run.legacy)) {
+      errors.push(event.source + " references missing workflow run #" + runId);
+      continue;
+    }
     if (run.legacy) continue;
     // Issue/PR body events describe the source object that triggered the run,
     // so their source-native timestamp must precede run creation. Conversation
