@@ -386,7 +386,7 @@ test("validates repository-qualified external workflow run correlation", () => {
     schemaVersion: 2
   }), /runCorrelation must identify an external owner\/repository/);
   const recordedAt = "2026-12-19T04:00:00Z";
-  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt }), /new event metadata must use GitHub source-native timestamps; recordedAt is legacy-only/);
+  assert.throws(() => validateEventMetadata({ ...metadata, recordedAt }), /schemaVersion 3 event metadata must use GitHub source-native timestamps; recordedAt is legacy-only/);
   assert.throws(() => renderEventMetadata({ ...metadata, recordedAt }), /new event metadata must not add a manually authored recording timestamp/);
   assert.throws(() => toCommitTrailers({ ...metadata, recordedAt }), /new commit trailers must not add a manually authored recording timestamp/);
   const legacyWithRecordedAt = {
