@@ -131,7 +131,6 @@
   ],
   "ci": {
     "requiredFiles": [
-      ".github/workflows/agent-commit-apply.yml",
       ".github/workflows/agent-main-authority.yml",
       ".github/workflows/agent-reservation-authority.yml",
       ".github/workflows/agent-task-graph.yml",
@@ -171,7 +170,6 @@
       "scripts/agent-workspace/browser-inspector.js",
       "scripts/agent-workspace/browser-scenario.json",
       "scripts/agent-workspace/create-checkpoint.js",
-      "scripts/agent-workspace/create-commit-intent.js",
       "scripts/agent-workspace/execute-runtime.js",
       "scripts/agent-workspace/execute.js",
       "scripts/agent-workspace/finalize.js",
@@ -197,7 +195,6 @@
       "scripts/validate-agent-repo.js",
       "scripts/validate-agent-task-graph.js",
       "src/transaction-controller.ts",
-      "tests/agent-commit-apply-workflow.test.js",
       "tests/agent-main-authority-workflow.test.js",
       "tests/agent-ready-queue.test.js",
       "tests/agent-repo.test.js",
@@ -234,7 +231,8 @@
       "tests/ux-benchmark.test.js",
       "tests/view-rendering.test.js",
       "tsconfig.transaction-controller.json",
-      "types/transaction-controller.d.ts"
+      "types/transaction-controller.d.ts",
+      "tests/agent-workspace-no-commit-intent.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
