@@ -242,4 +242,4 @@ var WalletReconciliationController;
     }
     WalletReconciliationController.close = close;
 })(WalletReconciliationController || (WalletReconciliationController = {}));
-(globalThis).WalletReconciliationController = WalletReconciliationController;
+globalThis.WalletReconciliationController = WalletReconciliationController;
