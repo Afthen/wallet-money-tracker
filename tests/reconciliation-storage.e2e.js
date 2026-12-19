@@ -4,7 +4,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
-const { firefox } = require("playwright");
+const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
@@ -162,7 +162,7 @@ async function main() {
   await new Promise(resolve => server.listen(4175, "127.0.0.1", resolve));
   let browser;
   try {
-    browser = await firefox.launch({ headless: true });
+    browser = await chromium.launch({ headless: true });
     const result = await verifyReconciliationStorage(browser, "http://127.0.0.1:4175");
     process.stdout.write(JSON.stringify(result) + "\n");
   } finally {
