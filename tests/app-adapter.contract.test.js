@@ -53,3 +53,38 @@ test("strict app adapter build is part of the normal typecheck and generated bui
   assert.equal(config.compilerOptions.noEmitOnError, true);
   assert.equal(config.compilerOptions.outFile, "js/app.js");
 });
+
+
+test("reconciliation is an inline draft inside the normal transaction form", () => {
+  const html = read("index.html");
+  const formStart = html.indexOf('<form id="transactionForm"');
+  const formEnd = html.indexOf("</form>", formStart);
+  const panel = html.indexOf('id="reconciliationPanel"');
+
+  assert.ok(formStart >= 0 && panel > formStart && panel < formEnd);
+  assert.doesNotMatch(html, /id="reconcileDialog"|id="reconcileForm"/);
+  assert.match(html, /id="reconcilePanelToggle"/);
+  assert.match(html, /id="reconcileResult"/);
+});
+
+test("reconciliation corrections are draft movements and use ordinary transaction persistence", () => {
+  const app = read("src/app.ts");
+  const controller = read("src/reconciliation-controller.ts");
+  const storage = read("src/storage.ts");
+
+  assert.match(app, /reconciliationControllerFunctions\.open/);
+  assert.match(app, /reconciliationControllerFunctions\.handleAction/);
+  assert.match(app, /transactionController\.createTransaction/);
+  assert.match(app, /addReconciliationCorrection/);
+  assert.doesNotMatch(app, /storageFunctions\.applyReconciliation|reconcileDialog/);
+  assert.match(controller, /buildCorrectionMovement/);
+  assert.match(controller, /addCorrection\(movement/);
+  assert.doesNotMatch(controller, /applyReconciliation|showModal|confirm reconciliation/i);
+  assert.doesNotMatch(storage, /applyReconciliation|prepareReconciliationAdjustment|type:\s*"reconciliation"/);
+});
+
+test("the unified transaction release advances the PWA cache", () => {
+  for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
+    assert.match(content, /wallet-money-tracker-v62/);
+  }
+});
