@@ -572,6 +572,10 @@ async function main() {
     if (!(await editedMovement.locator(".digital-input").isVisible()) ||
         !(await editedMovement.locator('[data-denom="1000"]').isVisible())) throw new Error("Edit flow must show cash and digital coordinates together.");
     if (await page.locator("#editMovementRows .movement-card").count() !== 1 || !(await editedMovement.isVisible())) throw new Error("Edit flow must keep every partition movement visible.");
+    await page.locator("#addEditMovementButton").click();
+    const secondEditedMovement = page.locator("#editMovementRows .movement-card").nth(1);
+    if (await page.locator("#editMovementRows .movement-card").count() !== 2 || !(await secondEditedMovement.isVisible())) throw new Error("Edit flow must show all partition cards after adding another movement.");
+    await secondEditedMovement.locator(".remove-movement").click();
     await tapAndFill(page.locator("#editDescription"), "E2E edited opening balance");
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
