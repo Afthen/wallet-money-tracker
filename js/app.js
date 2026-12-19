@@ -848,7 +848,9 @@ async function init() {
         $("transferSource").focus();
       }
     });
-    $("applyTransferButton").addEventListener("click", applyGuidedTransfer);
+    ["transferSource", "transferDestination", "transferAmount"].forEach(id => $(id).addEventListener("change", () => {
+      if ($("transferSource").value.trim() && $("transferDestination").value.trim() && $("transferAmount").value.trim()) applyGuidedTransfer();
+    }));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("ledgerTransactions").addEventListener("click", async event => {
       const edit = event.target.closest("[data-edit]");
