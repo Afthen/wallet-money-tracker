@@ -60,6 +60,10 @@ const migratedOrderedTransactions: TransactionRecord[] = WalletDomain.sortTransa
 const migratedValidation: TransactionRecord = WalletDomain.validateTransactionRecord(transaction, [...DENOMINATIONS]);
 const migratedDigitalTransfer: DigitalTransferMovements = WalletDomain.buildDigitalTransfer("Source", "Destination", 10, [...DENOMINATIONS]);
 const migratedMovementMode: "digital" | "cash" | "mixed" = WalletDomain.inferMovementMode(movement);
+const migratedReconciliationAdjustment: WalletDomain.ReconciliationAdjustment = WalletDomain.prepareReconciliationAdjustment(
+  { account: "everyday wallet", displayName: "Everyday wallet", partitionType: "mixed", counts: [...counts], digitalCents: 1250 },
+  [...counts], 1000, [...DENOMINATIONS]
+);
 const migratedAccountComposition = WalletDomain.getAccountComposition([transaction], [...DENOMINATIONS]);
 const migratedTotalComposition = WalletDomain.getTotalComposition([transaction], [...DENOMINATIONS]);
 const migratedNumeric: number = WalletDomain.numeric("12.5");
@@ -79,6 +83,7 @@ void migratedOrderedTransactions;
 void migratedValidation;
 void migratedDigitalTransfer;
 void migratedMovementMode;
+void migratedReconciliationAdjustment;
 void migratedAccountComposition;
 void migratedTotalComposition;
 void migratedNumeric;
