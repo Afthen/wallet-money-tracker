@@ -63,8 +63,8 @@ namespace WalletMovementForm {
     }
     const match = /^([+-]?)(\d+)(?:\.(\d{0,2}))?$/.exec(raw);
     if (!match) throw new Error("Digital amounts must use decimal notation with whole cents; exponent notation is not supported.");
-    const whole = BigInt(match[2]);
-    const fraction = BigInt((match[3] || "").padEnd(2, "0") || "0");
+    const whole = BigInt(match[2]!);
+    const fraction = BigInt((match[3] ?? "").padEnd(2, "0") || "0");
     const cents = whole * 100n + fraction;
     const signedCents = match[1] === "-" ? -cents : cents;
     if (signedCents > BigInt(Number.MAX_SAFE_INTEGER) || signedCents < BigInt(Number.MIN_SAFE_INTEGER)) {
