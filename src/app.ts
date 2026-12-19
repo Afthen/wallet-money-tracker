@@ -23,17 +23,17 @@ const $ = (id: string): AppElement => {
   if (!element) throw new Error("Required app element is missing: " + id);
   return element as AppElement;
 };
-let transactions = [];
-let recentTransactions = [];
-let partitionTransactions = [];
-let accountSummaries = [];
-let partitionRegistry = [];
+let transactions: AppTransaction[] = [];
+let recentTransactions: AppTransaction[] = [];
+let partitionTransactions: AppTransaction[] = [];
+let accountSummaries: WalletStorage.AccountSummary[] = [];
+let partitionRegistry: WalletStorage.PartitionRecord[] = [];
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
-let editingTransactionId = null;
-let selectedPartition = null;
+let editingTransactionId: string | null = null;
+let selectedPartition: string | null = null;
 
 function getAllTransactions(): Promise<AppTransaction[]> {
   return storageFunctions.getAllTransactions();
@@ -41,7 +41,7 @@ function getAllTransactions(): Promise<AppTransaction[]> {
 function sortTransactions(records: AppTransaction[]): AppTransaction[] {
   return domainFunctions.sortTransactions(records);
 }
-function saveTransaction(item: AppTransaction): void {
+function saveTransaction(item: AppTransaction): Promise<void> {
   return storageFunctions.saveTransaction(item);
 }
 function moneyNumber(value: unknown): number {
@@ -80,8 +80,11 @@ async function ensurePartitionRegistry(entries: readonly AppMovement[]): Promise
     seen.add(account);
     let partition = partitionRegistry.find(item => item.account === account);
     if (!partition) {
-      const type = ["physical", "digital", "mixed"].includes(entry.partitionType) ? entry.partitionType : "physical";
-      partition = await storageFunctions.createPartition(entry.account, type);
+      const requestedType = entry.partitionType;
+      const type = requestedType === "physical" || requestedType === "digital" || requestedType === "mixed"
+        ? requestedType
+        : "physical";
+      partition = await storageFunctions.createPartition(entry.displayName || entry.account, type);
       partitionRegistry = [...partitionRegistry, partition];
     }
     domainFunctions.validateMovementType(partition.type, entry);
@@ -102,7 +105,7 @@ const transactionController = transactionControllerFunctions.create({
     const numeric = value => Number.isFinite(Number(value)) ? Number(value) : 0;
     return numeric(movement.digital) !== 0 || movement.counts.some(count => numeric(count) !== 0);
   }),
-  getTransaction: id => storageFunctions.getTransaction(id),
+  getTransaction: async id => (await storageFunctions.getTransaction(id)) ?? null,
   saveTransaction,
   deleteTransaction: id => storageFunctions.deleteTransaction(id),
   restoreDeletedTransaction: item => storageFunctions.restoreDeletedTransaction(item),
@@ -140,7 +143,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
   const composition = new Map(accountSummaries.map(summary => {
     const counts = Array.from({ length: 9 }, (_, index) => numeric(summary.counts?.[index]));
-    const cash = counts.reduce((sum, count, index) => sum + count * DENOMINATIONS[index], 0);
+    const cash = counts.reduce((sum, count, index) => sum + count * (DENOMINATIONS[index] ?? 0), 0);
     const digital = numeric(summary.digitalCents) / 100;
     const partition = registry.get(summary.account);
     return [summary.account, {
@@ -167,7 +170,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
 function getTotalComposition(records?: AppTransaction[]): WalletDomain.TotalComposition {
   if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
   const accounts = Object.values(getAccountComposition());
-  const counts = DENOMINATIONS.map((_, index) => accounts.reduce((sum, account) => sum + account.counts[index], 0));
+  const counts = DENOMINATIONS.map((_, index) => accounts.reduce((sum, account) => sum + (account.counts[index] ?? 0), 0));
   const cash = accounts.reduce((sum, account) => sum + account.cash, 0);
   const digital = accounts.reduce((sum, account) => sum + account.digital, 0);
   return { counts, cash, digital, total: cash + digital };
@@ -215,7 +218,7 @@ function renderPartitionActivity(item: AppTransaction, accountKey: string): stri
 }
 function renderPartitionDetail(): void {
   const account = selectedPartition ? getAccountComposition()[selectedPartition] || null : null;
-  const model = viewFunctions.buildPartitionDetailView(selectedPartition, account, partitionTransactions, {
+  const model = viewFunctions.buildPartitionDetailView(selectedPartition || "", account, partitionTransactions, {
     denominations: DENOMINATIONS,
     formatMoney,
     renderPartitionActivity
@@ -286,7 +289,7 @@ async function createManagedPartition(): Promise<void> {
 }
 async function updateManagedPartitionType(select: HTMLSelectElement): Promise<void> {
   await partitionManagementControllerFunctions.updateManagedPartitionType(
-    select.dataset.partitionType,
+    select.dataset.partitionType || "",
     select.value,
     select,
     partitionManagementDependencies()
@@ -294,12 +297,13 @@ async function updateManagedPartitionType(select: HTMLSelectElement): Promise<vo
 }
 async function toggleManagedPartitionVisibility(button: HTMLButtonElement): Promise<void> {
   await partitionManagementControllerFunctions.toggleManagedPartitionVisibility(
-    button.dataset.togglePartitionHidden,
+    button.dataset.togglePartitionHidden || "",
     partitionManagementDependencies()
   );
 }
 async function retireManagedPartition(button: HTMLButtonElement): Promise<void> {
   const account = button.dataset.retirePartition;
+  if (!account) return;
   if (!partitionRegistry.some(item => item.account === account)) return;
   $("partitionManagerError").textContent = "";
   try {
@@ -307,11 +311,12 @@ async function retireManagedPartition(button: HTMLButtonElement): Promise<void> 
     await refreshState();
     toast("Partition retired");
   } catch (failure) {
-    $("partitionManagerError").textContent = failure.message || "Move the remaining cash and digital balance to zero before retiring this partition.";
+    $("partitionManagerError").textContent = (failure instanceof Error ? failure.message : String(failure)) || "Move the remaining cash and digital balance to zero before retiring this partition.";
   }
 }
 async function reactivateManagedPartition(button: HTMLButtonElement): Promise<void> {
   const account = button.dataset.reactivatePartition;
+  if (!account) return;
   if (!partitionRegistry.some(item => item.account === account)) return;
   $("partitionManagerError").textContent = "";
   try {
@@ -356,7 +361,7 @@ async function refreshState(): Promise<void> {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
-  document.querySelectorAll(".movement-card").forEach(syncMovementPartitionType);
+  document.querySelectorAll<HTMLElement>(".movement-card").forEach(syncMovementPartitionType);
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
   partitionTransactions = sortTransactions(partitionRecent);
@@ -445,7 +450,7 @@ function syncHistoryNavigationFromCustomRange(): void {
   $("historyMonth").value = navigation.month;
   document.querySelectorAll("[data-history-period]").forEach(button => button.setAttribute("aria-pressed", "false"));
 }
-function updateAccountOptions(accounts: WalletStorage.AccountSummary[]): void {
+function updateAccountOptions(accounts: {account:string;displayName:string}[]): void {
   const filter = $("accountFilters");
   const current = selectedAccount;
   filter.innerHTML = viewFunctions.renderAccountFilters(accounts, current, escapeHTML);
@@ -495,7 +500,7 @@ function movementTemplate(account = ""): string {
   });
 }
 function syncMovementPartitionType(card: HTMLElement): void {
-  const name = card.querySelector<HTMLInputElement>(".account-input");
+  const name = card.querySelector<HTMLSelectElement>(".account-input");
   const type = card.querySelector<HTMLSelectElement>(".partition-type-input");
   if (!name || !type) return;
   const selectedValue = name.value;
@@ -520,7 +525,7 @@ function syncMovementPartitionType(card: HTMLElement): void {
     type.value = type.dataset.newType || "physical";
   }
 }
-function addMovementRow(account: string, containerId = "movementRows"): void {
+function addMovementRow(account: string, containerId = "movementRows"): HTMLElement {
   const card = movementFormFunctions.addMovementRow($(containerId), account, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
@@ -528,14 +533,14 @@ function addMovementRow(account: string, containerId = "movementRows"): void {
     updateTotals: () => updateEntryTotal(containerId)
   });
   syncMovementPartitionType(card);
-  const name = card.querySelector(".account-input");
-  const type = card.querySelector(".partition-type-input");
-  const newButton = card.querySelector(".new-partition-button");
-  const newFields = card.querySelector(".new-partition-fields");
-  const newName = card.querySelector(".new-partition-input");
-  const newError = card.querySelector(".new-partition-error");
-  const confirmNew = card.querySelector(".confirm-new-partition");
-  const cancelNew = card.querySelector(".cancel-new-partition");
+  const name = card.querySelector<HTMLSelectElement>(".account-input");
+  const type = card.querySelector<HTMLSelectElement>(".partition-type-input");
+  const newButton = card.querySelector<HTMLButtonElement>(".new-partition-button");
+  const newFields = card.querySelector<HTMLElement>(".new-partition-fields");
+  const newName = card.querySelector<HTMLInputElement>(".new-partition-input");
+  const newError = card.querySelector<HTMLElement>(".new-partition-error");
+  const confirmNew = card.querySelector<HTMLButtonElement>(".confirm-new-partition");
+  const cancelNew = card.querySelector<HTMLButtonElement>(".cancel-new-partition");
   name.addEventListener("change", () => {
     syncMovementPartitionType(card);
     updateEntryTotal(containerId);
@@ -596,11 +601,14 @@ function inferMovementMode(entry: AppMovement): "cash" | "digital" | "mixed" {
   return domainFunctions.inferMovementMode(entry);
 }
 function readMovement(card: HTMLElement): AppMovement {
+  const movement = movementFormFunctions.readMovement(card, {
+    denominations: DENOMINATIONS, numeric, entryAmount
+  });
+  const partition = partitionRegistry.find(item => item.account === canonicalPartitionKey(movement.account));
   return {
-    ...movementFormFunctions.readMovement(card, {
-      denominations: DENOMINATIONS, numeric, entryAmount
-    }),
-    partitionType: card.querySelector(".partition-type-input")?.value || "physical"
+    ...movement,
+    displayName: partition?.displayName || movement.account,
+    partitionType: card.querySelector<HTMLSelectElement>(".partition-type-input")?.value || "physical"
   };
 }
 function hasMovementAmount(entry: AppMovement): boolean {
@@ -631,7 +639,7 @@ async function openTransactionEditor(id: string): Promise<void> {
   $("editMovementRows").innerHTML = "";
   item.entries.forEach(entry => {
     const card = addMovementRow(entry.displayName || entry.account, "editMovementRows");
-    card.querySelector(".digital-input").value = entry.digital;
+    card.querySelector<HTMLInputElement>(".digital-input")!.value = String(entry.digital);
     DENOMINATIONS.forEach((value, index) => {
       card.querySelector('[data-denom="' + value + '"]').value = entry.counts[index];
     });
@@ -643,7 +651,7 @@ async function openTransactionEditor(id: string): Promise<void> {
 async function saveTransactionEdit(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   try {
-    const entries = [...$("editMovementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    const entries = [...$("editMovementRows").querySelectorAll<HTMLElement>(".movement-card")].map(readMovement).filter(hasMovementAmount);
     if (entries.some(entry => !entry.account.trim())) throw new Error("Select an existing partition or create a new one for each movement.");
     await ensurePartitionRegistry(entries);
     const updated = await transactionController.editTransaction(
@@ -674,11 +682,11 @@ async function deleteTransaction(id: string): Promise<void> {
 function buildDigitalTransfer(source: unknown, destination: unknown, amount: unknown): AppMovement[] | null {
   return domainFunctions.buildDigitalTransfer(source, destination, amount, DENOMINATIONS);
 }
-function applyGuidedTransfer() {
+function applyGuidedTransfer(): void {
   const error = $("transferError");
   error.textContent = "";
   try {
-    const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+    const current = [...$("movementRows").querySelectorAll<HTMLElement>(".movement-card")].map(readMovement);
     const entries = transactionController.prepareGuidedTransfer(
       $("transferSource").value,
       $("transferDestination").value,
@@ -689,13 +697,13 @@ function applyGuidedTransfer() {
     $("movementRows").innerHTML = "";
     entries.forEach(entry => {
       const card = addMovementRow(entry.displayName || entry.account);
-      const type = card.querySelector(".partition-type-input");
+      const type = card.querySelector<HTMLSelectElement>(".partition-type-input")!;
       const account = canonicalPartitionKey(entry.account);
       if (!partitionRegistry.some(partition => partition.account === account)) {
         type.value = "digital";
         type.dataset.newType = "digital";
       }
-      card.querySelector(".digital-input").value = String(entry.digital);
+      card.querySelector<HTMLInputElement>(".digital-input")!.value = String(entry.digital);
       updateEntryTotal();
     });
     updateEntryTotal();
@@ -705,13 +713,13 @@ function applyGuidedTransfer() {
     $("guidedTransferButton").setAttribute("aria-expanded", "false");
     toast("Balanced transfer movements added");
   } catch (failure) {
-    error.textContent = failure.message;
+    error.textContent = failure instanceof Error ? failure.message : String(failure);
   }
 }
 async function submitTransaction(event: SubmitEvent): Promise<void> {
   event.preventDefault();
   try {
-    const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
+    const movements = [...$("movementRows").querySelectorAll<HTMLElement>(".movement-card")].map(readMovement).filter(hasMovementAmount);
     if (movements.some(entry => !entry.account.trim())) throw new Error("Select an existing partition or create a new one for each movement.");
     await ensurePartitionRegistry(movements);
     await transactionController.createTransaction({
@@ -765,7 +773,7 @@ async function init(): Promise<void> {
       window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
     }
     window.addEventListener("popstate", restorePreviousScreen);
-    document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => showScreen(button.dataset.screen)));
+    document.querySelectorAll<HTMLButtonElement>("[data-screen]").forEach(button => button.addEventListener("click", () => { const screen = button.dataset.screen; if (screen) showScreen(screen); }));
     $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
     ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
       syncHistoryNavigationFromCustomRange();
@@ -790,19 +798,20 @@ async function init(): Promise<void> {
     $("addMovementButton").addEventListener("click", () => addMovementRow("", "movementRows"));
     $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
     $("partitionManagerList").addEventListener("change", event => {
-      const select = (event.target as HTMLElement).closest("[data-partition-type]");
+      const select = event.target instanceof HTMLSelectElement ? event.target : null;
       if (select) updateManagedPartitionType(select);
     });
     $("partitionManagerList").addEventListener("click", event => {
-      const retireButton = event.target.closest("[data-retire-partition]");
+      const target = event.target instanceof Element ? event.target : null;
+      const retireButton = target?.closest<HTMLButtonElement>("[data-retire-partition]") || null;
       if (retireButton) { void retireManagedPartition(retireButton); return; }
-      const reactivateButton = event.target.closest("[data-reactivate-partition]");
+      const reactivateButton = target?.closest<HTMLButtonElement>("[data-reactivate-partition]") || null;
       if (reactivateButton) { void reactivateManagedPartition(reactivateButton); return; }
-      const visibilityButton = event.target.closest("[data-toggle-partition-hidden]");
+      const visibilityButton = target?.closest<HTMLButtonElement>("[data-toggle-partition-hidden]") || null;
       if (visibilityButton) toggleManagedPartitionVisibility(visibilityButton);
     });
     ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
-      if (event.target.closest("[data-manage-partitions]")) openPartitionManager();
+      if (event.target instanceof Element && event.target.closest("[data-manage-partitions]")) openPartitionManager();
     }));
     $("reconcileButton").addEventListener("click", () => openCashReconciliation());
     $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
@@ -819,7 +828,7 @@ async function init(): Promise<void> {
       showScreen("ledgerScreen");
     });
     ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
-      const button = event.target.closest("[data-open-partition]");
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-open-partition]") : null;
       if (button) openPartitionDetail(button.dataset.openPartition);
     }));
     $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
@@ -851,8 +860,9 @@ async function init(): Promise<void> {
     }));
     $("transactionForm").addEventListener("submit", submitTransaction);
     $("ledgerTransactions").addEventListener("click", async event => {
-      const edit = event.target.closest("[data-edit]");
-      const remove = event.target.closest("[data-delete]");
+      const target = event.target instanceof Element ? event.target : null;
+      const edit = target?.closest<HTMLButtonElement>("[data-edit]") || null;
+      const remove = target?.closest<HTMLButtonElement>("[data-delete]") || null;
       if (edit) await openTransactionEditor(edit.dataset.edit);
       if (remove) {
         try { await deleteTransaction(remove.dataset.delete); }
