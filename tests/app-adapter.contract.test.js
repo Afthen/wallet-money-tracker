@@ -55,13 +55,17 @@ test("strict app adapter build is part of the normal typecheck and generated bui
 });
 
 
-test("reconciliation is an inline draft inside the normal transaction form", () => {
+test("reconciliation is an inline Add-screen draft outside transaction form validation", () => {
   const html = read("index.html");
-  const formStart = html.indexOf('<form id="transactionForm"');
-  const formEnd = html.indexOf("</form>", formStart);
-  const panel = html.indexOf('id="reconciliationPanel"');
+  const addStart = html.indexOf('<section class="screen" id="addScreen"');
+  const accountsStart = html.indexOf('<section class="screen" id="accountsScreen"', addStart);
+  const addScreen = html.slice(addStart, accountsStart);
+  const formStart = addScreen.indexOf('<form id="transactionForm"');
+  const panel = addScreen.indexOf('id="reconciliationPanel"');
 
-  assert.ok(formStart >= 0 && panel > formStart && panel < formEnd);
+  assert.ok(addStart >= 0 && accountsStart > addStart);
+  assert.ok(formStart >= 0 && panel >= 0 && panel < formStart);
+  assert.doesNotMatch(addScreen.slice(formStart, addScreen.indexOf("</form>", formStart)), /id="reconcileAccount"|id="reconcileDigitalCount"|id="reconcileDenominations"/);
   assert.doesNotMatch(html, /id="reconcileDialog"|id="reconcileForm"/);
   assert.match(html, /id="reconcilePanelToggle"/);
   assert.match(html, /id="reconcileResult"/);
