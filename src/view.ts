@@ -31,6 +31,8 @@ namespace WalletView {
     numeric(value: unknown): number;
     transactionNet(item: ViewTransaction): number;
     inferMovementMode(entry: ViewMovement): string;
+    formatDateHeading?(key: string): string;
+    transactionDateKey?(value: string): string;
   }
 
   export interface CashReconciliationViewData {
@@ -126,6 +128,8 @@ namespace WalletView {
     const net = helpers.transactionNet(item);
     const detail = item.entries.map(entry => (entry.displayName || entry.account) + " " + helpers.signedMoney(helpers.entryAmount(entry))).join(" · ") || "No partition";
     const symbol = net > 0 ? "↗" : net < 0 ? "↘" : "⇄";
+    const dateKey = helpers.transactionDateKey ? helpers.transactionDateKey(item.date) : item.date;
+    const dateLabel = helpers.formatDateHeading ? helpers.formatDateHeading(dateKey) : helpers.escapeHTML(item.date);
     const movementDetails = item.entries.map(entry => {
       const cash = entry.counts.map((count, index) => count ? count + " × ₱" + helpers.denominations[index] : "").filter(Boolean);
       const parts = cash.concat(entry.digital ? ["Digital " + helpers.signedMoney(entry.digital)] : []);
@@ -220,7 +224,7 @@ namespace WalletView {
       totalCashBalance: helpers.formatMoney(aggregate.cash),
       totalDigitalBalance: helpers.formatMoney(aggregate.digital),
       accountCount: activeEntries.length + (activeEntries.length === 1 ? " partition" : " partitions"),
-      transactionCount: totalTransactionCount.toLocaleString() + " transactions",
+      transactionCount: totalTransactionCount.toLocaleString() + (totalTransactionCount === 1 ? " transaction" : " transactions"),
       accountGridHTML: activeEntries.length
         ? activeEntries.map(([name, account]) => helpers.renderAccountCard(name, account)).join("")
         : visibleEntries.length ? noActiveHTML : hiddenEntries.length ? noVisibleHTML : noPartitionsHTML,
@@ -366,7 +370,7 @@ namespace WalletView {
       return '<section class="ledger-day-group"><h3 class="ledger-day-heading" data-date="' + key + '">' + heading + '</h3><div class="ledger-day-items">' + rows + '</div></section>';
     }).join("");
     return {
-      summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + " transactions shown",
+      summary: Math.min(filtered.length, limit).toLocaleString() + " of " + filtered.length.toLocaleString() + (filtered.length === 1 ? " transaction shown" : " transactions shown"),
       html: filtered.length ? html : '<div class="empty-state">No matching transactions.</div>',
       moreHidden: filtered.length <= limit,
       moreText: "Load more (" + Math.max(0, filtered.length - limit).toLocaleString() + " remaining)"
