@@ -308,17 +308,7 @@
       "tests/reconciliation-controller.test.js",
       "tests/fixtures/agent-task-graph/valid-disjoint.json",
       "tests/fixtures/agent-task-graph/overlap.json",
-      "tests/fixtures/branch-lifecycle/representative.json",
-      "types/app-globals.d.ts",
-      "src/app.ts",
-      "tsconfig.app.json",
-      "src/history-navigation-controller.ts",
-      "js/history-navigation-controller.js",
-      "tsconfig.history-navigation-controller.json",
-      "src/ledger-query-controller.ts",
-      "js/ledger-query-controller.js",
-      "tsconfig.ledger-query-controller.json",
-      "tests/app-adapter.contract.test.js"
+      "tests/fixtures/branch-lifecycle/representative.json"
     ]
   },
   "pages": {
