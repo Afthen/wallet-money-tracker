@@ -8,7 +8,7 @@ const { validateFilePath } = require("./request");
 function createCommitIntent({ request, acceptedRequest, result, runId, runAttempt }) {
   const id = String(runId || "");
   const attempt = String(runAttempt || "1");
-  if (!/^\\d+$/.test(id) || !/^\\d+$/.test(attempt)) throw new Error("commit intent requires exact numeric workflow run and attempt IDs.");
+  if (!/^\d+$/.test(id) || !/^\d+$/.test(attempt)) throw new Error("commit intent requires exact numeric workflow run and attempt IDs.");
   if (!request || !acceptedRequest || !result || acceptedRequest.status !== "accepted" || result.status !== "success") {
     throw new Error("commit intent requires the accepted output envelope and a successful execution result.");
   }
@@ -87,16 +87,16 @@ function main(env = process.env) {
   const result = JSON.parse(fs.readFileSync(path.join(outputDir, "result.json"), "utf8"));
   const intent = createCommitIntent({ request, acceptedRequest, result, runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT });
   if (intent.status === "ready") {
-    fs.writeFileSync(path.join(outputDir, "commit-intent.json"), JSON.stringify(intent, null, 2) + "\\n");
+    fs.writeFileSync(path.join(outputDir, "commit-intent.json"), JSON.stringify(intent, null, 2) + "\n");
   }
-  process.stdout.write(JSON.stringify(intent) + "\\n");
+  process.stdout.write(JSON.stringify(intent) + "\n");
   return intent;
 }
 
 if (require.main === module) {
   try { main(); }
   catch (error) {
-    process.stderr.write(String(error.message || error) + "\\n");
+    process.stderr.write(String(error.message || error) + "\n");
     process.exitCode = 1;
   }
 }
