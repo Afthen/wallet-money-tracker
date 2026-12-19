@@ -137,7 +137,8 @@ function getAccountComposition(records) {
       counts, cash, digital, total: cash + digital,
       transactionCount: summary.transactionCount,
       type: partition?.type || "physical",
-      isHidden: partition?.isHidden === true
+      isHidden: partition?.isHidden === true,
+      isRetired: partition?.isRetired === true
     }];
   }));
   for (const partition of partitionRegistry) {
@@ -146,7 +147,8 @@ function getAccountComposition(records) {
       displayName: partition.displayName || partition.account,
       counts: Array(DENOMINATIONS.length).fill(0),
       cash: 0, digital: 0, total: 0, transactionCount: 0,
-      type: partition.type, isHidden: partition.isHidden === true
+      type: partition.type, isHidden: partition.isHidden === true,
+      isRetired: partition.isRetired === true
     });
   }
   return Object.fromEntries(composition);
@@ -209,7 +211,7 @@ function renderPartitionDetail() {
   });
   $('partitionDetailName').textContent = model.name;
   $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition";
-  $('partitionVisibilityLabel').textContent = account?.isHidden ? "Hidden from overview" : "";
+  $('partitionVisibilityLabel').textContent = [account?.isRetired ? "Retired" : "", account?.isHidden ? "Hidden from overview" : ""].filter(Boolean).join(" · ");
   $('partitionDetailBalance').textContent = model.balance;
   $('partitionCashBalance').textContent = model.cashBalance;
   $('partitionDigitalBalance').textContent = model.digitalBalance;
@@ -232,12 +234,18 @@ function renderPartitionManager() {
     return;
   }
   list.innerHTML = partitionRegistry.map(partition => {
-    const account = composition[partition.account] || { total: 0, transactionCount: 0 };
+    const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
     const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
-    const status = partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+    const status = partition.isRetired
+      ? "Retired" + (partition.isHidden ? " · Hidden" : "")
+      : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+    const hasPosition = (account.counts || []).some(count => Number(count) !== 0) || Number(account.digital) !== 0;
     const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
       .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
-    return '<article class="partition-manager-row"><div class="partition-manager-copy"><strong>' + escapeHTML(partition.displayName) + '</strong><small>' + status + ' · ' + formatMoney(account.total || 0) + '</small></div><label class="partition-manager-type">Type<select data-partition-type="' + escapeHTML(partition.account) + '">' + typeOptions + '</select></label><button type="button" class="text-button partition-visibility-button" data-toggle-partition-hidden="' + escapeHTML(partition.account) + '">' + (partition.isHidden ? "Show" : "Hide") + '</button></article>';
+    const lifecycleAction = partition.isRetired
+      ? '<button type="button" class="text-button partition-retire-button" data-reactivate-partition="' + escapeHTML(partition.account) + '" aria-label="Reactivate ' + escapeHTML(partition.displayName) + '">Reactivate</button>'
+      : '<button type="button" class="text-button partition-retire-button" data-retire-partition="' + escapeHTML(partition.account) + '" aria-label="Retire ' + escapeHTML(partition.displayName) + '"' + (hasPosition ? ' disabled title="Move the remaining balance to zero before retiring."' : '') + '>Retire</button>' + (hasPosition ? '<small class="partition-retire-note">Move balance to zero first</small>' : '');
+    return '<article class="partition-manager-row"><div class="partition-manager-copy"><strong>' + escapeHTML(partition.displayName) + '</strong><small>' + status + ' · ' + formatMoney(account.total || 0) + '</small></div><label class="partition-manager-type">Type<select data-partition-type="' + escapeHTML(partition.account) + '">' + typeOptions + '</select></label><button type="button" class="text-button partition-visibility-button" data-toggle-partition-hidden="' + escapeHTML(partition.account) + '">' + (partition.isHidden ? "Show" : "Hide") + '</button><div class="partition-lifecycle-actions">' + lifecycleAction + '</div></article>';
   }).join("");
 }
 function openPartitionManager() {
@@ -287,6 +295,30 @@ async function toggleManagedPartitionVisibility(button) {
     await storageFunctions.updatePartition(account, { isHidden: !partition.isHidden });
     await refreshState();
     toast(partition.isHidden ? "Partition shown" : "Partition hidden");
+  } catch (failure) {
+    $("partitionManagerError").textContent = failure.message;
+  }
+}
+async function retireManagedPartition(button) {
+  const account = button.dataset.retirePartition;
+  if (!partitionRegistry.some(item => item.account === account)) return;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.retirePartition(account);
+    await refreshState();
+    toast("Partition retired");
+  } catch (failure) {
+    $("partitionManagerError").textContent = failure.message || "Move the remaining cash and digital balance to zero before retiring this partition.";
+  }
+}
+async function reactivateManagedPartition(button) {
+  const account = button.dataset.reactivatePartition;
+  if (!partitionRegistry.some(item => item.account === account)) return;
+  $("partitionManagerError").textContent = "";
+  try {
+    await storageFunctions.reactivatePartition(account);
+    await refreshState();
+    toast("Partition reactivated");
   } catch (failure) {
     $("partitionManagerError").textContent = failure.message;
   }
@@ -753,8 +785,12 @@ async function init() {
       if (select) updateManagedPartitionType(select);
     });
     $("partitionManagerList").addEventListener("click", event => {
-      const button = event.target.closest("[data-toggle-partition-hidden]");
-      if (button) toggleManagedPartitionVisibility(button);
+      const retireButton = event.target.closest("[data-retire-partition]");
+      if (retireButton) { void retireManagedPartition(retireButton); return; }
+      const reactivateButton = event.target.closest("[data-reactivate-partition]");
+      if (reactivateButton) { void reactivateManagedPartition(reactivateButton); return; }
+      const visibilityButton = event.target.closest("[data-toggle-partition-hidden]");
+      if (visibilityButton) toggleManagedPartitionVisibility(visibilityButton);
     });
     ["accountGrid", "allAccounts"].forEach(id => $(id).addEventListener("click", event => {
       if (event.target.closest("[data-manage-partitions]")) openPartitionManager();

@@ -576,3 +576,31 @@ test("digital reconciliation renders exact-cent expected, counted, and variance 
   const over = view.renderDigitalReconciliationResult(12345, 13000, { formatMoney });
   assert.match(over, /Over by ₱6\.55/);
 });
+
+test("dashboard keeps retired partitions out of active lists while preserving history and movement discovery", () => {
+  const zero = Array(9).fill(0);
+  const accounts = {
+    active: { displayName: "Active Wallet", total: 10, cash: 10, digital: 0, counts: [0, 0, 0, 0, 0, 0, 0, 0, 10], transactionCount: 1 },
+    inactive: { displayName: "Inactive Wallet", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 2 },
+    hidden: { displayName: "Hidden Wallet", total: 5, cash: 5, digital: 0, counts: [0, 0, 0, 0, 0, 0, 0, 0, 5], transactionCount: 1, isHidden: true },
+    retired: { displayName: "Retired Wallet", total: 0, cash: 0, digital: 0, counts: zero, transactionCount: 2, isHidden: true, isRetired: true }
+  };
+  const model = view.buildDashboardViewModel(accounts, { total: 15, cash: 15, digital: 0 }, [], "retired", {
+    escapeHTML,
+    formatMoney,
+    renderAccountCard: name => '<div data-active-partition="' + name + '"></div>',
+    renderAccountDetail: name => '<article data-partition-detail="' + name + '"></article>',
+    renderTransaction: () => ""
+  }, 4);
+  assert.equal(model.selectedAccount, "retired");
+  assert.equal(model.accountCount, "1 partition");
+  assert.match(model.accountGridHTML, /data-active-partition="active"/);
+  assert.doesNotMatch(model.accountGridHTML, /inactive|hidden|retired/);
+  assert.match(model.allAccountsHTML, /class="inactive-partitions"/);
+  assert.match(model.allAccountsHTML, /class="hidden-partitions"/);
+  assert.match(model.allAccountsHTML, /class="retired-partitions"/);
+  assert.match(model.allAccountsHTML, /data-partition-detail="retired"/);
+  assert.doesNotMatch(model.allAccountsHTML.match(/class="hidden-partition-list"[\s\S]*?<\/div>/)?.[0] || "", /retired/);
+  assert.match(model.accountNameListHTML, /Retired Wallet/);
+  assert(model.accountFilters.some(item => item.account === "retired" && item.displayName === "Retired Wallet"));
+});

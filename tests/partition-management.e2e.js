@@ -394,6 +394,85 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       };
     });
     if (!retirement.retiredHistoryPreserved) throw new Error("Retired partition history did not remain discoverable.");
+
+    await page.evaluate(async () => {
+      const partition = await WalletStorage.createPartition("UI Retirement Candidate", "digital");
+      await WalletStorage.updatePartition(partition.account, { isHidden: true });
+      const record = (id, digital) => ({
+        id,
+        date: "2026-12-14",
+        description: "UI retirement history " + id,
+        createdAt: new Date().toISOString(),
+        entries: [{ account: partition.account, displayName: partition.displayName, counts: Array(9).fill(0), digital, amount: digital }]
+      });
+      await WalletStorage.saveTransaction(record("ui-retirement-plus", 1));
+      await WalletStorage.saveTransaction(record("ui-retirement-minus", -1));
+      await WalletStorage.retirePartition(partition.account);
+    });
+    await page.reload();
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    const beforeUiLifecycle = await captureWalletAccountingSnapshot(page);
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#managePartitionsButton").click();
+    await page.locator("#partitionManagerDialog[open]").waitFor();
+    const nonZeroRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
+    if (!(await nonZeroRow.locator("[data-retire-partition]").isDisabled())) {
+      throw new Error("A non-zero partition must not offer an enabled Retire action.");
+    }
+    if (!(await nonZeroRow.getByText("Move balance to zero first").count())) {
+      throw new Error("A non-zero partition must explain why retirement is unavailable.");
+    }
+    const uiRetiredRow = page.locator(".partition-manager-row").filter({ hasText: "UI Retirement Candidate" });
+    await uiRetiredRow.locator("[data-reactivate-partition]").click();
+    await page.waitForFunction(async () => {
+      const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
+      return item?.isRetired === false && item.isHidden === true;
+    }, null, { timeout: 10000 });
+    const uiReactivatedRow = page.locator(".partition-manager-row").filter({ hasText: "UI Retirement Candidate" });
+    if (await uiReactivatedRow.locator("[data-retire-partition]").isDisabled()) {
+      throw new Error("A zero-position partition with history must be eligible for explicit retirement.");
+    }
+    await uiReactivatedRow.locator("[data-retire-partition]").click();
+    await page.waitForFunction(async () => {
+      const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
+      return item?.isRetired === true && item.isHidden === true;
+    }, null, { timeout: 10000 });
+    if (!(await page.locator("#allAccounts .retired-partitions").textContent()).includes("UI Retirement Candidate")) {
+      throw new Error("A retired partition must remain discoverable in the Retired/history section.");
+    }
+    await page.locator("#closePartitionManager").click();
+    await page.locator("#allAccounts .retired-partitions > summary").click();
+    const retiredDetail = page.locator('#allAccounts .retired-partitions [data-open-partition]').filter({ hasText: "UI Retirement Candidate" });
+    await retiredDetail.click();
+    await page.locator("#partitionActivity").getByText("UI retirement history ui-retirement-plus").waitFor();
+    await page.locator("#backToPartitions").click();
+    await page.locator("#managePartitionsButton").click();
+    const uiRetiredAgainRow = page.locator(".partition-manager-row").filter({ hasText: "UI Retirement Candidate" });
+    await uiRetiredAgainRow.locator("[data-reactivate-partition]").click();
+    await page.waitForFunction(async () => {
+      const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
+      return item?.isRetired === false && item.isHidden === true;
+    }, null, { timeout: 10000 });
+    await page.locator("#closePartitionManager").click();
+    if (!(await page.locator("#allAccounts .hidden-partitions").textContent()).includes("UI Retirement Candidate")) {
+      throw new Error("Reactivation must preserve the independent hidden preference.");
+    }
+    if ((await page.locator("#allAccounts .retired-partitions").textContent()).includes("UI Retirement Candidate")) {
+      throw new Error("A reactivated partition must leave the Retired/history section.");
+    }
+    const afterUiLifecycle = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(beforeUiLifecycle.transactions) !== JSON.stringify(afterUiLifecycle.transactions) ||
+        JSON.stringify(beforeUiLifecycle.derivedAccounts) !== JSON.stringify(afterUiLifecycle.derivedAccounts) ||
+        beforeUiLifecycle.walletTotalCents !== afterUiLifecycle.walletTotalCents ||
+        beforeUiLifecycle.transactionCount !== afterUiLifecycle.transactionCount ||
+        !afterUiLifecycle.ledgerSummaryConsistent) {
+      throw new Error("Retiring/reactivating a partition changed ledger history, derived balances, or wallet totals.");
+    }
+    const uiLifecyclePartition = afterUiLifecycle.partitions.find(item => item.displayName === "UI Retirement Candidate");
+    if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
+      throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
+    }
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
 
   } finally {
