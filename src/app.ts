@@ -34,6 +34,7 @@ let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId: string | null = null;
 let selectedPartition: string | null = null;
+const reconciliationRows = new Map<string, HTMLElement>();
 
 function getAllTransactions(): Promise<AppTransaction[]> {
   return storageFunctions.getAllTransactions();
@@ -187,11 +188,44 @@ function getBalances(): Record<string, number> {
 function calculateCashReconciliation(expectedCounts: unknown, countedCounts: unknown): WalletDomain.CashReconciliation {
   return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
+function addReconciliationCorrection(
+  movement: WalletReconciliationController.CorrectionMovementResult["movement"],
+  account: string,
+  description: string
+): void {
+  let card = reconciliationRows.get(account);
+  if (card && !card.isConnected) {
+    reconciliationRows.delete(account);
+    card = undefined;
+  }
+  if (!movement) {
+    card?.remove();
+    reconciliationRows.delete(account);
+    updateEntryTotal();
+    return;
+  }
+  if (!card) {
+    card = addMovementRow(movement.displayName || movement.account, "movementRows");
+    card.dataset.reconciliationAccount = account;
+    reconciliationRows.set(account, card);
+  }
+  const accountInput = card.querySelector<HTMLInputElement>(".account-input");
+  const digitalInput = card.querySelector<HTMLInputElement>(".digital-input");
+  if (accountInput) accountInput.value = movement.displayName || movement.account;
+  if (digitalInput) digitalInput.value = String(movement.digital);
+  DENOMINATIONS.forEach((denomination, index) => {
+    const input = card?.querySelector<HTMLInputElement>('[data-denom="' + denomination + '"]');
+    if (input) input.value = String(movement.counts[index] ?? 0);
+  });
+  if (card) syncMovementPartitionType(card);
+  if (!$("descriptionInput").value.trim()) $("descriptionInput").value = description;
+  updateEntryTotal();
+}
 function reconciliationDependencies(): WalletReconciliationController.Dependencies {
   return {
     denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast,
-    applyReconciliation: storageFunctions.applyReconciliation,
-    refreshState
+    hasCorrection: account => reconciliationRows.get(account)?.isConnected === true,
+    addCorrection: addReconciliationCorrection
   };
 }
 function syncReconciliationSections(): void {
@@ -203,7 +237,13 @@ function refreshReconcileResult(): void {
   reconciliationControllerFunctions.refresh(reconciliationDependencies());
 }
 function openCashReconciliation(preselectedAccount = ""): void {
+  showScreen("addScreen");
+  $("reconcilePanelToggle").setAttribute("aria-expanded", "true");
   reconciliationControllerFunctions.open(preselectedAccount, reconciliationDependencies());
+}
+function closeCashReconciliation(): void {
+  reconciliationControllerFunctions.close();
+  $("reconcilePanelToggle").setAttribute("aria-expanded", "false");
 }
 function renderAccountDetail(name: string, account: WalletDomain.AccountComposition): string {
   return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
@@ -733,6 +773,7 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
+    reconciliationRows.clear();
     addMovementRow("");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
@@ -838,8 +879,12 @@ async function init(): Promise<void> {
     $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
     $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
-    $("reconcileResult").addEventListener("click", event => { void reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()); });
-    $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
+    $("reconcileResult").addEventListener("click", event => reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()));
+    $("closeReconcile").addEventListener("click", closeCashReconciliation);
+    $("reconcilePanelToggle").addEventListener("click", () => {
+      if ($("reconciliationPanel").hidden) openCashReconciliation(selectedPartition || "");
+      else closeCashReconciliation();
+    });
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;
