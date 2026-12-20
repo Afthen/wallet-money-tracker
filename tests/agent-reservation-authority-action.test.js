@@ -24,6 +24,17 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
  const commit={sha:newSha,parents:[{sha:oldSha}],commit:{message,committer:{name:"Wallet Governance",email:"wallet-governance@users.noreply.github.com",date:occurredAt}},files:[{filename:"scripts/agent-workspace/execute.js"}]};
  const github={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:commit})}}};
  assert.equal(await action.verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ const ownerCommit={...commit,author:{login:"Afthen",id:167003761},committer:{login:"Afthen",id:167003761},
+  commit:{...commit.commit,committer:{name:"Afthen",email:"167003761+Afthen@users.noreply.github.com",date:occurredAt}}};
+ const ownerGithub={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:ownerCommit})}}};
+ assert.equal(await action.verifyCheckpointCommit({github:ownerGithub,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ const nonOwnerCommit={...ownerCommit,author:{login:"not-afthen",id:123},committer:{login:"Afthen",id:167003761}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:nonOwnerCommit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+ const mismatchedEmail={...ownerCommit,commit:{...ownerCommit.commit,committer:{name:"Afthen",email:"afthen@example.com",date:occurredAt}}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:mismatchedEmail})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+ const nonOwnerCommitter={...ownerCommit,committer:{login:"not-afthen",id:123}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:nonOwnerCommitter})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+
  const advancedReservation={...reservation,checkpoint:{sourceSha,checkpointSha:newSha}};
  assert.equal(await action.verifyCheckpointCommit({github,owner:"Afthen",repo:"wallet-money-tracker",reservation:advancedReservation,checkpoint}),true);
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:oldSha}}})},repos:{getCommit:async()=>({data:commit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/exact proposed checkpoint/);
