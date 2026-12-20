@@ -228,7 +228,7 @@ jobs:
         run: node scripts/ci/quiet-command.js npm test
       - name: Run targeted governance tests
         if: steps.classify.outputs.scope == 'governance'
-        run: node scripts/ci/quiet-command.js node --test tests/agent-*.test.js tests/agent-*.contract.js tests/branch-lifecycle-report.test.js
+        run: node scripts/ci/quiet-command.js node --test tests/agent-*.test.js tests/agent-*.contract.js tests/agent-workspace/*.test.js tests/branch-lifecycle-report.test.js
       - name: Run browser end-to-end test
         if: steps.classify.outputs.browser == 'true'
         timeout-minutes: 15
