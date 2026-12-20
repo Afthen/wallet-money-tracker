@@ -151,7 +151,9 @@ async function prepare() {
 
 async function verify() {
   const expectedPath = path.resolve(process.env.PAGES_EXPECTED_RELEASE || path.join(path.resolve(__dirname, ".."), "_site", "release.json"));
-  const expected = JSON.parse(fs.readFileSync(expectedPath, "utf8"));
+  const expected = process.env.PAGES_EXPECTED_RELEASE_BASE64
+    ? JSON.parse(Buffer.from(process.env.PAGES_EXPECTED_RELEASE_BASE64, "base64").toString("utf8"))
+    : JSON.parse(fs.readFileSync(expectedPath, "utf8"));
   const pageUrl = process.env.PAGES_PAGE_URL;
   const artifactId = process.env.PAGES_ARTIFACT_ID;
   const runId = process.env.GITHUB_RUN_ID || "local";
