@@ -1639,7 +1639,7 @@ function trailerMessage(m) {
 }
 function pr(number, metadata, values={}) {
   const createdAt=metadata.occurredAt, headSha=values.headSha || (number===437 ? TRAILER_ACTIVATION_SHA : TARGET_HEAD_SHA);
-  return {number,title:"PR #"+number,state:"closed",createdAt,updatedAt:values.mergedAt||createdAt,authorLogin:"owner",body:eventBody(metadata),headSha,headRef:"feature/"+number,mergedAt:values.mergedAt,mergeCommitSha:values.mergeCommitSha,mergeCommit:{sha:values.mergeCommitSha,committedAt:values.committedAt,message:values.mergeMessage},commits:[{sha:headSha,message:"implementation commit without optional trailers",committedAt:values.headCommittedAt||createdAt,authoredAt:values.headCommittedAt||createdAt,authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}]};
+  return {number,title:"PR #"+number,state:"closed",createdAt,updatedAt:values.mergedAt||createdAt,authorLogin:"owner",body:eventBody(metadata),headSha,headRef:"feature/"+number,mergedAt:values.mergedAt,mergeCommitSha:values.mergeCommitSha,mergeCommit:{sha:values.mergeCommitSha,committedAt:values.committedAt,message:values.mergeMessage},commits:[{sha:headSha,message:"implementation commit without optional trailers",committedAt:values.headCommittedAt||createdAt,authoredAt:values.headCommittedAt||createdAt,authorLogin:"owner",committerLogin:"owner",parentShas:["9469259d19751ce3edd4087f4c07aca6f6600f982ae22a9d65670f826ac1cc17"]}]};
 }
 function fixture() {
   const activation={number:380,title:"M-11 source event activation",state:"closed",createdAt:"2026-12-14T14:00:54Z",updatedAt:EFFECTIVE_AT,authorLogin:"owner",body:"<!-- authored-by:assistant -->",headSha:"c".repeat(64),mergedAt:EFFECTIVE_AT,mergeCommitSha:"d".repeat(64),mergeCommit:{sha:"d".repeat(64),committedAt:"2026-12-14T14:24:31Z",message:"initial activation"},commits:[]};
@@ -1696,7 +1696,41 @@ function fixtureWithSchemaV3Merge() {
         committedAt:"2026-12-19T09:04:08Z",authoredAt:"2026-12-19T09:04:08Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
     ]
   });
-  snapshot.targetBranchSha="1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2";
+  const branchMetadata={schemaVersion:3,taskId:"issue-492",executionId:"exec-492-state-ref-classification",eventId:"evt-492-open-pr",runId:null};
+  const branchBody="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(branchMetadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:683,title:"fix: classify state-only registry refs in branch lifecycle audit",state:"closed",
+    createdAt:"2026-12-20T00:36:18Z",updatedAt:"2026-12-20T02:08:53Z",authorLogin:"owner",body:branchBody,
+    headSha:"2a877eb7cc73d85161166e8294f02b97efb477325e0b67da7f72498fa2a340f7",
+    headRef:"fix/492-system-state-ref-classification",mergedAt:"2026-12-20T02:08:51Z",
+    mergeCommitSha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",
+    mergeCommit:{sha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",committedAt:"2026-12-20T02:08:50Z",message:"fix: classify state-only registry refs in branch lifecycle audit (#683)"},
+    commits:[
+      {sha:"cda2b29cdde2380ae9c557b2c9f02ca0cb8a59adab7f721ff4b121300f189730",message:"fix: classify state-only registry refs outside branch cleanup\n\nTask-ID: issue-492\nExecution-ID: exec-492-state-ref-classification\nEvent-ID: evt-492-system-state-report",committedAt:"2026-12-20T00:35:54Z",authoredAt:"2026-12-20T00:35:54Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]},
+      {sha:"2a877eb7cc73d85161166e8294f02b97efb477325e0b67da7f72498fa2a340f7",message:"test: enforce state-only registry ref classification\n\nTask-ID: issue-492\nExecution-ID: exec-492-state-ref-classification\nEvent-ID: evt-492-state-ref-tests",committedAt:"2026-12-20T00:35:56Z",authoredAt:"2026-12-20T00:35:56Z",authorLogin:"owner",committerLogin:"owner",parentShas:["cda2b29cdde2380ae9c557b2c9f02ca0cb8a59adab7f721ff4b121300f189730"]}
+    ]
+  });
+  const remediationMetadata={schemaVersion:3,taskId:"issue-492",executionId:"exec-492-pr-683-event-remediation",eventId:"evt-492-pr-683-remediation-pr-open",runId:null};
+  const remediationBody="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(remediationMetadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:684,title:"fix: preserve exact event provenance for PR 683 merge",state:"closed",
+    createdAt:"2026-12-20T02:14:26Z",updatedAt:"2026-12-20T02:23:50Z",authorLogin:"owner",body:remediationBody,
+    headSha:"8b85b7cbea802d18eeb4ee192451b86ca0e904ab6b27a5abfb54153d0609cbba",
+    headRef:"fix/492-pr-683-event-remediation",mergedAt:"2026-12-20T02:23:48Z",
+    mergeCommitSha:"f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617",
+    mergeCommit:{sha:"f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617",committedAt:"2026-12-20T02:23:47Z",message:"fix: preserve exact event provenance for PR 683 merge\n\nPart of #492. Bind the immutable PR #683 merge commit to its exact timestamp-free source event.\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-remediation-pr-open"},
+    commits:[
+      {sha:"d57ca3da88d26db5a94fba47d7c8f8f1fc98f2c350352a1b9d84890674697527",message:"fix: allowlist exact event record for merged PR 683\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-merge-record",committedAt:"2026-12-20T02:13:27Z",authoredAt:"2026-12-20T02:13:27Z",authorLogin:"owner",committerLogin:"owner",parentShas:["6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf"]},
+      {sha:"1d143c8ecab86fdb1f60f8f69ed806a23459864e15af647354971f5775cffbff",message:"docs: bind PR 683 merge to its immutable source event\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-merge-record",committedAt:"2026-12-20T02:13:34Z",authoredAt:"2026-12-20T02:13:34Z",authorLogin:"owner",committerLogin:"owner",parentShas:["d57ca3da88d26db5a94fba47d7c8f8f1fc98f2c350352a1b9d84890674697527"]},
+      {sha:"7a7184b980431ecd80f0eae81d098a242938a7bd06200ec49d76cbd25df5fb08",message:"test: verify PR 683 exact merge remediation allowlist\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-remediation-tests",committedAt:"2026-12-20T02:13:40Z",authoredAt:"2026-12-20T02:13:40Z",authorLogin:"owner",committerLogin:"owner",parentShas:["1d143c8ecab86fdb1f60f8f69ed806a23459864e15af647354971f5775cffbff"]},
+      {sha:"0cf044b380b54e1e94e1852b56f36d0016b14441fbd134c4c1bb21ee7dfb8f9d",message:"test: cover exact event remediation for merged PR 683\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-snapshot-tests",committedAt:"2026-12-20T02:14:02Z",authoredAt:"2026-12-20T02:14:02Z",authorLogin:"owner",committerLogin:"owner",parentShas:["7a7184b980431ecd80f0eae81d098a242938a7bd06200ec49d76cbd25df5fb08"]},
+      {sha:"2613056784ce37f03e3b17ee6867ef35a6a6c36159a5046fe98dd98d91b2277f",message:"test: clarify exact merge remediation coverage\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-remediation-tests",committedAt:"2026-12-20T02:14:11Z",authoredAt:"2026-12-20T02:14:11Z",authorLogin:"owner",committerLogin:"owner",parentShas:["0cf044b380b54e1e94e1852b56f36d0016b14441fbd134c4c1bb21ee7dfb8f9d"]},
+      {sha:"8b85b7cbea802d18eeb4ee192451b86ca0e904ab6b27a5abfb54153d0609cbba",message:"test: bind PR 683 source commit to its exact parent SHA\n\nTask-ID: issue-492\nExecution-ID: exec-492-pr-683-event-remediation\nEvent-ID: evt-492-pr-683-parent-sha-fixture",committedAt:"2026-12-20T02:22:22Z",authoredAt:"2026-12-20T02:22:22Z",authorLogin:"owner",committerLogin:"owner",parentShas:["2613056784ce37f03e3b17ee6867ef35a6a6c36159a5046fe98dd98d91b2277f"]}
+    ]
+  });
+  snapshot.targetBranchSha="f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617";
   return snapshot;
 }
 function postMigrationManifest(overrides={}) {
@@ -1713,6 +1747,18 @@ function postMigrationManifest(overrides={}) {
       reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #528's existing timestamp-free schemaVersion 3 source event.",
       source:"pull-request-event-record",
       eventMetadata:{schemaVersion:3,taskId:"issue-528",executionId:"exec-528-reconciliation-confirmation-current-main",eventId:"evt-528-reconciliation-confirmation-current-main",runId:null}
+    },{
+      pullRequest:683,
+      mergeCommitSha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #683's existing timestamp-free schemaVersion 3 source event.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-492",executionId:"exec-492-state-ref-classification",eventId:"evt-492-open-pr",runId:null}
+    },{
+      pullRequest:684,
+      mergeCommitSha:"f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #684's existing timestamp-free schemaVersion 3 source event. The merge message used non-canonical trailer casing, so the immutable commit remains unchanged.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-492",executionId:"exec-492-pr-683-event-remediation",eventId:"evt-492-pr-683-remediation-pr-open",runId:null}
     }],
     ...overrides
   });
@@ -1752,7 +1798,7 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,10);
+  assert.equal(result.remediationsApplied,12);
 
   const wrongSha=postMigrationManifest();
   wrongSha.postMigrationRemediations[0].mergeCommitSha="a".repeat(64);

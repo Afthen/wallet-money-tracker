@@ -528,3 +528,43 @@ test("rejects task or PR ownership of a system-only registry ref", () => {
   assert.ok(report.errors.some(error => error.includes("system state ref agent-leases")));
   assert.deepEqual(report.cleanupCandidates, []);
 });
+
+
+test("resolves conventional branch-name issue references only to real issues", () => {
+  const snapshot = fixture();
+  snapshot.issues[0].state = "closed";
+  snapshot.branches.push({ name: "feat/7-historical-task", sha: "h1" });
+  snapshot.branches.push({ name: "feat/999-nonexistent-task", sha: "n1" });
+  const report = buildBranchLifecycleReport(snapshot);
+  const linked = report.branches.find(branch => branch.name === "feat/7-historical-task");
+  const unknown = report.branches.find(branch => branch.name === "feat/999-nonexistent-task");
+  assert.deepEqual(linked.issueNumbers, [7]);
+  assert.equal(linked.traceabilityGap, false);
+  assert.deepEqual(unknown.issueNumbers, []);
+  assert.equal(unknown.traceabilityGap, true);
+});
+
+test("recognizes the Level 1 workspace branch's trailing issue number", () => {
+  const snapshot = fixture();
+  snapshot.issues.push({ number: 239, state: "closed", taskMetadata: null });
+  snapshot.validIssueNumbers.push(239);
+  snapshot.branches.push({ name: "agent-workspace/level-1-239", sha: "w1" });
+  const branch = buildBranchLifecycleReport(snapshot).branches.find(item => item.name === "agent-workspace/level-1-239");
+  assert.deepEqual(branch.issueNumbers, [239]);
+  assert.equal(branch.traceabilityGap, false);
+});
+
+test("an active PR may use its explicit branch-name issue reference only while that issue is open", () => {
+  const snapshot = fixture();
+  snapshot.branches.push({ name: "feat/7-active-task", sha: "active-sha" });
+  snapshot.pullRequests.push({
+    number: 6, state: "open", mergedAt: null, headRef: "feat/7-active-task",
+    headSha: "active-sha", headRepo: "Afthen/wallet-money-tracker",
+    linkedIssueNumbers: [], supersededByPrNumbers: []
+  });
+  const report = buildBranchLifecycleReport(snapshot);
+  const branch = report.branches.find(item => item.name === "feat/7-active-task");
+  assert.equal(report.ok, true);
+  assert.deepEqual(branch.issueNumbers, [7]);
+  assert.equal(branch.traceabilityGap, false);
+});
