@@ -84,6 +84,10 @@ function git(root, args) {
   return String(result.stdout || "").trim();
 }
 
+function validateReleaseIdentity(value) {
+  return validateReleaseIdentity(value);
+}
+
 async function readRelease(url, cacheKey) {
   const target = new URL(url);
   target.searchParams.set("releaseProbe", cacheKey);
@@ -261,4 +265,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { collectDeployInputs, classifyRelease, sha256, verifyRemoteAssets };
+module.exports = { collectDeployInputs, classifyRelease, sha256, validateReleaseIdentity, verifyRemoteAssets };
