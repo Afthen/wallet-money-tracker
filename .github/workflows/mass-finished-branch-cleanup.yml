@@ -1,0 +1,69 @@
+name: Mass cleanup finished branches
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview eligible merged-PR branches without deleting them
+        required: true
+        default: true
+        type: boolean
+      max_branches:
+        description: Maximum unique merged-PR branches to inspect (1-500)
+        required: true
+        default: 200
+        type: number
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: mass-finished-branch-cleanup-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: >-
+      (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        github.event.comment.body == '/cleanup-finished-branches' &&
+        github.actor == github.repository_owner) ||
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Check out trusted default-branch implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Scan and clean finished branches
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          MAX_BRANCHES: ${{ github.event_name == 'workflow_dispatch' && inputs.max_branches || '200' }}
+        with:
+          script: |
+            const { runBatchCleanup } = require("./scripts/branch-cleanup-batch.js");
+            const maxBranches = Number(process.env.MAX_BRANCHES || 200);
+            const dryRun = String(process.env.DRY_RUN).toLowerCase() === "true";
+            const result = await runBatchCleanup({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              maxBranches,
+              dryRun
+            });
+            core.summary.addHeading("Finished branch cleanup");
+            core.summary.addCodeBlock(JSON.stringify(result, null, 2), "json");
+            core.info(JSON.stringify(result));
+            if (result.results.some(item => item.status === "skipped" && item.reason !== "branch-no-longer-exists")) {
+              core.warning("Some candidate branches were retained because a safety check did not pass.");
+            }
