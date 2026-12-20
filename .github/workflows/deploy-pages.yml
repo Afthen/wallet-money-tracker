@@ -33,8 +33,6 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Reassert exact triggering main SHA
-        run: git checkout --detach "$GITHUB_SHA"
       - name: Classify this SHA against the published release identity
         id: classify
         env:
@@ -69,6 +67,8 @@ jobs:
           ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
+      - name: Reassert exact triggering main SHA
+        run: git checkout --detach "$GITHUB_SHA"
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -126,6 +126,8 @@ jobs:
           ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
+      - name: Reassert exact triggering main SHA
+        run: git checkout --detach "$GITHUB_SHA"
       - name: Revalidate exact current main head before promotion
         id: freshness
         run: |
