@@ -143,7 +143,88 @@ function snapshot(commits = records.map(commitFor)) {
           eventId: "evt-687-open-pr",
           runId: null
         }),
-        commits: [],
+        commits: [
+                  {
+                            "sha": "9e6541d97755fe5cfe7b484843d36de097f969bdc5a36ca300852c54f976e44b",
+                            "committedAt": "2026-12-20T03:22:22Z",
+                            "message": "fix: make post-CI required checks path-aware\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-shared-ui-path-matcher"
+                  },
+                  {
+                            "sha": "2579b7d453abff19fea0cf53b1a0cb8ebc8d4ef7b8cf9f6244e765db644f6033",
+                            "committedAt": "2026-12-20T03:22:30Z",
+                            "message": "ci: gate post-CI audits on PR-relevant UI checks\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-workflow-path-aware-gate"
+                  },
+                  {
+                            "sha": "caa2e4da753b33962bee7639991ae84675ddef65e45d02c2175ec2db442c9b0a",
+                            "committedAt": "2026-12-20T03:22:33Z",
+                            "message": "ci: gate post-CI audits on PR-relevant UI checks\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-workflow-path-aware-gate"
+                  },
+                  {
+                            "sha": "2a3615fff70a5067e277378a59c61d0db75e3d34422a1fd94a99827c0f0c5af4",
+                            "committedAt": "2026-12-20T03:22:50Z",
+                            "message": "test: cover path-aware post-CI audit selection\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-path-aware-audit-tests"
+                  },
+                  {
+                            "sha": "3ff73513db0aff5deca32768291f1fd235d2668d6a8c154ef9b7711910fc5502",
+                            "committedAt": "2026-12-20T03:24:44Z",
+                            "message": "ci: register path-aware audit gate regression tests\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-test-contract-registration"
+                  },
+                  {
+                            "sha": "4175eb27a62a1f2bc670ef5cdb8680ad5fe562f89de11ca708e1cf9edff92fb9",
+                            "committedAt": "2026-12-20T03:25:13Z",
+                            "message": "test: enforce path-aware wiring in both post-CI workflows\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-workflow-gate-contract-test"
+                  },
+                  {
+                            "sha": "dc6d1bce3edaa46938b46c6b65435e6a28c6855b3a6da7f6538ffb2d76cb78d1",
+                            "committedAt": "2026-12-20T03:25:16Z",
+                            "message": "ci: register post-CI audit workflow contracts\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-workflow-contract-registration"
+                  },
+                  {
+                            "sha": "0741ad5628b74034cf132c61ddb5b7b2c82840f67bbccb077e5102b787b424f6",
+                            "committedAt": "2026-12-20T04:25:04Z",
+                            "message": "fix: match the exact UI-quality workflow paths\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-path-filter-parity"
+                  },
+                  {
+                            "sha": "15fd9cbd0177f31605ac2190d47cd0d9d5faeb15d731e6910cb63b34f30406a5",
+                            "committedAt": "2026-12-20T04:25:13Z",
+                            "message": "test: model GitHub's associated PR identity in audit fixtures\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-associated-pr-fixtures"
+                  },
+                  {
+                            "sha": "d1c0ed875833a944485509b60d67d545fb13ca71680794d934829a4c03cefb1e",
+                            "committedAt": "2026-12-20T04:26:40Z",
+                            "message": "test: retain PR association when simulating optional UI completion\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-optional-ui-run-fixture"
+                  },
+                  {
+                            "sha": "5e98db1674bed56eaac7ad76d58f8584a130a33343aba8f1209861b7af268b42",
+                            "committedAt": "2026-12-20T04:33:33Z",
+                            "message": "fix: make task eligibility respect path-scoped UI checks\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-task-graph-path-aware-checks"
+                  },
+                  {
+                            "sha": "8b1258da2003f64a3c52c5a108e3364d57424799e4b130b2e788fd7a3fc5a8ba",
+                            "committedAt": "2026-12-20T04:33:58Z",
+                            "message": "test: cover path-aware UI evidence in task eligibility\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-validator-ui-check-tests"
+                  },
+                  {
+                            "sha": "5d38b863bf94e8d080ce55693bb027383b519628a2c2af4a3da8c042a66f104c",
+                            "committedAt": "2026-12-20T04:34:01Z",
+                            "message": "docs: make UI-quality merge evidence path-aware\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-merge-policy-path-aware"
+                  },
+                  {
+                            "sha": "9de02b7d7b849ef3243055c90eeb298a28ba13f1f530b99560fcd67bc9e30bfc",
+                            "committedAt": "2026-12-20T04:34:53Z",
+                            "message": "fix: apply path-aware UI check requirements before auto-merge\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-auto-merge-path-gate"
+                  },
+                  {
+                            "sha": "4d9925c5abebd54f05f4e160cca95c08b624939dfb588e5a39ebe114f89b8ac7",
+                            "committedAt": "2026-12-20T04:35:09Z",
+                            "message": "test: enforce path-aware UI requirements in auto-merge enrollment\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-auto-merge-gate-contract"
+                  },
+                  {
+                            "sha": "0206ad93de5ba187cf0d50d805aaf2ffa129da8a50edefc64613734892109f49",
+                            "committedAt": "2026-12-20T04:37:15Z",
+                            "message": "test: reserve the UI fixture's changed path\n\nTask-ID: issue-687\nExecution-ID: exec-687-path-aware-post-ci-audit\nEvent-ID: evt-687-ui-test-write-set"
+                  }
+        ],
         mergeCommitSha: "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e",
         mergeCommit: {
           sha: "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e",
