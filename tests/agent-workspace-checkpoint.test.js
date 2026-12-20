@@ -54,6 +54,7 @@ function fixture() {
     execution: normalized.execution,
     requestedCommitSha: normalized.commitSha,
     checkedOutCommitSha: normalized.commitSha,
+    candidateTreeSha: "c".repeat(40),
     controllerCommitSha: "b".repeat(40),
     runner: { os: "linux", nodeVersion: "v22.0.0" },
     startedAt: "2026-12-14T12:00:00.000Z",
@@ -152,12 +153,27 @@ test("creates and independently verifies a restart-safe success checkpoint", () 
   try {
     const checkpoint = createCheckpoint(f.requestPath, f.output);
     assert.equal(checkpoint.status, "success");
+    assert.equal(checkpoint.candidateTreeSha, "c".repeat(40));
     assert.equal(checkpoint.execution.executionId, f.normalized.execution.executionId);
     assert.equal(checkpoint.artifacts.length, 3);
     writeManifest(f.output);
     const verified = verifyCheckpoint(f.requestPath, f.output);
     assert.equal(verified.valid, true);
     assert.equal(verified.checkpointId, checkpoint.checkpointId);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects a checkpoint with a stale candidate tree SHA", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    const checkpointPath = path.join(f.output, "checkpoint.json");
+    const checkpoint = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
+    checkpoint.candidateTreeSha = "d".repeat(40);
+    writeJson(checkpointPath, checkpoint);
+    writeManifest(f.output);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /Checkpoint state differs/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
