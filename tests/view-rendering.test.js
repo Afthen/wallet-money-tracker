@@ -19,6 +19,20 @@ const inferMovementMode = entry => {
 };
 const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode, transactionDateKey: value => value, formatDateHeading: key => "Saturday, January 3, 2026" };
 
+test("partition ranking prioritizes frequency, latest activity, balance, then name", () => {
+  const entries = [
+    ["z-frequency", { displayName: "Zulu", total: 1, transactionCount: 5, lastActivityAt: "2026-01-01" }],
+    ["b-recent", { displayName: "Recent", total: 1, transactionCount: 4, lastActivityAt: "2026-12-20" }],
+    ["c-amount", { displayName: "Amount", total: 500, transactionCount: 4, lastActivityAt: "2026-12-19" }],
+    ["d-amount-low", { displayName: "Lower amount", total: 100, transactionCount: 4, lastActivityAt: "2026-12-19" }],
+    ["e-alpha-z", { displayName: "Zulu Alpha", total: 100, transactionCount: 4, lastActivityAt: "2026-12-18" }],
+    ["f-alpha-a", { displayName: "Alpha", total: 100, transactionCount: 4, lastActivityAt: "2026-12-18" }]
+  ];
+  assert.deepEqual(view.sortPartitionEntries(entries).map(([key]) => key), [
+    "z-frequency", "b-recent", "c-amount", "d-amount-low", "f-alpha-a", "e-alpha-z"
+  ]);
+});
+
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
   const account = { displayName: name, total: 123.45, cash: 123.45, digital: 0, counts: denominations.map(() => 0) };
