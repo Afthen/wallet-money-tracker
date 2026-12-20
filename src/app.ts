@@ -166,7 +166,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       displayName: partition.displayName || partition.account,
       counts: Array(DENOMINATIONS.length).fill(0),
       cash: 0, digital: 0, total: 0, transactionCount: 0,
-      transactionCount: 0, lastActivityAt: partitionLastActivity.get(partition.account) || "",
+      lastActivityAt: partitionLastActivity.get(partition.account) || "",
       type: partition.type, isHidden: partition.isHidden === true,
       isRetired: partition.isRetired === true
     });
