@@ -82,7 +82,8 @@ test("Pages upload, deploy, and provenance share one immutable run-attempt ident
 test("release verification does not broaden repository permissions or add a second deploy workflow", () => {
   const workflow = fs.readFileSync(path.join(root, workflowPath), "utf8");
   assert.match(workflow, /^permissions:\n  contents: read$/m);
-  assert.match(workflow, /permissions:\n      contents: read\n      pages: write\n      id-token: write/);
+  assert.match(workflow, /permissions:\n      contents: read\n      pages: write\n      id-token: write\n      deployments: read/);
+  assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
   assert.doesNotMatch(workflow, /actions:\s*write|deployments:\s*write/);
   const workflowsDirectory = path.join(root, ".github", "workflows");
   const deployWorkflows = fs.readdirSync(workflowsDirectory)
