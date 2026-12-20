@@ -73,8 +73,10 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: read
+      actions: write
   mark-complete:
+    permissions:
+      actions: write
     needs: [preflight, audit]
     if: needs.preflight.outputs.should_run == 'true' && needs.audit.result == 'success'
     runs-on: ubuntu-24.04
