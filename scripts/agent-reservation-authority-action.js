@@ -4,6 +4,47 @@ function parseJson(value,label) {
  if(typeof value!=="string"||!value.trim()) throw new Error(label+" is required.");
  try { return JSON.parse(value); } catch { throw new Error(label+" must be valid JSON."); }
 }
+function parseOwnerCommand(body) {
+ const match=/^\/reservation-authority ([A-Za-z0-9_-]{1,12000})$/.exec(String(body||""));
+ if(!match) return null;
+ let payload;
+ try {
+  const encoded=match[1].replace(/-/g,"+").replace(/_/g,"/");
+  payload=JSON.parse(Buffer.from(encoded,"base64").toString("utf8"));
+ } catch { throw new Error("reservation owner command must contain valid base64url JSON."); }
+ if(!payload||typeof payload!=="object"||Array.isArray(payload)) throw new Error("reservation owner command must decode to an object.");
+ const allowed=new Set(["operation","request","checkpoint","reservation_id","fencing_token","new_owner_id","expected_checkpoint_sha","disposition"]);
+ if(Object.keys(payload).some(key=>!allowed.has(key))) throw new Error("reservation owner command contains an unsupported field.");
+ const operation=payload.operation;
+ if(!["acquire","resume","transfer","release"].includes(operation)) throw new Error("reservation owner command has an unsupported operation.");
+ const result={operation};
+ const isObject=value=>value&&typeof value==="object"&&!Array.isArray(value);
+ if(operation==="acquire") {
+  if(!isObject(payload.request)||!isObject(payload.checkpoint)) throw new Error("acquire requires request and checkpoint objects.");
+  result.request_json=JSON.stringify(payload.request);
+  result.checkpoint_json=JSON.stringify(payload.checkpoint);
+ } else {
+  if(typeof payload.reservation_id!=="string"||!/^reservation-[a-f0-9]{32}$/.test(payload.reservation_id)) throw new Error("a canonical reservation_id is required.");
+  if(!Number.isSafeInteger(payload.fencing_token)||payload.fencing_token<1) throw new Error("a positive integer fencing_token is required.");
+  result.reservation_id=payload.reservation_id;
+  result.fencing_token=String(payload.fencing_token);
+  if(operation==="resume") {
+   if(!isObject(payload.checkpoint)) throw new Error("resume requires a checkpoint object.");
+   result.checkpoint_json=JSON.stringify(payload.checkpoint);
+  } else {
+   if(typeof payload.expected_checkpoint_sha!=="string"||! /^[a-f0-9]{64}$/.test(payload.expected_checkpoint_sha)) throw new Error("a canonical expected_checkpoint_sha is required.");
+   result.expected_checkpoint_sha=payload.expected_checkpoint_sha;
+   if(operation==="transfer") {
+    if(typeof payload.new_owner_id!=="string"||!payload.new_owner_id.trim()) throw new Error("transfer requires new_owner_id.");
+    result.new_owner_id=payload.new_owner_id;
+   } else {
+    if(!["completed","abandoned"].includes(payload.disposition)) throw new Error("release requires a valid disposition.");
+    result.disposition=payload.disposition;
+   }
+  }
+ }
+ return result;
+}
 function commitTrailer(message,name){
  const found=String(message||"").split(/\r?\n/).filter(line=>line.startsWith(name+": "));
  if(found.length!==1)throw new Error("checkpoint commit must contain exactly one "+name+" trailer.");
@@ -67,4 +108,4 @@ async function run({github,core,context,inputs}) {
  core.info(JSON.stringify({operation,acquired:result.acquired,resumed:result.resumed,transferred:result.transferred,released:result.released,reservationId:item?.reservationId,fencingToken:item?.fencingToken,headSha:result.headSha}));
  return result;
 }
-module.exports={parseJson,verifyCheckpointCommit,run};
+module.exports={parseJson,parseOwnerCommand,verifyCheckpointCommit,run};
