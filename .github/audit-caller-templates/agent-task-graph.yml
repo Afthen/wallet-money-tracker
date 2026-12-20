@@ -22,6 +22,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   audit:
+    if: >-
+      github.event_name != 'issue_comment' && github.event_name != 'pull_request_review_comment' ||
+      contains(github.event.comment.body, '<!-- agent-event:v1 -->') ||
+      contains(github.event.comment.body, '<!-- agent-event:v2 -->') ||
+      contains(github.event.comment.body, '<!-- agent-task:v1 -->') ||
+      contains(github.event.changes.body.from, '<!-- agent-event:v1 -->') ||
+      contains(github.event.changes.body.from, '<!-- agent-event:v2 -->') ||
+      contains(github.event.changes.body.from, '<!-- agent-task:v1 -->')
     uses: Afthen/wallet-money-tracker/.github/workflows/agent-task-graph-core.yml@main
     with:
       caller_event_name: ${{ github.event_name }}
