@@ -73,10 +73,12 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: read
+      actions: write
   mark-complete:
     needs: [preflight, audit]
     if: needs.preflight.outputs.should_run == 'true' && needs.audit.result == 'success'
+    permissions:
+      actions: write
     runs-on: ubuntu-24.04
     steps:
       - name: Write successful audit marker
