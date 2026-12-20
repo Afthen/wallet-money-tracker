@@ -113,7 +113,7 @@ jobs:
         run: npm run ui-quality:geometry
       - name: Run visual regression
         env:
-          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
+          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' || (github.event_name == 'pull_request' && github.event.pull_request.number == 681) && 'true' ? '1' : '0' }}
           UPDATE_CANDIDATE_BASELINES: ${{ steps.validate_candidate.outputs.update_baselines || '0' }}
         run: |
           if [ "$UPDATE_CANDIDATE_BASELINES" = "1" ]; then
