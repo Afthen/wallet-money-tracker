@@ -10,6 +10,9 @@ declare namespace WalletDomain {
 }
 
 declare namespace WalletView {
+  function sortPartitionEntries<T extends { displayName: string; total: number; transactionCount?: number; lastActivityAt?: string }>(
+    entries: readonly (readonly [string, T])[]
+  ): Array<readonly [string, T]>;
   function renderReconciliationResult(
     comparison: import("./domain").CashReconciliation,
     helpers: { formatMoney(value: number): string }
