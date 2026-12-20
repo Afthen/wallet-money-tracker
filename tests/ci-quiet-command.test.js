@@ -37,3 +37,13 @@ test("quiet command preserves failure diagnostics and nonzero exit status", () =
   assert.match(result.stderr, /fixture.js:4:2/);
   assert.doesNotMatch(result.stderr, /^ok 1 - passing case$/m);
 });
+
+test("quiet command preserves warnings emitted on stderr when the command succeeds", () => {
+  const result = run([
+    "process.stderr.write('Warning: optional cache unavailable\\\\n')",
+    "process.stdout.write('TAP version 13\\\\n1..1\\\\nok 1 - passing case\\\\n# tests 1\\\\n# pass 1\\\\n# fail 0\\\\n')"
+  ].join(";"));
+  assert.equal(result.status, 0);
+  assert.match(result.stderr, /Warning: optional cache unavailable/);
+  assert.doesNotMatch(result.stdout, /^ok 1 - passing case$/m);
+});
