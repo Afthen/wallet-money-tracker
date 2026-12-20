@@ -165,7 +165,7 @@ test("partition aggregation supports names that collide with Object prototype pr
   assert.equal(getTotalComposition([]).total, 0);
 });
 
-test("guided digital transfers create equal and opposite movements", () => {
+test("balanced digital movement pairs create equal and opposite movements", () => {
   const entries = buildDigitalTransfer("Everyday wallet", "Savings", "125.75");
   assert.equal(entries.length, 2);
   assert.equal(entries[0].account, "everyday wallet");
@@ -180,7 +180,7 @@ test("guided digital transfers create equal and opposite movements", () => {
   assert.equal(entries[0].amount + entries[1].amount, 0);
   assert.equal(transactionNet({ entries }), 0);
 });
-test("guided digital transfers reject missing, identical, or invalid inputs", () => {
+test("balanced digital movement pair builder rejects missing, identical, or invalid inputs", () => {
   assert.throws(() => buildDigitalTransfer("", "Savings", 10), /partition name/);
   assert.throws(() => buildDigitalTransfer("Wallet", "wallet", 10), /different/);
   assert.throws(() => buildDigitalTransfer("  Wallet ", "wallet  ", 10), /different/);

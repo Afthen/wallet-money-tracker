@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "issue": 180,
+    "commitSha": "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd",
+    "workflowRun": 50600789902,
+    "workflowJob": 156135049920,
+    "measuredOn": "2026-12-20"
+  },
+  "methodology": {
+    "interactions": "explicit Playwright control clicks before each fill/select action, other clicks, and confirmation dialogs",
+    "timing": "Playwright elapsed-time proxy; not human task time",
+    "errors": "window error and unhandled-rejection events during each task",
+    "note": "Measured on exact main before retiring the dedicated guided-transfer UI; synthetic wallet data only."
+  },
+  "before": {
+    "name": "create-digital-transfer",
+    "taps": 6,
+    "confirmations": 0,
+    "screenTransitions": 2,
+    "elapsedMs": 406,
+    "errors": 0
+  },
+  "target": {
+    "task": "create-multi-partition-transfer",
+    "maximumConfirmations": 0,
+    "rationale": "Replace the dedicated transfer preset with ordinary source and destination partition movements. Preserve transfer-neutral accounting without a destructive replacement confirmation."
+  }
+}

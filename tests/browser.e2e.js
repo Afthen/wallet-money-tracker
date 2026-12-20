@@ -351,6 +351,9 @@ async function main() {
     await page.goto("http://127.0.0.1:4173");
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    if (await page.locator("#guidedTransferButton, #guidedTransferPanel").count() !== 0) {
+      throw new Error("Dedicated guided-transfer controls must be absent; transfers use ordinary partition movements.");
+    }
     const movementColumnStyle = await page.locator("#movementRows").evaluate(element => ({
       display: getComputedStyle(element).display,
       overflowX: getComputedStyle(element).overflowX,
@@ -437,6 +440,7 @@ async function main() {
     if (await cashMovement.locator(".digital-input").inputValue() !== "0") throw new Error("Cash-only composition should retain a zero digital coordinate.");
     if (await primaryMovement.locator(".digital-input").inputValue() !== "100") throw new Error("Adding another partition changed the first partition's digital value.");
     if (await cashMovement.locator('[data-denom="1000"]').inputValue() !== "1") throw new Error("The second partition's cash composition was not retained.");
+    page.once("dialog", dialog => dialog.accept());
     await cashMovement.locator(".remove-movement").click();
     if (await page.locator("#movementRows .movement-card").count() !== 1) throw new Error("Removing a partition did not remove its visible movement card.");
     await tapAndFill(primaryMovement.locator(".digital-input"), "0");
@@ -626,22 +630,22 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
-    await beginUxTask("create-digital-transfer");
+    await beginUxTask("create-multi-partition-transfer");
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
-    await page.locator("#guidedTransferButton").click();
-    if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
-      throw new Error("Guided transfer did not prefill the most recently used source partition.");
+    const sourceMovement = page.locator("#movementRows .movement-card").first();
+    if (await sourceMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
+      throw new Error("The generic transfer must start from the active default partition.");
     }
-    await tapAndFill(page.locator("#transferDestination"), "Savings");
-    await tapAndFill(page.locator("#transferAmount"), "25");
-    await page.locator("#transferAmount").dispatchEvent("change");
-    await page.locator("#transferAmount").press("Tab");
-    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
-      throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
+    await tapAndFill(sourceMovement.locator(".digital-input"), "-25");
+    await page.locator("#addMovementButton").click();
+    const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
+    await choosePartition(destinationMovement, "Savings");
+    await destinationMovement.locator(".partition-type-input").selectOption("digital");
+    await tapAndFill(destinationMovement.locator(".digital-input"), "25");
+    if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
+      throw new Error("Opposing partition movements must remain transfer-neutral before saving.");
     }
-    await page.getByText("Balanced transfer movements added").waitFor();
-    if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
     const movementColumns = await page.locator("#movementRows").evaluate(element => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
@@ -667,8 +671,11 @@ async function main() {
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") {
+      throw new Error("A new digital destination must be registered before its first movement.");
+    }
     await endUxTask();
+    if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {    await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
@@ -830,11 +837,18 @@ async function main() {
     const submitDormantTransfer = async (description, source, destination, amount) => {
       await page.locator('[data-screen="addScreen"]').click();
       await tapAndFill(page.locator("#descriptionInput"), description);
-      await page.locator("#guidedTransferButton").click();
-      await tapAndFill(page.locator("#transferSource"), source);
-      await tapAndFill(page.locator("#transferDestination"), destination);
-      await tapAndFill(page.locator("#transferAmount"), amount);
-      await page.locator("#transferAmount").press("Tab");
+      const sourceMovement = page.locator("#movementRows .movement-card").first();
+      await choosePartition(sourceMovement, source);
+      await tapAndFill(sourceMovement.locator(".digital-input"), "-" + amount);
+      await page.locator("#addMovementButton").click();
+      const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
+      await choosePartition(destinationMovement, destination);
+      const destinationType = destinationMovement.locator(".partition-type-input");
+      if (!(await destinationType.isDisabled())) await destinationType.selectOption("digital");
+      await tapAndFill(destinationMovement.locator(".digital-input"), amount);
+      if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
+        throw new Error("Dormant-partition transfers must remain transfer-neutral.");
+      }
       await page.locator('#transactionForm button[type="submit"]').click();
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
@@ -998,30 +1012,32 @@ async function main() {
     if (!offlineTotal.includes("1,042.50")) throw new Error("Second offline transaction failed: " + offlineError);
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
 
-    await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
+    await offlinePage.evaluate(() => window.__uxBeginTask("confirm-removal-of-valued-movement"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm removal of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
     if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
       throw new Error("A new transaction must preselect the highest-ranked active partition.");
     }
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
-    await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
-      throw new Error("Guided transfer did not prefill the source for a valued movement.");
+    await offlinePage.locator("#addMovementButton").click();
+    const offlineCashMovement = offlinePage.locator("#movementRows .movement-card").nth(1);
+    await choosePartition(offlineCashMovement, "Offline cash reserve");
+    await tapAndFill(offlineCashMovement.locator('[data-denom="100"]'), "1");
+    let removalConfirmationMessage = "";
+    offlinePage.once("dialog", async dialog => {
+      removalConfirmationMessage = dialog.message();
+      await dialog.accept();
+    });
+    await offlineCashMovement.locator(".remove-movement").click();
+    if (!/remove this partition movement and its entered value/i.test(removalConfirmationMessage)) {
+      throw new Error("Removing a valued movement must retain an explicit confirmation.");
     }
-    await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
-    await tapAndFill(offlinePage.locator("#transferAmount"), "1");
-    offlinePage.once("dialog", dialog => dialog.accept());
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
-    await offlinePage.locator("#transferAmount").press("Tab");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("Replacing genuinely valued movements must retain one explicit confirmation without repeating on blur.");
+    if (await offlinePage.locator("#movementRows .movement-card").count() !== 1) {
+      throw new Error("The accepted removal must delete only the selected movement.");
     }
-    if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
     if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("A completed guided transfer must not prompt again on a repeated change event.");
+      throw new Error("Removing a valued movement must require exactly one confirmation.");
     }
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
@@ -1321,17 +1337,17 @@ async function main() {
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
     }
-    const uxBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/baseline.json"), "utf8"));
-    const transferBefore = uxBaseline.tasks.find(task => task.name === uxBaseline.target.task);
-    const transferAfter = uxMetrics.find(task => task.name === uxBaseline.target.task);
-    const tapsSaved = transferBefore.taps - transferAfter.taps;
-    if (tapsSaved < uxBaseline.target.minimumTapReduction ||
-        transferAfter.confirmations > uxBaseline.target.maximumConfirmations) {
-      throw new Error("Guided-transfer UX target was not met: " + JSON.stringify({ transferBefore, transferAfter, tapsSaved }));
+    const transferBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/transfer-baseline.json"), "utf8"));
+    const transferBefore = transferBaseline.before;
+    const transferAfter = uxMetrics.find(task => task.name === transferBaseline.target.task);
+    if (!transferAfter || transferAfter.errors !== 0 ||
+        transferAfter.confirmations > transferBaseline.target.maximumConfirmations) {
+      throw new Error("Generic multi-partition transfer did not preserve a clean, neutral movement journey: " + JSON.stringify({ transferBefore, transferAfter }));
     }
-    const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-replacement-of-valued-movements");
+    const tapsSaved = transferBefore.taps - transferAfter.taps;
+    const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-removal-of-valued-movement");
     if (!valuedMovementTask || valuedMovementTask.confirmations !== 1) {
-      throw new Error("Replacing a genuinely valued movement must still require exactly one confirmation.");
+      throw new Error("Removing a genuinely valued movement must still require exactly one confirmation.");
     }
     process.stdout.write("UX_BENCHMARK " + JSON.stringify({
       schemaVersion: 1,
@@ -1341,7 +1357,7 @@ async function main() {
       tasks: uxMetrics
     }) + "\n");
     process.stdout.write("UX_BENCHMARK_COMPARISON " + JSON.stringify({
-      task: uxBaseline.target.task,
+      task: transferBaseline.target.task,
       beforeTaps: transferBefore.taps,
       afterTaps: transferAfter.taps,
       tapsSaved,

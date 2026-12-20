@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const baseline = require("./fixtures/ux/baseline.json");
+const transferBaseline = require("./fixtures/ux/transfer-baseline.json");
 
 test("UX baseline captures eight completed synthetic wallet workflows", () => {
   assert.equal(baseline.schemaVersion, 1);
@@ -23,4 +24,15 @@ test("baseline identifies the guided-transfer interaction overhead", () => {
   assert.ok(baseline.target.minimumTapReduction >= 2);
   assert.equal(baseline.target.maximumConfirmations, 0);
   assert.match(baseline.methodology.timing, /not human task time/i);
+});
+
+test("transfer comparison records the exact-main guided baseline and targets generic partition movements", () => {
+  assert.equal(transferBaseline.schemaVersion, 1);
+  assert.equal(transferBaseline.source.commitSha, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd");
+  assert.equal(transferBaseline.source.workflowRun, 50600789902);
+  assert.equal(transferBaseline.before.name, "create-digital-transfer");
+  assert.equal(transferBaseline.before.taps, 6);
+  assert.equal(transferBaseline.before.confirmations, 0);
+  assert.equal(transferBaseline.target.task, "create-multi-partition-transfer");
+  assert.equal(transferBaseline.target.maximumConfirmations, 0);
 });
