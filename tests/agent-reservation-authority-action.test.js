@@ -32,6 +32,11 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:nonOwnerCommit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
  const mismatchedEmail={...ownerCommit,commit:{...ownerCommit.commit,committer:{name:"Afthen",email:"afthen@example.com",date:occurredAt}}};
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:mismatchedEmail})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+ const mismatchedName={...ownerCommit,commit:{...ownerCommit.commit,committer:{name:"Not Afthen",email:"167003761+Afthen@users.noreply.github.com",date:occurredAt}}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:mismatchedName})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+ const mismatchedOwnerId={...ownerCommit,author:{login:"Afthen",id:999}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:mismatchedOwnerId})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
+
  const nonOwnerCommitter={...ownerCommit,committer:{login:"not-afthen",id:123}};
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:nonOwnerCommitter})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
 
