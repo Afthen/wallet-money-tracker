@@ -108,8 +108,8 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog[open]").waitFor();
-    await capture("cash-reconciliation-dialog", viewports[1]);
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    await capture("cash-reconciliation-inline-panel", viewports[1]);
 
     if (process.env.UPDATE_UI_BASELINES === "1") {
       fs.mkdirSync(path.dirname(baselinePath), { recursive: true });

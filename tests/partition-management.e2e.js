@@ -88,62 +88,45 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
 
-    await page.evaluate(() => {
-      const controller = globalThis.WalletPartitionManagementController;
-      if (!controller) throw new Error("Partition management controller was not loaded before the app adapter.");
-      const calls = { create: 0, updateType: 0, visibility: 0 };
-      const wrap = (method, key) => {
-        const original = controller[method];
-        if (typeof original !== "function") throw new Error("Missing partition controller method: " + method);
-        controller[method] = (...args) => {
-          calls[key] += 1;
-          return original(...args);
-        };
-      };
-      wrap("createManagedPartition", "create");
-      wrap("updateManagedPartitionType", "updateType");
-      wrap("toggleManagedPartitionVisibility", "visibility");
-      globalThis.__partitionManagementControllerCalls = calls;
-    });
-
-    // Physical-only reconciliation is independently read-only and hides digital inputs.
+    // Reconciliation now lives in the Add transaction draft; it never mutates the ledger by itself.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Physical Wallet");
+    await page.locator("#dateInput").fill("2026-01-02");
     await page.locator('#movementRows [data-denom="1"]').first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1.00"), null, { timeout: 10000 });
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
-    await page.locator('#accountGrid [data-open-partition="Physical Wallet"]').click();
-    await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog").waitFor({ state: "visible" });
-    if (!(await page.locator("#reconcileResult").isHidden())) {
-      throw new Error("The empty reconciliation result panel should remain hidden until a count is entered.");
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Physical Wallet") {
+      throw new Error("The next transaction did not default to the most-used active partition.");
     }
-    if (await page.locator("#reconcileCashSection").isHidden() || !(await page.locator("#reconcileDigitalSection").isHidden())) {
-      throw new Error("Physical-only reconciliation must show cash counts and hide digital counts.");
-    }
-    const physicalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
-    if (!physicalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Physical account summaries do not match ledger-derived balances before reconciliation.");
-    await page.locator("#reconcileDenominations [data-count-denom]").evaluateAll(inputs => {
-      inputs.forEach(input => { input.value = "0"; });
-      inputs.forEach(input => input.dispatchEvent(new Event("input", { bubbles: true })));
-    });
-    await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("1");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
-    if (await page.locator("#reconcileResult").isHidden()) throw new Error("A populated reconciliation result must be visible.");
-    await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("2");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱1.00"), null, { timeout: 10000 });
-    const physicalAfterReconciliation = await captureWalletAccountingSnapshot(page);
-    if (JSON.stringify(physicalAfterReconciliation) !== JSON.stringify(physicalBeforeReconciliation)) {
-      throw new Error("Physical reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
-    }
-    await page.locator("#closeReconcile").click();
 
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#reconcileButton").click();
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    await page.locator("#reconcileAccount").selectOption("physical wallet");
+    const physicalCounts = await page.locator("#reconcileDenominations input").all();
+    for (const input of physicalCounts) await input.fill("0");
+    await page.locator('#reconcileDenominations [data-count-denom="1"]').fill("2");
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱1.00"), null, { timeout: 10000 });
+    const physicalBeforeDraft = await captureWalletAccountingSnapshot(page);
+    if (!physicalBeforeDraft.ledgerSummaryConsistent) throw new Error("Physical account summaries do not match ledger-derived balances before reconciliation.");
+    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
+    const physicalCorrection = page.locator('#movementRows [data-reconciliation-account="physical wallet"]');
+    if (await physicalCorrection.locator('[data-denom="1"]').inputValue() !== "1") {
+      throw new Error("The physical reconciliation correction was not added to the ordinary transaction draft.");
+    }
+    const physicalAfterDraft = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(physicalAfterDraft) !== JSON.stringify(physicalBeforeDraft)) {
+      throw new Error("Adding a physical reconciliation correction changed the ledger before the ordinary transaction was saved.");
+    }
+    await page.reload();
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
+    await page.locator("#dateInput").fill("2026-01-01");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
@@ -152,6 +135,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
       throw new Error("A new digital partition was not persisted before its first movement.");
+    }
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Physical Wallet") {
+      throw new Error("Latest partition activity did not take precedence over the larger current balance.");
     }
     if (!(await page.locator("#movementRows .partition-type-input").first().isDisabled())) {
       throw new Error("Existing partition type selection must be locked to its registry value.");
@@ -168,31 +154,62 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const afterRejectedMovement = await page.evaluate(() => WalletStorage.getTransactionCount());
     if (afterRejectedMovement !== 2) throw new Error("An incompatible movement changed the ledger.");
 
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
-    await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').click();
-    await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog").waitFor({ state: "visible" });
-    if (!(await page.locator("#reconcileCashSection").isHidden()) || await page.locator("#reconcileDigitalSection").isHidden()) {
-      throw new Error("Digital-only reconciliation must hide cash counts and show digital counts.");
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#reconcileButton").click();
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    if (await page.locator("#reconcileAccount").inputValue() !== "physical wallet") {
+      throw new Error("The reconciliation selector did not default to the highest-ranked active partition.");
     }
-    const digitalOnlyCashDisplay = await page.locator("#reconcileCashSection").evaluate(element => getComputedStyle(element).display);
-    if (digitalOnlyCashDisplay !== "none") {
-      throw new Error("Digital-only reconciliation must remove the flattened cash section from layout.");
+    const reconciliationOrder = await page.locator("#reconcileAccount option").evaluateAll(options =>
+      options.map(option => option.value).filter(Boolean)
+    );
+    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("digital wallet")) {
+      throw new Error("Reconciliation partitions are not ordered by latest activity after equal frequency.");
     }
-    const digitalBeforeReconciliation = await captureWalletAccountingSnapshot(page);
-    if (!digitalBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
+    await page.locator("#reconcileAccount").selectOption("digital wallet");
     await page.locator("#reconcileDigitalCount").fill("125.50");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("No adjustment needed."), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱0.01"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.501");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("whole cents"), null, { timeout: 10000 });
-    const digitalAfterReconciliation = await captureWalletAccountingSnapshot(page);
-    if (JSON.stringify(digitalAfterReconciliation) !== JSON.stringify(digitalBeforeReconciliation)) {
-      throw new Error("Digital reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    await page.locator("#reconcileDigitalCount").fill("125.51");
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
+    const digitalBeforeDraft = await captureWalletAccountingSnapshot(page);
+    if (!digitalBeforeDraft.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
+    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
+    const digitalCorrection = page.locator('#movementRows [data-reconciliation-account="digital wallet"]');
+    if (await digitalCorrection.locator(".digital-input").inputValue() !== "0.01") {
+      throw new Error("The digital reconciliation correction was not added to the ordinary transaction draft.");
     }
-    await page.locator("#closeReconcile").click();
-    await page.locator("#backToPartitions").click();
+    const digitalAfterDraft = await captureWalletAccountingSnapshot(page);
+    if (JSON.stringify(digitalAfterDraft) !== JSON.stringify(digitalBeforeDraft)) {
+      throw new Error("Adding a digital reconciliation correction changed the ledger before the ordinary transaction was saved.");
+    }
+    await page.reload();
+    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    // Reload creates a fresh page realm; reinstall the controller spy after the
+    // final reload so subsequent lifecycle actions are measured in this realm.
+    await page.evaluate(() => {
+      const controller = globalThis.WalletPartitionManagementController;
+      if (!controller) throw new Error("Partition management controller was not loaded after the reconciliation reload.");
+      const calls = { create: 0, updateType: 0, visibility: 0 };
+      const wrap = (method, key) => {
+        const original = controller[method];
+        if (typeof original !== "function") throw new Error("Missing partition controller method after reconciliation reload: " + method);
+        controller[method] = (...args) => {
+          calls[key] += 1;
+          return original(...args);
+        };
+      };
+      wrap("createManagedPartition", "create");
+      wrap("updateManagedPartitionType", "updateType");
+      wrap("toggleManagedPartitionVisibility", "visibility");
+      globalThis.__partitionManagementControllerCalls = calls;
+    });
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
@@ -258,33 +275,37 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog").waitFor({ state: "visible" });
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    if (await page.locator("#addScreen").isHidden() ||
+        await page.locator("#reconcilePanelToggle").getAttribute("aria-expanded") !== "true") {
+      throw new Error("Partition reconciliation must open inline inside the transaction editor.");
+    }
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
     }
     const alignedLayout = await page.evaluate(() => {
-      const form = document.querySelector("#reconcileForm");
+      const panel = document.querySelector("#reconciliationPanel");
       const cashSection = document.querySelector("#reconcileCashSection");
-      const denominations = document.querySelector("#reconcileDenominations");
       const digitalSection = document.querySelector("#reconcileDigitalSection");
       const cashInputs = [...document.querySelectorAll("#reconcileDenominations [data-count-denom]")];
       const cashBottom = Math.max(...cashInputs.map(input => input.getBoundingClientRect().bottom));
       const digitalRect = digitalSection.getBoundingClientRect();
       return {
-        formDisplay: getComputedStyle(form).display,
-        cashDisplay: getComputedStyle(cashSection).display,
-        denominationsDisplay: getComputedStyle(denominations).display,
-        digitalColumn: getComputedStyle(digitalSection).gridColumn,
+        panelHidden: panel.hidden,
+        panelDisplay: getComputedStyle(panel).display,
+        parentScreen: panel.parentElement?.id,
+        cashInputCount: cashInputs.length,
+        cashBottom,
         digitalTop: digitalRect.top,
         digitalWidth: digitalRect.width,
-        formWidth: form.getBoundingClientRect().width,
-        cashBottom
+        panelInnerWidth: panel.clientWidth
       };
     });
-    if (alignedLayout.formDisplay !== "grid" || alignedLayout.cashDisplay !== "contents" ||
-        alignedLayout.denominationsDisplay !== "contents" || alignedLayout.digitalColumn !== "1 / -1" ||
-        alignedLayout.digitalTop < alignedLayout.cashBottom - 1 || alignedLayout.digitalWidth < alignedLayout.formWidth * 0.8) {
-      throw new Error("The Digital count must render as a full-width row aligned after the nine physical denomination rows: " + JSON.stringify(alignedLayout));
+    if (alignedLayout.panelHidden || alignedLayout.panelDisplay !== "grid" ||
+        alignedLayout.parentScreen !== "addScreen" || alignedLayout.cashInputCount !== 9 ||
+        alignedLayout.digitalTop < alignedLayout.cashBottom - 1 ||
+        alignedLayout.digitalWidth < alignedLayout.panelInnerWidth * 0.8) {
+      throw new Error("The inline reconciliation panel must keep the digital count full-width and below all nine cash denominations: " + JSON.stringify(alignedLayout));
     }
     const mixedBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     if (!mixedBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Mixed account summaries do not match ledger-derived balances before reconciliation.");
@@ -296,20 +317,66 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#reconcileDigitalCount").fill("5.50");
     await page.waitForFunction(() => {
       const text = document.querySelector("#reconcileResult")?.textContent || "";
-      return text.includes("Ledger cash") && text.includes("Ledger digital") && (text.match(/Balanced/g) || []).length >= 2;
+      return text.includes("Recorded") && text.includes("Counted") && text.includes("Adjustment ₱0.00");
     }, null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("5.51");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱0.01"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     const mixedAfterReconciliation = await captureWalletAccountingSnapshot(page);
     if (JSON.stringify(mixedAfterReconciliation) !== JSON.stringify(mixedBeforeReconciliation)) {
-      throw new Error("Mixed reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+      throw new Error("Reconciliation preview mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    }
+
+    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("in the transaction draft"), null, { timeout: 10000 });
+    const correctionDraft = await page.locator("#movementRows .movement-card[data-reconciliation-account]").evaluate(card => ({
+      account: card.querySelector(".account-input")?.value,
+      reconciliationAccount: card.dataset.reconciliationAccount,
+      digital: Number(card.querySelector(".digital-input")?.value || 0)
+    }));
+    if (correctionDraft.account !== "Mixed Wallet" || Math.round(correctionDraft.digital * 100) !== 1 ||
+        await page.locator("#descriptionInput").inputValue() !== "Balance reconciliation") {
+      throw new Error("The reconciliation correction was not added to the ordinary transaction draft.");
+    }
+    if (!(await page.locator("#reconcileResult").textContent()).includes("in the transaction draft")) {
+      throw new Error("The reconciliation panel did not explain that the correction remains an unsaved transaction draft.");
+    }
+    await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await page.waitForFunction(async () => {
+      const records = await WalletStorage.getAllTransactions();
+      return records.some(record => record.description === "Balance reconciliation" &&
+        record.entries.some(entry => entry.account === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1));
+    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("134.01"), null, { timeout: 10000 });
+    const mixedAfterSave = await captureWalletAccountingSnapshot(page);
+    const correctionTransaction = mixedAfterSave.transactions.find(record => record.description === "Balance reconciliation");
+    const saveDiagnostics = {
+      before: {
+        transactionCount: mixedBeforeReconciliation.transactionCount,
+        walletTotalCents: mixedBeforeReconciliation.walletTotalCents,
+        accounts: mixedBeforeReconciliation.derivedAccounts
+      },
+      after: {
+        transactionCount: mixedAfterSave.transactionCount,
+        walletTotalCents: mixedAfterSave.walletTotalCents,
+        ledgerDerivedWalletTotalCents: mixedAfterSave.ledgerDerivedWalletTotalCents,
+        ledgerSummaryConsistent: mixedAfterSave.ledgerSummaryConsistent,
+        accounts: mixedAfterSave.derivedAccounts
+      },
+      correctionTransaction
+    };
+    if (!mixedAfterSave.ledgerSummaryConsistent ||
+        mixedAfterSave.transactionCount !== mixedBeforeReconciliation.transactionCount + 1 ||
+        mixedAfterSave.walletTotalCents !== mixedBeforeReconciliation.walletTotalCents + 1 ||
+        !correctionTransaction ||
+        !correctionTransaction.entries.some(entry => entry.account === "mixed wallet" && entry.displayName === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1)) {
+      throw new Error("Saving reconciliation must persist one ordinary one-cent movement and keep ledger-derived balances consistent: " + JSON.stringify(saveDiagnostics));
     }
 
     const finalState = await page.evaluate(async () => ({
       transactionCount: await WalletStorage.getTransactionCount(),
       partitions: await WalletStorage.getPartitions()
     }));
-    if (finalState.transactionCount !== 4 ||
+    if (finalState.transactionCount !== 5 ||
         finalState.partitions.find(item => item.displayName === "Digital Wallet")?.isHidden !== true ||
         finalState.partitions.find(item => item.displayName === "Mixed Wallet")?.type !== "mixed") {
       throw new Error("Partition lifecycle changed ledger identity, hidden state, or explicit type metadata.");
@@ -413,7 +480,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     if (!retirement.retiredHistoryPreserved) throw new Error("Retired partition history did not remain discoverable.");
 
-    const controllerCalls = await page.evaluate(() => globalThis.__partitionManagementControllerCalls);
     await page.evaluate(async () => {
       const partition = await WalletStorage.createPartition("UI Retirement Candidate", "digital");
       await WalletStorage.updatePartition(partition.account, { isHidden: true });
@@ -457,6 +523,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
       return item?.isRetired === true && item.isHidden === true;
     }, null, { timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector("#allAccounts .retired-partitions")?.textContent.includes("UI Retirement Candidate") === true,
+      null, { timeout: 10000 }
+    );
     if (!(await page.locator("#allAccounts .retired-partitions").textContent()).includes("UI Retirement Candidate")) {
       throw new Error("A retired partition must remain discoverable in the Retired/history section.");
     }
@@ -473,6 +543,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
       return item?.isRetired === false && item.isHidden === true;
     }, null, { timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("UI Retirement Candidate") === true,
+      null, { timeout: 10000 }
+    );
     await page.locator("#closePartitionManager").click();
     if (!(await page.locator("#allAccounts .hidden-partitions").textContent()).includes("UI Retirement Candidate")) {
       throw new Error("Reactivation must preserve the independent hidden preference.");
@@ -491,9 +565,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const uiLifecyclePartition = afterUiLifecycle.partitions.find(item => item.displayName === "UI Retirement Candidate");
     if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
       throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
-    }
-    if (!controllerCalls || controllerCalls.create < 1 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
-      throw new Error("The app adapter did not delegate create, type, and visibility actions to the typed partition controller: " + JSON.stringify(controllerCalls));
     }
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
 

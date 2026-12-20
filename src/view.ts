@@ -20,6 +20,9 @@ namespace WalletView {
     digital: number;
     counts: readonly number[];
     transactionCount?: number;
+    lastActivityAt?: string;
+    isHidden?: boolean;
+    isRetired?: boolean;
   }
 
   interface ViewHelpers {
@@ -178,6 +181,23 @@ namespace WalletView {
     recentTransactionsHTML: string;
   }
 
+  export function sortPartitionEntries<T extends {
+    displayName: string;
+    total: number;
+    transactionCount?: number;
+    lastActivityAt?: string;
+  }>(entries: readonly [string, T][]): [string, T][] {
+    return [...entries].sort(([leftKey, a], [rightKey, b]) => {
+      const frequency = Number(b.transactionCount || 0) - Number(a.transactionCount || 0);
+      if (frequency) return frequency;
+      const updated = String(b.lastActivityAt || "").localeCompare(String(a.lastActivityAt || ""));
+      if (updated) return updated;
+      const amount = Number(b.total || 0) - Number(a.total || 0);
+      if (amount) return amount;
+      return a.displayName.localeCompare(b.displayName) || leftKey.localeCompare(rightKey);
+    });
+  }
+
   export function buildDashboardViewModel(
     accounts: Readonly<Record<string, PartitionDetailAccount>>,
     aggregate: DashboardAggregate,
@@ -190,7 +210,7 @@ namespace WalletView {
     },
     totalTransactionCount = transactions.length
   ): DashboardViewModel {
-    const accountEntries = Object.entries(accounts).sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName));
+    const accountEntries = sortPartitionEntries(Object.entries(accounts));
     const retiredEntries = accountEntries.filter(([, account]) => account.isRetired === true);
     const currentEntries = accountEntries.filter(([, account]) => account.isRetired !== true);
     const hiddenEntries = currentEntries.filter(([, account]) => account.isHidden === true);
@@ -250,6 +270,7 @@ namespace WalletView {
     digital: number;
     counts: readonly number[];
     transactionCount?: number;
+    lastActivityAt?: string;
     isHidden?: boolean;
     isRetired?: boolean;
   }

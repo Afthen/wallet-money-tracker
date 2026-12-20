@@ -60,16 +60,26 @@ declare namespace WalletDomain {
   function mergeEditedTransaction(current: AppTransaction, description: string, date: string, entries: readonly AppMovement[], denominations: readonly number[]): AppTransaction;
   function createTransactionRecord(id: string, date: string, description: string, entries: readonly AppMovement[], createdAt: string, denominations: readonly number[]): AppTransaction;
   function buildDigitalTransfer(source: unknown, destination: unknown, amount: unknown, denominations: readonly number[]): AppMovement[] | null;
-  interface AccountComposition { displayName: string; counts: number[]; cash: number; digital: number; total: number; transactionCount: number; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; }
-  interface TotalComposition { counts: number[]; cash: number; digital: number; total: number; }
+  interface AccountComposition { displayName: string; counts: number[]; cash: number; digital: number; total: number; }
+  interface TotalComposition { cash: number; digital: number; total: number; }
   interface CashReconciliation { expectedTotal: number; countedTotal: number; variance: number; differences: number[]; denominationDetails: Array<{denomination:number;expected:number;counted:number;difference:number}>; }
+}
+declare namespace WalletApp {
+  interface AccountComposition extends WalletDomain.AccountComposition {
+    transactionCount: number;
+    lastActivityAt: string;
+    type: "physical" | "digital" | "mixed";
+    isHidden: boolean;
+    isRetired: boolean;
+  }
+  interface TotalComposition extends WalletDomain.TotalComposition {
+    counts: number[];
+  }
 }
 declare namespace WalletStorage {
   interface AccountSummary { account: string; displayName: string; transactionCount: number; counts: number[]; digitalCents: number; }
   interface PartitionRecord { account: string; displayName: string; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; }
   interface PersistenceStatus { persisted: boolean; }
-  interface ApplyReconciliationInput { operationId: string; expected: unknown; countedCounts: readonly number[]; countedDigitalCents: number; date: string; createdAt: string; }
-  interface ApplyReconciliationResult { status: "applied" | "already_applied"; transactionId: string; }
   function openDatabase(dateKeyResolver: (value: unknown) => string): Promise<void>;
   function getAllTransactions(): Promise<AppTransaction[]>;
   function saveTransaction(item: AppTransaction): Promise<void>;
@@ -85,21 +95,21 @@ declare namespace WalletStorage {
   function updatePartition(account: string, changes: {type?:"physical"|"digital"|"mixed";isHidden?:boolean}): Promise<PartitionRecord>;
   function retirePartition(account: string): Promise<PartitionRecord>;
   function reactivatePartition(account: string): Promise<PartitionRecord>;
-  function applyReconciliation(input: ApplyReconciliationInput): Promise<ApplyReconciliationResult>;
   function deleteTransaction(id: string): Promise<void>;
   function restoreDeletedTransaction(item: AppTransaction): Promise<void>;
   function requestPersistentStorage(): Promise<PersistenceStatus>;
 }
 declare namespace WalletView {
+  function sortPartitionEntries<T extends { displayName: string; total: number; transactionCount?: number; lastActivityAt?: string }>(entries: readonly (readonly [string, T])[]): Array<readonly [string, T]>;
   function renderDescriptionSuggestions(descriptions: readonly string[], escapeHTML: (value: unknown) => string): string;
-  function renderAccountDetail(name: string, account: WalletDomain.AccountComposition, helpers: unknown): string;
+  function renderAccountDetail(name: string, account: WalletApp.AccountComposition, helpers: unknown): string;
   function renderAccountCard(name: string, account: WalletDomain.AccountComposition, helpers: unknown): string;
   function renderPartitionActivity(item: AppTransaction, accountKey: string, helpers: unknown): string;
-  function buildPartitionDetailView(name: string, account: WalletDomain.AccountComposition | null, transactions: readonly AppTransaction[], helpers: unknown): {name:string;balance:string;cashBalance:string;digitalBalance:string;denominationsHTML:string;activityHTML:string;seeAllHidden:boolean};
+  function buildPartitionDetailView(name: string, account: WalletApp.AccountComposition | null, transactions: readonly AppTransaction[], helpers: unknown): {name:string;balance:string;cashBalance:string;digitalBalance:string;denominationsHTML:string;activityHTML:string;seeAllHidden:boolean};
   function renderTransaction(item: AppTransaction, actions: boolean, helpers: unknown): string;
   function renderMovementTemplate(account: string, helpers: unknown): string;
   function renderAccountFilters(accounts: readonly {account:string;displayName:string}[], selected: string, escapeHTML: (value: unknown) => string): string;
-  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletDomain.AccountComposition>>, aggregate: WalletDomain.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
+  function buildDashboardViewModel(accounts: Readonly<Record<string, WalletApp.AccountComposition>>, aggregate: WalletApp.TotalComposition, recent: readonly AppTransaction[], selectedAccount: string, helpers: unknown, totalTransactionCount?: number): {selectedAccount:string;accountFilters:WalletStorage.AccountSummary[];totalBalance:string;totalCashBalance:string;totalDigitalBalance:string;accountCount:string;transactionCount:string;accountGridHTML:string;accountNameListHTML:string;allAccountsHTML:string;recentTransactionsHTML:string};
   function buildPartitionDetailView(name: string, account: unknown, transactions: readonly AppTransaction[], helpers: unknown): {html:string};
   function buildLedgerView(transactions: readonly AppTransaction[], query: string, start: string, end: string, selected: string, count: number, helpers: unknown): {html:string};
 }
@@ -115,18 +125,36 @@ declare namespace WalletUIController {
   function toast(message: string, action?: ToastAction | null): void;
 }
 declare namespace WalletReconciliationController {
+  interface ReconciliationAccountComposition {
+    displayName: string;
+    total: number;
+    transactionCount?: number;
+    lastActivityAt?: string;
+    counts: number[];
+    digital: number;
+    type: "physical" | "digital" | "mixed";
+    isRetired?: boolean;
+  }
+  interface CorrectionMovementResult {
+    description: string;
+    movement: import("./domain").Movement | null;
+    beforeTotalCents: number;
+    afterTotalCents: number;
+    deltaTotalCents: number;
+  }
   interface Dependencies {
-    denominations: readonly number[];
-    getAccountComposition(): Readonly<Record<string, WalletDomain.AccountComposition>>;
+    denominations: readonly import("./domain").Denomination[];
+    getAccountComposition(): Readonly<Record<string, ReconciliationAccountComposition>>;
     escapeHTML(value: unknown): string;
     formatMoney(value: number): string;
     toast(message: string): void;
-    applyReconciliation(input: WalletStorage.ApplyReconciliationInput): Promise<WalletStorage.ApplyReconciliationResult>;
-    refreshState(): Promise<void>;
+    hasCorrection(account: string): boolean;
+    addCorrection(movement: import("./domain").Movement | null, account: string, description: string): void;
   }
   function refresh(dependencies: Dependencies): void;
   function open(account: string, dependencies: Dependencies): void;
-  function handleAction(event: Event, dependencies: Dependencies): Promise<void>;
+  function close(): void;
+  function handleAction(event: Event, dependencies: Dependencies): void;
 }
 declare namespace WalletPartitionManagementController {
   interface Dependencies {

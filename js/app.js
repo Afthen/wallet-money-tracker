@@ -32,12 +32,14 @@ let recentTransactions = [];
 let partitionTransactions = [];
 let accountSummaries = [];
 let partitionRegistry = [];
+let partitionLastActivity = new Map();
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId = null;
 let selectedPartition = null;
+const reconciliationRows = new Map();
 function getAllTransactions() {
     return storageFunctions.getAllTransactions();
 }
@@ -157,6 +159,7 @@ function getAccountComposition(records) {
                 displayName: summary.displayName || partition?.displayName || summary.account,
                 counts, cash, digital, total: cash + digital,
                 transactionCount: summary.transactionCount,
+                lastActivityAt: partitionLastActivity.get(summary.account) || "",
                 type: partition?.type || "physical",
                 isHidden: partition?.isHidden === true,
                 isRetired: partition?.isRetired === true
@@ -169,6 +172,7 @@ function getAccountComposition(records) {
             displayName: partition.displayName || partition.account,
             counts: Array(DENOMINATIONS.length).fill(0),
             cash: 0, digital: 0, total: 0, transactionCount: 0,
+            lastActivityAt: partitionLastActivity.get(partition.account) || "",
             type: partition.type, isHidden: partition.isHidden === true,
             isRetired: partition.isRetired === true
         });
@@ -196,11 +200,45 @@ function getBalances() {
 function calculateCashReconciliation(expectedCounts, countedCounts) {
     return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
+function addReconciliationCorrection(movement, account, description) {
+    let card = reconciliationRows.get(account);
+    if (card && !card.isConnected) {
+        reconciliationRows.delete(account);
+        card = undefined;
+    }
+    if (!movement) {
+        card?.remove();
+        reconciliationRows.delete(account);
+        updateEntryTotal();
+        return;
+    }
+    if (!card) {
+        card = addMovementRow(movement.displayName || movement.account, "movementRows");
+        card.dataset.reconciliationAccount = account;
+        reconciliationRows.set(account, card);
+    }
+    const accountInput = card.querySelector(".account-input");
+    const digitalInput = card.querySelector(".digital-input");
+    if (accountInput)
+        accountInput.value = movement.displayName || movement.account;
+    if (digitalInput)
+        digitalInput.value = String(movement.digital);
+    DENOMINATIONS.forEach((denomination, index) => {
+        const input = card?.querySelector('[data-denom="' + denomination + '"]');
+        if (input)
+            input.value = String(movement.counts[index] ?? 0);
+    });
+    if (card)
+        syncMovementPartitionType(card);
+    if (!$("descriptionInput").value.trim())
+        $("descriptionInput").value = description;
+    updateEntryTotal();
+}
 function reconciliationDependencies() {
     return {
         denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast,
-        applyReconciliation: storageFunctions.applyReconciliation,
-        refreshState
+        hasCorrection: account => reconciliationRows.get(account)?.isConnected === true,
+        addCorrection: addReconciliationCorrection
     };
 }
 function syncReconciliationSections() {
@@ -212,7 +250,13 @@ function refreshReconcileResult() {
     reconciliationControllerFunctions.refresh(reconciliationDependencies());
 }
 function openCashReconciliation(preselectedAccount = "") {
+    showScreen("addScreen");
+    $("reconcilePanelToggle").setAttribute("aria-expanded", "true");
     reconciliationControllerFunctions.open(preselectedAccount, reconciliationDependencies());
+}
+function closeCashReconciliation() {
+    reconciliationControllerFunctions.close();
+    $("reconcilePanelToggle").setAttribute("aria-expanded", "false");
 }
 function renderAccountDetail(name, account) {
     return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
@@ -257,7 +301,7 @@ function renderPartitionManager() {
         list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
         return;
     }
-    list.innerHTML = partitionRegistry.map(partition => {
+    list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
         const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
         const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
         const status = partition.isRetired
@@ -280,7 +324,7 @@ function openPartitionManager() {
 }
 function partitionManagementDependencies() {
     return {
-        getPartitions: () => partitionRegistry,
+        getPartitions: () => sortedActivePartitions(),
         createPartition: (name, type) => storageFunctions.createPartition(name, type),
         updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
         refreshState,
@@ -359,6 +403,13 @@ async function refreshState() {
     ]);
     accountSummaries = summaries;
     partitionRegistry = partitions;
+    const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
+        Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
+    const latestActivity = await Promise.all(activeWithHistory.map(async (partition) => {
+        const [latest] = await storageFunctions.getRecentTransactionsByAccount(partition.account, 1);
+        return [partition.account, latest?.date || latest?.createdAt || ""];
+    }));
+    partitionLastActivity = new Map(latestActivity);
     document.querySelectorAll(".movement-card").forEach(syncMovementPartitionType);
     recentTransactions = sortTransactions(recent);
     totalTransactionCount = count;
@@ -480,11 +531,30 @@ function restorePreviousScreen() {
 function toast(message, action = null) {
     uiControllerFunctions.toast(message, action);
 }
+function sortedActivePartitions() {
+    const composition = getAccountComposition();
+    const byAccount = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+    const ranked = viewFunctions.sortPartitionEntries(partitionRegistry
+        .filter(partition => !partition.isRetired)
+        .map(partition => [partition.account, {
+            displayName: partition.displayName || partition.account,
+            total: composition[partition.account]?.total || 0,
+            transactionCount: composition[partition.account]?.transactionCount || 0,
+            lastActivityAt: composition[partition.account]?.lastActivityAt || ""
+        }]));
+    return ranked.map(([account]) => byAccount.get(account)).filter(Boolean);
+}
+function defaultPartitionFor(containerId) {
+    const used = new Set([...$(containerId).querySelectorAll(".account-input")]
+        .map(select => canonicalPartitionKey(select.value)).filter(Boolean));
+    const next = sortedActivePartitions().find(partition => !used.has(partition.account));
+    return next?.displayName || next?.account || "";
+}
 function movementTemplate(account = "") {
     return viewFunctions.renderMovementTemplate(account, {
         denominations: DENOMINATIONS,
         escapeHTML,
-        partitions: partitionRegistry
+        partitions: sortedActivePartitions()
     });
 }
 function syncMovementPartitionType(card) {
@@ -493,7 +563,7 @@ function syncMovementPartitionType(card) {
     if (!name || !type)
         return;
     const selectedValue = name.value;
-    for (const item of partitionRegistry) {
+    for (const item of sortedActivePartitions()) {
         const displayName = item.displayName || item.account;
         if (![...name.options].some(option => option.value === displayName)) {
             const option = document.createElement("option");
@@ -516,7 +586,8 @@ function syncMovementPartitionType(card) {
     }
 }
 function addMovementRow(account, containerId = "movementRows") {
-    const card = movementFormFunctions.addMovementRow($(containerId), account, {
+    const selectedAccount = account || defaultPartitionFor(containerId);
+    const card = movementFormFunctions.addMovementRow($(containerId), selectedAccount, {
         denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
         createTemplateContainer: () => document.createElement("div"),
         renderTemplate: movementTemplate,
@@ -719,6 +790,8 @@ async function submitTransaction(event) {
         });
         $("transactionForm").reset();
         $("movementRows").innerHTML = "";
+        reconciliationRows.clear();
+        closeCashReconciliation();
         addMovementRow("");
         $("dateInput").value = localDateString();
         $("formError").textContent = "";
@@ -838,8 +911,14 @@ async function init() {
         $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
         $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
         $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
-        $("reconcileResult").addEventListener("click", event => { void reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()); });
-        $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
+        $("reconcileResult").addEventListener("click", event => reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()));
+        $("closeReconcile").addEventListener("click", closeCashReconciliation);
+        $("reconcilePanelToggle").addEventListener("click", () => {
+            if ($("reconciliationPanel").hidden)
+                openCashReconciliation(selectedPartition || "");
+            else
+                closeCashReconciliation();
+        });
         $("guidedTransferButton").addEventListener("click", () => {
             const panel = $("guidedTransferPanel");
             panel.hidden = !panel.hidden;

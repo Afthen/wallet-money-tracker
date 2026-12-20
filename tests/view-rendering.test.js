@@ -19,6 +19,20 @@ const inferMovementMode = entry => {
 };
 const helpers = { denominations, escapeHTML, formatMoney, signedMoney, partitions: [{ account: "wallet", displayName: "Wallet", type: "physical" }], entryAmount, numeric, transactionNet, inferMovementMode, transactionDateKey: value => value, formatDateHeading: key => "Saturday, January 3, 2026" };
 
+test("partition ranking prioritizes frequency, latest activity, balance, then name", () => {
+  const entries = [
+    ["z-frequency", { displayName: "Zulu", total: 1, transactionCount: 5, lastActivityAt: "2026-01-01" }],
+    ["b-recent", { displayName: "Recent", total: 1, transactionCount: 4, lastActivityAt: "2026-12-20" }],
+    ["c-amount", { displayName: "Amount", total: 500, transactionCount: 4, lastActivityAt: "2026-12-19" }],
+    ["d-amount-low", { displayName: "Lower amount", total: 100, transactionCount: 4, lastActivityAt: "2026-12-19" }],
+    ["e-alpha-z", { displayName: "Zulu Alpha", total: 100, transactionCount: 4, lastActivityAt: "2026-12-18" }],
+    ["f-alpha-a", { displayName: "Alpha", total: 100, transactionCount: 4, lastActivityAt: "2026-12-18" }]
+  ];
+  assert.deepEqual(view.sortPartitionEntries(entries).map(([key]) => key), [
+    "z-frequency", "b-recent", "c-amount", "d-amount-low", "f-alpha-a", "e-alpha-z"
+  ]);
+});
+
 test("account rendering escapes partition names and preserves balance presentation", () => {
   const name = '<img src=x onerror=alert(1)>';
   const account = { displayName: name, total: 123.45, cash: 123.45, digital: 0, counts: denominations.map(() => 0) };
@@ -329,7 +343,7 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
     },
     renderTransaction: () => ""
   });
-  assert.deepEqual(model.accountNames, ["Food & Bills", "Wallet <Main>"]);
+  assert.deepEqual(model.accountNames, ["Wallet <Main>", "Food & Bills"]);
   assert.equal(model.selectedAccount, "all");
   assert.equal(model.totalBalance, "₱175.50");
   assert.equal(model.totalCashBalance, "₱100.00");
@@ -338,8 +352,8 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
   assert.equal(model.transactionCount, "0 transactions");
   assert.match(model.accountNameListHTML, /value="Wallet &lt;Main&gt;"/);
   assert.match(model.accountNameListHTML, /value="Food &amp; Bills"/);
-  assert.deepEqual(renderedCards, [["food & bills", 25.5], ["wallet <main>", 150]]);
-  assert.deepEqual(renderedDetails, [["food & bills", 25.5], ["wallet <main>", 150]]);
+  assert.deepEqual(renderedCards, [["wallet <main>", 150], ["food & bills", 25.5]]);
+  assert.deepEqual(renderedDetails, [["wallet <main>", 150], ["food & bills", 25.5]]);
   assert.match(model.accountGridHTML, /data-account="wallet &lt;main&gt;"/);
   assert.match(model.allAccountsHTML, /data-account="food &amp; bills"/);
 });
@@ -373,8 +387,8 @@ test("dashboard separates zero-position history without hiding zero-total or exp
   assert.equal(model.totalBalance, "₱0.00");
   assert.equal(model.accountCount, "3 partitions");
   assert.equal(model.transactionCount, "6 transactions");
-  assert.deepEqual(model.accountNames, ["Digital", "Dormant", "New empty", "Offset"]);
-  assert.deepEqual(renderedCards, ["digital", "new-empty", "offset"]);
+  assert.deepEqual(model.accountNames, ["Dormant", "Offset", "Digital", "New empty"]);
+  assert.deepEqual(renderedCards, ["offset", "digital", "new-empty"]);
   assert.deepEqual([...renderedDetails].sort(), ["digital", "dormant", "new-empty", "offset"]);
   assert.doesNotMatch(model.accountGridHTML, /data-account="dormant"/);
   assert.match(model.accountGridHTML, /data-account="offset"/);

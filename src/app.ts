@@ -17,7 +17,7 @@ const transactionControllerFunctions = globalThis.WalletTransactionController;
 const partitionManagementControllerFunctions = globalThis.WalletPartitionManagementController;
 const historyNavigationControllerFunctions = globalThis.WalletHistoryNavigationController;
 const ledgerQueryControllerFunctions = globalThis.WalletLedgerQueryController;
-const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+const DENOMINATIONS = [1000, 500, 200, 100, 50, 20, 10, 5, 1] as const;
 const $ = (id: string): AppElement => {
   const element = document.getElementById(id);
   if (!element) throw new Error("Required app element is missing: " + id);
@@ -28,12 +28,14 @@ let recentTransactions: AppTransaction[] = [];
 let partitionTransactions: AppTransaction[] = [];
 let accountSummaries: WalletStorage.AccountSummary[] = [];
 let partitionRegistry: WalletStorage.PartitionRecord[] = [];
+let partitionLastActivity = new Map<string, string>();
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId: string | null = null;
 let selectedPartition: string | null = null;
+const reconciliationRows = new Map<string, HTMLElement>();
 
 function getAllTransactions(): Promise<AppTransaction[]> {
   return storageFunctions.getAllTransactions();
@@ -138,7 +140,9 @@ function signedMoney(value: number): string {
 function escapeHTML(value: unknown): string {
   return domainFunctions.escapeHTML(value);
 }
-function getAccountComposition(records?: AppTransaction[]): Record<string, WalletDomain.AccountComposition> {
+function getAccountComposition(records: AppTransaction[]): Record<string, WalletDomain.AccountComposition>;
+function getAccountComposition(): Record<string, WalletApp.AccountComposition>;
+function getAccountComposition(records?: AppTransaction[]): Record<string, WalletDomain.AccountComposition> | Record<string, WalletApp.AccountComposition> {
   if (Array.isArray(records)) return domainFunctions.getAccountComposition(records, DENOMINATIONS);
   const registry = new Map(partitionRegistry.map(partition => [partition.account, partition]));
   const composition = new Map(accountSummaries.map(summary => {
@@ -150,6 +154,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       displayName: summary.displayName || partition?.displayName || summary.account,
       counts, cash, digital, total: cash + digital,
       transactionCount: summary.transactionCount,
+      lastActivityAt: partitionLastActivity.get(summary.account) || "",
       type: partition?.type || "physical",
       isHidden: partition?.isHidden === true,
       isRetired: partition?.isRetired === true
@@ -161,13 +166,16 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       displayName: partition.displayName || partition.account,
       counts: Array(DENOMINATIONS.length).fill(0),
       cash: 0, digital: 0, total: 0, transactionCount: 0,
+      lastActivityAt: partitionLastActivity.get(partition.account) || "",
       type: partition.type, isHidden: partition.isHidden === true,
       isRetired: partition.isRetired === true
     });
   }
   return Object.fromEntries(composition);
 }
-function getTotalComposition(records?: AppTransaction[]): WalletDomain.TotalComposition {
+function getTotalComposition(records: AppTransaction[]): WalletDomain.TotalComposition;
+function getTotalComposition(): WalletApp.TotalComposition;
+function getTotalComposition(records?: AppTransaction[]): WalletDomain.TotalComposition | WalletApp.TotalComposition {
   if (Array.isArray(records)) return domainFunctions.getTotalComposition(records, DENOMINATIONS);
   const accounts = Object.values(getAccountComposition());
   const counts = DENOMINATIONS.map((_, index) => accounts.reduce((sum, account) => sum + (account.counts[index] ?? 0), 0));
@@ -187,11 +195,44 @@ function getBalances(): Record<string, number> {
 function calculateCashReconciliation(expectedCounts: unknown, countedCounts: unknown): WalletDomain.CashReconciliation {
   return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
+function addReconciliationCorrection(
+  movement: WalletReconciliationController.CorrectionMovementResult["movement"],
+  account: string,
+  description: string
+): void {
+  let card = reconciliationRows.get(account);
+  if (card && !card.isConnected) {
+    reconciliationRows.delete(account);
+    card = undefined;
+  }
+  if (!movement) {
+    card?.remove();
+    reconciliationRows.delete(account);
+    updateEntryTotal();
+    return;
+  }
+  if (!card) {
+    card = addMovementRow(movement.displayName || movement.account, "movementRows");
+    card.dataset.reconciliationAccount = account;
+    reconciliationRows.set(account, card);
+  }
+  const accountInput = card.querySelector<HTMLInputElement>(".account-input");
+  const digitalInput = card.querySelector<HTMLInputElement>(".digital-input");
+  if (accountInput) accountInput.value = movement.displayName || movement.account;
+  if (digitalInput) digitalInput.value = String(movement.digital);
+  DENOMINATIONS.forEach((denomination, index) => {
+    const input = card?.querySelector<HTMLInputElement>('[data-denom="' + denomination + '"]');
+    if (input) input.value = String(movement.counts[index] ?? 0);
+  });
+  if (card) syncMovementPartitionType(card);
+  if (!$("descriptionInput").value.trim()) $("descriptionInput").value = description;
+  updateEntryTotal();
+}
 function reconciliationDependencies(): WalletReconciliationController.Dependencies {
   return {
     denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast,
-    applyReconciliation: storageFunctions.applyReconciliation,
-    refreshState
+    hasCorrection: account => reconciliationRows.get(account)?.isConnected === true,
+    addCorrection: addReconciliationCorrection
   };
 }
 function syncReconciliationSections(): void {
@@ -203,12 +244,18 @@ function refreshReconcileResult(): void {
   reconciliationControllerFunctions.refresh(reconciliationDependencies());
 }
 function openCashReconciliation(preselectedAccount = ""): void {
+  showScreen("addScreen");
+  $("reconcilePanelToggle").setAttribute("aria-expanded", "true");
   reconciliationControllerFunctions.open(preselectedAccount, reconciliationDependencies());
 }
-function renderAccountDetail(name: string, account: WalletDomain.AccountComposition): string {
+function closeCashReconciliation(): void {
+  reconciliationControllerFunctions.close();
+  $("reconcilePanelToggle").setAttribute("aria-expanded", "false");
+}
+function renderAccountDetail(name: string, account: WalletApp.AccountComposition): string {
   return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
 }
-function renderAccountCard(name: string, account: WalletDomain.AccountComposition): string {
+function renderAccountCard(name: string, account: WalletApp.AccountComposition): string {
   return viewFunctions.renderAccountCard(name, account, { escapeHTML, formatMoney });
 }
 function renderPartitionActivity(item: AppTransaction, accountKey: string): string {
@@ -247,8 +294,9 @@ function renderPartitionManager(): void {
     list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
     return;
   }
-  list.innerHTML = partitionRegistry.map(partition => {
+  list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
     const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
+    
     const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
     const status = partition.isRetired
       ? "Retired" + (partition.isHidden ? " · Hidden" : "")
@@ -270,7 +318,7 @@ function openPartitionManager(): void {
 }
 function partitionManagementDependencies(): WalletPartitionManagementController.Dependencies {
   return {
-    getPartitions: () => partitionRegistry,
+    getPartitions: () => sortedActivePartitions(),
     createPartition: (name, type) => storageFunctions.createPartition(name, type),
     updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
     refreshState,
@@ -361,6 +409,13 @@ async function refreshState(): Promise<void> {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
+  const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
+    Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
+  const latestActivity = await Promise.all(activeWithHistory.map(async partition => {
+    const [latest] = await storageFunctions.getRecentTransactionsByAccount<AppTransaction>(partition.account, 1);
+    return [partition.account, latest?.date || latest?.createdAt || ""] as const;
+  }));
+  partitionLastActivity = new Map(latestActivity);
   document.querySelectorAll<HTMLElement>(".movement-card").forEach(syncMovementPartitionType);
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
@@ -492,11 +547,30 @@ function restorePreviousScreen(): void {
 function toast(message: string, action: WalletUIController.ToastAction | null = null): void {
   uiControllerFunctions.toast(message, action);
 }
+function sortedActivePartitions(): WalletStorage.PartitionRecord[] {
+  const composition = getAccountComposition();
+  const byAccount = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  const ranked = viewFunctions.sortPartitionEntries(partitionRegistry
+    .filter(partition => !partition.isRetired)
+    .map(partition => [partition.account, {
+      displayName: partition.displayName || partition.account,
+      total: composition[partition.account]?.total || 0,
+      transactionCount: composition[partition.account]?.transactionCount || 0,
+      lastActivityAt: composition[partition.account]?.lastActivityAt || ""
+    }] as [string, { displayName: string; total: number; transactionCount: number; lastActivityAt: string }]));
+  return ranked.map(([account]) => byAccount.get(account)!).filter(Boolean);
+}
+function defaultPartitionFor(containerId: string): string {
+  const used = new Set([...$(containerId).querySelectorAll<HTMLSelectElement>(".account-input")]
+    .map(select => canonicalPartitionKey(select.value)).filter(Boolean));
+  const next = sortedActivePartitions().find(partition => !used.has(partition.account));
+  return next?.displayName || next?.account || "";
+}
 function movementTemplate(account = ""): string {
   return viewFunctions.renderMovementTemplate(account, {
     denominations: DENOMINATIONS,
     escapeHTML,
-    partitions: partitionRegistry
+    partitions: sortedActivePartitions()
   });
 }
 function syncMovementPartitionType(card: HTMLElement): void {
@@ -504,7 +578,7 @@ function syncMovementPartitionType(card: HTMLElement): void {
   const type = card.querySelector<HTMLSelectElement>(".partition-type-input")!;
   if (!name || !type) return;
   const selectedValue = name.value;
-  for (const item of partitionRegistry) {
+  for (const item of sortedActivePartitions()) {
     const displayName = item.displayName || item.account;
     if (![...name.options].some(option => option.value === displayName)) {
       const option = document.createElement("option");
@@ -526,7 +600,8 @@ function syncMovementPartitionType(card: HTMLElement): void {
   }
 }
 function addMovementRow(account: string, containerId = "movementRows"): AppElement {
-  const card = movementFormFunctions.addMovementRow($(containerId), account, {
+  const selectedAccount = account || defaultPartitionFor(containerId);
+  const card = movementFormFunctions.addMovementRow($(containerId), selectedAccount, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
@@ -733,6 +808,8 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
+    reconciliationRows.clear();
+    closeCashReconciliation();
     addMovementRow("");
     $("dateInput").value = localDateString();
     $("formError").textContent = "";
@@ -838,8 +915,12 @@ async function init(): Promise<void> {
     $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
     $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
     $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
-    $("reconcileResult").addEventListener("click", event => { void reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()); });
-    $("closeReconcile").addEventListener("click", () => $("reconcileDialog").close());
+    $("reconcileResult").addEventListener("click", event => reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()));
+    $("closeReconcile").addEventListener("click", closeCashReconciliation);
+    $("reconcilePanelToggle").addEventListener("click", () => {
+      if ($("reconciliationPanel").hidden) openCashReconciliation(selectedPartition || "");
+      else closeCashReconciliation();
+    });
     $("guidedTransferButton").addEventListener("click", () => {
       const panel = $("guidedTransferPanel");
       panel.hidden = !panel.hidden;

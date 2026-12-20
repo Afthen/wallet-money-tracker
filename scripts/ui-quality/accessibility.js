@@ -83,8 +83,8 @@ async function main() {
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog[open]").waitFor();
-    await scan("cash-reconciliation-dialog");
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    await scan("cash-reconciliation-inline-panel");
     await page.locator("#closeReconcile").click();
 
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();

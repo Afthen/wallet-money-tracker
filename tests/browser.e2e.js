@@ -718,33 +718,43 @@ async function main() {
     if (!(await page.locator("#accountFilters .selected").innerText()).includes("Everyday wallet")) throw new Error("See-all activity did not retain the selected partition filter.");
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
-    if (!(await page.evaluate(() => typeof WalletReconciliationController?.open === "function" && typeof WalletReconciliationController?.refresh === "function"))) {
-      throw new Error("The typed cash-reconciliation controller was not loaded.");
+    if (!(await page.evaluate(() => typeof WalletReconciliationController?.open === "function" && typeof WalletReconciliationController?.buildCorrectionMovement === "function"))) {
+      throw new Error("The typed reconciliation correction controller was not loaded.");
     }
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    if (await page.locator("#reconcileAccount").inputValue() !== "everyday wallet") {
-      throw new Error("Partition cash reconciliation did not preselect the active partition.");
+    if (await page.locator("#reconcileAccount").inputValue() !== "everyday wallet" ||
+        !(await page.locator("#reconciliationPanel").isVisible())) {
+      throw new Error("Partition reconciliation did not open the inline editor with the active partition selected.");
     }
     await page.locator("#closeReconcile").click();
-    await page.locator("#backToPartitions").click();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await beginUxTask("reconcile-physical-cash");
     await page.locator("#reconcileButton").click();
     await page.locator("#reconcileAccount").selectOption("everyday wallet");
     const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
-    await tapAndFill(reconciliationCounts[0], "1");
+    await tapAndFill(reconciliationCounts[0], "2");
     await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Balanced")) throw new Error("Cash reconciliation did not match the one-thousand-peso physical balance.");
-    await page.locator('#reconcileResult [data-reconciliation-action="review"]').click();
-    await page.locator('#reconcileResult [data-reconciliation-action="confirm"]').click();
-    await page.waitForFunction(() => !document.querySelector("#reconcileDialog")?.open);
+    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱1,000.00")) {
+      throw new Error("Cash reconciliation did not produce the expected one-thousand-peso correction.");
+    }
+    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
+    const correctionRow = page.locator('#movementRows [data-reconciliation-account="everyday wallet"]');
+    if (await correctionRow.locator('[data-denom="1000"]').inputValue() !== "1") {
+      throw new Error("The reconciliation correction was not added as a standard transaction movement.");
+    }
+    if (!(await page.locator("#reconcileResult").innerText()).includes("Save the transaction")) {
+      throw new Error("The reconciliation panel did not explain that the correction is only a draft.");
+    }
+    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await tapAndFill(page.locator("#searchInput"), "Balance reconciliation");
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor();
     if (!(await page.locator("#ledgerTransactions .transaction-item").first().innerText()).includes("Balance reconciliation")) {
-      throw new Error("Confirmed reconciliation did not create a canonical ledger entry.");
+      throw new Error("Saving the normal transaction form did not create a canonical reconciliation ledger entry.");
     }
     await endUxTask();
 
@@ -971,12 +981,10 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "") {
-      throw new Error("New transactions must start with an empty partition selection.");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("New transactions must preselect the highest-ranked active partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await choosePartition(cashOnlyMovement, "Offline test wallet");
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") throw new Error("Existing partition selection was not retained for the second offline transaction.");
     if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
@@ -994,10 +1002,9 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "") {
-      throw new Error("A new transaction must start with an empty partition selection.");
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("A new transaction must preselect the highest-ranked active partition.");
     }
-    await choosePartition(valuedMovement, "Offline test wallet");
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
     if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
