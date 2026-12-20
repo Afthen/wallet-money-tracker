@@ -229,8 +229,11 @@ function collectPatch(workspace, outputDir, requestedPaths, outputPaths = []) {
     });
   }
   if (Buffer.byteLength(patch, "utf8") > PATCH_LIMIT_BYTES) throw new Error("Returned patch exceeds 2 MiB.");
+  const candidateTreeSha = execFileSync("git", ["write-tree"], {
+    cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"]
+  }).trim().toLowerCase();
   fs.writeFileSync(path.join(outputDir, "workspace.patch"), patch, { flag: "wx" });
-  return { patchFile: "workspace.patch", changedPaths };
+  return { patchFile: "workspace.patch", changedPaths, candidateTreeSha };
 }
 
 function validateResult(result) {
@@ -238,6 +241,7 @@ function validateResult(result) {
   if (!result || result.schemaVersion !== 1 ||
       !["success", "failure"].includes(result.status) ||
       typeof result.requestId !== "string" || typeof result.taskId !== "string" ||
+      !Object.hasOwn(result, "candidateTreeSha") ||
       !isTaskProfileId(result.taskId) ||
       result.executionProfile !== "github-hosted-ephemeral" ||
       !isHexSha(typeof result.requestedCommitSha === "string" ? result.requestedCommitSha.toLowerCase() : result.requestedCommitSha) ||
@@ -266,6 +270,13 @@ function validateResult(result) {
       throw new Error("Execution result contains a command record outside the v1 contract.");
     }
   }
+  if (result.status === "success" && !isHexSha(typeof result.candidateTreeSha === "string" ? result.candidateTreeSha.toLowerCase() : result.candidateTreeSha)) {
+    throw new Error("A successful result must include the exact candidate tree SHA.");
+  }
+  if (result.status === "failure" && result.candidateTreeSha !== null &&
+      !isHexSha(typeof result.candidateTreeSha === "string" ? result.candidateTreeSha.toLowerCase() : result.candidateTreeSha)) {
+    throw new Error("A failed result candidateTreeSha must be null or an exact tree SHA.");
+  }
   if (result.status === "success" && result.commands.some(command =>
     command.exitCode !== 0 || command.overflow || command.timedOut)) {
     throw new Error("A successful result cannot contain a failed, timed-out, or overflowed command.");
@@ -280,6 +291,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
   const errors = [];
   let request = null;
   let checkedOutCommitSha = null;
+  let candidateTreeSha = null;
   let changedPaths = [];
   let artifacts = [];
   let task = null;
@@ -359,6 +371,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
     const collected = collectPatch(workspace, outputDir, requestedPaths, task.outputPaths);
     changedPaths = collected.changedPaths;
     const patchFile = collected.patchFile;
+    candidateTreeSha = collected.candidateTreeSha;
     artifacts.push(patchFile);
     artifacts.push(...copyEvidence(workspace, outputDir, task.evidencePaths));
     const result = validateResult({
@@ -370,6 +383,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
       execution,
       requestedCommitSha: request.commitSha,
       checkedOutCommitSha,
+      candidateTreeSha,
       controllerCommitSha: controllerSha || null,
       runner: { os: process.env.RUNNER_OS || process.platform, nodeVersion: process.version },
       startedAt,
@@ -399,6 +413,7 @@ async function execute({ requestPath, workspace, outputDir, controllerSha }) {
       execution: request && request.execution || null,
       requestedCommitSha: request && request.commitSha || null,
       checkedOutCommitSha,
+      candidateTreeSha,
       controllerCommitSha: controllerSha || null,
       runner: { os: process.env.RUNNER_OS || process.platform, nodeVersion: process.version },
       startedAt,
