@@ -104,17 +104,17 @@ async function findSuccessfulDeployment(input) {
     if (!statusesResponse.ok) throw new Error("GitHub deployment-status lookup failed: HTTP " + statusesResponse.status);
     const statuses = await statusesResponse.json();
     if (!Array.isArray(statuses)) throw new Error("GitHub deployment-status lookup returned an invalid response.");
-    const successful = statuses.find(status =>
-      status.state === "success" &&
-      normalizedUrl(status.environment_url) === normalizedUrl(input.pageUrl)
-    );
-    if (successful) {
+    const latestStatus = [...statuses].sort((a, b) =>
+      String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || ""))
+    )[0];
+    if (latestStatus?.state === "success" &&
+        normalizedUrl(latestStatus.environment_url) === normalizedUrl(input.pageUrl)) {
       return {
         deploymentId: deployment.id,
         deploymentCreatedAt: deployment.created_at,
-        deploymentStatusUpdatedAt: successful.updated_at,
-        deploymentStatusUrl: successful.url,
-        environmentUrl: successful.environment_url
+        deploymentStatusUpdatedAt: latestStatus.updated_at || latestStatus.created_at,
+        deploymentStatusUrl: latestStatus.url,
+        environmentUrl: latestStatus.environment_url
       };
     }
   }
