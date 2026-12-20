@@ -49,7 +49,7 @@ async function previewMergedPullRequest({ github, owner, repo, pullRequest }) {
     owner, repo, state: "open", head: owner + ":" + head.ref, per_page: 100
   });
   return evaluateBranchDeletion({
-    pullRequest,
+    pullRequest: { ...pullRequest, merged: true },
     repositoryFullName,
     defaultBranch: repository.default_branch,
     currentBranchSha: branch.commit && branch.commit.sha,
