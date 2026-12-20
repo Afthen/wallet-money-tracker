@@ -384,6 +384,19 @@
         "eventId": "evt-719-20261220-1",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 721,
+      "mergeCommitSha": "8ed9de41487210e6e19de8bb17154609324106cbe116cb2229bc84cb6edf7a0e",
+      "reason": "Owner-authorized exact-PR/exact-merge-SHA history-preserving remediation. Preserve PR #721's immutable squash merge commit and bind it only to the existing timestamp-free schemaVersion 3 source event. No synthetic event or timestamp is added.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-720",
+        "executionId": "exec-721-pr719-remediation-pr-open",
+        "eventId": "evt-721-pr719-remediation-pr-open",
+        "runId": null
+      }
     }
   ]
 }
