@@ -499,6 +499,7 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(taskGraphCore.includes(["validate:", "    needs: detect_merge", "    if: >-"].join(newline)));
   assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
   assert.ok(taskGraphCore.includes("  actions: read"));
+  assert.ok(taskGraphCore.includes("      actions: write"), "trusted task graph core may save checkpoints when its caller grants write");
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
@@ -506,6 +507,7 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
   assert.ok(branchLifecycleCore.includes("  actions: read"));
+  assert.ok(branchLifecycleCore.includes("      actions: write"), "trusted branch core may save checkpoints when its caller grants write");
   assert.ok(taskGraphCore.includes("failedResponseRemaining"));
   assert.ok(taskGraphCore.includes("rateLimit: error.rateLimit || null"));
   assert.ok(branchLifecycleCore.includes("failedResponseRemaining"));
@@ -521,10 +523,10 @@ test("repository audits skip redundant work without widening permissions", () =>
   const taskGraphMarkerJob = taskGraphPostCi.split("  mark-complete:" + newline)[1];
   const branchAuditJob = branchLifecyclePostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
   const branchMarkerJob = branchLifecyclePostCi.split("  mark-complete:" + newline)[1];
-  assert.ok(taskGraphAuditJob.includes("actions: read"));
-  assert.ok(taskGraphMarkerJob.includes("actions: read"));
-  assert.ok(branchAuditJob.includes("actions: read"));
-  assert.ok(branchMarkerJob.includes("actions: read"));
+  assert.ok(taskGraphAuditJob.includes("actions: write"));
+  assert.ok(taskGraphMarkerJob.includes("actions: write"));
+  assert.ok(branchAuditJob.includes("actions: write"));
+  assert.ok(branchMarkerJob.includes("actions: write"));
   assert.match(branchCaller, /^  pull_request:/m);
   assert.ok(branchCaller.includes("  actions: read"));
   assert.ok(branchCaller.includes("      actions: read"));
