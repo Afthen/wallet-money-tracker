@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { validateAgentEventSnapshot } = require("./agent-event-audit");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, isHexSha, splitLines } = require("./structured-text");
+const { requiresUiQuality } = require("./audit-workflow-coalescing");
 const START = "<!-- agent-task:v1 -->", END = "<!-- /agent-task:v1 -->";
 const RESERVING_STATES = new Set(["ready", "active", "blocked"]);
 function metadataFromIssue(issue) {
@@ -169,7 +170,12 @@ function validateIntegrationQueue(nodes, context) {
         if (!dependencyNode || dependencyNode.issue.state !== "closed") errors.push(prefix + "cannot be eligible while dependency #" + dependency + " is missing or open");
       }
       const checks = Array.isArray(integration.checks) ? integration.checks : [];
-      for (const requiredName of policy.requiredChecks) {
+      const uiQualityRequired = !pr || pr.changedPathsComplete !== true ||
+        requiresUiQuality(pr.changedPaths || []);
+      const requiredChecks = policy.requiredChecks.filter(name =>
+        name !== "Deterministic UI quality" || uiQualityRequired
+      );
+      for (const requiredName of requiredChecks) {
         const check = checks.find(item => item && item.name === requiredName && item.headSha === integration.headSha && item.conclusion === "success" && Number.isInteger(item.runId) && item.runId > 0);
         if (!check) errors.push(prefix + "is missing successful exact-head check evidence for " + requiredName);
       }
