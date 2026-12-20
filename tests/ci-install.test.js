@@ -485,17 +485,21 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
 });
 
 
-test("repository audits avoid unrelated issue and status-comment fan-out", () => {
-  const taskGraph = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph.yml"), "utf8");
-  const branchLifecycle = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-audit.yml"), "utf8");
+test("repository audits skip irrelevant events before expensive snapshot work", () => {
+  const taskGraphCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph-core.yml"), "utf8");
+  const branchLifecycleCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-core.yml"), "utf8");
+  const taskGraphCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph.yml"), "utf8");
+  const taskGraphTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "agent-task-graph.yml"), "utf8");
+  const branchCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-audit.yml"), "utf8");
+  const branchTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "branch-lifecycle-audit.yml"), "utf8");
 
-  assert.match(taskGraph, /issue_comment:\s*\n\s*types:\s*\[created, edited, deleted\]/);
-  assert.match(taskGraph, /pull_request_review_comment:\s*\n\s*types:\s*\[created, edited, deleted\]/);
-  assert.match(taskGraph, /if:\s*>-/);
+  assert.match(taskGraphCore, /validate:\\s*\\n\\s*needs: detect_merge\\s*\\n\\s*if:\\s*>-/);
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
-    assert.ok(taskGraph.includes("<!-- " + marker + " -->"), marker);
+    assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
-  assert.match(branchLifecycle, /pull_request:\s*\n\s*branches:\s*\[main\]\s*\n\s*types:\s*\[opened, synchronize, reopened, closed\]/);
-  assert.doesNotMatch(branchLifecycle, /^\s*issues:/m);
-  assert.doesNotMatch(branchLifecycle, /types:\s*\[[^\]]*edited/);
+  assert.match(branchLifecycleCore, /report:\\s*\\n\\s*if:\\s*>-/);
+  assert.match(branchLifecycleCore, /inputs\\.caller_event_name != 'issues'/);
+  assert.match(branchLifecycleCore, /github\\.event\\.action != 'edited'/);
+  assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
+  assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
 });
