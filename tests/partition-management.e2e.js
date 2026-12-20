@@ -514,6 +514,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
       return item?.isRetired === true && item.isHidden === true;
     }, null, { timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector("#allAccounts .retired-partitions")?.textContent.includes("UI Retirement Candidate") === true,
+      null, { timeout: 10000 }
+    );
     if (!(await page.locator("#allAccounts .retired-partitions").textContent()).includes("UI Retirement Candidate")) {
       throw new Error("A retired partition must remain discoverable in the Retired/history section.");
     }
@@ -530,6 +534,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       const item = (await WalletStorage.getPartitions()).find(value => value.displayName === "UI Retirement Candidate");
       return item?.isRetired === false && item.isHidden === true;
     }, null, { timeout: 10000 });
+    await page.waitForFunction(() =>
+      document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("UI Retirement Candidate") === true,
+      null, { timeout: 10000 }
+    );
     await page.locator("#closePartitionManager").click();
     if (!(await page.locator("#allAccounts .hidden-partitions").textContent()).includes("UI Retirement Candidate")) {
       throw new Error("Reactivation must preserve the independent hidden preference.");
