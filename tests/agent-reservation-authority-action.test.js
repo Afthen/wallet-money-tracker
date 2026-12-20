@@ -42,7 +42,8 @@ test("owner comment commands decode bounded base64url JSON and map release input
   expected_checkpoint_sha:payload.expected_checkpoint_sha,disposition:"abandoned"
  });
  assert.equal(action.parseOwnerCommand("ordinary comment"),null);
- assert.throws(()=>action.parseOwnerCommand("/reservation-authority !!!"),/valid base64url JSON/);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority !!!"),/exact single-line command format/);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority AAAA"),/valid base64url JSON/);
  assert.throws(()=>action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({...payload,unexpected:true})).toString("base64url")),/unsupported field/);
  assert.throws(()=>action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({...payload,fencing_token:0})).toString("base64url")),/positive integer/);
 });
