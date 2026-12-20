@@ -155,10 +155,10 @@ jobs:
       pages: write
       id-token: write
     outputs:
-      deploy_state: ${{ steps.result.outputs.deploy_state }}
+      deploy_state: ${{ steps.result.outputs.deploy_state || steps.superseded_result.outputs.deploy_state }}
       page_url: ${{ steps.deployment.outputs.page_url }}
       artifact_id: ${{ needs.build.outputs.artifact_id }}
-      deployment_id: ${{ steps.result.outputs.deployment_id }}
+      deployment_id: ${{ steps.result.outputs.deployment_id || steps.superseded_result.outputs.deployment_id }}
       site_content_sha256: ${{ needs.build.outputs.site_content_sha256 }}
     steps:
       - name: Configure Git for SHA-256 object format
@@ -173,12 +173,27 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84cf38b85af677262
         with:
           node-version: 22
+      - name: Revalidate exact main head after acquiring production serialization
+        id: final_freshness
+        run: |
+          git fetch origin main --quiet
+          latest_main_sha="$(git rev-parse refs/remotes/origin/main)"
+          if [ "$latest_main_sha" != "$GITHUB_SHA" ]; then
+            echo "deploy_allowed=false" >> "$GITHUB_OUTPUT"
+            echo "reason=Candidate was superseded by main SHA $latest_main_sha while waiting for production promotion." >> "$GITHUB_OUTPUT"
+            echo "::notice::Candidate was superseded by main SHA $latest_main_sha; production deployment skipped."
+          else
+            echo "deploy_allowed=true" >> "$GITHUB_OUTPUT"
+            echo "reason=Candidate remains the exact current main head after acquiring production serialization." >> "$GITHUB_OUTPUT"
+          fi
       - name: Deploy the exact uploaded Pages artifact
         id: deployment
+        if: steps.final_freshness.outputs.deploy_allowed == 'true'
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
         with:
           artifact_name: ${{ needs.build.outputs.artifact_name }}
       - name: Verify public release identity, every asset, and GitHub deployment record
+        if: steps.final_freshness.outputs.deploy_allowed == 'true'
         env:
           PAGES_EXPECTED_RELEASE_BASE64: ${{ needs.build.outputs.release_json_base64 }}
           PAGES_PAGE_URL: ${{ steps.deployment.outputs.page_url }}
@@ -186,6 +201,7 @@ jobs:
           PAGES_PROVENANCE_PATH: pages-release-provenance.json
         run: node scripts/pages-release-provenance.js verify
       - name: Upload verified deployment provenance
+        if: steps.final_freshness.outputs.deploy_allowed == 'true'
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: pages-release-provenance-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -257,6 +273,11 @@ jobs:
                      env.DEPLOY_STATE === "deployed") {
             terminalState = "deployed";
             reason = "Exact source SHA was deployed and independently verified.";
+          } else if (env.RELEASE_DECISION === "deploy" &&
+                     env.DEPLOY_RESULT === "success" &&
+                     env.DEPLOY_STATE === "superseded") {
+            terminalState = "superseded";
+            reason = "Candidate was superseded after acquiring production serialization; no deployment action ran.";
           } else if (env.RELEASE_DECISION === "deploy" &&
                      env.DEPLOY_RESULT === "cancelled" &&
                      env.LATEST_MAIN_SHA !== env.GITHUB_SHA) {
