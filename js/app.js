@@ -667,7 +667,7 @@ function readMovement(card) {
     return {
         ...movement,
         displayName: partition?.displayName || movement.account,
-        partitionType: card.querySelector(".partition-type-input")?.value || "physical"
+        partitionType: partition?.type || "physical"
     };
 }
 function hasMovementAmount(entry) {
