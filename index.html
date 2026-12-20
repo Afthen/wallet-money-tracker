@@ -91,18 +91,6 @@
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
-            <div class="transfer-helper">
-            <button class="text-button transfer-helper-toggle" id="guidedTransferButton" type="button" aria-expanded="false" aria-controls="guidedTransferPanel">Transfer</button>
-            <div id="guidedTransferPanel" class="transfer-helper-panel" hidden>
-              <p>Choose the source, destination, and amount. The matching balanced movements are added to this transaction automatically.</p>
-              <div class="transfer-fields">
-                <label class="field-label">From<input type="text" id="transferSource" list="accountNameList" placeholder="Source partition"></label>
-                <label class="field-label">To<input type="text" id="transferDestination" list="accountNameList" placeholder="Destination partition"></label>
-                <label class="field-label">Amount (₱)<input id="transferAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></label>
-              </div>
-              <p class="form-error" id="transferError" role="alert"></p>
-            </div>
-          </div>
           <div class="section-title form-section-title"><h2>Partitions in this transaction</h2></div>
           <div id="movementRows"></div>
           <button class="secondary-button add-partition-button" id="addMovementButton" type="button">Add partition</button>

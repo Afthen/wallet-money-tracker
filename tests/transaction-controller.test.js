@@ -15,7 +15,7 @@ const record = (id, description = "Test", date = "2026-12-13", entries = [moveme
 
 function createHarness(options = {}) {
   const stored = new Map((options.records || []).map(item => [item.id, item]));
-  const calls = { saves: [], deletes: [], restores: [], refreshes: 0, confirmations: [], created: [], merged: [], validated: [] };
+  const calls = { saves: [], deletes: [], restores: [], refreshes: 0, created: [], merged: [], validated: [] };
   const dependencies = {
     createTransactionRecord(id, date, description, entries, createdAt) {
       const item = { id, date, description, entries: Array.from(entries), createdAt, imported: false };
@@ -32,19 +32,12 @@ function createHarness(options = {}) {
       if (!item || typeof item !== "object" || typeof item.id !== "string" || !Array.isArray(item.entries)) throw new Error("invalid transaction");
       return item;
     },
-    buildDigitalTransfer(source, destination, amount) {
-      if (!String(source).trim() || !String(destination).trim() || source === destination) throw new Error("invalid transfer");
-      const value = Number(amount);
-      if (!Number.isFinite(value) || value <= 0) throw new Error("invalid amount");
-      return [movement(String(source), -value), movement(String(destination), value)];
-    },
     hasMonetaryValues: movements => movements.some(item => Number(item.digital || 0) !== 0 || item.counts.some(value => Number(value || 0) !== 0)),
     getTransaction: async id => stored.get(id) || null,
     saveTransaction: async item => { calls.saves.push(item); stored.set(item.id, item); },
     deleteTransaction: async id => { calls.deletes.push(id); stored.delete(id); },
     restoreDeletedTransaction: async item => { calls.restores.push(item); stored.set(item.id, item); },
     refreshState: async () => { calls.refreshes += 1; },
-    confirm: message => { calls.confirmations.push(message); return options.confirm !== false; },
     now: () => "2026-12-13T00:00:00.000Z",
     createId: () => "generated-id"
   };
@@ -100,7 +93,6 @@ test("delete is immediate and returns the exact record for undo", async () => {
   assert.deepEqual(h.calls.deletes, ["delete-me"]);
   assert.equal(h.stored.has("delete-me"), false);
   assert.equal(h.calls.refreshes, 1);
-  assert.equal(h.calls.confirmations.length, 0);
 });
 
 test("delete no longer requires a redundant confirmation before the undoable action", async () => {
@@ -122,38 +114,9 @@ test("undo validates the record before restoring and refreshing", async () => {
   assert.equal(h.calls.refreshes, 1);
 });
 
-test("guided transfer treats blank numeric inputs as an empty draft", () => {
-  const h = createHarness({ confirm: false });
-  const result = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [
-    { account: "Cash", digital: "", counts: ["", "", "", "", "", "", "", "", ""] }
-  ]);
-  assert.equal(result.length, 2);
-  assert.equal(h.calls.confirmations.length, 0);
-});
-
-test("guided transfer preserves neutrality and confirms only when replacing valued draft movements", () => {
-  const h = createHarness({ confirm: false });
-  const transfer = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", []);
-  assert.equal(transfer.length, 2);
-  assert.equal(transfer[0].digital + transfer[1].digital, 0);
-  assert.equal(h.calls.confirmations.length, 0);
-  const cancelled = h.controller.prepareGuidedTransfer("Cash", "Bank", "20.00", [movement("Existing", 5)]);
-  assert.equal(cancelled, null);
-  assert.equal(h.calls.confirmations.length, 1);
-});
-
-test("guided transfer rejects invalid values without mutating application state", () => {
-  const h = createHarness();
-  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Cash", 10, []), /invalid transfer/);
-  assert.throws(() => h.controller.prepareGuidedTransfer("Cash", "Bank", 0, []), /invalid amount/);
-  assert.equal(h.calls.saves.length, 0);
-  assert.equal(h.calls.refreshes, 0);
-});
-
 test("missing delete target is a no-op without confirmation or refresh", async () => {
   const h = createHarness();
   assert.equal(await h.controller.deleteTransaction("missing"), null);
-  assert.equal(h.calls.confirmations.length, 0);
   assert.equal(h.calls.deletes.length, 0);
   assert.equal(h.calls.refreshes, 0);
 });

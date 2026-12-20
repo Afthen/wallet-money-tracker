@@ -60,25 +60,14 @@ namespace WalletTransactionController {
       await dependencies.refreshState();
     }
 
-    function prepareGuidedTransfer(
-      source: unknown,
-      destination: unknown,
-      amount: unknown,
-      currentMovements: readonly Movement[]
-    ): readonly Movement[] | null {
-      const entries = dependencies.buildDigitalTransfer(source, destination, amount);
-      if (dependencies.hasMonetaryValues(currentMovements) &&
-          !dependencies.confirm("Replace the current partition movements with this transfer?")) return null;
-      return entries;
-    }
+
 
     return {
       getTransaction: (id: string) => dependencies.getTransaction(id),
       createTransaction,
       editTransaction,
       deleteTransaction,
-      restoreDeletedTransaction,
-      prepareGuidedTransfer
+      restoreDeletedTransaction
     };
   }
 }
