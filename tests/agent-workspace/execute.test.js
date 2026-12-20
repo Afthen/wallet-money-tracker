@@ -126,6 +126,7 @@ test("executes the request end-to-end and returns a patch, bounded logs, and app
     assert.equal(result.status,"success");
     assert.equal(result.requestedCommitSha,sha);
     assert.equal(result.checkedOutCommitSha,sha);
+    assert.equal(result.candidateTreeSha,execFileSync("git",["write-tree"],{cwd:root,encoding:"utf8"}).trim().toLowerCase());
     assert.deepEqual(result.changedPaths,["src/new.js"]);
     assert.ok(result.artifacts.includes("workspace.patch"));
     assert.ok(result.artifacts.includes("evidence/artifacts/ui-quality/report.txt"));
@@ -179,6 +180,7 @@ test("returns declared generated outputs together with requested source edits", 
   fs.writeFileSync(path.join(root, "js", "domain.js"), "module.exports = 2;\\n");
   const result = collectPatch(root, output, ["src/requested.js"], ["js/domain.js"]);
   assert.deepEqual(result.changedPaths, ["js/domain.js", "src/requested.js"]);
+  assert.equal(result.candidateTreeSha,execFileSync("git",["write-tree"],{cwd:root,encoding:"utf8"}).trim().toLowerCase());
   const patch = fs.readFileSync(path.join(output, "workspace.patch"), "utf8");
   assert.ok(patch.includes("js/domain.js"));
   assert.ok(patch.includes("src/requested.js"));
@@ -208,7 +210,7 @@ test("validates machine-readable outcomes and rejects inconsistent success recor
   const sha = "a".repeat(64);
   const result = {
     schemaVersion:1,status:"success",requestId:"issue-123",taskId:"repository-checks",
-    executionProfile:"github-hosted-ephemeral",requestedCommitSha:sha,checkedOutCommitSha:sha,
+    executionProfile:"github-hosted-ephemeral",requestedCommitSha:sha,checkedOutCommitSha:sha,candidateTreeSha:sha,
     execution:{taskId:"repository-checks",executionId:"exec-test-001",eventId:"evt-test-001",occurredAt:"2026-12-14T00:00:00Z",runId:null,iteration:1,maxIterations:5,parentExecutionId:null,parentCheckpointSha256:null,timeBudgetSeconds:1800,outputBudgetBytes:5242880,fileBudget:20},
     controllerCommitSha:null,runner:{os:"linux",nodeVersion:"v22"},
     startedAt:"2026-12-14T00:00:00.000Z",finishedAt:"2026-12-14T00:01:00.000Z",durationMs:60000,
@@ -236,6 +238,7 @@ test("finalizes early setup failures into the complete result contract", () => {
   assert.equal(typeof result.runner.os,"string");
   assert.equal(result.requestId,null);
   assert.equal(result.patchFile,null);
+  assert.equal(result.candidateTreeSha,null);
   assert.ok(result.errors.some(error=>error.includes("targetCheckout")));
   assert.ok(Number.isFinite(Date.parse(result.finishedAt)));
   fs.rmSync(output,{recursive:true,force:true});
