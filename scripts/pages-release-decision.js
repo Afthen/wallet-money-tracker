@@ -85,7 +85,17 @@ function git(root, args) {
 }
 
 function validateReleaseIdentity(value) {
-  return validateReleaseIdentity(value);
+  const workflowRunId = String(value?.workflowRunId || "");
+  const workflowRunAttempt = String(value?.workflowRunAttempt || "");
+  if (!value || value.schemaVersion !== 1 || !GIT_SHA_PATTERN.test(value.sourceSha || "") ||
+      !/^\d+$/.test(workflowRunId) || !/^\d+$/.test(workflowRunAttempt) ||
+      value.artifactName !== "github-pages-" + workflowRunId + "-" + workflowRunAttempt ||
+      !SHA256_PATTERN.test(value.manifestSha256 || "") || !SHA256_PATTERN.test(value.buildGraphSha256 || "") ||
+      !Number.isSafeInteger(value.assetCount) || value.assetCount < 0 ||
+      !Array.isArray(value.assets) || !SHA256_PATTERN.test(value.siteContentSha256 || "")) {
+    throw new Error("The deployed release identity is missing required provenance fields.");
+  }
+  return value;
 }
 
 async function readRelease(url, cacheKey) {
@@ -102,17 +112,7 @@ async function readRelease(url, cacheKey) {
   } catch (error) {
     throw new Error("The deployed release identity is not valid JSON: " + error.message);
   }
-  const workflowRunId = String(value?.workflowRunId || "");
-  const workflowRunAttempt = String(value?.workflowRunAttempt || "");
-  if (!value || value.schemaVersion !== 1 || !GIT_SHA_PATTERN.test(value.sourceSha || "") ||
-      !/^\\d+$/.test(workflowRunId) || !/^\\d+$/.test(workflowRunAttempt) ||
-      value.artifactName !== "github-pages-" + workflowRunId + "-" + workflowRunAttempt ||
-      !SHA256_PATTERN.test(value.manifestSha256 || "") || !SHA256_PATTERN.test(value.buildGraphSha256 || "") ||
-      !Number.isSafeInteger(value.assetCount) || value.assetCount < 0 ||
-      !Array.isArray(value.assets) || !SHA256_PATTERN.test(value.siteContentSha256 || "")) {
-    throw new Error("The deployed release identity is missing required provenance fields.");
-  }
-  return value;
+  return validateReleaseIdentity(value);
 }
 
 async function verifyRemoteAssets(release, baseUrl, cacheKey) {
