@@ -177,7 +177,7 @@ test("applies corrected metadata while preserving immutable commit event identit
   }
 });
 
-test("post-migration remediation manifest pins six additional exact PR/SHA records without timestamps", () => {
+test("post-migration remediation manifest pins exact PR/SHA records without timestamps", () => {
   const expected = [
     [501, "899fd4fd4f6a295c511f0ff2a0f478080f91c295c70b24689d0681d2f35e1b11"],
     [648, "f3510aafaa53e333167adddbbf949305e9fce2c3d7d4325559c362e4a4a3b973"],
