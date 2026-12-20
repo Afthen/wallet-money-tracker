@@ -178,19 +178,10 @@ jobs:
               fs.writeFileSync('/tmp/agent-events.json', JSON.stringify(captured));
               const capturedCommits = captured.pullRequests.reduce((sum, pr) => sum + (pr.commits || []).length, 0);
               const capturedReviews = (captured.comments || []).filter(record => record.kind === 'pull_request_review').length;
-              core.info('Captured exact-checkout validator/policy at ' + validatorSha + '; ' + captured.issues.length + ' issues, ' + captured.pullRequests.length + ' PRs, ' + captured.trackedPullRequestNumbers.length + ' tracked PRs, ' + capturedCommits + ' associated commits, ' + (captured.comments || []).length + ' conversation/review records (' + capturedReviews + ' submitted reviews), and ' + captured.workflowRuns.length + ' correlated workflow runs. GraphQL cost ' + captured.rateLimit.totalCost + ', remaining ' + captured.rateLimit.remaining + ', reset ' + captured.rateLimit.resetAt + '. API budget ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '. Evidence cache ' + JSON.stringify(cacheMetrics) + '. Target ' + defaultBranch + ' is ' + targetBranchSha + '. No repository state is modified.');
-              core.summary.addHeading('API budget and evidence cache');
-              core.summary.addCodeBlock(JSON.stringify({
-                identity,
-                graphql: apiClient.metrics,
-                rest: restClient.metrics,
-                evidenceCache: cacheMetrics,
-                checkpoint: { stage: 'complete', responseCount: Object.keys(apiClient.getCheckpoint(true).entries).length }
-              }, null, 2), 'json');
             } catch (error) {
               const deferred = error && error.code === 'RATE_LIMIT_DEFERRED';
               fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(!deferred)));
-              core.info('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics));
+              core.error('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics));
               const failedCheckpoint = apiClient.getCheckpoint(!deferred);
               core.summary.addHeading('API budget and resumable checkpoint');
               core.summary.addCodeBlock(JSON.stringify({
