@@ -215,8 +215,8 @@ jobs:
           const fs = require("node:fs");
           const provenance = JSON.parse(fs.readFileSync("pages-release-provenance.json", "utf8"));
           const output = process.env.GITHUB_OUTPUT;
-          fs.appendFileSync(output, "deploy_state=deployed\\n");
-          fs.appendFileSync(output, "deployment_id=" + provenance.deploymentId + "\\n");
+          fs.appendFileSync(output, "deploy_state=deployed\n");
+          fs.appendFileSync(output, "deployment_id=" + provenance.deploymentId + "\n");
           NODE
       - name: Record superseded candidate result
         id: superseded_result
