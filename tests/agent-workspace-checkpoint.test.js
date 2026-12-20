@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { validateRequest, normalizeExecution } = require("../scripts/agent-workspace/request");
 const { runCommand } = require("../scripts/agent-workspace/execute");
 const { createCheckpoint } = require("../scripts/agent-workspace/create-checkpoint");
@@ -33,8 +34,19 @@ function fixture() {
   const root = temporaryDirectory();
   const input = path.join(root, "input");
   const output = path.join(root, "output");
+  const workspace = path.join(root, "workspace");
   fs.mkdirSync(input);
   fs.mkdirSync(output);
+  fs.mkdirSync(workspace);
+  execFileSync("git", ["init"], { cwd: workspace, stdio: "ignore" });
+  execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: workspace });
+  execFileSync("git", ["config", "user.name", "Workspace Test"], { cwd: workspace });
+  fs.writeFileSync(path.join(workspace, "README.md"), "base\n");
+  execFileSync("git", ["add", "README.md"], { cwd: workspace });
+  execFileSync("git", ["commit", "-m", "base"], { cwd: workspace, stdio: "ignore" });
+  fs.writeFileSync(path.join(workspace, "README.md"), "verified candidate\n");
+  execFileSync("git", ["add", "README.md"], { cwd: workspace });
+  const candidateTreeSha = execFileSync("git", ["write-tree"], { cwd: workspace, encoding: "utf8" }).trim();
   const normalized = validate(request(), tasks);
   const requestPath = path.join(input, "request.json");
   writeJson(requestPath, normalized);
@@ -54,6 +66,7 @@ function fixture() {
     execution: normalized.execution,
     requestedCommitSha: normalized.commitSha,
     checkedOutCommitSha: normalized.commitSha,
+    candidateTreeSha,
     controllerCommitSha: "b".repeat(40),
     runner: { os: "linux", nodeVersion: "v22.0.0" },
     startedAt: "2026-12-14T12:00:00.000Z",
@@ -67,7 +80,7 @@ function fixture() {
     limitations: ["Runner filesystem is ephemeral."]
   };
   writeJson(path.join(output, "result.json"), result);
-  return { root, input, output, requestPath, normalized };
+  return { root, input, output, requestPath, normalized, workspace, candidateTreeSha };
 }
 test("uses controller-provided execution identity consistently across jobs", () => {
   const env = {
@@ -152,12 +165,39 @@ test("creates and independently verifies a restart-safe success checkpoint", () 
   try {
     const checkpoint = createCheckpoint(f.requestPath, f.output);
     assert.equal(checkpoint.status, "success");
+    assert.equal(checkpoint.candidateTreeSha, f.candidateTreeSha);
     assert.equal(checkpoint.execution.executionId, f.normalized.execution.executionId);
     assert.equal(checkpoint.artifacts.length, 3);
     writeManifest(f.output);
-    const verified = verifyCheckpoint(f.requestPath, f.output);
+    const verified = verifyCheckpoint(f.requestPath, f.output, f.workspace);
     assert.equal(verified.valid, true);
     assert.equal(verified.checkpointId, checkpoint.checkpointId);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects a checkpoint with a stale candidate tree SHA", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    const checkpointPath = path.join(f.output, "checkpoint.json");
+    const checkpoint = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
+    checkpoint.candidateTreeSha = "d".repeat(40);
+    writeJson(checkpointPath, checkpoint);
+    writeManifest(f.output);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /Checkpoint state differs/);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+test("independent verification rejects a workspace changed after candidate verification", () => {
+  const f = fixture();
+  try {
+    createCheckpoint(f.requestPath, f.output);
+    fs.writeFileSync(path.join(f.workspace, "README.md"), "changed after verification\n");
+    execFileSync("git", ["add", "README.md"], { cwd: f.workspace });
+    writeManifest(f.output);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /workspace tree differs/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -168,7 +208,7 @@ test("independent verification rejects tampered artifacts and stale manifests", 
     createCheckpoint(f.requestPath, f.output);
     writeManifest(f.output);
     fs.appendFileSync(path.join(f.output, "workspace.patch"), "tampered");
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /inventory or digest/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -179,7 +219,7 @@ test("independent verification rejects output files omitted from the checkpoint"
     createCheckpoint(f.requestPath, f.output);
     fs.writeFileSync(path.join(f.output, "untracked-output.txt"), "not checkpointed");
     writeManifest(f.output);
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /complete manifest inventory/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /complete manifest inventory/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -193,7 +233,7 @@ test("checkpoint binds the exact result digest", () => {
     const result = JSON.parse(fs.readFileSync(resultPath, "utf8"));
     result.errors.push("post-checkpoint mutation");
     writeJson(resultPath, result);
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /inventory or digest/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
