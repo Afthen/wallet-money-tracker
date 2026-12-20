@@ -5,7 +5,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
-const SHA_PATTERN = /^[a-f0-9]{40,64}$/i;
+const GIT_SHA_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -41,7 +42,7 @@ function collectDeployInputs(manifest) {
 function classifyRelease(input) {
   const sourceSha = input.sourceSha;
   const mainSha = input.mainSha;
-  if (!SHA_PATTERN.test(sourceSha || "") || !SHA_PATTERN.test(mainSha || "")) {
+  if (!GIT_SHA_PATTERN.test(sourceSha || "") || !GIT_SHA_PATTERN.test(mainSha || "")) {
     throw new Error("Release decision requires exact source and main commit SHAs.");
   }
   if (sourceSha !== mainSha) {
@@ -53,7 +54,7 @@ function classifyRelease(input) {
   if (!input.deployedSha) {
     return { decision: "deploy", reason: "No prior release identity exists; this is the initial Pages deployment." };
   }
-  if (!SHA_PATTERN.test(input.deployedSha)) throw new Error("The deployed release identity has an invalid source SHA.");
+  if (!GIT_SHA_PATTERN.test(input.deployedSha)) throw new Error("The deployed release identity has an invalid source SHA.");
   if (input.deployedSha === sourceSha) {
     if (input.remoteAssetsVerified === false) {
       return { decision: "deploy", reason: "The current release identity matches main, but one or more published assets failed verification; rebuild current main to repair the release." };
@@ -97,8 +98,8 @@ async function readRelease(url, cacheKey) {
   } catch (error) {
     throw new Error("The deployed release identity is not valid JSON: " + error.message);
   }
-  if (!value || value.schemaVersion !== 1 || !SHA_PATTERN.test(value.sourceSha || "") ||
-      !Array.isArray(value.assets) || !SHA_PATTERN.test(value.siteContentSha256 || "")) {
+  if (!value || value.schemaVersion !== 1 || !GIT_SHA_PATTERN.test(value.sourceSha || "") ||
+      !Array.isArray(value.assets) || !SHA256_PATTERN.test(value.siteContentSha256 || "")) {
     throw new Error("The deployed release identity is missing required schema, source SHA, asset, or digest fields.");
   }
   return value;
@@ -112,7 +113,7 @@ async function verifyRemoteAssets(release, baseUrl, cacheKey) {
   }
   const results = await Promise.all(expectedAssets.map(async asset => {
     const relativePath = safeRelativePath(asset.path);
-    if (!SHA_PATTERN.test(asset.sha256 || "")) throw new Error("Invalid asset SHA-256 for " + relativePath);
+    if (!SHA256_PATTERN.test(asset.sha256 || "")) throw new Error("Invalid asset SHA-256 for " + relativePath);
     const target = new URL(relativePath, baseUrl.endsWith("/") ? baseUrl : baseUrl + "/");
     target.searchParams.set("releaseProbe", cacheKey);
     const response = await fetch(target.toString(), {
@@ -170,7 +171,7 @@ async function run() {
   const deployInputs = new Set(collectDeployInputs(manifest));
   const manifestSha256 = sha256(manifestText);
   if (!releaseUrl) throw new Error("PAGES_RELEASE_URL is required.");
-  if (!SHA_PATTERN.test(sourceSha || "")) throw new Error("GITHUB_SHA is not an exact commit SHA.");
+  if (!GIT_SHA_PATTERN.test(sourceSha || "")) throw new Error("GITHUB_SHA is not an exact commit SHA.");
 
   git(root, ["fetch", "origin", "main", "--quiet"]);
   const mainSha = git(root, ["rev-parse", "refs/remotes/origin/main"]);
