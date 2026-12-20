@@ -1,6 +1,7 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const {createEventMetadata,validateEventMetadata}=require("../agent-event-metadata");
+const {metadataFromIssue,pathsOverlap}=require("../validate-agent-task-graph");
 const {extractLeadingFencedCode,isValidIdentifier,isTaskProfileId,isHexSha,isSha256Digest,hasControlCharacters}=require("../structured-text");
 const MARKER="<!-- agent-workspace:dispatch:v1 -->",AUTHOR_MARKER="<!-- authored-by:assistant -->";
 const ROOT_FILES=new Set(["index.html","manifest.json","service-worker.js","README.md","package.json","package-lock.json","agent-repo.json"]);
@@ -111,6 +112,13 @@ function shouldExecuteIssueEdit(previousBody,currentBody){
  try{return dispatchPayload(previousBody)!==dispatchPayload(currentBody);}
  catch{return true;}
 }
+function validateWriteSet(requestedPaths, allowedPaths){
+ if(!Array.isArray(requestedPaths)||!Array.isArray(allowedPaths))throw Error("requested and allowed write paths must be arrays.");
+ for(const requested of requestedPaths){
+  if(typeof requested!=="string"||!allowedPaths.some(allowed=>typeof allowed==="string"&&pathsOverlap(requested,allowed)))throw Error("requested path is outside the declared task write set: "+String(requested));
+ }
+ return true;
+}
 function main(env=process.env){
  const out=env.AGENT_WORKSPACE_OUTPUT,input=env.AGENT_WORKSPACE_INPUT;if(!out||!input)throw Error("workspace input/output paths are required.");
  fs.mkdirSync(out,{recursive:true});fs.mkdirSync(input,{recursive:true});const started=new Date().toISOString();const fallbackExecution=normalizeExecution(undefined,"rejected",env);
@@ -126,6 +134,11 @@ function main(env=process.env){
   }else throw Error("unsupported dispatch event.");
   const tasks=JSON.parse(fs.readFileSync(path.join(__dirname,"tasks.json"),"utf8"));
   const r=validateRequest(raw,tasks,env);
+  if(env.GITHUB_EVENT_NAME==="issues"&&r.files.length){
+   const metadata=metadataFromIssue({number:Number(env.ISSUE_NUMBER),body:env.ISSUE_BODY||""});
+   if(!metadata)throw Error("issue file operations require DAG task metadata with a declared writeSet.");
+   validateWriteSet(r.files.map(file=>file.path),[...(metadata.writeSet||[]),...(tasks.tasks[r.taskId].outputPaths||[])]);
+  }
   writeJson(path.join(input,"request.json"),r);
   writeJson(path.join(out,"request.json"),{schemaVersion:1,status:"accepted",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,sourceSha:r.sourceSha,commitSha:r.commitSha,execution:r.execution,files:r.files.map(f=>({operation:f.operation,path:f.path,sha256:f.operation==="write"?crypto.createHash("sha256").update(f.content).digest("hex"):null}))});
   writeJson(path.join(out,"result.json"),{schemaVersion:1,status:"not_started",requestId:r.requestId,taskId:r.taskId,executionProfile:r.executionProfile,execution:r.execution,requestedCommitSha:r.commitSha,checkedOutCommitSha:null,controllerCommitSha:env.CONTROLLER_SHA||null,runner:{os:env.RUNNER_OS||process.platform,nodeVersion:process.version},commands:[],changedPaths:[],patchFile:null,artifacts:[],errors:[],startedAt:started,finishedAt:null,durationMs:0,limitations:["Hosted runner is ephemeral; only declared artifacts persist."]});
@@ -138,4 +151,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,canonicalJson,deriveRequestId,validateRequest,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,canonicalJson,deriveRequestId,validateRequest,validateWriteSet,assertAuthorizedActor,main};
