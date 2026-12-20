@@ -366,7 +366,7 @@ test("deployment lookup rejects an in-progress record from a different workflow 
         pageUrl: "https://example.test/app",
         workflowRunId: "123"
       }),
-      /No successful github-pages deployment record matches/
+      error => error instanceof Error && error.message.includes("No successful github-pages deployment record matches")
     );
   } finally {
     global.fetch = previousFetch;
@@ -429,7 +429,7 @@ test("deployment lookup rejects an older success superseded by a later failed st
   try {
     await assert.rejects(
       findSuccessfulDeployment({ sourceSha: SHA_A, pageUrl: "https://example.test/app" }),
-      /No successful github-pages deployment record matches/
+      error => error instanceof Error && error.message.includes("No successful github-pages deployment record matches")
     );
   } finally {
     global.fetch = previousFetch;
