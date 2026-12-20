@@ -459,6 +459,33 @@ function snapshot(commits = records.map(commitFor)) {
         }
       },
       {
+        number: 721,
+        createdAt: "2026-12-20T11:56:56Z",
+        mergedAt: "2026-12-20T12:36:14Z",
+        eventTracked: true,
+        headSha: "d4d41dabb503966ed5c1fa4cc201408a038309620cf3209eab2dd4f28cb78f0d",
+        body: renderEventMetadata({
+          taskId: "issue-720",
+          executionId: "exec-721-pr719-remediation-pr-open",
+          eventId: "evt-721-pr719-remediation-pr-open",
+          runId: null
+        }),
+        commits: [
+          { sha: "12f1211bea3181196d7b24013102e93324a625ab52104ecae5a3adf26f4ff3a1", committedAt: "2026-12-20T11:56:37Z", message: "fix: allow exact PR 719 merge-trailer remediation" },
+          { sha: "c68191a416fbc187da822b58bace5398d94c11fb0577f755ea477fcf73f96496", committedAt: "2026-12-20T11:56:40Z", message: "docs: record exact PR 719 merge commit remediation" },
+          { sha: "3b1cbc575c78a9f8ec190ff2dd0a7ebc0c22dd0e377b7458b90e2ae44a6bf08c", committedAt: "2026-12-20T11:56:43Z", message: "docs: document exact PR 719 merge remediation" },
+          { sha: "34acaaec2b70e17e54cca99eb787d252f07afb4ae1119a2e6a71c45532154c96", committedAt: "2026-12-20T11:56:45Z", message: "test: cover exact PR 719 merge-trailer remediation" },
+          { sha: "05194d8dd51dd86350ab8bd47b5dfa202b242cb8acb9e50e17960d059f4d56b1", committedAt: "2026-12-20T11:58:26Z", message: "test: retain complete PR 719 source commit inventory" },
+          { sha: "d4d41dabb503966ed5c1fa4cc201408a038309620cf3209eab2dd4f28cb78f0d", committedAt: "2026-12-20T12:22:31Z", message: "test: reject broadened PR 719 provenance remediation" }
+        ],
+        mergeCommitSha: "8ed9de41487210e6e19de8bb17154609324106cbe116cb2229bc84cb6edf7a0e",
+        mergeCommit: {
+          sha: "8ed9de41487210e6e19de8bb17154609324106cbe116cb2229bc84cb6edf7a0e",
+          committedAt: "2026-12-20T12:36:14Z",
+          message: "fix: remediate PR 719 merge commit provenance (#721)"
+        }
+      },
+      {
         number: 702,
         createdAt: "2026-12-20T05:39:46Z",
         mergedAt: "2026-12-20T06:38:48Z",
@@ -604,13 +631,13 @@ test("real snapshot applies exact post-migration remediations to known immutable
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 4);
+  assert.equal(result.remediationsApplied, 5);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.remediationsApplied, 3);
+  assert.equal(result.remediationsApplied, 5);
   const changedSha = clone(manifest);
   changedSha.remediations.find(record => record.pullRequest === 524).mergeCommitSha = "e".repeat(64);
   const wrongSha = validateAgentEventSnapshot(snapshot(), changedSha);
@@ -708,6 +735,44 @@ test("PR #719 immutable merge SHA is bound to its exact timestamp-free source ev
 });
 
 
+
+test("PR #721 immutable merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 721);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "8ed9de41487210e6e19de8bb17154609324106cbe116cb2229bc84cb6edf7a0e");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-720",
+    executionId: "exec-721-pr719-remediation-pr-open",
+    eventId: "evt-721-pr719-remediation-pr-open",
+    runId: null
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+  const result = validateAgentEventSnapshot(snapshot(), manifest);
+  assert.equal(result.ok, true, result.errors.join("\n"));
+  assert.equal(result.remediationsApplied, 5);
+});
+
+test("PR #721 remediation rejects a different PR, merge SHA, or source event identity", () => {
+  const wrongPr = clone(manifest);
+  wrongPr.postMigrationRemediations.find(record => record.pullRequest === 721).pullRequest = 720;
+  const wrongPrResult = validateAgentEventSnapshot(snapshot(), wrongPr);
+  assert.equal(wrongPrResult.ok, false);
+  assert.ok(wrongPrResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongSha = clone(manifest);
+  wrongSha.postMigrationRemediations.find(record => record.pullRequest === 721).mergeCommitSha = "e".repeat(64);
+  const wrongShaResult = validateAgentEventSnapshot(snapshot(), wrongSha);
+  assert.equal(wrongShaResult.ok, false);
+  assert.ok(wrongShaResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongEvent = clone(manifest);
+  wrongEvent.postMigrationRemediations.find(record => record.pullRequest === 721).eventMetadata.eventId = "evt-forged";
+  const wrongEventResult = validateAgentEventSnapshot(snapshot(), wrongEvent);
+  assert.equal(wrongEventResult.ok, false);
+  assert.ok(wrongEventResult.errors.some(error => error.includes("does not exactly match")));
+});
 
 test("PR #719 remediation rejects a different PR, merge SHA, or source event identity", () => {
   const wrongPr = clone(manifest);
