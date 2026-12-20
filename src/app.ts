@@ -318,7 +318,7 @@ function openPartitionManager(): void {
 }
 function partitionManagementDependencies(): WalletPartitionManagementController.Dependencies {
   return {
-    getPartitions: () => partitionRegistry,
+    getPartitions: () => sortedActivePartitions(),
     createPartition: (name, type) => storageFunctions.createPartition(name, type),
     updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
     refreshState,
