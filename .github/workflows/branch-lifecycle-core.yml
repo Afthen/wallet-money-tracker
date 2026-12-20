@@ -9,12 +9,12 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write
 jobs:
   report:
     if: >-
       inputs.caller_event_name != 'issues' &&
-      (inputs.caller_event_name != 'pull_request' || github.event.action != 'edited')
+      inputs.caller_event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
