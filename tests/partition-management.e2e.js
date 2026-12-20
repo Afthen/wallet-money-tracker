@@ -185,7 +185,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const digitalBeforeDraft = await captureWalletAccountingSnapshot(page);
     if (!digitalBeforeDraft.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
     await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
-    const digitalCorrection = page.locator('#movementRows [data-reconciliation-account="digital wallet"]');
+    const digitalCorrection = page.locator('#movementRows [data-reconciliation-account="e2e digital wallet"]');
     if (await digitalCorrection.locator(".digital-input").inputValue() !== "0.01") {
       throw new Error("The digital reconciliation correction was not added to the ordinary transaction draft.");
     }
