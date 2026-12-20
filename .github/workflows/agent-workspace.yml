@@ -163,6 +163,7 @@ jobs:
       issues: read
     with:
       operation: acquire
+      trusted_caller: agent-workspace
       request_json: ${{ needs.reservation_preflight.outputs.reservation_request_json }}
       checkpoint_json: ${{ needs.reservation_preflight.outputs.reservation_checkpoint_json }}
 
