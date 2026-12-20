@@ -67,6 +67,7 @@ declare namespace WalletDomain {
 declare namespace WalletApp {
   interface AccountComposition extends WalletDomain.AccountComposition {
     transactionCount: number;
+    lastActivityAt: string;
     type: "physical" | "digital" | "mixed";
     isHidden: boolean;
     isRetired: boolean;
