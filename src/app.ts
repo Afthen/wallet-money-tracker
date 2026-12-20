@@ -603,7 +603,7 @@ function addMovementRow(account: string, containerId = "movementRows"): AppEleme
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
-    confirm: message => window.confirm(message),
+    confirm: window.confirm.bind(window),
     updateTotals: () => updateEntryTotal(containerId)
   });
   syncMovementPartitionType(card);

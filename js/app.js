@@ -106,7 +106,6 @@ const transactionController = transactionControllerFunctions.create({
         return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
     },
     validateTransactionRecord,
-    buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
     hasMonetaryValues: movements => movements.some(movement => {
         const numeric = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
         return numeric(movement.digital) !== 0 || movement.counts.some(count => numeric(count) !== 0);
@@ -116,7 +115,6 @@ const transactionController = transactionControllerFunctions.create({
     deleteTransaction: id => storageFunctions.deleteTransaction(id),
     restoreDeletedTransaction: item => storageFunctions.restoreDeletedTransaction(item),
     refreshState,
-    confirm: message => window.confirm(message),
     now: () => new Date().toISOString(),
     createId: () => "local-" + crypto.randomUUID()
 });
@@ -591,6 +589,7 @@ function addMovementRow(account, containerId = "movementRows") {
         denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
         createTemplateContainer: () => document.createElement("div"),
         renderTemplate: movementTemplate,
+        confirm: window.confirm.bind(window),
         updateTotals: () => updateEntryTotal(containerId)
     });
     syncMovementPartitionType(card);
@@ -740,42 +739,6 @@ async function deleteTransaction(id) {
 function buildDigitalTransfer(source, destination, amount) {
     return domainFunctions.buildDigitalTransfer(source, destination, amount, DENOMINATIONS);
 }
-function applyGuidedTransfer() {
-    const error = $("transferError");
-    error.textContent = "";
-    try {
-        const current = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
-        const entries = transactionController.prepareGuidedTransfer($("transferSource").value, $("transferDestination").value, $("transferAmount").value, current);
-        if (!entries)
-            return;
-        $("movementRows").innerHTML = "";
-        entries.forEach(entry => {
-            const card = addMovementRow(entry.displayName || entry.account);
-            const type = card.querySelector(".partition-type-input");
-            const account = canonicalPartitionKey(entry.account);
-            if (!partitionRegistry.some(partition => partition.account === account)) {
-                type.value = "digital";
-                type.dataset.newType = "digital";
-            }
-            card.querySelector(".digital-input").value = String(entry.digital);
-            updateEntryTotal();
-        });
-        updateEntryTotal();
-        const sourceMovement = entries[0];
-        const destinationMovement = entries[1];
-        if (!sourceMovement || !destinationMovement)
-            throw new Error("The guided transfer did not produce two movements.");
-        if (!$("descriptionInput").value.trim())
-            $("descriptionInput").value = "Transfer: " + sourceMovement.displayName + " → " + destinationMovement.displayName;
-        $("guidedTransferPanel").dataset.applied = "true";
-        $("guidedTransferPanel").hidden = true;
-        $("guidedTransferButton").setAttribute("aria-expanded", "false");
-        toast("Balanced transfer movements added");
-    }
-    catch (failure) {
-        error.textContent = failure instanceof Error ? failure.message : String(failure);
-    }
-}
 async function submitTransaction(event) {
     event.preventDefault();
     try {
@@ -919,28 +882,6 @@ async function init() {
             else
                 closeCashReconciliation();
         });
-        $("guidedTransferButton").addEventListener("click", () => {
-            const panel = $("guidedTransferPanel");
-            panel.hidden = !panel.hidden;
-            if (!panel.hidden) {
-                delete panel.dataset.applied;
-                delete panel.dataset.attemptKey;
-            }
-            $("guidedTransferButton").setAttribute("aria-expanded", String(!panel.hidden));
-            if (!panel.hidden) {
-                $("transferSource").value ||= recentTransactions.at(-1)?.entries?.[0]?.displayName || "";
-                $("transferSource").focus();
-            }
-        });
-        ["transferSource", "transferDestination", "transferAmount"].forEach(id => $(id).addEventListener("change", () => {
-            const panel = $("guidedTransferPanel");
-            const values = ["transferSource", "transferDestination", "transferAmount"].map(field => $(field).value.trim());
-            const attemptKey = JSON.stringify(values);
-            if (!panel.hidden && !panel.dataset.applied && panel.dataset.attemptKey !== attemptKey && values.every(Boolean)) {
-                panel.dataset.attemptKey = attemptKey;
-                applyGuidedTransfer();
-            }
-        }));
         $("transactionForm").addEventListener("submit", submitTransaction);
         $("ledgerTransactions").addEventListener("click", async (event) => {
             const target = event.target instanceof Element ? event.target : null;

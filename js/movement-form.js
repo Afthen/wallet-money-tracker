@@ -11,6 +11,15 @@ var WalletMovementForm;
         const card = templateContainer.firstElementChild;
         card.querySelector(".remove-movement").addEventListener("click", () => {
             if (rows.children.length > 1) {
+                let hasValue = true;
+                try {
+                    hasValue = hasMonetaryValues([readMovement(card, helpers)]);
+                }
+                catch {
+                    // Invalid input is treated conservatively as potentially valued.
+                }
+                if (hasValue && !helpers.confirm("Remove this partition movement and its entered value?"))
+                    return;
                 card.remove();
                 helpers.updateTotals();
             }
