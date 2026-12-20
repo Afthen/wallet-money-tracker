@@ -310,8 +310,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     }
 
     await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
-    const correctionDraft = await page.locator('#movementRows .movement-card[data-reconciliation-account="Mixed Wallet"]').evaluate(card => ({
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("in the transaction draft"), null, { timeout: 10000 });
+    const correctionDraft = await page.locator("#movementRows .movement-card[data-reconciliation-account]").evaluate(card => ({
       account: card.querySelector(".account-input")?.value,
+      reconciliationAccount: card.dataset.reconciliationAccount,
       digital: Number(card.querySelector(".digital-input")?.value || 0)
     }));
     if (correctionDraft.account !== "Mixed Wallet" || Math.round(correctionDraft.digital * 100) !== 1 ||
