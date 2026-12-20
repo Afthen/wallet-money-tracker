@@ -1002,10 +1002,9 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "") {
-      throw new Error("A new transaction must start with an empty partition selection.");
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("A new transaction must preselect the highest-ranked active partition.");
     }
-    await choosePartition(valuedMovement, "Offline test wallet");
     await tapAndFill(valuedMovement.locator(".digital-input"), "1");
     await offlinePage.locator("#guidedTransferButton").click();
     if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
