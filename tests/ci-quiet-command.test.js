@@ -16,14 +16,13 @@ function run(source) {
   ], { encoding: "utf8" });
 }
 
-test("quiet command reports a compact TAP summary without passing test records", () => {
+test("quiet command suppresses all successful output, including TAP summaries", () => {
   const result = run(
     "process.stdout.write('TAP version 13\\n1..2\\nok 1 - first\\nok 2 - second\\n# tests 2\\n# pass 2\\n# fail 0\\n# duration_ms 12\\n')"
   );
   assert.equal(result.status, 0);
-  assert.ok(result.stdout.includes("# tests 2"));
-  assert.ok(result.stdout.includes("# pass 2"));
-  assert.equal(result.stdout.split("\n").some(line => line.startsWith("ok ")), false);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
 });
 
 test("quiet command preserves failure diagnostics and nonzero exit status", () => {
@@ -38,11 +37,11 @@ test("quiet command preserves failure diagnostics and nonzero exit status", () =
   assert.ok(result.stderr.includes("# Subtest: failing group"));
 });
 
-test("quiet command preserves warnings emitted on stderr when the command succeeds", () => {
+test("quiet command suppresses routine stderr when the command succeeds", () => {
   const result = run(
     "process.stderr.write('Warning: optional cache unavailable\\n'); process.stdout.write('TAP version 13\\n1..1\\nok 1 - passing case\\n# tests 1\\n# pass 1\\n# fail 0\\n')"
   );
   assert.equal(result.status, 0);
-  assert.ok(result.stderr.includes("Warning: optional cache unavailable"));
-  assert.equal(result.stdout.split("\n").some(line => line.startsWith("ok ")), false);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
 });
