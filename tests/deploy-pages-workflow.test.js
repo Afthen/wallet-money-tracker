@@ -337,7 +337,7 @@ test("isolated HTTP rollback drill restores the retained known-good Pages artifa
     const candidateRelease = createArtifact(candidate, SHA_B, "candidate", 9002);
     fs.cpSync(knownGood, current, { recursive: true });
     server = http.createServer((request, response) => {
-      const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname).replace(/^\\/+/, "");
+      const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname).replace(/^\/+/, "");
       const currentRoot = path.resolve(current);
       const filePath = path.resolve(currentRoot, pathname);
       if (filePath !== currentRoot && !filePath.startsWith(currentRoot + path.sep)) {
