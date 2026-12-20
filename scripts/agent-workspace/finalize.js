@@ -28,7 +28,7 @@ function finalize(outputDir, outcomes) {
     result.errors = [...(Array.isArray(result.errors) ? result.errors : []), "execution did not start."];
   }
   if (!["success", "failure", "rejected"].includes(result.status)) result.status = "failure";
-  for (const key of ["requestId", "taskId", "executionProfile", "requestedCommitSha", "checkedOutCommitSha", "controllerCommitSha"]) {
+  for (const key of ["requestId", "taskId", "executionProfile", "requestedCommitSha", "checkedOutCommitSha", "candidateTreeSha", "controllerCommitSha"]) {
     if (result[key] === undefined) result[key] = null;
   }
   if (!result.execution && result.status==="failure") {
