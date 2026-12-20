@@ -837,11 +837,18 @@ async function main() {
     const submitDormantTransfer = async (description, source, destination, amount) => {
       await page.locator('[data-screen="addScreen"]').click();
       await tapAndFill(page.locator("#descriptionInput"), description);
-      await page.locator("#guidedTransferButton").click();
-      await tapAndFill(page.locator("#transferSource"), source);
-      await tapAndFill(page.locator("#transferDestination"), destination);
-      await tapAndFill(page.locator("#transferAmount"), amount);
-      await page.locator("#transferAmount").press("Tab");
+      const sourceMovement = page.locator("#movementRows .movement-card").first();
+      await choosePartition(sourceMovement, source);
+      await tapAndFill(sourceMovement.locator(".digital-input"), "-" + amount);
+      await page.locator("#addMovementButton").click();
+      const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
+      await choosePartition(destinationMovement, destination);
+      const destinationType = destinationMovement.locator(".partition-type-input");
+      if (await destinationType.isEnabled()) await destinationType.selectOption("digital");
+      await tapAndFill(destinationMovement.locator(".digital-input"), amount);
+      if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
+        throw new Error("A partition-to-partition transfer must balance in the normal transaction editor.");
+      }
       await page.locator('#transactionForm button[type="submit"]').click();
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
@@ -1005,31 +1012,33 @@ async function main() {
     if (!offlineTotal.includes("1,042.50")) throw new Error("Second offline transaction failed: " + offlineError);
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
 
-    await offlinePage.evaluate(() => window.__uxBeginTask("confirm-replacement-of-valued-movements"));
+    await offlinePage.evaluate(() => window.__uxBeginTask("normal-editor-composes-balanced-movements"));
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await tapAndFill(offlinePage.locator("#descriptionInput"), "Confirm replacement of valued movement");
+    await tapAndFill(offlinePage.locator("#descriptionInput"), "Compose balanced offline movement");
+    if (await offlinePage.locator("#guidedTransferButton, #guidedTransferPanel").count() !== 0) {
+      throw new Error("The normal transaction editor must not expose a separate guided-transfer flow.");
+    }
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
     if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
       throw new Error("A new transaction must preselect the highest-ranked active partition.");
     }
-    await tapAndFill(valuedMovement.locator(".digital-input"), "1");
-    await offlinePage.locator("#guidedTransferButton").click();
-    if (await offlinePage.locator("#transferSource").inputValue() !== "Offline test wallet") {
-      throw new Error("Guided transfer did not prefill the source for a valued movement.");
+    await tapAndFill(valuedMovement.locator(".digital-input"), "-1");
+    await offlinePage.locator("#addMovementButton").click();
+    const offsetMovement = offlinePage.locator("#movementRows .movement-card").nth(1);
+    await offsetMovement.locator(".new-partition-button").click();
+    await tapAndFill(offsetMovement.locator(".new-partition-input"), "Savings");
+    await offsetMovement.locator(".confirm-new-partition").click();
+    const offsetType = offsetMovement.locator(".partition-type-input");
+    if (await offsetType.isEnabled()) await offsetType.selectOption("digital");
+    await tapAndFill(offsetMovement.locator(".digital-input"), "1");
+    if (!(await offlinePage.locator("#entryNet").innerText()).includes("0.00")) {
+      throw new Error("The normal editor must compose an exactly balanced multi-partition transaction.");
     }
-    await tapAndFill(offlinePage.locator("#transferDestination"), "Savings");
-    await tapAndFill(offlinePage.locator("#transferAmount"), "1");
-    offlinePage.once("dialog", dialog => dialog.accept());
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
-    await offlinePage.locator("#transferAmount").press("Tab");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("Replacing genuinely valued movements must retain one explicit confirmation without repeating on blur.");
+    if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) {
+      throw new Error("The normal editor must retain both partition movements.");
     }
-    if (await offlinePage.locator("#movementRows .movement-card").count() !== 2) throw new Error("The transfer preset did not automatically compose both movements.");
-    await offlinePage.locator("#transferAmount").dispatchEvent("change");
-    if (await offlinePage.evaluate(() => window.__uxActiveTask.confirmations) !== 1) {
-      throw new Error("A completed guided transfer must not prompt again on a repeated change event.");
-    }
+    await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await offlinePage.locator("#recentTransactions").getByText("Compose balanced offline movement").waitFor();
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
 
