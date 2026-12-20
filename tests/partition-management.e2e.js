@@ -258,33 +258,37 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconcileDialog").waitFor({ state: "visible" });
+    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    if (await page.locator("#addScreen").isHidden() ||
+        await page.locator("#reconcilePanelToggle").getAttribute("aria-expanded") !== "true") {
+      throw new Error("Partition reconciliation must open inline inside the transaction editor.");
+    }
     if (await page.locator("#reconcileCashSection").isHidden() || await page.locator("#reconcileDigitalSection").isHidden()) {
       throw new Error("Mixed reconciliation must expose both cash and digital counts.");
     }
     const alignedLayout = await page.evaluate(() => {
-      const form = document.querySelector("#reconcileForm");
+      const panel = document.querySelector("#reconciliationPanel");
       const cashSection = document.querySelector("#reconcileCashSection");
-      const denominations = document.querySelector("#reconcileDenominations");
       const digitalSection = document.querySelector("#reconcileDigitalSection");
       const cashInputs = [...document.querySelectorAll("#reconcileDenominations [data-count-denom]")];
       const cashBottom = Math.max(...cashInputs.map(input => input.getBoundingClientRect().bottom));
       const digitalRect = digitalSection.getBoundingClientRect();
       return {
-        formDisplay: getComputedStyle(form).display,
-        cashDisplay: getComputedStyle(cashSection).display,
-        denominationsDisplay: getComputedStyle(denominations).display,
-        digitalColumn: getComputedStyle(digitalSection).gridColumn,
+        panelHidden: panel.hidden,
+        panelDisplay: getComputedStyle(panel).display,
+        parentScreen: panel.parentElement?.id,
+        cashInputCount: cashInputs.length,
+        cashBottom,
         digitalTop: digitalRect.top,
         digitalWidth: digitalRect.width,
-        formWidth: form.getBoundingClientRect().width,
-        cashBottom
+        panelInnerWidth: panel.clientWidth
       };
     });
-    if (alignedLayout.formDisplay !== "grid" || alignedLayout.cashDisplay !== "contents" ||
-        alignedLayout.denominationsDisplay !== "contents" || alignedLayout.digitalColumn !== "1 / -1" ||
-        alignedLayout.digitalTop < alignedLayout.cashBottom - 1 || alignedLayout.digitalWidth < alignedLayout.formWidth * 0.8) {
-      throw new Error("The Digital count must render as a full-width row aligned after the nine physical denomination rows: " + JSON.stringify(alignedLayout));
+    if (alignedLayout.panelHidden || alignedLayout.panelDisplay !== "grid" ||
+        alignedLayout.parentScreen !== "addScreen" || alignedLayout.cashInputCount !== 9 ||
+        alignedLayout.digitalTop < alignedLayout.cashBottom - 1 ||
+        alignedLayout.digitalWidth < alignedLayout.panelInnerWidth * 0.8) {
+      throw new Error("The inline reconciliation panel must keep the digital count full-width and below all nine cash denominations: " + JSON.stringify(alignedLayout));
     }
     const mixedBeforeReconciliation = await captureWalletAccountingSnapshot(page);
     if (!mixedBeforeReconciliation.ledgerSummaryConsistent) throw new Error("Mixed account summaries do not match ledger-derived balances before reconciliation.");
@@ -296,20 +300,49 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#reconcileDigitalCount").fill("5.50");
     await page.waitForFunction(() => {
       const text = document.querySelector("#reconcileResult")?.textContent || "";
-      return text.includes("Ledger cash") && text.includes("Ledger digital") && (text.match(/Balanced/g) || []).length >= 2;
+      return text.includes("Recorded") && text.includes("Counted") && text.includes("Adjustment ₱0.00");
     }, null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("5.51");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Over by ₱0.01"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     const mixedAfterReconciliation = await captureWalletAccountingSnapshot(page);
     if (JSON.stringify(mixedAfterReconciliation) !== JSON.stringify(mixedBeforeReconciliation)) {
-      throw new Error("Mixed reconciliation mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+      throw new Error("Reconciliation preview mutated ledger transactions, partition metadata, derived balances, or wallet aggregate.");
+    }
+
+    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
+    const correctionDraft = await page.locator('#movementRows .movement-card[data-reconciliation-account="Mixed Wallet"]').evaluate(card => ({
+      account: card.querySelector(".account-input")?.value,
+      digital: Number(card.querySelector(".digital-input")?.value || 0)
+    }));
+    if (correctionDraft.account !== "Mixed Wallet" || Math.round(correctionDraft.digital * 100) !== 1 ||
+        await page.locator("#descriptionInput").inputValue() !== "Balance reconciliation") {
+      throw new Error("The reconciliation correction was not added to the ordinary transaction draft.");
+    }
+    if (!(await page.locator("#reconcileResult").textContent()).includes("in the transaction draft")) {
+      throw new Error("The reconciliation panel did not explain that the correction remains an unsaved transaction draft.");
+    }
+    await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await page.waitForFunction(async () => {
+      const records = await WalletStorage.getAllTransactions();
+      return records.some(record => record.description === "Balance reconciliation" &&
+        record.entries.some(entry => entry.account === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1));
+    }, null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("134.01"), null, { timeout: 10000 });
+    const mixedAfterSave = await captureWalletAccountingSnapshot(page);
+    const correctionTransaction = mixedAfterSave.transactions.find(record => record.description === "Balance reconciliation");
+    if (!mixedAfterSave.ledgerSummaryConsistent ||
+        mixedAfterSave.transactionCount !== mixedBeforeReconciliation.transactionCount + 1 ||
+        mixedAfterSave.walletTotalCents !== mixedBeforeReconciliation.walletTotalCents + 1 ||
+        !correctionTransaction ||
+        !correctionTransaction.entries.some(entry => entry.account === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1)) {
+      throw new Error("Saving reconciliation must persist one ordinary one-cent movement and keep ledger-derived balances consistent.");
     }
 
     const finalState = await page.evaluate(async () => ({
       transactionCount: await WalletStorage.getTransactionCount(),
       partitions: await WalletStorage.getPartitions()
     }));
-    if (finalState.transactionCount !== 4 ||
+    if (finalState.transactionCount !== 5 ||
         finalState.partitions.find(item => item.displayName === "Digital Wallet")?.isHidden !== true ||
         finalState.partitions.find(item => item.displayName === "Mixed Wallet")?.type !== "mixed") {
       throw new Error("Partition lifecycle changed ledger identity, hidden state, or explicit type metadata.");
