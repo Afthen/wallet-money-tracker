@@ -291,6 +291,44 @@ test("deployment lookup requires a successful record for the exact SHA and URL",
   }
 });
 
+test("deployment lookup rejects an older success superseded by a later failed status", async () => {
+  const previousFetch = global.fetch;
+  const previousRepository = process.env.GITHUB_REPOSITORY;
+  global.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/deployments?")) {
+      return new Response(JSON.stringify([{
+        id: 43, sha: SHA_A, environment: "github-pages", created_at: "2026-12-20T00:00:00Z"
+      }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([
+      {
+        state: "failure",
+        environment_url: "https://example.test/app/",
+        updated_at: "2026-12-20T00:02:00Z",
+        url: "https://api.github.com/deployments/43/statuses/8"
+      },
+      {
+        state: "success",
+        environment_url: "https://example.test/app/",
+        updated_at: "2026-12-20T00:01:00Z",
+        url: "https://api.github.com/deployments/43/statuses/7"
+      }
+    ]), { status: 200 });
+  };
+  process.env.GITHUB_REPOSITORY = "Afthen/wallet-money-tracker";
+  try {
+    await assert.rejects(
+      findSuccessfulDeployment({ sourceSha: SHA_A, pageUrl: "https://example.test/app" }),
+      /No successful github-pages deployment record matches/
+    );
+  } finally {
+    global.fetch = previousFetch;
+    if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = previousRepository;
+  }
+});
+
 test("deployment URL comparison ignores only a trailing slash", () => {
   assert.equal(normalizedUrl("https://example.test/app/"), normalizedUrl("https://example.test/app"));
   assert.notEqual(normalizedUrl("https://example.test/app"), normalizedUrl("https://example.test/other"));
