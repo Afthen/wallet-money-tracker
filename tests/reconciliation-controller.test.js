@@ -43,6 +43,17 @@ function createHarness(accounts = {}) {
     BigInt,
     document: { getElementById: id => elements[id] ?? null },
     WalletView: {
+      sortPartitionEntries(entries) {
+        return [...entries].sort(([leftKey, a], [rightKey, b]) => {
+          const frequency = Number(b.transactionCount || 0) - Number(a.transactionCount || 0);
+          if (frequency) return frequency;
+          const updated = String(b.lastActivityAt || "").localeCompare(String(a.lastActivityAt || ""));
+          if (updated) return updated;
+          const amount = Number(b.total || 0) - Number(a.total || 0);
+          if (amount) return amount;
+          return a.displayName.localeCompare(b.displayName) || leftKey.localeCompare(rightKey);
+        });
+      },
       renderReconciliationControls(accountsList, values) {
         calls.controls.push({ accounts: accountsList, denominations: values });
         return {
@@ -94,14 +105,14 @@ function actionEvent(action) {
 
 test("open renders sorted accounts, preselects the requested partition, opens the inline panel and focuses its count", () => {
   const harness = createHarness({
-    savings: { displayName: "Savings", counts: Array(9).fill(0) },
-    wallet: { displayName: "Wallet", counts: Array(9).fill(0) }
+    savings: { displayName: "Savings", counts: Array(9).fill(0), total: 1000, transactionCount: 1, lastActivityAt: "2026-12-20" },
+    wallet: { displayName: "Wallet", counts: Array(9).fill(0), total: 10, transactionCount: 2, lastActivityAt: "2026-01-01" }
   });
   harness.controller.open("wallet", harness.dependencies);
 
   assert.deepEqual(JSON.parse(JSON.stringify(harness.calls.controls[0].accounts)), [
-    { account: "savings", displayName: "Savings" },
-    { account: "wallet", displayName: "Wallet" }
+    { account: "wallet", displayName: "Wallet" },
+    { account: "savings", displayName: "Savings" }
   ]);
   assert.equal(harness.elements.reconcileAccount.value, "wallet");
   assert.equal(harness.elements.reconciliationPanel.hidden, false);
