@@ -45,3 +45,27 @@ test("quiet command suppresses routine stderr when the command succeeds", () => 
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
 });
+
+test("quiet CI runner suppresses all successful output and preserves failure diagnostics", () => {
+  const runner = path.join(__dirname, "..", "scripts", "ci", "quiet-command.js");
+  const success = spawnSync(process.execPath, [runner, process.execPath, "-e", "process.stdout.write('routine ok\\n'); process.stderr.write('routine warning\\n');"], { encoding: "utf8" });
+  assert.equal(success.status, 0);
+  assert.equal(success.stdout, "");
+  assert.equal(success.stderr, "");
+
+  const failure = spawnSync(process.execPath, [runner, process.execPath, "-e", "process.stdout.write('expected failure detail\\n'); process.stderr.write('underlying diagnostic\\n'); process.exit(7);"], { encoding: "utf8" });
+  assert.equal(failure.status, 7);
+  assert.match(failure.stderr, /expected failure detail/);
+  assert.match(failure.stderr, /underlying diagnostic/);
+});
+
+test("regression and UI quality workflows consistently use failure-only command output", () => {
+  const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
+  const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
+  for (const command of ["npm ci", "npm run validate:agent", "npm run test:e2e", "node tests/reconciliation-storage.e2e.js"]) {
+    assert.ok(regression.includes("scripts/ci/quiet-command.js " + command), command);
+  }
+  for (const command of ["npm ci", "npm run ui-quality:install", "npm run ui-quality:markup", "npm run ui-quality:accessibility", "npm run ui-quality:geometry", "npm run ui-quality:visual", "npm run ui-quality:lighthouse"]) {
+    assert.ok(uiQuality.includes("scripts/ci/quiet-command.js " + command), command);
+  }
+});
