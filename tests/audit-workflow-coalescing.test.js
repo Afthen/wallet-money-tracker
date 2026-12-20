@@ -92,7 +92,7 @@ test("UI-relevant PR still requires both successful exact-head CI runs", () => {
 
 test("non-required UI workflow completion does not independently trigger a non-UI audit", () => {
   const input = fixture({ uiQualityRequired: false });
-  input.sourceRun = input.workflowRuns[1];
+  input.sourceRun = { ...input.workflowRuns[1], pull_requests: [{ number: 42 }] };
   assert.deepEqual(selectPostCiAudit(input), {
     shouldRun: false,
     reason: "source-workflow-is-not-required-for-this-pr"
