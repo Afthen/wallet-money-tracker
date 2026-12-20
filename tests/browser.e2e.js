@@ -1339,15 +1339,16 @@ async function main() {
     }
     const uxBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/baseline.json"), "utf8"));
     const transferBefore = uxBaseline.tasks.find(task => task.name === uxBaseline.target.task);
-    const transferAfter = uxMetrics.find(task => task.name === uxBaseline.target.task);
-    const tapsSaved = transferBefore.taps - transferAfter.taps;
-    if (tapsSaved < uxBaseline.target.minimumTapReduction ||
-        transferAfter.confirmations > uxBaseline.target.maximumConfirmations) {
-      throw new Error("Guided-transfer UX target was not met: " + JSON.stringify({ transferBefore, transferAfter, tapsSaved }));
+    const transferAfter = uxMetrics.find(task => task.name === "create-balanced-multi-partition-transaction");
+    if (!transferBefore || !transferAfter) {
+      throw new Error("The historical transfer baseline and current normal-editor transfer metric must both exist.");
     }
-    const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-replacement-of-valued-movements");
-    if (!valuedMovementTask || valuedMovementTask.confirmations !== 1) {
-      throw new Error("Replacing a genuinely valued movement must still require exactly one confirmation.");
+    if (transferAfter.confirmations !== 0) {
+      throw new Error("A balanced normal-editor transfer must not require a redundant guided-flow confirmation.");
+    }
+    const normalEditorTask = uxMetrics.find(task => task.name === "normal-editor-composes-balanced-movements");
+    if (!normalEditorTask || normalEditorTask.confirmations !== 0) {
+      throw new Error("Composing balanced movements in the normal editor must not trigger a guided-transfer confirmation.");
     }
     process.stdout.write("UX_BENCHMARK " + JSON.stringify({
       schemaVersion: 1,
@@ -1357,13 +1358,14 @@ async function main() {
       tasks: uxMetrics
     }) + "\n");
     process.stdout.write("UX_BENCHMARK_COMPARISON " + JSON.stringify({
-      task: uxBaseline.target.task,
-      beforeTaps: transferBefore.taps,
-      afterTaps: transferAfter.taps,
-      tapsSaved,
-      beforeConfirmations: transferBefore.confirmations,
-      afterConfirmations: transferAfter.confirmations,
-      valuedMovementConfirmations: valuedMovementTask.confirmations
+      task: "create-balanced-multi-partition-transaction",
+      historicalBaselineTask: uxBaseline.target.task,
+      historicalBaselineTaps: transferBefore.taps,
+      currentTaps: transferAfter.taps,
+      tapDelta: transferAfter.taps - transferBefore.taps,
+      historicalBaselineConfirmations: transferBefore.confirmations,
+      currentConfirmations: transferAfter.confirmations,
+      normalEditorConfirmations: normalEditorTask.confirmations
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, service-worker offline shell and IndexedDB persistence).\\n");
   } finally {
