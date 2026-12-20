@@ -62,7 +62,7 @@
     "add-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "83f4643632981a535ccfcbb22a4acaf25b186fb037917e6ea149c9ef0b5d3ad5"
+      "pixelSha256": "76d64f9a086c6f1f6a858ddaaa75d75d8a9ccb3bac67ccca1e5b8ecc2128ccf2"
     },
     "partitions-populated@phone-360": {
       "width": 360,
@@ -87,7 +87,7 @@
     "add-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "a2fcb2e0b938a493c2079f87ab45e433b6c1d4b673f4113c076b49bb718de3dd"
+      "pixelSha256": "3c6e37de0d45752cf78982bf9e2701a14ced063ee8d9e44cbbd1ac07d3a99b16"
     },
     "partitions-populated@phone-390": {
       "width": 390,
