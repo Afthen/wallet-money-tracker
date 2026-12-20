@@ -77,8 +77,15 @@ async function verifyCheckpointCommit({github,owner,repo,reservation,checkpoint}
     !Number.isFinite(Date.parse(commit.commit?.committer?.date||""))||
     new Date(commit.commit.committer.date).toISOString()!==commit.commit.committer.date)
   throw new Error("checkpoint commit source-event provenance or native committer timestamp is invalid.");
- if(commit.commit?.committer?.name!=="Wallet Governance"||commit.commit?.committer?.email!=="wallet-governance@users.noreply.github.com")
-  throw new Error("checkpoint commit was not created by the isolated Wallet Governance writer.");
+ const writer=commit.commit?.committer;
+ const governanceWriter=writer?.name==="Wallet Governance"&&writer?.email==="wallet-governance@users.noreply.github.com";
+ const ownerId=commit.committer?.id;
+ const ownerWriter=commit.author?.login?.toLowerCase()===owner.toLowerCase()&&
+  commit.committer?.login?.toLowerCase()===owner.toLowerCase()&&
+  commit.author?.id===ownerId&&Number.isSafeInteger(ownerId)&&ownerId>0&&
+  writer?.name===owner&&writer?.email===String(ownerId)+"+"+owner+"@users.noreply.github.com";
+ if(!governanceWriter&&!ownerWriter)
+  throw new Error("checkpoint commit must be authored by Wallet Governance or the exact repository owner account.");
  if(!Array.isArray(commit.files)||!commit.files.length||commit.files.some(file=>file.previous_filename||!reservation.writeSet.includes(file.filename)))
   throw new Error("checkpoint commit contains a rename or changed path outside the reserved write set.");
  return true;
