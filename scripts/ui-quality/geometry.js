@@ -21,13 +21,21 @@ async function main() {
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
     const movement = page.locator("#movementRows .movement-card").first();
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#managePartitionsButton").click();
+    await page.locator("#newPartitionName").fill("Long custom partition name for responsive layout validation");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
+      .some(row => row.textContent.includes("Long custom partition name for responsive layout validation")));
+    await page.locator("#closePartitionManager").click();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await movement.locator(".account-input").selectOption("Long custom partition name for responsive layout validation");
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
     await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
-    await movement.locator(".new-partition-button").click();
-    await movement.locator(".new-partition-input").fill("Long custom partition name for responsive layout validation");
-    await movement.locator(".confirm-new-partition").click();
-    await movement.locator(".partition-type-input").selectOption("digital");
+    if (!(await movement.locator(".partition-type-input").isHidden())) {
+      throw new Error("Partition type must remain hidden in ordinary transaction entry.");
+    }
     await movement.locator(".digital-input").fill("123456789.99");
     await page.setViewportSize({ width: 360, height: 800 });
     await page.locator("#addMovementButton").click();
