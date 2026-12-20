@@ -233,6 +233,26 @@ function snapshot(commits = records.map(commitFor)) {
         }
       },
       {
+        number: 719,
+        createdAt: "2026-12-20T11:43:40Z",
+        mergedAt: "2026-12-20T11:53:14Z",
+        eventTracked: true,
+        headSha: "fa862f701e52fa565b8dea1e4d4868220365cdd6b9c584166ab52a6e12524bc1",
+        body: renderEventMetadata({
+          taskId: "issue-718",
+          executionId: "exec-719-20261220-1",
+          eventId: "evt-719-20261220-1",
+          runId: null
+        }),
+        commits: [],
+        mergeCommitSha: "1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806",
+        mergeCommit: {
+          sha: "1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806",
+          committedAt: "2026-12-20T11:53:14Z",
+          message: "refactor: retire reservations and fencing; use PR integration"
+        }
+      },
+      {
         number: 702,
         createdAt: "2026-12-20T05:39:46Z",
         mergedAt: "2026-12-20T06:38:48Z",
@@ -341,7 +361,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 13);
+  assert.equal(manifest.postMigrationRemediations.length, 14);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -378,7 +398,7 @@ test("real snapshot applies exact post-migration remediations to known immutable
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 3);
+  assert.equal(result.remediationsApplied, 4);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
@@ -470,4 +490,13 @@ test("applies PR 513 corrected metadata without changing immutable commit identi
   assert.equal(metadata.executionId, "exec-511-strict-movement-input-validation");
   assert.equal(metadata.eventId, "evt-511-fixture-correction");
   assert.equal(metadata.runId, null);
+});
+
+test("PR #719 immutable merge SHA is bound to its exact timestamp-free source event",()=>{
+ const record=manifest.postMigrationRemediations.find(item=>item.pullRequest===719);
+ assert.ok(record);
+ assert.equal(record.mergeCommitSha,"1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806");
+ assert.equal(record.source,"pull-request-event-record");
+ assert.deepEqual(record.eventMetadata,{schemaVersion:3,taskId:"issue-718",executionId:"exec-719-20261220-1",eventId:"evt-719-20261220-1",runId:null});
+ assert.equal(Object.hasOwn(record.eventMetadata,"occurredAt"),false);
 });
