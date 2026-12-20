@@ -482,7 +482,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     if (!retirement.retiredHistoryPreserved) throw new Error("Retired partition history did not remain discoverable.");
 
-    const controllerCalls = await page.evaluate(() => globalThis.__partitionManagementControllerCalls);
     await page.evaluate(async () => {
       const partition = await WalletStorage.createPartition("UI Retirement Candidate", "digital");
       await WalletStorage.updatePartition(partition.account, { isHidden: true });
@@ -561,6 +560,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
       throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
     }
+    const controllerCalls = await page.evaluate(() => globalThis.__partitionManagementControllerCalls);
     if (!controllerCalls || controllerCalls.create < 1 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
       throw new Error("The app adapter did not delegate create, type, and visibility actions to the typed partition controller: " + JSON.stringify(controllerCalls));
     }
