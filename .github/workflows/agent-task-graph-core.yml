@@ -58,11 +58,6 @@ jobs:
         contains(github.event.changes.body.from, '<!-- agent-event:v2 -->') ||
         contains(github.event.changes.body.from, '<!-- agent-task:v1 -->')
       )
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-      actions: write
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
