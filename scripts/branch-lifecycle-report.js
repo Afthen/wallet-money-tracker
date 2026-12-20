@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const SYSTEM_STATE_REFS = new Set(["agent-leases", "agent-reservations"]);
 function compareLocalRefs({ baseRef, headRef, cwd = process.cwd() }) {
   const run = args => execFileSync("git", args, {
     cwd,
@@ -110,6 +111,26 @@ function buildBranchLifecycleReport(snapshot) {
     const issueNumbers = [...new Set([...owners, ...historicalIssues, ...linkedIssues])].sort((a,b) => a-b);
     const traceabilityGap = issueNumbers.length === 0;
     const activeIssueLinks = [...new Set([...owners, ...linkedIssues])];
+    if (SYSTEM_STATE_REFS.has(branch.name)) {
+      if (related.length || owners.length || historicalIssues.length || linkedIssues.length) {
+        errors.push("system state ref " + branch.name + " must not be associated with a task issue or PR");
+      }
+      report.push({
+        name: branch.name,
+        sha: branch.sha,
+        status: "system-state-ref",
+        safeForOwnerCleanup: false,
+        reason: "Dedicated state-only registry ref; not a development branch and excluded from cleanup and traceability-gap classification.",
+        issueNumbers: [],
+        traceabilityGap: false,
+        prNumbers: [],
+        aheadBy: null,
+        behindBy: null,
+        changedPathCount: null,
+        sensitivePathWarning: false
+      });
+      continue;
+    }
     let status = "unclassified", safeForOwnerCleanup = false, reason = "";
     if (exact.some(pr => pr.state === "open")) { status = "active-pr"; reason = "branch tip exactly matches an open PR head"; if (activeIssueLinks.length === 0) errors.push("active PR branch " + branch.name + " has no reference to a real issue"); }
     else if (exact.some(pr => !!pr.mergedAt)) { status = "merged-pr"; safeForOwnerCleanup = true; reason = "branch tip exactly matches a merged PR head; no post-PR commits"; }
