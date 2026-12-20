@@ -47,3 +47,57 @@ test("batch size is bounded to prevent accidental unbounded deletion runs", () =
     maxBranches: 501
   }), /1 through 500/);
 });
+
+
+test("dry-run previews exact merged branch heads without deleting refs", async () => {
+  const merged = pr(20, "feat/20-done", "exact-sha", "2026-03-01");
+  const calls = [];
+  const github = {
+    paginate: async () => [merged],
+    rest: {
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => ({ data: { commit: { sha: "exact-sha" }, protected: false } })
+      },
+      pulls: {
+        list: async () => ({ data: [] })
+      },
+      git: {
+        deleteRef: async args => { calls.push(args); }
+      }
+    }
+  };
+  const { runBatchCleanup } = require("../scripts/branch-cleanup-batch.js");
+  const result = await runBatchCleanup({
+    github,
+    owner: "Afthen",
+    repo: "wallet-money-tracker",
+    dryRun: true
+  });
+  assert.deepEqual(result.counts, { eligible: 1 });
+  assert.equal(result.results[0].branch, "feat/20-done");
+  assert.deepEqual(calls, []);
+});
+
+test("dry-run retains protected branches", async () => {
+  const merged = pr(21, "feat/21-protected", "exact-sha", "2026-03-02");
+  const github = {
+    paginate: async () => [merged],
+    rest: {
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => ({ data: { commit: { sha: "exact-sha" }, protected: true } })
+      },
+      pulls: { list: async () => ({ data: [] }) }
+    }
+  };
+  const { runBatchCleanup } = require("../scripts/branch-cleanup-batch.js");
+  const result = await runBatchCleanup({
+    github,
+    owner: "Afthen",
+    repo: "wallet-money-tracker",
+    dryRun: true
+  });
+  assert.deepEqual(result.counts, { skipped: 1 });
+  assert.equal(result.results[0].reason, "branch-protection-not-confirmed-absent");
+});
