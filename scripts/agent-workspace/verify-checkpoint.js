@@ -62,7 +62,7 @@ function verifyCheckpoint(requestPath, outputDir) {
       checkpoint.result.sha256 !== resultDigest.sha256 || checkpoint.result.size !== resultDigest.size) {
     throw new Error("Checkpoint does not identify the exact result artifact.");
   }
-  if (checkpoint.status !== result.status || !Array.isArray(checkpoint.artifacts) ||
+  if (checkpoint.status !== result.status || checkpoint.candidateTreeSha !== (result.candidateTreeSha || null) || !Array.isArray(checkpoint.artifacts) ||
       JSON.stringify(checkpoint.changedPaths) !== JSON.stringify(result.changedPaths || [])) {
     throw new Error("Checkpoint state differs from the execution result.");
   }
@@ -112,6 +112,9 @@ function verifyCheckpoint(requestPath, outputDir) {
       typeof result.execution.taskId!=="string" || typeof result.execution.executionId!=="string" ||
       typeof result.execution.eventId!=="string") {
     throw new Error("Only a rejected request may lack a normalized request checkpoint, and its event identity must remain bound.");
+  }
+  if (result.status === "success" && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(result.candidateTreeSha || "")) {
+    throw new Error("Successful result is missing its exact candidate tree SHA.");
   }
   if (result.status === "success" && result.checkedOutCommitSha !== result.requestedCommitSha) {
     throw new Error("Successful result does not match the exact requested source SHA.");
