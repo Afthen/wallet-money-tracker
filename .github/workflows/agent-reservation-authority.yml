@@ -92,8 +92,7 @@ jobs:
   authority:
     name: Execute one durable reservation transition
     if: >-
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
       (github.event_name == 'workflow_dispatch' ||
         (github.event_name == 'issue_comment' &&
           github.event.issue.number == 180 &&
