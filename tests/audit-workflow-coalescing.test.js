@@ -27,7 +27,7 @@ function fixture({ uiQualityRequired = true, includeUiRun = true } = {}) {
     id: 102, name: "Deterministic UI quality", event: "pull_request", head_sha: headSha,
     run_number: 11, run_attempt: 1, status: "completed", conclusion: "success"
   };
-  const sourceRun = regression;
+  const sourceRun = { ...regression, pull_requests: [{ number: 42 }] };
   return {
     sourceRun,
     pullRequest,
