@@ -494,13 +494,14 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   const branchTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "branch-lifecycle-audit.yml"), "utf8");
   const taskGraphPostCi = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph-workflow-run.yml"), "utf8");
   const branchLifecyclePostCi = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-workflow-run.yml"), "utf8");
+  const newline = String.fromCharCode(10);
 
-  assert.ok(taskGraphCore.includes("validate:\\n    needs: detect_merge\\n    if: >-"));
+  assert.ok(taskGraphCore.includes(["validate:", "    needs: detect_merge", "    if: >-"].join(newline)));
   assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
-  assert.ok(branchLifecycleCore.includes("report:\\n    if: >-"));
+  assert.ok(branchLifecycleCore.includes(["report:", "    if: >-"].join(newline)));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
 
@@ -509,9 +510,14 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   assert.ok(taskGraphCaller.includes("      actions: write"));
   assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
   assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
-  assert.match(taskGraphPostCi, /audit:[\\s\\S]*?actions: write/);
-  assert.match(taskGraphPostCi, /mark-complete:[\\s\\S]*?actions: write/);
-  assert.match(branchLifecyclePostCi, /audit:[\\s\\S]*?actions: write/);
-  assert.match(branchLifecyclePostCi, /mark-complete:[\\s\\S]*?actions: write/);
+
+  const taskGraphAuditJob = taskGraphPostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
+  const taskGraphMarkerJob = taskGraphPostCi.split("  mark-complete:" + newline)[1];
+  const branchAuditJob = branchLifecyclePostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
+  const branchMarkerJob = branchLifecyclePostCi.split("  mark-complete:" + newline)[1];
+  assert.ok(taskGraphAuditJob.includes("actions: write"));
+  assert.ok(taskGraphMarkerJob.includes("actions: write"));
+  assert.ok(branchAuditJob.includes("actions: write"));
+  assert.ok(branchMarkerJob.includes("actions: write"));
   assert.ok(branchCaller.includes("  actions: read"), "untrusted pull_request caller remains read-only");
 });
