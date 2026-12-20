@@ -286,9 +286,88 @@ test("deployment lookup requires a successful record for the exact SHA and URL",
   try {
     const result = await findSuccessfulDeployment({ sourceSha: SHA_A, pageUrl: "https://example.test/app" });
     assert.equal(result.deploymentId, 42);
+    assert.equal(result.deploymentStatusState, "success");
     assert.equal(result.deploymentStatusUpdatedAt, "2026-12-20T00:01:00Z");
     assert.equal(calls.length, 2);
     assert.ok(calls.every(call => call.authorization === "Bearer test-pages-token"));
+  } finally {
+    global.fetch = previousFetch;
+    if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = previousRepository;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
+  }
+});
+
+test("deployment lookup accepts the current run's in-progress record after public asset verification", async () => {
+  const previousFetch = global.fetch;
+  const previousRepository = process.env.GITHUB_REPOSITORY;
+  const previousToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "test-pages-token";
+  process.env.GITHUB_REPOSITORY = "Afthen/wallet-money-tracker";
+  global.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/deployments?")) {
+      return new Response(JSON.stringify([{
+        id: 44, sha: SHA_A, environment: "github-pages", created_at: "2026-12-20T00:00:00Z"
+      }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([{
+      state: "in_progress",
+      environment_url: "",
+      target_url: "https://github.com/Afthen/wallet-money-tracker/actions/runs/123/job/456",
+      updated_at: "2026-12-20T00:01:00Z",
+      url: "https://api.github.com/deployments/44/statuses/9"
+    }]), { status: 200 });
+  };
+  try {
+    const result = await findSuccessfulDeployment({
+      sourceSha: SHA_A,
+      pageUrl: "https://example.test/app",
+      workflowRunId: "123"
+    });
+    assert.equal(result.deploymentId, 44);
+    assert.equal(result.deploymentStatusState, "in_progress");
+    assert.equal(result.environmentUrl, "https://example.test/app");
+  } finally {
+    global.fetch = previousFetch;
+    if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = previousRepository;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
+  }
+});
+
+test("deployment lookup rejects an in-progress record from a different workflow run", async () => {
+  const previousFetch = global.fetch;
+  const previousRepository = process.env.GITHUB_REPOSITORY;
+  const previousToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "test-pages-token";
+  process.env.GITHUB_REPOSITORY = "Afthen/wallet-money-tracker";
+  global.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/deployments?")) {
+      return new Response(JSON.stringify([{
+        id: 45, sha: SHA_A, environment: "github-pages", created_at: "2026-12-20T00:00:00Z"
+      }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([{
+      state: "in_progress",
+      environment_url: "",
+      target_url: "https://github.com/Afthen/wallet-money-tracker/actions/runs/124/job/457",
+      updated_at: "2026-12-20T00:01:00Z",
+      url: "https://api.github.com/deployments/45/statuses/10"
+    }]), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      findSuccessfulDeployment({
+        sourceSha: SHA_A,
+        pageUrl: "https://example.test/app",
+        workflowRunId: "123"
+      }),
+      /No successful github-pages deployment record matches/
+    );
   } finally {
     global.fetch = previousFetch;
     if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
