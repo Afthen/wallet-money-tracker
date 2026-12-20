@@ -154,6 +154,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      deployments: read
     outputs:
       deploy_state: ${{ steps.result.outputs.deploy_state || steps.superseded_result.outputs.deploy_state }}
       page_url: ${{ steps.deployment.outputs.page_url }}
@@ -197,6 +198,7 @@ jobs:
       - name: Verify public release identity, every asset, and GitHub deployment record
         if: steps.final_freshness.outputs.deploy_allowed == 'true'
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           PAGES_EXPECTED_RELEASE_BASE64: ${{ needs.build.outputs.release_json_base64 }}
           PAGES_PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           PAGES_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
