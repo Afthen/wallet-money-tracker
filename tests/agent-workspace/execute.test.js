@@ -12,6 +12,7 @@ const {
   taskEnvironment, runCommand
 } = require("../../scripts/agent-workspace/execute-runtime");
 const {execute, collectPatch, copyEvidence} = require("../../scripts/agent-workspace/execute");
+const taskDefinitions = require("../../scripts/agent-workspace/tasks.json");
 const {finalize} = require("../../scripts/agent-workspace/finalize");
 const {MANIFEST_NAME,createManifest,writeManifest,verifyManifest} = require("../../scripts/agent-workspace/artifact-manifest");
 const {verifyArtifact} = require("../../scripts/agent-workspace/verify-artifact");
@@ -61,6 +62,16 @@ test("loads only declared task identifiers, scripts, evidence paths, and bounded
   ]) assert.throws(() => loadTask("hostile", {tasks:{hostile:{description:"bad",requiresChromium:false,evidencePaths:[],commands:[command]}}}));
 });
 
+test("verification profiles enforce the intended local, application, and UI checks", () => {
+  const tasks = taskDefinitions.tasks;
+  assert.deepEqual(tasks["docs-checks"].commands.map(command => command.argv[2]), ["validate:agent", "validate:agent-tasks"]);
+  assert.deepEqual(tasks["repository-checks"].commands.map(command => command.argv[2]), ["verify:local", "validate:agent-tasks"]);
+  assert.ok(tasks["full-verification"].commands.some(command => command.argv[2] === "test:e2e"));
+  assert.equal(loadTask("full-ui-verification").requiresChromium, true);
+  for (const script of ["test:e2e", "ui-quality:markup", "ui-quality:accessibility", "ui-quality:geometry", "ui-quality:visual", "ui-quality:lighthouse"]) {
+    assert.ok(tasks["full-ui-verification"].commands.some(command => command.argv[2] === script), script);
+  }
+});
 test("accepts only the declared ephemeral runner backend", () => {
   assert.equal(validateExecutionProfile("github-hosted-ephemeral"), "github-hosted-ephemeral");
   for (const value of ["persistent-vm", "../runner", "", null]) assert.throws(() => validateExecutionProfile(value));
@@ -221,6 +232,8 @@ test("validates machine-readable outcomes and rejects inconsistent success recor
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],logFile:"bad.log"}]}));
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],timedOut:true}]}));
   assert.throws(()=>validateResult({...result,commands:[{...result.commands[0],logBytes:5242881}]}));
+  assert.throws(()=>validateResult({...result,candidateTreeSha:undefined}));
+  assert.throws(()=>validateResult({...result,candidateTreeSha:"not-a-tree-sha"}),/candidate tree SHA/);
 });
 
 
