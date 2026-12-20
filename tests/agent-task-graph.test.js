@@ -158,6 +158,9 @@ test("requires UI quality evidence only when the exact PR diff matches UI-qualit
   assert.deepEqual(validateTaskGraph([nonUi],integrationContext([nonUiPr])),[]);
 
   const ui=candidate(1022,1822,"feature/ui-checks",head,{checks:integration(1822,head).checks.filter(check=>check.name!=="Deterministic UI quality")});
+  const uiMetadata=metadataFromIssue(ui);
+  uiMetadata.writeSet=["src/app.ts"];
+  replaceMetadata(ui,uiMetadata);
   const uiPr=pull(1822,"feature/ui-checks",head,{changedPaths:["src/app.ts"]});
   assert.ok(validateTaskGraph([ui],integrationContext([uiPr])).some(error=>error.includes("Deterministic UI quality")));
 
