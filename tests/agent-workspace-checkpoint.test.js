@@ -197,7 +197,7 @@ test("independent verification rejects a checkpoint with a stale candidate tree 
     checkpoint.candidateTreeSha = "d".repeat(40);
     writeJson(checkpointPath, checkpoint);
     writeManifest(f.output);
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /Checkpoint state differs/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /Checkpoint state differs/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -208,7 +208,7 @@ test("independent verification rejects tampered artifacts and stale manifests", 
     createCheckpoint(f.requestPath, f.output);
     writeManifest(f.output);
     fs.appendFileSync(path.join(f.output, "workspace.patch"), "tampered");
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /inventory or digest/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -219,7 +219,7 @@ test("independent verification rejects output files omitted from the checkpoint"
     createCheckpoint(f.requestPath, f.output);
     fs.writeFileSync(path.join(f.output, "untracked-output.txt"), "not checkpointed");
     writeManifest(f.output);
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /complete manifest inventory/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /complete manifest inventory/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
@@ -233,7 +233,7 @@ test("checkpoint binds the exact result digest", () => {
     const result = JSON.parse(fs.readFileSync(resultPath, "utf8"));
     result.errors.push("post-checkpoint mutation");
     writeJson(resultPath, result);
-    assert.throws(() => verifyCheckpoint(f.requestPath, f.output), /inventory or digest/);
+    assert.throws(() => verifyCheckpoint(f.requestPath, f.output, f.workspace), /inventory or digest/);
   } finally {
     fs.rmSync(f.root, { recursive: true, force: true });
   }
