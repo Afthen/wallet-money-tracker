@@ -358,6 +358,19 @@
         "eventId": "evt-687-open-pr",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 702,
+      "mergeCommitSha": "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #702's existing timestamp-free schemaVersion 3 source event. No synthetic event or timestamp is added, and original history is not rewritten.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-504",
+        "executionId": "exec-504-pages-checkout-sha-ref",
+        "eventId": "evt-pr-701-open",
+        "runId": null
+      }
     }
   ]
 }
