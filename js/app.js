@@ -329,7 +329,7 @@ function partitionManagementDependencies() {
         updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
         refreshState,
         toast,
-        setError: (message: string) => { $("partitionManagerError").textContent = message; },
+        setError: message => { $("partitionManagerError").textContent = message; },
         clearNewPartitionName: () => { $("newPartitionName").value = ""; },
         focusNewPartitionName: () => { $("newPartitionName").focus(); }
     };
