@@ -46,6 +46,8 @@ jobs:
             const fullName = owner + "/" + repo;
             const { parseEventMetadata, toCommitTrailers } =
               require(process.env.GITHUB_WORKSPACE + "/scripts/agent-event-metadata.js");
+            const { requiresUiQuality } =
+              require(process.env.GITHUB_WORKSPACE + "/scripts/audit-workflow-coalescing.js");
             const required = [
               "Regression tests",
               "Agent task graph audit",
@@ -160,12 +162,19 @@ jobs:
               return;
             }
 
+            const changedFiles = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: pr.number, per_page: 100
+            });
+            const requiredChecks = required.filter(name =>
+              name !== "Deterministic UI quality" ||
+              requiresUiQuality(changedFiles.map(file => file.filename))
+            );
             const workflowRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
               owner, repo, head_sha: expectedHeadSha, per_page: 100
             });
             const latest = new Map();
             for (const workflowRun of workflowRuns) {
-              if (!required.includes(workflowRun.name) ||
+              if (!requiredChecks.includes(workflowRun.name) ||
                   workflowRun.head_sha !== expectedHeadSha ||
                   workflowRun.event !== "pull_request") continue;
               const timestamp = Date.parse(workflowRun.run_started_at || workflowRun.created_at || 0);
@@ -178,7 +187,7 @@ jobs:
                 });
               }
             }
-            const pending = required.filter(name => {
+            const pending = requiredChecks.filter(name => {
               const workflowRun = latest.get(name);
               return !workflowRun ||
                 workflowRun.status !== "completed" ||
