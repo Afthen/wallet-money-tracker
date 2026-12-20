@@ -176,6 +176,8 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.501");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("whole cents"), null, { timeout: 10000 });
+    await page.locator("#reconcileDigitalCount").fill("125.51");
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     const digitalBeforeDraft = await captureWalletAccountingSnapshot(page);
     if (!digitalBeforeDraft.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
     await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
