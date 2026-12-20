@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const { selectMergedPullRequestCandidates } = require("../scripts/branch-cleanup-batch.js");
 
 function pr(number, ref, sha, mergedAt, repo = "Afthen/wallet-money-tracker") {
@@ -146,4 +147,12 @@ test("dry-run retains branches referenced by another open pull request", async (
   });
   assert.deepEqual(result.counts, { skipped: 1 });
   assert.equal(result.results[0].reason, "another-open-pull-request-uses-branch");
+});
+
+
+test("PR-comment cleanup scans the full bounded merged-PR backlog", () => {
+  const workflow = fs.readFileSync(require.resolve("../.github/workflows/mass-finished-branch-cleanup.yml"), "utf8");
+  assert.ok(workflow.includes("MAX_BRANCHES: ${{ github.event_name == 'workflow_dispatch' && inputs.max_branches || '500' }}"));
+  assert.ok(workflow.includes("default: 200"));
+  assert.ok(workflow.includes("Maximum unique merged-PR branches to inspect (1-500)"));
 });
