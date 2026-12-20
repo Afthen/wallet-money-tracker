@@ -7,7 +7,7 @@
     },
     ".github/workflows/branch-lifecycle-audit.yml": {
       "template": ".github/audit-caller-templates/branch-lifecycle-audit.yml",
-      "sha256": "2fc326d4eec401ea8e60d9905f482ba6544588593c6fcb9334f92532dd6469f3"
+      "sha256": "ee4cd97928808f2e3fe05261ea06823d0e20f2d1744f1ae8d206558c10c40aea"
     }
   }
 }
