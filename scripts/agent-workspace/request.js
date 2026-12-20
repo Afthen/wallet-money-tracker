@@ -18,6 +18,44 @@ function validateFilePath(v,options={}) {
  if(p.length===1?!ROOT_FILES.has(p[0]):!ROOT_DIRS.has(p[0]))throw Error("file path is outside the source allowlist.");
  return v;
 }
+const UI_RUNTIME_PATHS=new Set([
+ "src/app.ts","src/view.ts","src/movement-form.ts","src/ui-controller.ts",
+ "src/reconciliation-controller.ts","src/partition-management-controller.ts",
+ "src/history-navigation-controller.ts","src/ledger-query-controller.ts",
+ "src/transaction-controller.ts"
+]);
+function isUiRuntimePath(filePath){
+ return filePath==="index.html"||filePath==="manifest.json"||
+  filePath==="package.json"||filePath==="package-lock.json"||
+  filePath.startsWith("css/")||filePath.startsWith("icons/")||
+  filePath.startsWith("js/")||filePath.startsWith("scripts/ui-quality/")||
+  UI_RUNTIME_PATHS.has(filePath);
+}
+function isApplicationPath(filePath){
+ return isUiRuntimePath(filePath)||filePath.startsWith("src/")||filePath==="service-worker.js";
+}
+function isDocumentationPath(filePath){
+ return filePath==="README.md"||filePath.startsWith("docs/")||filePath.startsWith("design/");
+}
+function requiredTaskProfile(paths){
+ if(!Array.isArray(paths)||paths.length===0)return null;
+ if(paths.some(isUiRuntimePath))return "full-ui-verification";
+ if(paths.some(isApplicationPath))return "full-verification";
+ if(paths.every(isDocumentationPath))return "docs-checks";
+ return "repository-checks";
+}
+function assertSufficientTaskProfile(taskId,paths){
+ const required=requiredTaskProfile(paths);
+ if(!required)return null;
+ const allowed={
+  "docs-checks":new Set(["docs-checks","repository-checks","full-verification","full-ui-verification"]),
+  "repository-checks":new Set(["repository-checks","full-verification","full-ui-verification"]),
+  "full-verification":new Set(["full-verification","full-ui-verification"]),
+  "full-ui-verification":new Set(["full-ui-verification"])
+ };
+ if(!allowed[required].has(taskId))throw Error("changed paths require taskId "+required+" or a stronger profile; received "+taskId+".");
+ return required;
+}
 function extractIssueRequestText(body){
  if(typeof body!=="string"||Buffer.byteLength(body,"utf8")>65536)throw Error("dispatch issue body is missing or exceeds 64 KiB.");
  let source=body.trimStart();
@@ -100,6 +138,7 @@ function validateRequest(v,tasks,env=process.env){
   total+=size;if(total>192*1024)throw Error("combined file content exceeds 192 KiB.");
   return {operation:"write",path:filePath,content:f.content};
  });
+ assertSufficientTaskProfile(v.taskId,normalized.map(file=>file.path));
  return {schemaVersion:1,requestId,taskId:v.taskId,executionProfile:v.executionProfile,sourceSha:sourceSha.toLowerCase(),commitSha:commitSha.toLowerCase(),execution,files:normalized,...(v.retryReason?{retryReason:v.retryReason}:{})};
 }
 function writeJson(file,v){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(v,null,2)+"\n");}
@@ -151,4 +190,4 @@ function main(env=process.env){
  }
 }
 if(require.main===module){try{main();}catch(e){process.stderr.write(String(e.message||e)+"\n");process.exitCode=1;}}
-module.exports={MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,canonicalJson,deriveRequestId,validateRequest,validateWriteSet,assertAuthorizedActor,main};
+module.exports={MARKER,validateFilePath,isUiRuntimePath,isApplicationPath,isDocumentationPath,requiredTaskProfile,assertSufficientTaskProfile,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,normalizeExecution,canonicalJson,deriveRequestId,validateRequest,validateWriteSet,assertAuthorizedActor,main};
