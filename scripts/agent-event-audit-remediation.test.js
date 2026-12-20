@@ -231,6 +231,47 @@ function snapshot(commits = records.map(commitFor)) {
           committedAt: "2026-12-20T04:39:18Z",
           message: "fix: make post-CI audit gates path-aware"
         }
+      },
+      {
+        number: 702,
+        createdAt: "2026-12-20T05:39:46Z",
+        mergedAt: "2026-12-20T06:38:48Z",
+        eventTracked: true,
+        headSha: "06cfac4941e2f84a825f92c1aaa8b42b9798a19391522b66fb64c6dc094e2375",
+        body: renderEventMetadata({
+          taskId: "issue-504",
+          executionId: "exec-504-pages-checkout-sha-ref",
+          eventId: "evt-pr-701-open",
+          runId: null
+        }),
+        commits: [
+          {
+            sha: "7a4f15820c246fede5e9991aeb15de7582863cb2bbe2816e3176c875cd45ab92",
+            committedAt: "2026-12-20T05:39:38Z",
+            message: "fix: checkout branch before detaching exact Pages commit\n\nTask-Id: issue-504\nExecution-Id: exec-504-pages-checkout-sha-ref\nEvent-Id: evt-504-checkout-ref-fix"
+          },
+          {
+            sha: "6da867a80af0a85454f6c512ba68daac30ddf6fe7970a07e410c39bf6434d35e",
+            committedAt: "2026-12-20T05:41:36Z",
+            message: "test: enforce exact-SHA checkout after branch fetch"
+          },
+          {
+            sha: "70fa725e9a0bca855e47be21818c6f773580887abe7b71145c3b873a5600d86a",
+            committedAt: "2026-12-20T05:41:47Z",
+            message: "test: correct exact-SHA checkout assertion patterns"
+          },
+          {
+            sha: "06cfac4941e2f84a825f92c1aaa8b42b9798a19391522b66fb64c6dc094e2375",
+            committedAt: "2026-12-20T05:54:54Z",
+            message: "test(pages): count checkout directives without regular expressions"
+          }
+        ],
+        mergeCommitSha: "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd",
+        mergeCommit: {
+          sha: "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd",
+          committedAt: "2026-12-20T06:38:47Z",
+          message: "fix: checkout Pages source by branch before exact SHA (#702)"
+        }
       }
     ]
   };
@@ -289,7 +330,8 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [655, "9b17448a4e7cb72547efa98ac5f82b8868aee9ba1912a12c84af92108222253b"],
     [683, "6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf"],
     [684, "f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617"],
-    [688, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e"]
+    [688, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e"],
+    [702, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -299,7 +341,22 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 12);
+  assert.equal(manifest.postMigrationRemediations.length, 13);
+});
+
+test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 702);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-504",
+    executionId: "exec-504-pages-checkout-sha-ref",
+    eventId: "evt-pr-701-open",
+    runId: null
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
 });
 
 test("PR #688 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -321,13 +378,13 @@ test("real snapshot applies exact post-migration remediations to known immutable
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 2);
+  assert.equal(result.remediationsApplied, 3);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.remediationsApplied, 2);
+  assert.equal(result.remediationsApplied, 3);
   const changedSha = clone(manifest);
   changedSha.remediations.find(record => record.pullRequest === 524).mergeCommitSha = "e".repeat(64);
   const wrongSha = validateAgentEventSnapshot(snapshot(), changedSha);

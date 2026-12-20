@@ -6,6 +6,8 @@ Remediations are bound in code and data to an explicit exact-PR/exact-merge-SHA 
 
 The original Git commit is never modified. Remediation does not add a synthetic event ID to the global event stream; it references the PR event already recorded and counted by the audit. Future merge commits remain subject to the ordinary four-trailer validation. Adding another exception requires an explicit code-policy change as well as a manifest entry.
 
+A separately owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation covers PR #702 and immutable merge commit `2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd`. It binds that commit only to PR #702's existing timestamp-free schemaVersion 3 event record. The original commit remains unchanged, no synthetic event is created, and future PR merges still require the ordinary trailers.
+
 ## Source-commit timestamp correction
 
 A separate, code-enforced cutoff of `2026-12-16T02:00:37Z` and exact PR/SHA allowlist covers only two immutable source commits in PR #481:

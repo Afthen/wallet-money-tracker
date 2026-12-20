@@ -113,14 +113,23 @@ async function findSuccessfulDeployment(input) {
     const latestStatus = [...statuses].sort((a, b) =>
       String(b.updated_at || b.created_at || "").localeCompare(String(a.updated_at || a.created_at || ""))
     )[0];
-    if (latestStatus?.state === "success" &&
-        normalizedUrl(latestStatus.environment_url) === normalizedUrl(input.pageUrl)) {
+    const successfulStatus = latestStatus?.state === "success" &&
+      normalizedUrl(latestStatus.environment_url) === normalizedUrl(input.pageUrl);
+    const currentRunInProgress = latestStatus?.state === "in_progress" &&
+      input.workflowRunId &&
+      String(latestStatus.target_url || "").includes(
+        "/actions/runs/" + String(input.workflowRunId) + "/"
+      ) &&
+      (!latestStatus.environment_url ||
+        normalizedUrl(latestStatus.environment_url) === normalizedUrl(input.pageUrl));
+    if (successfulStatus || currentRunInProgress) {
       return {
         deploymentId: deployment.id,
         deploymentCreatedAt: deployment.created_at,
         deploymentStatusUpdatedAt: latestStatus.updated_at || latestStatus.created_at,
         deploymentStatusUrl: latestStatus.url,
-        environmentUrl: latestStatus.environment_url
+        deploymentStatusState: latestStatus.state,
+        environmentUrl: latestStatus.environment_url || input.pageUrl
       };
     }
   }
@@ -181,7 +190,8 @@ async function verify() {
   }
   const deployment = await findSuccessfulDeployment({
     sourceSha: expected.sourceSha,
-    pageUrl
+    pageUrl,
+    workflowRunId: expected.workflowRunId
   });
   const provenance = {
     schemaVersion: 1,
@@ -201,7 +211,8 @@ async function verify() {
       releaseIdentity: true,
       assetCount: smoke.results.length,
       allAssetsMatched: true,
-      deploymentState: "success"
+      deploymentStatusAtVerification: deployment.deploymentStatusState,
+      deploymentRecordMatchesCurrentRun: true
     }
   };
   const outputPath = path.resolve(process.env.PAGES_PROVENANCE_PATH || path.join(path.resolve(__dirname, ".."), "pages-release-provenance.json"));
