@@ -18,7 +18,10 @@ function readHeaders(error) {
     return {
       "retry-after": source.get("retry-after"),
       "x-ratelimit-remaining": source.get("x-ratelimit-remaining"),
-      "x-ratelimit-reset": source.get("x-ratelimit-reset")
+      "x-ratelimit-reset": source.get("x-ratelimit-reset"),
+      "x-ratelimit-limit": source.get("x-ratelimit-limit"),
+      "x-ratelimit-used": source.get("x-ratelimit-used"),
+      "x-ratelimit-resource": source.get("x-ratelimit-resource")
     };
   }
   const result = {};
@@ -59,17 +62,20 @@ function classifyApiError(error, now = Date.now()) {
   const remaining = headers["x-ratelimit-remaining"] === undefined
     ? null : Number(headers["x-ratelimit-remaining"]);
   const resetAt = parseResetAt(headers["x-ratelimit-reset"]);
+  const limit = headers["x-ratelimit-limit"] === undefined ? null : Number(headers["x-ratelimit-limit"]);
+  const used = headers["x-ratelimit-used"] === undefined ? null : Number(headers["x-ratelimit-used"]);
+  const resource = headers["x-ratelimit-resource"] === undefined ? null : String(headers["x-ratelimit-resource"]);
 
   if (status === 429 || retryAfterMs !== null || /secondary rate limit|abuse detection/.test(message)) {
-    return { kind: "secondary", status, retryAfterMs, resetAt, remaining };
+    return { kind: "secondary", status, retryAfterMs, resetAt, remaining, limit, used, resource };
   }
   if (/api rate limit (?:already )?exceeded|rate limit (?:already )?exceeded/.test(message) || (status === 403 && remaining === 0)) {
-    return { kind: "primary", status, retryAfterMs, resetAt, remaining };
+    return { kind: "primary", status, retryAfterMs, resetAt, remaining, limit, used, resource };
   }
   if (status === 408 || (status !== null && status >= 500)) {
-    return { kind: "transient", status, retryAfterMs, resetAt, remaining };
+    return { kind: "transient", status, retryAfterMs, resetAt, remaining, limit, used, resource };
   }
-  return { kind: "nonretryable", status, retryAfterMs, resetAt, remaining };
+  return { kind: "nonretryable", status, retryAfterMs, resetAt, remaining, limit, used, resource };
 }
 
 class RateLimitDeferredError extends Error {
@@ -81,6 +87,14 @@ class RateLimitDeferredError extends Error {
     this.resetAt = details.resetAt || null;
     this.remaining = Number.isFinite(details.remaining) ? details.remaining : null;
     this.retryAfterMs = Number.isFinite(details.retryAfterMs) ? details.retryAfterMs : null;
+    this.status = Number.isFinite(details.status) ? details.status : null;
+    this.rateLimit = {
+      resource: details.resource || null,
+      limit: Number.isFinite(details.limit) ? details.limit : null,
+      used: Number.isFinite(details.used) ? details.used : null,
+      remaining: this.remaining,
+      resetAt: this.resetAt
+    };
     this.metrics = details.metrics || null;
   }
 }
@@ -127,6 +141,10 @@ async function withRateAwareRetry(operation, options = {}) {
           reason: "primary-rate-limit",
           resetAt: classification.resetAt,
           remaining: classification.remaining,
+          status: classification.status,
+          resource: classification.resource,
+          limit: classification.limit,
+          used: classification.used,
           metrics: cloneJson(metrics)
         });
       }
@@ -142,6 +160,10 @@ async function withRateAwareRetry(operation, options = {}) {
           resetAt: new Date(now() + delayMs).toISOString(),
           remaining: classification.remaining,
           retryAfterMs: delayMs,
+          status: classification.status,
+          resource: classification.resource,
+          limit: classification.limit,
+          used: classification.used,
           metrics: cloneJson(metrics)
         });
       }
