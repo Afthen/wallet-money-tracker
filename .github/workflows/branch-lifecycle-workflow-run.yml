@@ -36,7 +36,7 @@ jobs:
           AUDIT_ALREADY_COMPLETED: ${{ steps.marker.outputs.cache-hit }}
         with:
           script: |
-            const { selectPostCiAudit } = require('./scripts/audit-workflow-coalescing.js');
+            const { selectPostCiAudit, requiresUiQuality } = require('./scripts/audit-workflow-coalescing.js');
             const sourceRun = context.payload.workflow_run;
             const pullRequestNumber = sourceRun.pull_requests?.[0]?.number;
             const pr = await github.rest.pulls.get({
@@ -48,12 +48,17 @@ jobs:
             } else if (pr.data.state !== 'open' || pr.data.head?.sha !== sourceRun.head_sha) {
               decision = { shouldRun: false, reason: 'pull-request-is-closed-or-source-head-is-stale' };
             } else {
+              const changedFiles = await github.paginate(github.rest.pulls.listFiles, {
+                owner: context.repo.owner, repo: context.repo.repo,
+                pull_number: pullRequestNumber, per_page: 100
+              });
+              const uiQualityRequired = requiresUiQuality(changedFiles.map(file => file.filename));
               const response = await github.rest.actions.listWorkflowRunsForRepo({
                 owner: context.repo.owner, repo: context.repo.repo,
                 head_sha: sourceRun.head_sha, event: 'pull_request', per_page: 100
               });
               decision = selectPostCiAudit({
-                sourceRun, pullRequest: pr.data, workflowRuns: response.data.workflow_runs
+                sourceRun, pullRequest: pr.data, workflowRuns: response.data.workflow_runs, uiQualityRequired
               });
             }
             core.info('Post-CI audit gate: ' + JSON.stringify(decision));
