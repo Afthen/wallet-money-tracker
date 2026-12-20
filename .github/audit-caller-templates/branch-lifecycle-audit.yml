@@ -2,6 +2,9 @@ name: Branch lifecycle audit
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
   schedule:
     - cron: '17 */6 * * *'
   issues:
@@ -12,7 +15,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: write
+  actions: read
 concurrency:
   group: branch-lifecycle-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
   cancel-in-progress: false
@@ -25,4 +28,4 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: write
+      actions: read
