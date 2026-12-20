@@ -26,7 +26,7 @@
     "pull request exists, is open, targets main, is not draft, and is mergeable",
     "integration.baseSha equals the current main SHA",
     "integration.headSha equals the current pull-request head SHA",
-    "every required check is successful on the exact integration.headSha",
+    "Regression, task-graph, and branch-lifecycle checks are successful on the exact integration.headSha; Deterministic UI quality is also successful when the complete PR diff matches the UI-quality workflow path filter",
     "reviewState.unresolvedThreads is zero and decision is none or approved",
     "integration.blockers is empty"
   ],
