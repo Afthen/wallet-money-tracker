@@ -324,7 +324,7 @@ function openPartitionManager() {
 }
 function partitionManagementDependencies() {
     return {
-        getPartitions: () => partitionRegistry,
+        getPartitions: () => sortedActivePartitions(),
         createPartition: (name, type) => storageFunctions.createPartition(name, type),
         updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
         refreshState,
