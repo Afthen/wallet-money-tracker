@@ -99,7 +99,7 @@ jobs:
           github-token: ${{ github.token }}
           script: |
             const body = context.payload.issue?.body || "";
-            const match = body.match(/<!-- agent-task:v1 -->\\s*\\x60{3}json\\s*([\\s\\S]*?)\\s*\\x60{3}/);
+            const match = body.match(/<!-- agent-task:v1 -->\s*\x60{3}json\s*([\s\S]*?)\s*\x60{3}/);
             if (!match) { core.setOutput("source_sha", context.sha); core.setOutput("commit_sha", context.sha); core.info("No task checkpoint metadata; using the event commit."); return; }
             const task = JSON.parse(match[1]);
             if (task.readiness !== "active") throw new Error("workspace execution requires an active DAG task.");
