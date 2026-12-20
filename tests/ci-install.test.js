@@ -493,13 +493,13 @@ test("repository audits skip irrelevant events before expensive snapshot work", 
   const branchCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-audit.yml"), "utf8");
   const branchTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "branch-lifecycle-audit.yml"), "utf8");
 
-  assert.match(taskGraphCore, /validate:\\s*\\n\\s*needs: detect_merge\\s*\\n\\s*if:\\s*>-/);
+  assert.ok(taskGraphCore.includes("validate:\n    needs: detect_merge\n    if: >-"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
-  assert.match(branchLifecycleCore, /report:\\s*\\n\\s*if:\\s*>-/);
-  assert.match(branchLifecycleCore, /inputs\\.caller_event_name != 'issues'/);
-  assert.match(branchLifecycleCore, /github\\.event\\.action != 'edited'/);
+  assert.ok(branchLifecycleCore.includes("report:\n    if: >-"));
+  assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
+  assert.ok(branchLifecycleCore.includes("github.event.action != 'edited'"));
   assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
   assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
 });
