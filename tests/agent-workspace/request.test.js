@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,validateWriteSet,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
-const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
+const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,validateWriteSet,deriveRequestId,assertAuthorizedActor,requiredTaskProfile,assertSufficientTaskProfile}=require("../../scripts/agent-workspace/request");
+const tasks={tasks:{"docs-checks":{},"repository-checks":{},"full-verification":{},"full-ui-verification":{},"ui-quality":{},"browser-inspection":{}}};
 const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
 const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
 const validate=(value,maybeTasksOrEnv=tasks,env=sourceEnv)=>validateRequest(value,tasks,maybeTasksOrEnv===tasks?env:maybeTasksOrEnv);
@@ -52,6 +52,33 @@ test("request identity is controller-derived from canonical payload and source S
  assert.notEqual(id,deriveRequestId(base,"b".repeat(40)));
 });
 test("validates registered tasks and derives source SHA from the event",()=>{assert.equal(validate(base).commitSha,"a".repeat(40));assert.equal(validate(base,{...sourceEnv,GITHUB_SHA:"B".repeat(64)}).commitSha,"b".repeat(64));assert.equal(validate(base,{GITHUB_EVENT_NAME:"workflow_dispatch",COMMIT_SHA:"c".repeat(40)}).commitSha,"c".repeat(40));assert.throws(()=>validate({...base,command:"rm -rf /"}));assert.throws(()=>validate({...base,taskId:"unknown"}));assert.throws(()=>validate({...base,retryReason:"bad\u0001reason"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"short"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"b".repeat(63)}));});
+test("write-bearing requests require the minimum verification profile for their changed paths",()=>{
+ const docs={...base,files:[{operation:"write",path:"docs/agent-workspace.md",content:"updated docs"}]};
+ assert.equal(validate({...docs,taskId:"docs-checks"}).taskId,"docs-checks");
+ assert.equal(validate({...docs,taskId:"repository-checks"}).taskId,"repository-checks");
+ assert.throws(()=>validate({...docs,taskId:"browser-inspection"}),/docs-checks/);
+
+ const tooling={...base,files:[{operation:"write",path:"tests/ci-contract.test.js",content:"test"}]};
+ assert.equal(validate({...tooling,taskId:"repository-checks"}).taskId,"repository-checks");
+ assert.throws(()=>validate({...tooling,taskId:"docs-checks"}),/repository-checks/);
+
+ const app={...base,taskId:"full-verification",files:[{operation:"write",path:"src/domain.ts",content:"export {}"}]};
+ assert.equal(validate(app).taskId,"full-verification");
+ assert.throws(()=>validate({...app,taskId:"repository-checks"}),/full-verification/);
+
+ const ui={...base,taskId:"full-ui-verification",files:[{operation:"write",path:"src/view.ts",content:"export {}"}]};
+ assert.equal(validate(ui).taskId,"full-ui-verification");
+ assert.throws(()=>validate({...ui,taskId:"full-verification"}),/full-ui-verification/);
+});
+test("profile classification selects the strongest requirement for mixed paths",()=>{
+ assert.equal(requiredTaskProfile(["README.md","docs/agent-workspace.md"]),"docs-checks");
+ assert.equal(requiredTaskProfile(["tests/ci-contract.test.js","scripts/ci/quiet-command.js"]),"repository-checks");
+ assert.equal(requiredTaskProfile(["src/domain.ts"]),"full-verification");
+ assert.equal(requiredTaskProfile(["src/view.ts"]),"full-ui-verification");
+ assert.equal(requiredTaskProfile(["docs/agent-workspace.md","src/view.ts"]),"full-ui-verification");
+ assert.equal(requiredTaskProfile([]),null);
+ assert.equal(assertSufficientTaskProfile("full-ui-verification",["src/domain.ts"]), "full-verification");
+});
 test("restricts both dispatch transports to the repository owner",()=>{assert.doesNotThrow(()=>assertAuthorizedActor("Afthen","afthen"));assert.throws(()=>assertAuthorizedActor("contributor","Afthen"));assert.throws(()=>assertAuthorizedActor("Afthen",null));});
 test("rejects traversal, governance/workflow files and generated directories",()=>{for(const p of ["../README.md","/tmp/x","src/../AGENTS.md",".github/workflows/test.yml","AGENTS.md","src/AGENTS.md","CORE_RULES.md","node_modules/x","artifacts/x","unknown/x"])assert.throws(()=>validateFilePath(p));assert.equal(validateFilePath("src/domain.ts"),"src/domain.ts");assert.throws(()=>validateFilePath("service-worker.js"));assert.throws(()=>validateFilePath("js/domain.js"));assert.equal(validateFilePath("js/domain.js",{allowGenerated:true}),"js/domain.js");});
 test("bounds file operations and rejects duplicates or oversized content",()=>{assert.equal(validate({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/b.ts"}]},tasks).files.length,2);assert.throws(()=>validate({...base,files:[{operation:"write",path:"src/a.ts",content:"a"},{operation:"delete",path:"src/a.ts"}]},tasks));assert.throws(()=>validate({...base,files:[{operation:"write",path:"src/large.ts",content:"x".repeat(48*1024+1)}]},tasks));});
