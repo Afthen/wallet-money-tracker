@@ -33,8 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  reservation_preflight:
-    name: Validate request and derive its durable task reservation
+  execute:
     if: >-
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
@@ -45,145 +44,6 @@ jobs:
        github.event.issue.user.login == github.repository_owner &&
        startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
        contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->')))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      issues: read
-    outputs:
-      execute: ${{ github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true' }}
-      valid: ${{ steps.reservation_request.outputs.valid }}
-      requires_reservation: ${{ steps.reservation_request.outputs.requires_reservation }}
-      reservation_request_json: ${{ steps.reservation_request.outputs.reservation_request_json }}
-      reservation_checkpoint_json: ${{ steps.reservation_request.outputs.reservation_checkpoint_json }}
-      request_json: ${{ steps.reservation_request.outputs.request_json }}
-      execution_profile: ${{ steps.reservation_request.outputs.execution_profile }}
-      source_sha: ${{ steps.reservation_request.outputs.source_sha }}
-      target_branch_sha: ${{ steps.reservation_request.outputs.target_branch_sha }}
-      checkpoint_sha: ${{ steps.reservation_request.outputs.checkpoint_sha }}
-      branch: ${{ steps.reservation_request.outputs.branch }}
-      execution_id: ${{ steps.reservation_request.outputs.execution_id }}
-      event_id: ${{ steps.reservation_request.outputs.event_id }}
-      request_id: ${{ steps.reservation_request.outputs.request_id }}
-      task_id: ${{ steps.reservation_request.outputs.task_id }}
-      commit_sha: ${{ steps.reservation_request.outputs.commit_sha }}
-      requires_chromium: ${{ steps.reservation_request.outputs.requires_chromium }}
-    steps:
-      - name: Check out trusted control plane from the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-          path: control-plane
-      - name: Set up Node.js 22
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 22
-      - name: Compare issue dispatch payload with previous revision
-        id: dispatch_key
-        if: github.event_name == 'issues'
-        env:
-          ISSUE_BODY: ${{ github.event.issue.body }}
-          PREVIOUS_ISSUE_BODY: ${{ github.event.changes.body.from }}
-          ISSUE_ACTION: ${{ github.event.action }}
-        run: |
-          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\nexecute="+String(execute)+"\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
-      - name: Resolve immutable reservation base and current task checkpoint
-        id: target_branch
-        if: github.event_name == 'issues' && steps.dispatch_key.outputs.execute == 'true'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
-        with:
-          github-token: ${{ github.token }}
-          script: |
-            const body = context.payload.issue?.body || "";
-            const match = body.match(/<!-- agent-task:v1 -->\s*\x60{3}json\s*([\s\S]*?)\s*\x60{3}/);
-            if (!match) { core.setOutput("branch", ""); core.setOutput("source_sha", ""); core.setOutput("target_sha", ""); core.setOutput("checkpoint_sha", ""); core.info("No task checkpoint metadata; only read-only requests can proceed."); return; }
-            const task = JSON.parse(match[1]);
-            if (task.readiness !== "active") throw new Error("workspace execution requires an active DAG task; blocked tasks may only reconcile an already-pushed checkpoint.");
-            const branchValue = task.checkpoint?.branch;
-            const sourceSha = task.checkpoint?.base;
-            if (typeof branchValue !== "string" || !branchValue.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sourceSha || "")) throw new Error("write tasks require an exact task branch and immutable source SHA.");
-            const branchRef = branchValue.startsWith("refs/heads/") ? branchValue : "refs/heads/" + branchValue;
-            if (["refs/heads/main", "refs/heads/agent-leases", "refs/heads/agent-reservations"].includes(branchRef) || branchRef.split("/").some(part => !part || part === "." || part === "..")) throw new Error("protected or non-canonical task branch.");
-            const { data: liveBranch } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branchRef.slice("refs/heads/".length) });
-            let targetBranchSha = liveBranch.object.sha, checkpointSha = liveBranch.object.sha;
-            try {
-              const { data: registryFile } = await github.rest.repos.getContent({ owner: context.repo.owner, repo: context.repo.repo, path: "registry.json", ref: "agent-reservations" });
-              const registry = JSON.parse(Buffer.from(registryFile.content, "base64").toString("utf8"));
-              const active = (registry.reservations || []).filter(item => item.taskId === "issue-" + context.payload.issue.number);
-              if (active.length > 1) throw new Error("duplicate active reservations exist for this task.");
-              if (active.length === 1) {
-                const item = active[0], paths = [...new Set(task.writeSet || [])].sort(), resources = [...new Set(task.sharedResources || [])].sort();
-                if (item.ownerId !== context.repo.owner.toLowerCase() || item.branch !== branchRef || item.sourceSha !== sourceSha ||
-                    paths.some(file => !item.writeSet.includes(file)) || resources.some(value => !item.sharedResources.includes(value))) throw new Error("existing reservation does not match immutable task identity or resources.");
-                targetBranchSha = item.targetBranchSha;
-                checkpointSha = item.checkpoint.checkpointSha;
-              }
-            } catch (error) {
-              if (error.status !== 404 && !String(error.message || error).includes("Not Found")) throw error;
-            }
-            if (liveBranch.object.sha !== checkpointSha) throw new Error("task branch is ahead of the durable reservation checkpoint; reconcile its exact live head through the owner-authorized reservation checkpoint authority before resuming.");
-            core.setOutput("branch", branchRef);
-            core.setOutput("source_sha", sourceSha.toLowerCase());
-            core.setOutput("target_sha", targetBranchSha.toLowerCase());
-            core.setOutput("checkpoint_sha", checkpointSha.toLowerCase());
-            core.info("Resolved immutable source " + sourceSha + ", initial target " + targetBranchSha + ", and current checkpoint " + checkpointSha + ".");
-      - name: Validate request and derive canonical durable reservation
-        id: reservation_request
-        if: github.event_name == 'workflow_dispatch' || steps.dispatch_key.outputs.execute == 'true'
-        env:
-          AGENT_WORKSPACE_INPUT: ${{ runner.temp }}/agent-workspace-input
-          AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
-          CONTROLLER_SHA: ${{ github.sha }}
-          DISPATCH_ACTOR: ${{ github.actor }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          ISSUE_USER: ${{ github.event.issue.user.login }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          REPOSITORY_OWNER: ${{ github.repository_owner }}
-          REQUEST_JSON: ${{ inputs.request_json }}
-          TASK_ID: ${{ inputs.task_id }}
-          COMMIT_SHA: ${{ github.event_name == 'issues' && steps.target_branch.outputs.checkpoint_sha || inputs.commit_sha }}
-          SOURCE_SHA: ${{ github.event_name == 'issues' && steps.target_branch.outputs.source_sha || inputs.commit_sha }}
-          EXECUTION_PROFILE: ${{ inputs.execution_profile }}
-          TARGET_BRANCH_SHA: ${{ steps.target_branch.outputs.target_sha }}
-        run: node control-plane/scripts/agent-workspace/reservation-preflight.js
-
-  reservation_acquire:
-    name: Acquire or resume the durable task reservation
-    needs: reservation_preflight
-    if: needs.reservation_preflight.outputs.execute == 'true' && needs.reservation_preflight.outputs.valid == 'true' && needs.reservation_preflight.outputs.requires_reservation == 'true'
-    uses: ./.github/workflows/agent-reservation-authority.yml
-    permissions:
-      contents: write
-      actions: read
-      issues: read
-    with:
-      operation: acquire
-      trusted_caller: agent-workspace
-      request_json: ${{ needs.reservation_preflight.outputs.reservation_request_json }}
-      checkpoint_json: ${{ needs.reservation_preflight.outputs.reservation_checkpoint_json }}
-
-  execute:
-    needs: [reservation_preflight, reservation_acquire]
-    if: >-
-      always() &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == github.repository_owner &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'issues' &&
-       (github.event.action == 'opened' ||
-        (github.event.action == 'edited' && github.event.changes.body != null)) &&
-       github.event.issue.user.login == github.repository_owner &&
-       startsWith(github.event.issue.title, '[AGENT WORKSPACE]') &&
-       contains(github.event.issue.body, '<!-- agent-workspace:dispatch:v1 -->'))) &&
-      needs.reservation_preflight.outputs.execute == 'true' &&
-      needs.reservation_preflight.outputs.valid == 'true' &&
-      (needs.reservation_preflight.outputs.requires_reservation != 'true' ||
-       (needs.reservation_acquire.result == 'success' && (needs.reservation_acquire.outputs.acquired == 'true' || needs.reservation_acquire.outputs.resumed == 'true') && needs.reservation_acquire.outputs.checkpoint_sha == needs.reservation_preflight.outputs.checkpoint_sha))
     name: Execute an isolated, bounded development task
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -231,6 +91,28 @@ jobs:
         run: |
           node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const {dispatchPayload,shouldExecuteIssueEdit}=require("./control-plane/scripts/agent-workspace/request");const body=process.env.ISSUE_BODY||"";const payload=dispatchPayload(body);const digest=crypto.createHash("sha256").update(payload,"utf8").digest("hex");const execute=process.env.ISSUE_ACTION!=="edited"||shouldExecuteIssueEdit(process.env.PREVIOUS_ISSUE_BODY||"",body);fs.appendFileSync(process.env.GITHUB_OUTPUT,"digest="+digest+"\nexecute="+String(execute)+"\n");console.log("Dispatch payload SHA-256: "+digest+"; execute="+execute);'
 
+      - name: Resolve the current task branch directly from GitHub
+        id: target_branch
+        if: steps.node_setup.outcome == 'success' && github.event_name == 'issues' && steps.dispatch_key.outputs.execute == 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const body = context.payload.issue?.body || "";
+            const match = body.match(/<!-- agent-task:v1 -->\\s*\\x60{3}json\\s*([\\s\\S]*?)\\s*\\x60{3}/);
+            if (!match) { core.setOutput("source_sha", context.sha); core.setOutput("commit_sha", context.sha); core.info("No task checkpoint metadata; using the event commit."); return; }
+            const task = JSON.parse(match[1]);
+            if (task.readiness !== "active") throw new Error("workspace execution requires an active DAG task.");
+            const branchValue = task.checkpoint?.branch;
+            const sourceSha = task.checkpoint?.base;
+            if (typeof branchValue !== "string" || !branchValue.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(sourceSha || "")) throw new Error("task execution requires an exact task branch and immutable source SHA.");
+            const branchRef = branchValue.startsWith("refs/heads/") ? branchValue.slice("refs/heads/".length) : branchValue;
+            if (!branchRef || branchRef === "main" || branchRef.split("/").some(part => !part || part === "." || part === "..")) throw new Error("protected or non-canonical task branch.");
+            const { data: liveBranch } = await github.rest.git.getRef({ owner: context.repo.owner, repo: context.repo.repo, ref: "heads/" + branchRef });
+            core.setOutput("source_sha", sourceSha.toLowerCase());
+            core.setOutput("commit_sha", liveBranch.object.sha.toLowerCase());
+            core.info("Resolved immutable task base " + sourceSha + " and current branch head " + liveBranch.object.sha + ".");
+
       - name: Validate and materialize the request
         id: request
         if: steps.node_setup.outcome == 'success' && (github.event_name == 'workflow_dispatch' || (steps.dispatch_key.outcome == 'success' && steps.dispatch_key.outputs.execute == 'true'))
@@ -246,26 +128,12 @@ jobs:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_USER: ${{ github.event.issue.user.login }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
-          REQUEST_JSON: ${{ needs.reservation_preflight.outputs.request_json }}
-          TASK_ID: ${{ needs.reservation_preflight.outputs.task_id }}
-          COMMIT_SHA: ${{ needs.reservation_preflight.outputs.commit_sha }}
-          SOURCE_SHA: ${{ needs.reservation_preflight.outputs.source_sha }}
-          EXECUTION_PROFILE: ${{ needs.reservation_preflight.outputs.execution_profile }}
-          EXECUTION_ID: ${{ needs.reservation_preflight.outputs.execution_id }}
-          EVENT_ID: ${{ needs.reservation_preflight.outputs.event_id }}
+          REQUEST_JSON: ${{ inputs.request_json }}
+          TASK_ID: ${{ inputs.task_id }}
+          COMMIT_SHA: ${{ steps.target_branch.outputs.commit_sha || inputs.commit_sha || github.sha }}
+          SOURCE_SHA: ${{ steps.target_branch.outputs.source_sha || inputs.commit_sha || github.sha }}
+          EXECUTION_PROFILE: ${{ inputs.execution_profile }}
         run: node control-plane/scripts/agent-workspace/request.js
-
-      - name: Verify request identity matches the lease preflight
-        if: steps.request.outputs.valid == 'true'
-        env:
-          REQUEST_PATH: ${{ runner.temp }}/agent-workspace-input/request.json
-          EXPECTED_REQUEST_ID: ${{ needs.reservation_preflight.outputs.request_id }}
-          EXPECTED_TASK_ID: ${{ needs.reservation_preflight.outputs.task_id }}
-          EXPECTED_COMMIT_SHA: ${{ needs.reservation_preflight.outputs.commit_sha }}
-          EXPECTED_EXECUTION_ID: ${{ needs.reservation_preflight.outputs.execution_id }}
-          EXPECTED_EVENT_ID: ${{ needs.reservation_preflight.outputs.event_id }}
-        run: |
-          node -e 'const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.REQUEST_PATH,"utf8"));const e={requestId:process.env.EXPECTED_REQUEST_ID,taskId:process.env.EXPECTED_TASK_ID,commitSha:process.env.EXPECTED_COMMIT_SHA,executionId:process.env.EXPECTED_EXECUTION_ID,eventId:process.env.EXPECTED_EVENT_ID};const a={requestId:r.requestId,taskId:r.taskId,commitSha:r.commitSha,executionId:r.execution.executionId,eventId:r.execution.eventId};if(JSON.stringify(a)!==JSON.stringify(e)){throw new Error("execution request does not match the exact preflight identity and lease reservation");}console.log("Execution request matches the exact preflight identity and lease reservation.");'
 
       - name: Check out the exact requested source commit
         id: target_checkout
