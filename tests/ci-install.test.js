@@ -505,9 +505,9 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
 
-  assert.doesNotMatch(taskGraphCaller, /^  pull_request:/m);
-  assert.ok(taskGraphCaller.includes("  actions: write"));
-  assert.ok(taskGraphCaller.includes("      actions: write"));
+  assert.match(taskGraphCaller, /^  pull_request:/m);
+  assert.ok(taskGraphCaller.includes("  actions: read"));
+  assert.ok(taskGraphCaller.includes("      actions: read"));
   assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
   assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
 
@@ -519,7 +519,7 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   assert.ok(taskGraphMarkerJob.includes("actions: write"));
   assert.ok(branchAuditJob.includes("actions: write"));
   assert.ok(branchMarkerJob.includes("actions: write"));
-  assert.doesNotMatch(branchCaller, /^  pull_request:/m);
-  assert.ok(branchCaller.includes("  actions: write"));
-  assert.ok(branchCaller.includes("      actions: write"));
+  assert.match(branchCaller, /^  pull_request:/m);
+  assert.ok(branchCaller.includes("  actions: read"));
+  assert.ok(branchCaller.includes("      actions: read"));
 });
