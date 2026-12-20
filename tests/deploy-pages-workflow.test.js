@@ -404,10 +404,11 @@ test("commit identities accept exactly SHA-1 or SHA-256 lengths", () => {
 });
 
 test("release asset and site-content identities require full SHA-256 digests", async () => {
+  const assets = [{ path: "index.html", sha256: "a".repeat(40) }];
   const invalidAsset = {
-    assets: [{ path: "index.html", sha256: "a".repeat(40) }],
+    assets,
     assetCount: 1,
-    siteContentSha256: sha256("manifest")
+    siteContentSha256: sha256(JSON.stringify(assets))
   };
   await assert.rejects(
     verifyRemoteAssets(invalidAsset, "https://example.test/app/", "invalid-digest"),
