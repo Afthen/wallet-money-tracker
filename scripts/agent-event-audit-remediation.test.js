@@ -186,7 +186,8 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [652, "d93369eebc0d9168409318dbcd445bc2f6b87c7d5b26b23c4dead365438300a3"],
     [661, "8aaf9a10e263ec373e047cafa69ec9e5ed52a59403287157577f19ee755f9a06"],
     [655, "9b17448a4e7cb72547efa98ac5f82b8868aee9ba1912a12c84af92108222253b"],
-    [683, "6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf"]
+    [683, "6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf"],
+    [684, "f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -196,7 +197,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 10);
+  assert.equal(manifest.postMigrationRemediations.length, 11);
 });
 
 test("real snapshot counts three source-commit remediations and seven exact post-migration merge remediations", () => {
