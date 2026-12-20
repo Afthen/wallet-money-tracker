@@ -130,6 +130,26 @@ function snapshot(commits = records.map(commitFor)) {
           committedAt: "2026-12-16T07:47:56Z",
           message: "feat: align Digital reconciliation row with cash denominations"
         }
+      },
+      {
+        number: 688,
+        createdAt: "2026-12-20T03:23:15Z",
+        mergedAt: "2026-12-20T04:39:18Z",
+        eventTracked: true,
+        headSha: "0206ad93de5ba187cf0d50d805aaf2ffa129da8a50edefc64613734892109f49",
+        body: renderEventMetadata({
+          taskId: "issue-687",
+          executionId: "exec-687-path-aware-post-ci-audit",
+          eventId: "evt-687-open-pr",
+          runId: null
+        }),
+        commits: [],
+        mergeCommitSha: "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e",
+        mergeCommit: {
+          sha: "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e",
+          committedAt: "2026-12-20T04:39:18Z",
+          message: "fix: make post-CI audit gates path-aware"
+        }
       }
     ]
   };
@@ -216,7 +236,7 @@ test("PR #688 immutable merge SHA is bound to its exact timestamp-free source ev
   assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
 });
 
-test("real snapshot counts three source-commit remediations and seven exact post-migration merge remediations", () => {
+test("real snapshot applies exact post-migration remediations to known immutable merge commits", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
@@ -226,7 +246,7 @@ test("real snapshot counts three source-commit remediations and seven exact post
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.remediationsApplied, 1);
+  assert.equal(result.remediationsApplied, 2);
   const changedSha = clone(manifest);
   changedSha.remediations.find(record => record.pullRequest === 524).mergeCommitSha = "e".repeat(64);
   const wrongSha = validateAgentEventSnapshot(snapshot(), changedSha);
