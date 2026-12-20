@@ -549,18 +549,16 @@ function toast(message: string, action: WalletUIController.ToastAction | null = 
 }
 function sortedActivePartitions(): WalletStorage.PartitionRecord[] {
   const composition = getAccountComposition();
-  return partitionRegistry.filter(partition => !partition.isRetired).slice().sort((left, right) => {
-    const a = composition[left.account];
-    const b = composition[right.account];
-    const frequency = Number(b?.transactionCount || 0) - Number(a?.transactionCount || 0);
-    if (frequency) return frequency;
-    const updated = String(b?.lastActivityAt || "").localeCompare(String(a?.lastActivityAt || ""));
-    if (updated) return updated;
-    const amount = Number(b?.total || 0) - Number(a?.total || 0);
-    if (amount) return amount;
-    return (left.displayName || left.account).localeCompare(right.displayName || right.account) ||
-      left.account.localeCompare(right.account);
-  });
+  const byAccount = new Map(partitionRegistry.map(partition => [partition.account, partition]));
+  const ranked = viewFunctions.sortPartitionEntries(partitionRegistry
+    .filter(partition => !partition.isRetired)
+    .map(partition => [partition.account, {
+      displayName: partition.displayName || partition.account,
+      total: composition[partition.account]?.total || 0,
+      transactionCount: composition[partition.account]?.transactionCount || 0,
+      lastActivityAt: composition[partition.account]?.lastActivityAt || ""
+    }] as const));
+  return ranked.map(([account]) => byAccount.get(account)!).filter(Boolean);
 }
 function defaultPartitionFor(containerId: string): string {
   const used = new Set([...$(containerId).querySelectorAll<HTMLSelectElement>(".account-input")]
