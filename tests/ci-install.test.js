@@ -71,7 +71,7 @@ test("CI and Pages workflows use exact checkout and preserve the Pages manifest 
   assert.equal(regression.includes("refs/pull/{0}/merge"), false);
   assert.equal(regression.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(regression.includes("'package-lock.json'"));
-  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npm ci"));
+  assert.ok(regression.includes("run: npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\\.sh/);
   assert.doesNotMatch(regression, /repos\.getContent/);
   assert.ok(deployment.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
@@ -124,7 +124,7 @@ test("Pages allowlist excludes repository-only and private reference files", () 
 
 test("regression workflow requires the canonical lockfile and npm ci on every supported event", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npm ci"));
+  assert.ok(regression.includes("run: npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\.sh/);
 });
 
@@ -133,7 +133,7 @@ test("Playwright browser caches are keyed by the full Chromium and Firefox set",
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const workspace = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-workspace.yml"), "utf8");
   assert.ok(regression.includes("playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}"));
-  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npx playwright install chromium firefox"));
+  assert.ok(regression.includes("run: npx playwright install chromium firefox"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-"));
   assert.doesNotMatch(workspace, /agent-workspace-playwright-\$\{\{ runner\.os \}\}-\n/);
@@ -482,29 +482,4 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
   );
   assert.equal(metadata, null);
   assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
-});
-
-
-test("quiet CI runner suppresses all successful output and preserves failure diagnostics", () => {
-  const runner = path.join(__dirname, "..", "scripts", "ci", "quiet-command.js");
-  const success = spawnSync(process.execPath, [runner, process.execPath, "-e", "process.stdout.write('routine ok\\n'); process.stderr.write('routine warning\\n');"], { encoding: "utf8" });
-  assert.equal(success.status, 0);
-  assert.equal(success.stdout, "");
-  assert.equal(success.stderr, "");
-
-  const failure = spawnSync(process.execPath, [runner, process.execPath, "-e", "process.stdout.write('expected failure detail\\n'); process.stderr.write('underlying diagnostic\\n'); process.exit(7);"], { encoding: "utf8" });
-  assert.equal(failure.status, 7);
-  assert.match(failure.stderr, /expected failure detail/);
-  assert.match(failure.stderr, /underlying diagnostic/);
-});
-
-test("regression and UI quality workflows consistently use failure-only command output", () => {
-  const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
-  for (const command of ["npm ci", "npm run validate:agent", "npm run test:e2e", "node tests/reconciliation-storage.e2e.js"]) {
-    assert.ok(regression.includes("scripts/ci/quiet-command.js " + command), command);
-  }
-  for (const command of ["npm ci", "npm run ui-quality:install", "npm run ui-quality:markup", "npm run ui-quality:accessibility", "npm run ui-quality:geometry", "npm run ui-quality:visual", "npm run ui-quality:lighthouse"]) {
-    assert.ok(uiQuality.includes("scripts/ci/quiet-command.js " + command), command);
-  }
 });
