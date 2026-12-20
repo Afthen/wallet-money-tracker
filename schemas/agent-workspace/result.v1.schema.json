@@ -13,6 +13,7 @@
     "execution",
     "requestedCommitSha",
     "checkedOutCommitSha",
+    "candidateTreeSha",
     "controllerCommitSha",
     "runner",
     "startedAt",
@@ -276,6 +277,13 @@
       "items": {
         "type": "string"
       }
+    },
+    "candidateTreeSha": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$"
     }
   }
 }

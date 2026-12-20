@@ -16,12 +16,14 @@
     "taskId": {
       "type": "string",
       "enum": [
-        "repository-checks",
         "browser-e2e",
-        "full-verification",
-        "ui-quality",
         "browser-inspection",
-        "lease-renewal-probe"
+        "docs-checks",
+        "full-ui-verification",
+        "full-verification",
+        "lease-renewal-probe",
+        "repository-checks",
+        "ui-quality"
       ]
     },
     "executionProfile": {

@@ -144,3 +144,25 @@ The task returns `evidence/agent-browser/report.json`, screenshots, and `trace.z
 ## Integration boundary
 
 The workspace is a disposable, read-only executor. It returns a bounded patch and evidence artifact; it never commits or pushes changes. The orchestration agent inspects the artifact, checks the task's declared write set and current branch state, then applies accepted changes on an isolated feature branch and opens an ordinary pull request. GitHub's PR head SHA, changed-file list, required checks, branch protection, and merge operation are the integration authority. Exact SHA and ancestry checks remain mandatory; a custom reservation registry, fencing-token lifecycle, or separate main-write controller is not part of the workflow.
+
+
+## Mandatory verification profile by changed path
+
+Write-bearing workspace requests are rejected before execution when their selected task profile is weaker than the changed paths require:
+
+- Documentation-only changes may use `docs-checks`; it validates repository metadata and the task graph.
+- Scripts, tests, schemas, and CI/tooling changes require at least `repository-checks`, which runs `verify:local` plus task-graph validation.
+- Application behavior changes under `src/` require `full-verification`, including local regression, task-graph validation, and browser E2E.
+- UI/runtime changes (view/controller modules, HTML, CSS, icons, manifest, package files, UI-quality tooling) require `full-ui-verification`, which adds markup, accessibility, responsive geometry, visual regression, and Lighthouse checks.
+- A stronger profile may satisfy a weaker requirement. Read-only requests with no file operations may use any registered profile.
+
+This is enforced in request validation, not left to agent discretion. A UI-quality-only or browser-inspection-only task cannot be used to publish a code patch without regression verification.
+
+## Exact candidate tree evidence
+
+Every workspace result records both:
+
+- `checkedOutCommitSha`: the trusted source commit used to create the workspace.
+- `candidateTreeSha`: the exact Git tree after the requested patch and declared generated outputs are staged.
+
+The controller must compare `candidateTreeSha` with the tree of the branch commit it is about to publish. If the branch changes after verification, the evidence is stale and preflight must run again. Failed executions that never reach patch collection record `candidateTreeSha: null`.

@@ -2,27 +2,27 @@
   "schemaVersion": 1,
   "tasks": {
     "repository-checks": {
-      "description": "Run the Node regression suite and repository contract validation.",
+      "description": "Run full local verification and task graph validation for scripts, tests, schemas, and CI/tooling changes.",
       "requiresChromium": false,
       "evidencePaths": [],
       "commands": [
         {
-          "id": "node-regression",
+          "id": "verify-local",
           "argv": [
             "npm",
             "run",
-            "test"
+            "verify:local"
           ],
-          "timeoutSeconds": 300
+          "timeoutSeconds": 900
         },
         {
-          "id": "agent-contract",
+          "id": "agent-task-graph",
           "argv": [
             "npm",
             "run",
-            "validate:agent"
+            "validate:agent-tasks"
           ],
-          "timeoutSeconds": 120
+          "timeoutSeconds": 180
         }
       ],
       "outputPaths": []
@@ -170,6 +170,132 @@
         "artifacts/agent-browser"
       ],
       "outputPaths": []
+    },
+    "docs-checks": {
+      "description": "Validate repository metadata and task graph for documentation-only changes.",
+      "requiresChromium": false,
+      "evidencePaths": [],
+      "commands": [
+        {
+          "id": "agent-contract",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent"
+          ],
+          "timeoutSeconds": 120
+        },
+        {
+          "id": "agent-task-graph",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent-tasks"
+          ],
+          "timeoutSeconds": 180
+        }
+      ],
+      "outputPaths": []
+    },
+    "full-ui-verification": {
+      "description": "Run local verification, task graph validation, browser E2E, and complete UI-quality checks for application UI/runtime changes.",
+      "requiresChromium": true,
+      "evidencePaths": [
+        "artifacts/ui-quality"
+      ],
+      "commands": [
+        {
+          "id": "verify-local",
+          "argv": [
+            "npm",
+            "run",
+            "verify:local"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "agent-task-graph",
+          "argv": [
+            "npm",
+            "run",
+            "validate:agent-tasks"
+          ],
+          "timeoutSeconds": 180
+        },
+        {
+          "id": "browser-e2e",
+          "argv": [
+            "npm",
+            "run",
+            "test:e2e"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "install-ui-tools",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:install"
+          ],
+          "timeoutSeconds": 600
+        },
+        {
+          "id": "markup",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:markup"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "accessibility",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:accessibility"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "responsive-geometry",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:geometry"
+          ],
+          "timeoutSeconds": 300
+        },
+        {
+          "id": "real-app-visual-regression",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:visual"
+          ],
+          "timeoutSeconds": 900
+        },
+        {
+          "id": "lighthouse",
+          "argv": [
+            "npm",
+            "run",
+            "ui-quality:lighthouse"
+          ],
+          "timeoutSeconds": 900
+        }
+      ],
+      "outputPaths": [
+        "js/domain.js",
+        "js/storage.js",
+        "js/view.js",
+        "js/movement-form.js",
+        "js/ui-controller.js",
+        "js/reconciliation-controller.js",
+        "service-worker.js",
+        "js/transaction-controller.js"
+      ]
     }
   }
 }
