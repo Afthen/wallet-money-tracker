@@ -38,6 +38,9 @@ test("Pages build and production promotion are separated by an exact-main freshn
   assert.match(workflow, /if: needs\.predeploy\.outputs\.deploy_allowed == 'true'/);
   assert.match(workflow, /group: github-pages-production/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /Revalidate exact main head after acquiring production serialization/);
+  assert.match(workflow, /steps\\.final_freshness\\.outputs\\.deploy_allowed == 'true'/);
+  assert.match(workflow, /id: superseded_result/);
   assert.match(workflow, /environment:\n      name: github-pages/);
 });
 
