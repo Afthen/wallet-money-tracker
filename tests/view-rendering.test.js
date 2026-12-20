@@ -343,7 +343,7 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
     },
     renderTransaction: () => ""
   });
-  assert.deepEqual(model.accountNames, ["Food & Bills", "Wallet <Main>"]);
+  assert.deepEqual(model.accountNames, ["Wallet <Main>", "Food & Bills"]);
   assert.equal(model.selectedAccount, "all");
   assert.equal(model.totalBalance, "₱175.50");
   assert.equal(model.totalCashBalance, "₱100.00");
@@ -352,8 +352,8 @@ test("dashboard view model sorts partitions, escapes options, formats totals, an
   assert.equal(model.transactionCount, "0 transactions");
   assert.match(model.accountNameListHTML, /value="Wallet &lt;Main&gt;"/);
   assert.match(model.accountNameListHTML, /value="Food &amp; Bills"/);
-  assert.deepEqual(renderedCards, [["food & bills", 25.5], ["wallet <main>", 150]]);
-  assert.deepEqual(renderedDetails, [["food & bills", 25.5], ["wallet <main>", 150]]);
+  assert.deepEqual(renderedCards, [["wallet <main>", 150], ["food & bills", 25.5]]);
+  assert.deepEqual(renderedDetails, [["wallet <main>", 150], ["food & bills", 25.5]]);
   assert.match(model.accountGridHTML, /data-account="wallet &lt;main&gt;"/);
   assert.match(model.allAccountsHTML, /data-account="food &amp; bills"/);
 });
@@ -387,8 +387,8 @@ test("dashboard separates zero-position history without hiding zero-total or exp
   assert.equal(model.totalBalance, "₱0.00");
   assert.equal(model.accountCount, "3 partitions");
   assert.equal(model.transactionCount, "6 transactions");
-  assert.deepEqual(model.accountNames, ["Digital", "Dormant", "New empty", "Offset"]);
-  assert.deepEqual(renderedCards, ["digital", "new-empty", "offset"]);
+  assert.deepEqual(model.accountNames, ["Dormant", "Offset", "Digital", "New empty"]);
+  assert.deepEqual(renderedCards, ["offset", "digital", "new-empty"]);
   assert.deepEqual([...renderedDetails].sort(), ["digital", "dormant", "new-empty", "offset"]);
   assert.doesNotMatch(model.accountGridHTML, /data-account="dormant"/);
   assert.match(model.accountGridHTML, /data-account="offset"/);
