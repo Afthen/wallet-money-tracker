@@ -48,6 +48,7 @@ jobs:
     needs: detect_merge
     if: >-
       (inputs.caller_event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') &&
+      inputs.caller_event_name != 'pull_request' &&
       (
         (inputs.caller_event_name != 'issue_comment' && inputs.caller_event_name != 'pull_request_review_comment') ||
         contains(github.event.comment.body, '<!-- agent-event:v1 -->') ||
