@@ -205,8 +205,7 @@ var WalletReconciliationController;
     function open(preselectedAccount, dependencies) {
         pendingCorrection = null;
         const accounts = WalletView.sortPartitionEntries(Object.entries(dependencies.getAccountComposition())
-            .filter(([, detail]) => !detail.isRetired))
-            .map(([account, detail]) => ({ account, displayName: detail.displayName }));
+            .filter(([, detail]) => !detail.isRetired)).map(([account, detail]) => ({ account, displayName: detail.displayName }));
         const accountKeys = accounts.map(item => item.account);
         const controls = WalletView.renderReconciliationControls(accounts, dependencies.denominations, dependencies.escapeHTML);
         const accountSelect = getElement("reconcileAccount");
