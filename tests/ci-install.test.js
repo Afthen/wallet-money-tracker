@@ -506,6 +506,10 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
   assert.ok(branchLifecycleCore.includes("  actions: read"));
+  assert.ok(taskGraphCore.includes("failedResponseRemaining"));
+  assert.ok(taskGraphCore.includes("rateLimit: error.rateLimit || null"));
+  assert.ok(branchLifecycleCore.includes("failedResponseRemaining"));
+  assert.ok(branchLifecycleCore.includes("rateLimit: error.rateLimit || null"));
 
   assert.match(taskGraphCaller, /^  pull_request:/m);
   assert.ok(taskGraphCaller.includes("  actions: read"));
