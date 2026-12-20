@@ -641,8 +641,8 @@ async function main() {
     const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
     await destinationMovement.locator(".new-partition-button").click();
     await tapAndFill(destinationMovement.locator(".new-partition-input"), "Savings");
-    await destinationMovement.locator(".partition-type-input").selectOption("digital");
     await destinationMovement.locator(".confirm-new-partition").click();
+    await destinationMovement.locator(".partition-type-input").selectOption("digital");
     await tapAndFill(destinationMovement.locator(".digital-input"), "25");
     if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
       throw new Error("Balanced multi-partition movements must net to zero before saving.");
