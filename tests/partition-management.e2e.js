@@ -351,7 +351,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
         mixedAfterSave.transactionCount !== mixedBeforeReconciliation.transactionCount + 1 ||
         mixedAfterSave.walletTotalCents !== mixedBeforeReconciliation.walletTotalCents + 1 ||
         !correctionTransaction ||
-        !correctionTransaction.entries.some(entry => entry.account === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1)) {
+        !correctionTransaction.entries.some(entry => entry.account === "mixed wallet" && entry.displayName === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1)) {
       throw new Error("Saving reconciliation must persist one ordinary one-cent movement and keep ledger-derived balances consistent: " + JSON.stringify(saveDiagnostics));
     }
 
