@@ -91,6 +91,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // Reconciliation now lives in the Add transaction draft; it never mutates the ledger by itself.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Physical Wallet");
+    await page.locator("#dateInput").fill("2026-01-02");
     await page.locator('#movementRows [data-denom="1"]').first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
@@ -125,6 +126,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
+    await page.locator("#dateInput").fill("2026-01-01");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
@@ -134,8 +136,8 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
       throw new Error("A new digital partition was not persisted before its first movement.");
     }
-    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Digital Wallet") {
-      throw new Error("Equal-frequency partitions were not ordered by latest activity, then current balance.");
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Physical Wallet") {
+      throw new Error("Latest partition activity did not take precedence over the larger current balance.");
     }
     if (!(await page.locator("#movementRows .partition-type-input").first().isDisabled())) {
       throw new Error("Existing partition type selection must be locked to its registry value.");
