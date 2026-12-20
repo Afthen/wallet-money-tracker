@@ -100,12 +100,12 @@ test("the partition manager adapter delegates create, type, and visibility to it
   const controller = read("src/partition-management-controller.ts");
 
   assert.ok(html.indexOf("./js/partition-management-controller.js") < html.indexOf("./js/app.js"));
-  assert.match(app, /partitionManagementControllerFunctions\\.createManagedPartition/);
-  assert.match(app, /partitionManagementControllerFunctions\\.updateManagedPartitionType/);
-  assert.match(app, /partitionManagementControllerFunctions\\.toggleManagedPartitionVisibility/);
-  assert.match(app, /addEventListener\\("click", createManagedPartition\\)/);
-  assert.match(app, /if \\(select\\) updateManagedPartitionType\\(select\\)/);
-  assert.match(app, /if \\(visibilityButton\\) toggleManagedPartitionVisibility\\(visibilityButton\\)/);
+  assert.match(app, /partitionManagementControllerFunctions\.createManagedPartition/);
+  assert.match(app, /partitionManagementControllerFunctions\.updateManagedPartitionType/);
+  assert.match(app, /partitionManagementControllerFunctions\.toggleManagedPartitionVisibility/);
+  assert.match(app, /addEventListener\("click", createManagedPartition\)/);
+  assert.match(app, /if \(select\) updateManagedPartitionType\(select\)/);
+  assert.match(app, /if \(visibilityButton\) toggleManagedPartitionVisibility\(visibilityButton\)/);
   assert.match(controller, /export async function createManagedPartition/);
   assert.match(controller, /export async function updateManagedPartitionType/);
   assert.match(controller, /export async function toggleManagedPartitionVisibility/);
