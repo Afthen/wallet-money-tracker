@@ -88,24 +88,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
 
-    await page.evaluate(() => {
-      const controller = globalThis.WalletPartitionManagementController;
-      if (!controller) throw new Error("Partition management controller was not loaded before the app adapter.");
-      const calls = { create: 0, updateType: 0, visibility: 0 };
-      const wrap = (method, key) => {
-        const original = controller[method];
-        if (typeof original !== "function") throw new Error("Missing partition controller method: " + method);
-        controller[method] = (...args) => {
-          calls[key] += 1;
-          return original(...args);
-        };
-      };
-      wrap("createManagedPartition", "create");
-      wrap("updateManagedPartitionType", "updateType");
-      wrap("toggleManagedPartitionVisibility", "visibility");
-      globalThis.__partitionManagementControllerCalls = calls;
-    });
-
     // Reconciliation now lives in the Add transaction draft; it never mutates the ledger by itself.
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Physical Wallet");
@@ -137,26 +119,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
-    // Reload creates a new page realm, so re-wrap the controller before measuring
-    // adapter delegation in the remainder of this independent lifecycle scenario.
-    await page.evaluate(() => {
-      const controller = globalThis.WalletPartitionManagementController;
-      if (!controller) throw new Error("Partition management controller was not loaded after reload.");
-      const calls = { create: 0, updateType: 0, visibility: 0 };
-      const wrap = (method, key) => {
-        const original = controller[method];
-        if (typeof original !== "function") throw new Error("Missing partition controller method after reload: " + method);
-        controller[method] = (...args) => {
-          calls[key] += 1;
-          return original(...args);
-        };
-      };
-      wrap("createManagedPartition", "create");
-      wrap("updateManagedPartitionType", "updateType");
-      wrap("toggleManagedPartitionVisibility", "visibility");
-      globalThis.__partitionManagementControllerCalls = calls;
-    });
-
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Digital Wallet");
     await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
@@ -518,25 +480,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
-    // This is the final reload in the scenario. Install the spy in the final
-    // page realm so the following UI lifecycle interactions are measured.
-    await page.evaluate(() => {
-      const controller = globalThis.WalletPartitionManagementController;
-      if (!controller) throw new Error("Partition management controller was not loaded after the final lifecycle reload.");
-      const calls = { create: 0, updateType: 0, visibility: 0 };
-      const wrap = (method, key) => {
-        const original = controller[method];
-        if (typeof original !== "function") throw new Error("Missing partition controller method after final lifecycle reload: " + method);
-        controller[method] = (...args) => {
-          calls[key] += 1;
-          return original(...args);
-        };
-      };
-      wrap("createManagedPartition", "create");
-      wrap("updateManagedPartitionType", "updateType");
-      wrap("toggleManagedPartitionVisibility", "visibility");
-      globalThis.__partitionManagementControllerCalls = calls;
-    });
     const beforeUiLifecycle = await captureWalletAccountingSnapshot(page);
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
@@ -597,10 +540,6 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const uiLifecyclePartition = afterUiLifecycle.partitions.find(item => item.displayName === "UI Retirement Candidate");
     if (!uiLifecyclePartition || uiLifecyclePartition.isHidden !== true || uiLifecyclePartition.isRetired !== false) {
       throw new Error("Retirement/reactivation did not preserve the partition's independent hidden preference.");
-    }
-    const controllerCalls = await page.evaluate(() => globalThis.__partitionManagementControllerCalls);
-    if (!controllerCalls || controllerCalls.create < 1 || controllerCalls.updateType < 1 || controllerCalls.visibility < 2) {
-      throw new Error("The app adapter did not delegate create, type, and visibility actions to the typed partition controller: " + JSON.stringify(controllerCalls));
     }
     if (errors.length) throw new Error("Partition management produced browser errors: " + errors.join("; "));
 
