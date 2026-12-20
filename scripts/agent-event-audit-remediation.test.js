@@ -384,7 +384,7 @@ test("real snapshot applies exact post-migration remediations to known immutable
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
-  assert.equal(result.remediationsApplied, 2);
+  assert.equal(result.remediationsApplied, 3);
   const changedSha = clone(manifest);
   changedSha.remediations.find(record => record.pullRequest === 524).mergeCommitSha = "e".repeat(64);
   const wrongSha = validateAgentEventSnapshot(snapshot(), changedSha);
