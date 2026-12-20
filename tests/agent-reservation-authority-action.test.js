@@ -71,3 +71,15 @@ test("reservation comment trigger is owner-only and scoped to issue 180",()=>{
  assert.ok(workflow.includes("github.event.issue.pull_request == null"));
  assert.ok(workflow.includes("startsWith(github.event.comment.body, '/reservation-authority ')"));
 });
+
+
+test("trusted workspace is the only issue-event reusable reservation caller",()=>{
+ const authority=fs.readFileSync(require.resolve("../.github/workflows/agent-reservation-authority.yml"),"utf8");
+ const workspace=fs.readFileSync(require.resolve("../.github/workflows/agent-workspace.yml"),"utf8");
+ assert.match(authority,/trusted_caller:\s*\n\s*required: false\n\s*type: string/);
+ assert.ok(authority.includes("inputs.trusted_caller == 'agent-workspace'"));
+ assert.ok(authority.includes("github.event_name == 'issues'"));
+ assert.ok(authority.includes("github.event.issue.user.login == github.repository_owner"));
+ assert.ok(authority.includes("startsWith(github.event.issue.title, '[AGENT WORKSPACE]')"));
+ assert.ok(workspace.includes("trusted_caller: agent-workspace"));
+});
