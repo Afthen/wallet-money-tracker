@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
-const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
+const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,validateWriteSet,deriveRequestId,assertAuthorizedActor}=require("../../scripts/agent-workspace/request");
 const tasks={tasks:{"repository-checks":{},"ui-quality":{},"browser-inspection":{}}};
 const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
 const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
@@ -164,27 +164,17 @@ test("metadata-only edits skip execution artifacts while manual dispatch remains
  assert.ok(workspaceWorkflow.includes("DISPATCH_KEY: ${{ steps.dispatch_key.outcome }}"));
 });
 
-test("task execution remains read-only while isolated authority calls receive writer scope",()=>{
- const preflightJob=extractWorkflowJob(workspaceWorkflow,"reservation_preflight");
- const acquireJob=extractWorkflowJob(workspaceWorkflow,"reservation_acquire");
+test("workspace execution is read-only and uses ordinary GitHub branch state",()=>{
  const executeJob=extractWorkflowJob(workspaceWorkflow,"execute");
- assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
- assert.ok(preflightJob.includes("permissions:\n      contents: read\n      issues: read"));
- assert.ok(acquireJob.includes("uses: ./.github/workflows/agent-reservation-authority.yml"));
- assert.ok(acquireJob.includes("operation: acquire"));
- assert.ok(!acquireJob.includes("workflow_run_id"));
- assert.ok(acquireJob.includes("permissions:\n      contents: write\n      actions: read\n      issues: read"));
- assert.ok(!workspaceWorkflow.includes("lease_watch"));
- assert.ok(!workspaceWorkflow.includes("operation: renew"));
- assert.ok(!workspaceWorkflow.includes("expiresAt"));
- assert.ok(executeJob.includes("permissions:\n      contents: read\n      issues: read"));
- assert.ok(executeJob.includes("needs: [reservation_preflight, reservation_acquire]"));
- assert.ok(executeJob.includes("needs.reservation_acquire.outputs.acquired"));
+ assert.ok(workspaceWorkflow.includes("permissions:\\n  contents: read\\n  issues: read"));
+ assert.ok(executeJob.includes("permissions:\\n      contents: read\\n      issues: read"));
+ assert.ok(workspaceWorkflow.includes("Resolve the current task branch directly from GitHub"));
+ assert.ok(workspaceWorkflow.includes("github.rest.git.getRef"));
+ assert.ok(!/reservation|fencing|agent-reservations|agent-leases/i.test(workspaceWorkflow));
  assert.ok(!executeJob.includes("contents: write"));
  assert.ok(!executeJob.includes("issues: write"));
  assert.ok(!workspaceWorkflow.includes("actions: write"));
 });
-
 
 test("workspace lifecycle documentation uses source-native event time",()=>{
  const documentation=fs.readFileSync(path.join(__dirname,"../../docs/agent-workspace.md"),"utf8");
@@ -197,7 +187,7 @@ test("workspace lifecycle documentation uses source-native event time",()=>{
   assert.match(documentation,/ordinary protected feature branch and pull request/);
   assert.doesNotMatch(documentation,/agent-commit-apply\.yml/);
   assert.match(documentation,/There is no commit-intent artifact/);
- assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
+ assert.match(documentation,/No separate reservation registry is consulted/);
  assert.match(documentation,/Legacy result artifacts may still contain `execution\.occurredAt` for compatibility/);
 });
 
