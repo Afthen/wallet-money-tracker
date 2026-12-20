@@ -1,5 +1,5 @@
 "use strict";
-const test=require("node:test"),assert=require("node:assert/strict");
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const action=require("../scripts/agent-reservation-authority-action");
 test("authority action accepts only trusted main owner invocations",async()=>{
  const base={github:{},core:{},inputs:{operation:"acquire"}};
@@ -31,4 +31,43 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongParent})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/direct child/);
  const wrongFiles={...commit,files:[{filename:"package.json"}]};
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:wrongFiles})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/outside the reserved write set/);
+});
+
+
+test("owner comment commands decode bounded base64url JSON and map release inputs",()=>{
+ const payload={operation:"release",reservation_id:"reservation-"+"a".repeat(32),fencing_token:13,expected_checkpoint_sha:"b".repeat(64),disposition:"abandoned"};
+ const encoded=Buffer.from(JSON.stringify(payload)).toString("base64url");
+ assert.deepEqual(action.parseOwnerCommand("/reservation-authority "+encoded),{
+  operation:"release",reservation_id:payload.reservation_id,fencing_token:"13",
+  expected_checkpoint_sha:payload.expected_checkpoint_sha,disposition:"abandoned"
+ });
+ assert.equal(action.parseOwnerCommand("ordinary comment"),null);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority !!!"),/exact single-line command format/);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority AAAA"),/valid base64url JSON/);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({...payload,unexpected:true})).toString("base64url")),/field not allowed for this operation/);
+ assert.throws(()=>action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({...payload,fencing_token:0})).toString("base64url")),/positive integer/);
+});
+
+test("owner comment commands support exact acquire and resume payload shapes",()=>{
+ const request={taskId:"issue-180",ownerId:"wallet-governance",branch:"feat/180-ux-interaction-cost",sourceSha:"a".repeat(64),targetBranchSha:"a".repeat(64),writeSet:["index.html"]};
+ const checkpoint={sourceSha:"a".repeat(64),checkpointSha:"a".repeat(64)};
+ const acquire=action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({operation:"acquire",request,checkpoint})).toString("base64url"));
+ assert.equal(acquire.operation,"acquire");
+ assert.deepEqual(JSON.parse(acquire.request_json),request);
+ assert.deepEqual(JSON.parse(acquire.checkpoint_json),checkpoint);
+ const resume=action.parseOwnerCommand("/reservation-authority "+Buffer.from(JSON.stringify({
+  operation:"resume",reservation_id:"reservation-"+"c".repeat(32),fencing_token:4,checkpoint
+ })).toString("base64url"));
+ assert.equal(resume.operation,"resume");
+ assert.deepEqual(JSON.parse(resume.checkpoint_json),checkpoint);
+});
+
+
+test("reservation comment trigger is owner-only and scoped to issue 180",()=>{
+ const workflow=fs.readFileSync(require.resolve("../.github/workflows/agent-reservation-authority.yml"),"utf8");
+ assert.ok(workflow.includes("issue_comment:"));
+ assert.ok(workflow.includes("github.ref == 'refs/heads/main' && github.actor == github.repository_owner"));
+ assert.ok(workflow.includes("github.event.issue.number == 180"));
+ assert.ok(workflow.includes("github.event.issue.pull_request == null"));
+ assert.ok(workflow.includes("startsWith(github.event.comment.body, '/reservation-authority ')"));
 });
