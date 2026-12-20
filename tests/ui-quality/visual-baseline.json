@@ -17,7 +17,7 @@
     "add-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "2b208fdbe28727fef0239ff797471877667432fa2551e5734f22abf61521f4a0"
+      "pixelSha256": "85708838f9ba6062f2dc27616c34ce5a0dd09e8f6865bb871b70fadba5f0ee38"
     },
     "activity-empty@phone-360": {
       "width": 360,
@@ -37,7 +37,7 @@
     "add-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "13287dd13cc6cc1c0777bcf77b5554f6dc56bdb15168d19fc18a578fbbacb9bc"
+      "pixelSha256": "2d5ef2d6b736b485adacb74e58aef3e5348bc60f85d8587d49b0870685587a94"
     },
     "activity-empty@phone-390": {
       "width": 390,
@@ -62,7 +62,7 @@
     "add-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "1d9da2b48ade2b9d183bd4d5a3cebaa26e28d85d44c50589c4c68f0025812335"
+      "pixelSha256": "83f4643632981a535ccfcbb22a4acaf25b186fb037917e6ea149c9ef0b5d3ad5"
     },
     "partitions-populated@phone-360": {
       "width": 360,
@@ -87,7 +87,7 @@
     "add-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "3b9221c131d10b0cddfbcf710f65c1f9945d5976e8f47e1963d785e8b249a282"
+      "pixelSha256": "a2fcb2e0b938a493c2079f87ab45e433b6c1d4b673f4113c076b49bb718de3dd"
     },
     "partitions-populated@phone-390": {
       "width": 390,
@@ -103,11 +103,6 @@
       "width": 390,
       "height": 844,
       "pixelSha256": "3c824ea11e1bfdef7a61e3160b216cc8a46b996635243ce2ed64857688d9f903"
-    },
-    "cash-reconciliation-dialog@phone-390": {
-      "width": 390,
-      "height": 844,
-      "pixelSha256": "1d823ee01b906de6ff1fdf3d1015aa01cf9581b88b581c24480802dc9e5b0867"
     },
     "home-empty@desktop-1440": {
       "width": 1440,
@@ -153,6 +148,11 @@
       "width": 1440,
       "height": 900,
       "pixelSha256": "f6cb3895c3667b7884fd24ba1d2b76fef6d155b9115f4e178b0fd4ceeb4036e4"
+    },
+    "cash-reconciliation-inline-panel@phone-390": {
+      "width": 390,
+      "height": 844,
+      "pixelSha256": "9e92f60de7df3ae13632f31847bb2881c2cbf7a45f4f090b8cf7a80780529f82"
     }
   }
 }
