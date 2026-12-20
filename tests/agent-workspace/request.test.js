@@ -1,6 +1,8 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {MARKER,validateFilePath,extractIssueRequestText,dispatchPayload,shouldExecuteIssueEdit,parseIssueBody,validateRequest,validateWriteSet,deriveRequestId,assertAuthorizedActor,requiredTaskProfile,assertSufficientTaskProfile}=require("../../scripts/agent-workspace/request");
+const taskDefinitions=require("../../scripts/agent-workspace/tasks.json");
+const requestSchema=require("../../schemas/agent-workspace/request.v1.schema.json");
 const tasks={tasks:{"docs-checks":{},"repository-checks":{},"full-verification":{},"full-ui-verification":{},"ui-quality":{},"browser-inspection":{}}};
 const sourceEnv={...process.env,GITHUB_EVENT_NAME:"issues",GITHUB_SHA:"a".repeat(40)};
 const base={schemaVersion:1,taskId:"repository-checks",executionProfile:"github-hosted-ephemeral",files:[]};
@@ -52,6 +54,12 @@ test("request identity is controller-derived from canonical payload and source S
  assert.notEqual(id,deriveRequestId(base,"b".repeat(40)));
 });
 test("validates registered tasks and derives source SHA from the event",()=>{assert.equal(validate(base).commitSha,"a".repeat(40));assert.equal(validate(base,{...sourceEnv,GITHUB_SHA:"B".repeat(64)}).commitSha,"b".repeat(64));assert.equal(validate(base,{GITHUB_EVENT_NAME:"workflow_dispatch",COMMIT_SHA:"c".repeat(40)}).commitSha,"c".repeat(40));assert.throws(()=>validate({...base,command:"rm -rf /"}));assert.throws(()=>validate({...base,taskId:"unknown"}));assert.throws(()=>validate({...base,retryReason:"bad\u0001reason"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"short"}));assert.throws(()=>validate(base,{...sourceEnv,GITHUB_SHA:"b".repeat(63)}));});
+test("request schema and task registry expose the same verification profiles",()=>{
+ assert.deepEqual(
+  [...requestSchema.properties.taskId.enum].sort(),
+  Object.keys(taskDefinitions.tasks).sort()
+ );
+});
 test("write-bearing requests require the minimum verification profile for their changed paths",()=>{
  const docs={...base,files:[{operation:"write",path:"docs/agent-workspace.md",content:"updated docs"}]};
  assert.equal(validate({...docs,taskId:"docs-checks"}).taskId,"docs-checks");
