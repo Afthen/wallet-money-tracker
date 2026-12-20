@@ -626,22 +626,27 @@ async function main() {
     if (!(await page.locator("#totalBalance").innerText()).includes("1,125.00")) throw new Error("Editing did not persist the revised amount.");
     await endUxTask();
 
-    await beginUxTask("create-digital-transfer");
+    await beginUxTask("create-balanced-multi-partition-transaction");
     await page.locator('[data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
-    await page.locator("#guidedTransferButton").click();
-    if (await page.locator("#transferSource").inputValue() !== "Everyday wallet") {
-      throw new Error("Guided transfer did not prefill the most recently used source partition.");
+    if (await page.locator("#guidedTransferButton, #guidedTransferPanel").count() !== 0) {
+      throw new Error("Transfer must use the normal transaction editor, not a separate guided panel.");
     }
-    await tapAndFill(page.locator("#transferDestination"), "Savings");
-    await tapAndFill(page.locator("#transferAmount"), "25");
-    await page.locator("#transferAmount").dispatchEvent("change");
-    await page.locator("#transferAmount").press("Tab");
-    if (await page.evaluate(() => window.__uxActiveTask.confirmations) !== 0) {
-      throw new Error("An account-only empty movement triggered an unnecessary replacement confirmation.");
+    const sourceMovement = page.locator("#movementRows .movement-card").first();
+    if (await sourceMovement.locator(".account-input").inputValue() !== "Everyday wallet") {
+      throw new Error("The first movement must default to the highest-ranked active partition.");
     }
-    await page.getByText("Balanced transfer movements added").waitFor();
-    if (await page.locator("#movementRows .movement-card").count() !== 2) throw new Error("Guided transfer did not create two movements.");
+    await tapAndFill(sourceMovement.locator(".digital-input"), "-25");
+    await page.locator("#addMovementButton").click();
+    const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
+    await destinationMovement.locator(".new-partition-button").click();
+    await tapAndFill(destinationMovement.locator(".new-partition-input"), "Savings");
+    await destinationMovement.locator(".partition-type-input").selectOption("digital");
+    await destinationMovement.locator(".confirm-new-partition").click();
+    await tapAndFill(destinationMovement.locator(".digital-input"), "25");
+    if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
+      throw new Error("Balanced multi-partition movements must net to zero before saving.");
+    }
     const movementColumns = await page.locator("#movementRows").evaluate(element => ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
@@ -663,11 +668,13 @@ async function main() {
       const next = element.querySelectorAll(".movement-card")[1].getBoundingClientRect();
       return next.left < container.right && next.right > container.right;
     });
-    if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region as a discoverability cue.");
+    if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
-    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") throw new Error("A new guided-transfer destination must be registered as Digital before its first movement.");
+    if (transferPartitions.find(item => item.displayName === "Savings")?.type !== "digital") {
+      throw new Error("A new destination partition must retain its explicitly selected Digital type.");
+    }
     await endUxTask();
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
