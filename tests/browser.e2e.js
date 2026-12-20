@@ -1018,8 +1018,12 @@ async function main() {
       throw new Error("The normal transaction editor must not expose a separate guided-transfer flow.");
     }
     const valuedMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+    if (await valuedMovement.locator(".account-input").inputValue() !== "Offline cash wallet") {
       throw new Error("A new transaction must preselect the highest-ranked active partition.");
+    }
+    await choosePartition(valuedMovement, "Offline test wallet");
+    if (!(await valuedMovement.locator(".partition-type-field").isHidden())) {
+      throw new Error("Partition type must stay hidden while composing a normal transaction.");
     }
     await tapAndFill(valuedMovement.locator(".digital-input"), "-1");
     await offlinePage.locator("#addMovementButton").click();
