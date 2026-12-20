@@ -24,13 +24,17 @@ jobs:
       - name: Check out exact triggering source and history
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
+      - name: Reassert exact triggering main SHA
+        run: git checkout --detach "$GITHUB_SHA"
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+      - name: Reassert exact triggering main SHA
+        run: git checkout --detach "$GITHUB_SHA"
       - name: Classify this SHA against the published release identity
         id: classify
         env:
@@ -62,7 +66,7 @@ jobs:
       - name: Check out exact triggering source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
@@ -119,7 +123,7 @@ jobs:
       - name: Check out exact candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Revalidate exact current main head before promotion
@@ -167,7 +171,7 @@ jobs:
       - name: Check out exact deployed source for verification
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
       - name: Reassert exact triggering SHA
@@ -242,9 +246,11 @@ jobs:
       - name: Check out exact source and current main history
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           fetch-depth: 0
           persist-credentials: false
+      - name: Reassert exact triggering main SHA
+        run: git checkout --detach "$GITHUB_SHA"
       - name: Write terminal decision for this workflow run
         env:
           DECISION_RESULT: ${{ needs.release-decision.result }}
