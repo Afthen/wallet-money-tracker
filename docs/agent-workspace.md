@@ -165,4 +165,4 @@ Every workspace result records both:
 - `checkedOutCommitSha`: the trusted source commit used to create the workspace.
 - `candidateTreeSha`: the exact Git tree after the requested patch and declared generated outputs are staged.
 
-The controller must compare `candidateTreeSha` with the tree of the branch commit it is about to publish. If the branch changes after verification, the evidence is stale and preflight must run again. Failed executions that never reach patch collection record `candidateTreeSha: null`.
+The checkpoint stores `candidateTreeSha` and the independent checkpoint verifier recomputes `git write-tree` from the still-isolated candidate workspace. A changed workspace is rejected, and a successful result without a matching tree fingerprint cannot be accepted as verified evidence. Any later branch commit must be re-verified against its own candidate tree before publication. Failed executions that never reach patch collection record `candidateTreeSha: null`.
