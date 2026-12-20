@@ -1,5 +1,5 @@
 "use strict";
-const test=require("node:test"),assert=require("node:assert/strict");
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const action=require("../scripts/agent-reservation-authority-action");
 test("authority action accepts only trusted main owner invocations",async()=>{
  const base={github:{},core:{},inputs:{operation:"acquire"}};
@@ -60,4 +60,14 @@ test("owner comment commands support exact acquire and resume payload shapes",()
  })).toString("base64url"));
  assert.equal(resume.operation,"resume");
  assert.deepEqual(JSON.parse(resume.checkpoint_json),checkpoint);
+});
+
+
+test("reservation comment trigger is owner-only and scoped to issue 180",()=>{
+ const workflow=fs.readFileSync(require.resolve("../.github/workflows/agent-reservation-authority.yml"),"utf8");
+ assert.ok(workflow.includes("issue_comment:"));
+ assert.ok(workflow.includes("github.ref == 'refs/heads/main' && github.actor == github.repository_owner"));
+ assert.ok(workflow.includes("github.event.issue.number == 180"));
+ assert.ok(workflow.includes("github.event.issue.pull_request == null"));
+ assert.ok(workflow.includes("startsWith(github.event.comment.body, '/reservation-authority ')"));
 });
