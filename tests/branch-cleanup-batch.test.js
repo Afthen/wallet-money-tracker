@@ -101,3 +101,49 @@ test("dry-run retains protected branches", async () => {
   assert.deepEqual(result.counts, { skipped: 1 });
   assert.equal(result.results[0].reason, "branch-protection-not-confirmed-absent");
 });
+
+
+test("dry-run retains a branch whose live tip differs from the merged PR head", async () => {
+  const merged = pr(22, "feat/22-moved", "merged-sha", "2026-03-03");
+  const github = {
+    paginate: async () => [merged],
+    rest: {
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => ({ data: { commit: { sha: "newer-sha" }, protected: false } })
+      },
+      pulls: { list: async () => ({ data: [] }) }
+    }
+  };
+  const { runBatchCleanup } = require("../scripts/branch-cleanup-batch.js");
+  const result = await runBatchCleanup({
+    github, owner: "Afthen", repo: "wallet-money-tracker", dryRun: true
+  });
+  assert.deepEqual(result.counts, { skipped: 1 });
+  assert.equal(result.results[0].reason, "head-sha-changed");
+});
+
+test("dry-run retains branches referenced by another open pull request", async () => {
+  const merged = pr(23, "feat/23-reused", "same-sha", "2026-03-04");
+  const openPr = {
+    number: 24,
+    state: "open",
+    head: { ref: "feat/23-reused", repo: { full_name: "Afthen/wallet-money-tracker" } }
+  };
+  const github = {
+    paginate: async () => [merged],
+    rest: {
+      repos: {
+        get: async () => ({ data: { default_branch: "main" } }),
+        getBranch: async () => ({ data: { commit: { sha: "same-sha" }, protected: false } })
+      },
+      pulls: { list: async () => ({ data: [openPr] }) }
+    }
+  };
+  const { runBatchCleanup } = require("../scripts/branch-cleanup-batch.js");
+  const result = await runBatchCleanup({
+    github, owner: "Afthen", repo: "wallet-money-tracker", dryRun: true
+  });
+  assert.deepEqual(result.counts, { skipped: 1 });
+  assert.equal(result.results[0].reason, "another-open-pull-request-uses-branch");
+});
