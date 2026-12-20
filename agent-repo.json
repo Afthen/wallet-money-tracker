@@ -274,7 +274,8 @@
       "src/ledger-query-controller.ts",
       "js/ledger-query-controller.js",
       "tsconfig.ledger-query-controller.json",
-      "tests/app-adapter.contract.test.js"
+      "tests/app-adapter.contract.test.js",
+      "tests/ci-quiet-command.test.js"
     ],
     "optionalFiles": [
       "tsconfig.json",
