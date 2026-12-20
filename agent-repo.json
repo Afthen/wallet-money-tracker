@@ -239,7 +239,6 @@
       "tests/agent-workspace/request.test.js",
       "tests/agentic-responsibility-contract.test.js",
       "tests/auto-merge-enrollment.test.js",
-      "tests/branch-cleanup-workflow.test.js",
       "tests/branch-lifecycle-report.test.js",
       "tests/browser.e2e.js",
       "tests/ci-change-scope.test.js",
