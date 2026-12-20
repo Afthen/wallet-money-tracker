@@ -42,6 +42,11 @@ test("auto-merge enrollment is driven by trusted task gates and completed checks
   assert.match(workflow, /pr\.draft/);
 
   assert.match(workflow, /github\.rest\.actions\.listWorkflowRunsForRepo/);
+  assert.match(workflow, /github\.rest\.pulls\.listFiles/);
+  assert.match(workflow, /requiresUiQuality\(changedFiles\.map\(file => file\.filename\)\)/);
+  assert.match(workflow, /const requiredChecks = required\.filter/);
+  assert.match(workflow, /!requiredChecks\.includes\(workflowRun\.name\)/);
+  assert.match(workflow, /const pending = requiredChecks\.filter/);
   assert.match(workflow, /"Regression tests"/);
   assert.match(workflow, /"Agent task graph audit"/);
   assert.match(workflow, /"Branch lifecycle audit"/);
