@@ -211,6 +211,25 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    // Reload creates a fresh page realm; reinstall the controller spy after the
+    // final reload so subsequent lifecycle actions are measured in this realm.
+    await page.evaluate(() => {
+      const controller = globalThis.WalletPartitionManagementController;
+      if (!controller) throw new Error("Partition management controller was not loaded after the reconciliation reload.");
+      const calls = { create: 0, updateType: 0, visibility: 0 };
+      const wrap = (method, key) => {
+        const original = controller[method];
+        if (typeof original !== "function") throw new Error("Missing partition controller method after reconciliation reload: " + method);
+        controller[method] = (...args) => {
+          calls[key] += 1;
+          return original(...args);
+        };
+      };
+      wrap("createManagedPartition", "create");
+      wrap("updateManagedPartitionType", "updateType");
+      wrap("toggleManagedPartitionVisibility", "visibility");
+      globalThis.__partitionManagementControllerCalls = calls;
+    });
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
