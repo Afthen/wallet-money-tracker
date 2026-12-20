@@ -80,6 +80,47 @@ jobs:
           node scripts/ci/quiet-command.js node "$RUNNER_TEMP/validate-baseline-candidate.js"
       - name: Check out exact UI quality commit
         run: git checkout --detach "$UI_QUALITY_SHA"
+      - name: Classify Lighthouse measurement scope
+        id: lighthouse_scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const { execFileSync } = require("node:child_process");
+          const explicit = process.env.EVENT_NAME === "workflow_dispatch" ||
+            process.env.REF_NAME.startsWith("ui-baseline-candidate/");
+          let files;
+          if (explicit) {
+            files = ["*"];
+          } else if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(process.env.BASE_SHA || "")) {
+            const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+            try {
+              files = execFileSync("git", ["diff", "--name-only", process.env.BASE_SHA + "..." + head], { encoding: "utf8" })
+                .split(String.fromCharCode(10)).filter(Boolean);
+            } catch {
+              files = ["*"];
+            }
+          } else {
+            files = ["*"];
+          }
+          const runtimeChange = files.some(file =>
+            file === "index.html" ||
+            file.startsWith("css/") ||
+            /^js\/(app|view|movement-form)\.js$/.test(file) ||
+            /^src\/(app|view|movement-form)\.ts$/.test(file) ||
+            file.startsWith("icons/") ||
+            file === "manifest.json" ||
+            file === "package.json" ||
+            file === "package-lock.json" ||
+            file.startsWith("scripts/ui-quality/")
+          );
+          const run = explicit || runtimeChange;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, "run=" + String(run) + String.fromCharCode(10));
+          console.log("Lighthouse measurement: " + (run ? "required" : "skipped (no runtime-affecting changes)"));
+          NODE
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
@@ -122,6 +163,7 @@ jobs:
             node scripts/ci/quiet-command.js npm run ui-quality:visual
           fi
       - name: Measure Lighthouse baseline
+        if: steps.lighthouse_scope.outputs.run == 'true'
         run: node scripts/ci/quiet-command.js npm run ui-quality:lighthouse
       - name: Upload UI quality reports and baseline candidate
         if: always()
