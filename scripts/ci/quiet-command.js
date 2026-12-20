@@ -16,24 +16,52 @@ const result = spawnSync(command, args, {
 
 const stdout = result.stdout || "";
 const stderr = result.stderr || "";
-const output = stdout + stderr;
+
+function isPassingTapRecord(line) {
+  if (!line.startsWith("ok ")) return false;
+  const separator = line.indexOf(" ", 3);
+  const numberText = separator === -1 ? line.slice(3) : line.slice(3, separator);
+  if (numberText.length === 0) return false;
+  for (const character of numberText) {
+    const code = character.charCodeAt(0);
+    if (code < 48 || code > 57) return false;
+  }
+  const number = Number(numberText);
+  return Number.isSafeInteger(number) && number > 0;
+}
+
+const summaryKeys = [
+  "tests", "suites", "pass", "fail", "cancelled", "skipped", "todo", "duration_ms"
+];
+
+function summaryValue(line) {
+  if (!line.startsWith("# ")) return null;
+  const content = line.slice(2);
+  const separator = content.indexOf(" ");
+  if (separator === -1) return null;
+  const key = content.slice(0, separator);
+  if (!summaryKeys.includes(key)) return null;
+  return line;
+}
+
+const lines = stdout.replaceAll("\r\n", "\n").split("\n");
+const summary = lines.map(summaryValue).filter(Boolean);
 
 if (result.error || result.status !== 0) {
-  const diagnostic = output
-    .split(/\r?\n/)
-    .filter(line => !/^ok \d+(?: - .*)?$/.test(line) && !/^# Subtest: /.test(line))
+  const diagnostic = lines
+    .filter(line => !isPassingTapRecord(line) && summaryValue(line) === null)
     .join("\n")
     .trim();
   if (diagnostic) process.stderr.write(diagnostic + "\n");
+  if (stderr) process.stderr.write(stderr);
   if (result.error) process.stderr.write(result.error.message + "\n");
   process.exitCode = result.status === null || result.status === undefined ? 1 : result.status;
+} else if (stderr) {
+  process.stderr.write(stderr);
 }
 
-if (stderr) process.stderr.write(stderr);
-
-const summary = stdout.match(/^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) .+$/gm) || [];
 if (summary.length) {
   process.stdout.write(summary.join("\n") + "\n");
-} else {
+} else if (result.status === 0) {
   process.stdout.write("PASS " + [command, ...args].join(" ") + "\n");
 }
