@@ -158,6 +158,15 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#reconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
+    if (await page.locator("#reconcileAccount").inputValue() !== "physical wallet") {
+      throw new Error("The reconciliation selector did not default to the highest-ranked active partition.");
+    }
+    const reconciliationOrder = await page.locator("#reconcileAccount option").evaluateAll(options =>
+      options.map(option => option.value).filter(Boolean)
+    );
+    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("digital wallet")) {
+      throw new Error("Reconciliation partitions are not ordered by latest activity after equal frequency.");
+    }
     await page.locator("#reconcileAccount").selectOption("digital wallet");
     await page.locator("#reconcileDigitalCount").fill("125.50");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("No adjustment needed."), null, { timeout: 10000 });
