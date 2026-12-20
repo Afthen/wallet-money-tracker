@@ -91,10 +91,11 @@ test("movement-card template starts empty and offers registered partitions plus 
   assert.deepEqual([...html.matchAll(/data-denom="(\d+)"/g)].map(match => Number(match[1])), [...denominations].reverse());
   assert.match(html, /<option value="">Select partition<\/option>/);
   assert.match(html, /<option value="Wallet">Wallet<\/option>/);
-  assert.match(html, /class="[^"]*new-partition-button"/);
+  assert.match(html, /class="[^"]*new-partition-button" type="button" aria-label="Create new partition" title="Create new partition">\+<\/button>/);
   assert.match(html, /class="new-partition-input"/);
   assert.match(html, /class="[^"]*confirm-new-partition"/);
-  assert.match(html, /class="partition-type-input" aria-label="Partition type" disabled/);
+  assert.match(html, /type="hidden" class="partition-type-input" value="physical"/);
+  assert.doesNotMatch(html, /partition-type-field|aria-label="Partition type"/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);

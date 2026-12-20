@@ -69,14 +69,22 @@ async function main() {
       await capture("partitions-empty", viewport);
     }
 
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#managePartitionsButton").click();
+    await page.locator("#newPartitionName").fill("Visual wallet");
+    await page.locator("#newPartitionType").selectOption("mixed");
+    await page.locator("#createPartitionButton").click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
+      .some(row => row.textContent.includes("Visual wallet")));
+    await page.locator("#closePartitionManager").click();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#descriptionInput").fill("Visual regression synthetic transaction");
     await page.locator("#dateInput").fill("2026-01-02");
     const movement = page.locator("#movementRows .movement-card").first();
-    await movement.locator(".new-partition-button").click();
-    await movement.locator(".new-partition-input").fill("Visual wallet");
-    await movement.locator(".confirm-new-partition").click();
-    await movement.locator(".partition-type-input").selectOption("mixed");
+    await movement.locator(".account-input").selectOption("Visual wallet");
+    if (!(await movement.locator(".partition-type-input").isHidden())) {
+      throw new Error("Partition type must remain hidden in ordinary transaction entry.");
+    }
     await movement.locator(".digital-input").fill("1250");
     await movement.locator('[data-denom="1000"]').fill("1");
     await page.locator('#transactionForm button[type="submit"]').click();

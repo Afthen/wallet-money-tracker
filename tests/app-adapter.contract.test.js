@@ -37,7 +37,7 @@ test("the service worker precaches the new controller scripts under a fresh cach
   const generated = read("service-worker.js");
 
   for (const content of [source, generated]) {
-    assert.match(content, /wallet-money-tracker-v62/);
+    assert.match(content, /wallet-money-tracker-v63/);
     assert.match(content, /\.\/js\/history-navigation-controller\.js/);
     assert.match(content, /\.\/js\/ledger-query-controller\.js/);
   }
@@ -89,7 +89,7 @@ test("reconciliation corrections are draft movements and use ordinary transactio
 
 test("the unified transaction release advances the PWA cache", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.match(content, /wallet-money-tracker-v62/);
+    assert.match(content, /wallet-money-tracker-v63/);
   }
 });
 

@@ -123,29 +123,35 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#managePartitionsButton").click();
+    await page.locator("#newPartitionName").fill("E2E Digital Wallet");
+    await page.locator("#newPartitionType").selectOption("digital");
+    await page.locator("#createPartitionButton").click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")].some(row => row.textContent.includes("E2E Digital Wallet")), null, { timeout: 10000 });
+    await page.locator("#closePartitionManager").click();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await choosePartition(page, "Digital Wallet");
-    await page.locator("#movementRows .partition-type-input").first().selectOption("digital");
+    await choosePartition(page, "E2E Digital Wallet");
     await page.locator("#dateInput").fill("2026-01-01");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
     await page.locator("#descriptionInput").fill("Synthetic digital opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("126.50"), null, { timeout: 10000 });
     const initialRegistry = await page.evaluate(() => WalletStorage.getPartitions());
-    const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
+    const digital = initialRegistry.find(item => item.displayName === "E2E Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
       throw new Error("A new digital partition was not persisted before its first movement.");
     }
     if (await page.locator("#movementRows .account-input").first().inputValue() !== "Physical Wallet") {
       throw new Error("Latest partition activity did not take precedence over the larger current balance.");
     }
-    if (!(await page.locator("#movementRows .partition-type-input").first().isDisabled())) {
-      throw new Error("Existing partition type selection must be locked to its registry value.");
+    if (!(await page.locator("#movementRows .partition-type-field").first().isHidden())) {
+      throw new Error("Partition type controls must be hidden outside partition management.");
     }
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#movementRows .account-input").first().waitFor({ state: "visible", timeout: 10000 });
-    await choosePartition(page, "Digital Wallet");
+    await choosePartition(page, "E2E Digital Wallet");
     await page.locator('#movementRows [data-denom="1"]').first().evaluate(input => { input.value = "1"; input.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.locator("#movementRows .digital-input").first().fill("0");
     await page.locator("#descriptionInput").fill("Rejected incompatible cash movement");
@@ -164,10 +170,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const reconciliationOrder = await page.locator("#reconcileAccount option").evaluateAll(options =>
       options.map(option => option.value).filter(Boolean)
     );
-    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("digital wallet")) {
+    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("e2e digital wallet")) {
       throw new Error("Reconciliation partitions are not ordered by latest activity after equal frequency.");
     }
-    await page.locator("#reconcileAccount").selectOption("digital wallet");
+    await page.locator("#reconcileAccount").selectOption("e2e digital wallet");
     await page.locator("#reconcileDigitalCount").fill("125.50");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("No adjustment needed."), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
@@ -179,7 +185,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const digitalBeforeDraft = await captureWalletAccountingSnapshot(page);
     if (!digitalBeforeDraft.ledgerSummaryConsistent) throw new Error("Digital account summaries do not match ledger-derived balances before reconciliation.");
     await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
-    const digitalCorrection = page.locator('#movementRows [data-reconciliation-account="digital wallet"]');
+    const digitalCorrection = page.locator('#movementRows [data-reconciliation-account="e2e digital wallet"]');
     if (await digitalCorrection.locator(".digital-input").inputValue() !== "0.01") {
       throw new Error("The digital reconciliation correction was not added to the ordinary transaction draft.");
     }
@@ -211,31 +217,31 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
-    const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
+    const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "E2E Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
-    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
-    if (!(await page.locator("#accountNameList option[value='Digital Wallet']").count())) {
+    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("E2E Digital Wallet"), null, { timeout: 10000 });
+    if (!(await page.locator("#accountNameList option[value='E2E Digital Wallet']").count())) {
       throw new Error("A hidden partition disappeared from movement/history discovery.");
     }
-    if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
+    if (await page.locator('#accountGrid [data-open-partition="E2E Digital Wallet"]').count()) {
       throw new Error("A hidden partition remained in the active overview.");
     }
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
-    await page.waitForFunction(() => Boolean(document.querySelector('#accountGrid [data-open-partition="Digital Wallet"]')), null, { timeout: 10000 });
+    await page.waitForFunction(() => Boolean(document.querySelector('#accountGrid [data-open-partition="E2E Digital Wallet"]')), null, { timeout: 10000 });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
-    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("E2E Digital Wallet"), null, { timeout: 10000 });
     const hiddenTotal = await page.locator("#totalBalance").textContent();
     if (!hiddenTotal.includes("126.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
     await page.locator("#closePartitionManager").click();
     await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
-    const hiddenAccountKey = await page.evaluate(() => WalletDomain.canonicalPartitionKey("Digital Wallet"));
+    const hiddenAccountKey = await page.evaluate(() => WalletDomain.canonicalPartitionKey("E2E Digital Wallet"));
     if (!(await page.locator('#accountFilters [data-account="' + hiddenAccountKey + '"]').count())) {
       throw new Error("A hidden partition disappeared from the history filters.");
     }
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await choosePartition(page, "Digital Wallet");
+    await choosePartition(page, "E2E Digital Wallet");
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Synthetic hidden partition reactivation");
     await page.locator("#movementRows [data-denom]").evaluateAll(inputs => {
@@ -244,12 +250,12 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("127.50"), null, { timeout: 10000 });
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
-    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("Digital Wallet"), null, { timeout: 10000 });
-    if (await page.locator('#accountGrid [data-open-partition="Digital Wallet"]').count()) {
+    await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("E2E Digital Wallet"), null, { timeout: 10000 });
+    if (await page.locator('#accountGrid [data-open-partition="E2E Digital Wallet"]').count()) {
       throw new Error("A hidden partition became visible after reactivation.");
     }
     await page.locator("#managePartitionsButton").click();
-    const reactivatedRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
+    const reactivatedRow = page.locator(".partition-manager-row").filter({ hasText: "E2E Digital Wallet" });
     await reactivatedRow.locator("[data-partition-type]").selectOption("physical");
     await page.waitForFunction(() => document.querySelector("#partitionManagerError")?.textContent.includes("exclude a non-zero"), null, { timeout: 10000 });
     if (await reactivatedRow.locator("[data-partition-type]").inputValue() !== "digital") {
@@ -377,7 +383,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       partitions: await WalletStorage.getPartitions()
     }));
     if (finalState.transactionCount !== 5 ||
-        finalState.partitions.find(item => item.displayName === "Digital Wallet")?.isHidden !== true ||
+        finalState.partitions.find(item => item.displayName === "E2E Digital Wallet")?.isHidden !== true ||
         finalState.partitions.find(item => item.displayName === "Mixed Wallet")?.type !== "mixed") {
       throw new Error("Partition lifecycle changed ledger identity, hidden state, or explicit type metadata.");
     }
@@ -501,7 +507,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#managePartitionsButton").click();
     await page.locator("#partitionManagerDialog[open]").waitFor();
-    const nonZeroRow = page.locator(".partition-manager-row").filter({ hasText: "Digital Wallet" });
+    const nonZeroRow = page.locator(".partition-manager-row").filter({ hasText: "E2E Digital Wallet" });
     if (!(await nonZeroRow.locator("[data-retire-partition]").isDisabled())) {
       throw new Error("A non-zero partition must not offer an enabled Retire action.");
     }
