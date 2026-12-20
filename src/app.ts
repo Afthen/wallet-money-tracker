@@ -323,7 +323,7 @@ function partitionManagementDependencies(): WalletPartitionManagementController.
     updatePartition: (account, changes) => storageFunctions.updatePartition(account, changes),
     refreshState,
     toast,
-    setError: message => { $("partitionManagerError").textContent = message; },
+    setError: (message: string) => { $("partitionManagerError").textContent = message; },
     clearNewPartitionName: () => { $("newPartitionName").value = ""; },
     focusNewPartitionName: () => { $("newPartitionName").focus(); }
   };
