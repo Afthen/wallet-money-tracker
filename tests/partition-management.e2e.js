@@ -332,12 +332,27 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("134.01"), null, { timeout: 10000 });
     const mixedAfterSave = await captureWalletAccountingSnapshot(page);
     const correctionTransaction = mixedAfterSave.transactions.find(record => record.description === "Balance reconciliation");
+    const saveDiagnostics = {
+      before: {
+        transactionCount: mixedBeforeReconciliation.transactionCount,
+        walletTotalCents: mixedBeforeReconciliation.walletTotalCents,
+        accounts: mixedBeforeReconciliation.derivedAccounts
+      },
+      after: {
+        transactionCount: mixedAfterSave.transactionCount,
+        walletTotalCents: mixedAfterSave.walletTotalCents,
+        ledgerDerivedWalletTotalCents: mixedAfterSave.ledgerDerivedWalletTotalCents,
+        ledgerSummaryConsistent: mixedAfterSave.ledgerSummaryConsistent,
+        accounts: mixedAfterSave.derivedAccounts
+      },
+      correctionTransaction
+    };
     if (!mixedAfterSave.ledgerSummaryConsistent ||
         mixedAfterSave.transactionCount !== mixedBeforeReconciliation.transactionCount + 1 ||
         mixedAfterSave.walletTotalCents !== mixedBeforeReconciliation.walletTotalCents + 1 ||
         !correctionTransaction ||
         !correctionTransaction.entries.some(entry => entry.account === "Mixed Wallet" && Math.round(Number(entry.digital) * 100) === 1)) {
-      throw new Error("Saving reconciliation must persist one ordinary one-cent movement and keep ledger-derived balances consistent.");
+      throw new Error("Saving reconciliation must persist one ordinary one-cent movement and keep ledger-derived balances consistent: " + JSON.stringify(saveDiagnostics));
     }
 
     const finalState = await page.evaluate(async () => ({
