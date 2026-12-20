@@ -5,8 +5,10 @@ function parseJson(value,label) {
  try { return JSON.parse(value); } catch { throw new Error(label+" must be valid JSON."); }
 }
 function parseOwnerCommand(body) {
- const match=/^\/reservation-authority ([A-Za-z0-9_-]{1,12000})$/.exec(String(body||""));
- if(!match) return null;
+ const text=String(body||"");
+ if(!text.startsWith("/reservation-authority")) return null;
+ const match=/^\/reservation-authority ([A-Za-z0-9_-]{1,12000})$/.exec(text);
+ if(!match) throw new Error("reservation owner command must use the exact single-line command format.");
  let payload;
  try {
   const encoded=match[1].replace(/-/g,"+").replace(/_/g,"/");
