@@ -1696,7 +1696,22 @@ function fixtureWithSchemaV3Merge() {
         committedAt:"2026-12-19T09:04:08Z",authoredAt:"2026-12-19T09:04:08Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]}
     ]
   });
-  snapshot.targetBranchSha="1f1c9c9e165535cbe89be486257e28c866c389a6cb8acb781372fc9d1aaad0f2";
+  const branchMetadata={schemaVersion:3,taskId:"issue-492",executionId:"exec-492-state-ref-classification",eventId:"evt-492-open-pr",runId:null};
+  const branchBody="<!-- authored-by:assistant -->"+newline+"<!-- agent-event:v1 -->"+newline+
+    fence+"json"+newline+JSON.stringify(branchMetadata,null,2)+newline+fence+newline+"<!-- /agent-event:v1 -->";
+  snapshot.pullRequests.push({
+    number:683,title:"fix: classify state-only registry refs in branch lifecycle audit",state:"closed",
+    createdAt:"2026-12-20T00:36:18Z",updatedAt:"2026-12-20T02:08:53Z",authorLogin:"owner",body:branchBody,
+    headSha:"2a877eb7cc73d85161166e8294f02b97efb477325e0b67da7f72498fa2a340f7",
+    headRef:"fix/492-system-state-ref-classification",mergedAt:"2026-12-20T02:08:51Z",
+    mergeCommitSha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",
+    mergeCommit:{sha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",committedAt:"2026-12-20T02:08:50Z",message:"fix: classify state-only registry refs in branch lifecycle audit (#683)"},
+    commits:[
+      {sha:"cda2b29cdde2380ae9c557b2c9f02ca0cb8a59adab7f721ff4b121300f189730",message:"fix: classify state-only registry refs outside branch cleanup\n\nTask-ID: issue-492\nExecution-ID: exec-492-state-ref-classification\nEvent-ID: evt-492-system-state-report",committedAt:"2026-12-20T00:35:54Z",authoredAt:"2026-12-20T00:35:54Z",authorLogin:"owner",committerLogin:"owner",parentShas:[TRAILER_ACTIVATION_SHA]},
+      {sha:"2a877eb7cc73d85161166e8294f02b97efb477325e0b67da7f72498fa2a340f7",message:"test: enforce state-only registry ref classification\n\nTask-ID: issue-492\nExecution-ID: exec-492-state-ref-classification\nEvent-ID: evt-492-state-ref-tests",committedAt:"2026-12-20T00:35:56Z",authoredAt:"2026-12-20T00:35:56Z",authorLogin:"owner",committerLogin:"owner",parentShas:["cda2b29cdde2380ae9c557b2c9f02ca0cb8a59adab7f721ff4b121300f189730"]}
+    ]
+  });
+  snapshot.targetBranchSha="6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf";
   return snapshot;
 }
 function postMigrationManifest(overrides={}) {
@@ -1713,6 +1728,12 @@ function postMigrationManifest(overrides={}) {
       reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #528's existing timestamp-free schemaVersion 3 source event.",
       source:"pull-request-event-record",
       eventMetadata:{schemaVersion:3,taskId:"issue-528",executionId:"exec-528-reconciliation-confirmation-current-main",eventId:"evt-528-reconciliation-confirmation-current-main",runId:null}
+    },{
+      pullRequest:683,
+      mergeCommitSha:"6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",
+      reason:"Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #683's existing timestamp-free schemaVersion 3 source event.",
+      source:"pull-request-event-record",
+      eventMetadata:{schemaVersion:3,taskId:"issue-492",executionId:"exec-492-state-ref-classification",eventId:"evt-492-open-pr",runId:null}
     }],
     ...overrides
   });
@@ -1752,7 +1773,7 @@ test("accepts an exact history-preserving remediation bound to the PR event reco
 test("accepts an exact timestamp-free schema-v3 remediation for the immutable PR #592 merge commit",()=>{
   const result=validateAgentEventSnapshot(fixtureWithSchemaV3Merge(),postMigrationManifest());
   assert.equal(result.ok,true,result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied,10);
+  assert.equal(result.remediationsApplied,11);
 
   const wrongSha=postMigrationManifest();
   wrongSha.postMigrationRemediations[0].mergeCommitSha="a".repeat(64);
