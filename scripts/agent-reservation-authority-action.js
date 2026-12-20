@@ -73,9 +73,13 @@ async function verifyCheckpointCommit({github,owner,repo,reservation,checkpoint}
  const expected={"Task-Id":reservation.taskId,"Reservation-Id":reservation.reservationId,"Fencing-Token":String(reservation.fencingToken),
   "Source-SHA":reservation.sourceSha,"Target-Branch-SHA":reservation.targetBranchSha,"Checkpoint-SHA":checkpoint.expectedCheckpointSha};
  for(const [name,value] of Object.entries(expected))if(commitTrailer(message,name)!==value)throw new Error("checkpoint commit trailer mismatch: "+name);
- if(!commitTrailer(message,"Execution-Id")||!commitTrailer(message,"Event-Id")||!/^\d+$/.test(commitTrailer(message,"Run-Id"))||
-    !Number.isFinite(Date.parse(commit.commit?.committer?.date||""))||
-    new Date(commit.commit.committer.date).toISOString()!==commit.commit.committer.date)
+ const committerDate=commit.commit?.committer?.date||"";
+ const parsedCommitterDate=Date.parse(committerDate);
+ const canonicalCommitterDate=Number.isFinite(parsedCommitterDate)&&(
+  new Date(parsedCommitterDate).toISOString()===committerDate||
+  new Date(parsedCommitterDate).toISOString().replace(".000Z","Z")===committerDate
+ );
+ if(!commitTrailer(message,"Execution-Id")||!commitTrailer(message,"Event-Id")||!/^\d+$/.test(commitTrailer(message,"Run-Id"))||!canonicalCommitterDate)
   throw new Error("checkpoint commit source-event provenance or native committer timestamp is invalid.");
  const writer=commit.commit?.committer;
  const governanceWriter=writer?.name==="Wallet Governance"&&writer?.email==="wallet-governance@users.noreply.github.com";

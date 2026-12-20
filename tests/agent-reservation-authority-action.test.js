@@ -28,6 +28,14 @@ test("checkpoint advancement verifies the exact direct-child branch commit and r
   commit:{...commit.commit,committer:{name:"Afthen",email:"167003761+Afthen@users.noreply.github.com",date:occurredAt}}};
  const ownerGithub={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:ownerCommit})}}};
  assert.equal(await action.verifyCheckpointCommit({github:ownerGithub,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ const secondsOnlyOwnerCommit={...ownerCommit,commit:{...ownerCommit.commit,committer:{name:"Afthen",email:"167003761+Afthen@users.noreply.github.com",date:"2026-12-20T10:49:07Z"}}};
+ const secondsOnlyGithub={rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:secondsOnlyOwnerCommit})}}};
+ assert.equal(await action.verifyCheckpointCommit({github:secondsOnlyGithub,owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),true);
+ const offsetDate={...secondsOnlyOwnerCommit,commit:{...secondsOnlyOwnerCommit.commit,committer:{...secondsOnlyOwnerCommit.commit.committer,date:"2026-12-20T10:49:07+00:00"}}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:offsetDate})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/native committer timestamp is invalid/);
+ const impossibleDate={...secondsOnlyOwnerCommit,commit:{...secondsOnlyOwnerCommit.commit,committer:{...secondsOnlyOwnerCommit.commit.committer,date:"2026-02-30T10:49:07Z"}}};
+ await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:impossibleDate})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/native committer timestamp is invalid/);
+
  const nonOwnerCommit={...ownerCommit,author:{login:"not-afthen",id:123},committer:{login:"Afthen",id:167003761}};
  await assert.rejects(action.verifyCheckpointCommit({github:{rest:{git:{getRef:async()=>({data:{object:{sha:newSha}}})},repos:{getCommit:async()=>({data:nonOwnerCommit})}}},owner:"Afthen",repo:"wallet-money-tracker",reservation,checkpoint}),/Wallet Governance or the exact repository owner/);
  const mismatchedEmail={...ownerCommit,commit:{...ownerCommit.commit,committer:{name:"Afthen",email:"afthen@example.com",date:occurredAt}}};
