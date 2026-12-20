@@ -92,3 +92,21 @@ test("the unified transaction release advances the PWA cache", () => {
     assert.match(content, /wallet-money-tracker-v62/);
   }
 });
+
+
+test("the partition manager adapter delegates create, type, and visibility to its typed controller", () => {
+  const html = read("index.html");
+  const app = read("src/app.ts");
+  const controller = read("src/partition-management-controller.ts");
+
+  assert.ok(html.indexOf("./js/partition-management-controller.js") < html.indexOf("./js/app.js"));
+  assert.match(app, /partitionManagementControllerFunctions\\.createManagedPartition/);
+  assert.match(app, /partitionManagementControllerFunctions\\.updateManagedPartitionType/);
+  assert.match(app, /partitionManagementControllerFunctions\\.toggleManagedPartitionVisibility/);
+  assert.match(app, /addEventListener\\("click", createManagedPartition\\)/);
+  assert.match(app, /if \\(select\\) updateManagedPartitionType\\(select\\)/);
+  assert.match(app, /if \\(visibilityButton\\) toggleManagedPartitionVisibility\\(visibilityButton\\)/);
+  assert.match(controller, /export async function createManagedPartition/);
+  assert.match(controller, /export async function updateManagedPartitionType/);
+  assert.match(controller, /export async function toggleManagedPartitionVisibility/);
+});
