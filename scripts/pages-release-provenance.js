@@ -90,7 +90,13 @@ async function findSuccessfulDeployment(input) {
   deploymentsUrl.searchParams.set("sha", input.sourceSha);
   deploymentsUrl.searchParams.set("environment", "github-pages");
   deploymentsUrl.searchParams.set("per_page", "20");
-  const headers = { Accept: "application/vnd.github+json", "User-Agent": "wallet-money-tracker-pages-provenance" };
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error("GITHUB_TOKEN is required for authenticated Pages deployment verification.");
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "wallet-money-tracker-pages-provenance",
+    Authorization: "Bearer " + token
+  };
   const deploymentsResponse = await fetch(deploymentsUrl.toString(), { headers });
   if (!deploymentsResponse.ok) throw new Error("GitHub deployment lookup failed: HTTP " + deploymentsResponse.status);
   const deployments = await deploymentsResponse.json();
