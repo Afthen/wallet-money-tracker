@@ -485,7 +485,7 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
 });
 
 
-test("repository audits skip redundant work and persist checkpoints only from trusted callers", () => {
+test("repository audits skip redundant work without widening permissions", () => {
   const taskGraphCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph-core.yml"), "utf8");
   const branchLifecycleCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-core.yml"), "utf8");
   const taskGraphCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph.yml"), "utf8");
@@ -498,14 +498,14 @@ test("repository audits skip redundant work and persist checkpoints only from tr
 
   assert.ok(taskGraphCore.includes(["validate:", "    needs: detect_merge", "    if: >-"].join(newline)));
   assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
-  assert.ok(taskGraphCore.includes("  actions: write"));
+  assert.ok(taskGraphCore.includes("  actions: read"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
   assert.ok(branchLifecycleCore.includes(["report:", "    if: >-"].join(newline)));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
-  assert.ok(branchLifecycleCore.includes("  actions: write"));
+  assert.ok(branchLifecycleCore.includes("  actions: read"));
 
   assert.match(taskGraphCaller, /^  pull_request:/m);
   assert.ok(taskGraphCaller.includes("  actions: read"));
@@ -517,10 +517,10 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   const taskGraphMarkerJob = taskGraphPostCi.split("  mark-complete:" + newline)[1];
   const branchAuditJob = branchLifecyclePostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
   const branchMarkerJob = branchLifecyclePostCi.split("  mark-complete:" + newline)[1];
-  assert.ok(taskGraphAuditJob.includes("actions: write"));
-  assert.ok(taskGraphMarkerJob.includes("actions: write"));
-  assert.ok(branchAuditJob.includes("actions: write"));
-  assert.ok(branchMarkerJob.includes("actions: write"));
+  assert.ok(taskGraphAuditJob.includes("actions: read"));
+  assert.ok(taskGraphMarkerJob.includes("actions: read"));
+  assert.ok(branchAuditJob.includes("actions: read"));
+  assert.ok(branchMarkerJob.includes("actions: read"));
   assert.match(branchCaller, /^  pull_request:/m);
   assert.ok(branchCaller.includes("  actions: read"));
   assert.ok(branchCaller.includes("      actions: read"));
