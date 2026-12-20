@@ -557,7 +557,7 @@ function sortedActivePartitions(): WalletStorage.PartitionRecord[] {
       total: composition[partition.account]?.total || 0,
       transactionCount: composition[partition.account]?.transactionCount || 0,
       lastActivityAt: composition[partition.account]?.lastActivityAt || ""
-    }] as const));
+    }] as [string, { displayName: string; total: number; transactionCount: number; lastActivityAt: string }]));
   return ranked.map(([account]) => byAccount.get(account)!).filter(Boolean);
 }
 function defaultPartitionFor(containerId: string): string {
