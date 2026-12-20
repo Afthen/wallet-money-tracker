@@ -483,3 +483,16 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
   assert.equal(metadata, null);
   assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
 });
+
+
+test("Lighthouse measurement is limited to runtime-affecting UI changes", () => {
+  const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
+  const scope = uiQuality.split("id: lighthouse_scope")[1].split("      - uses: actions/setup-node")[0];
+  assert.ok(scope.includes("process.env.EVENT_NAME === \"workflow_dispatch\""));
+  assert.ok(scope.includes("process.env.REF_NAME.startsWith(\"ui-baseline-candidate/\")"));
+  assert.ok(scope.includes("file.startsWith(\"css/\")"));
+  assert.ok(scope.includes("file.startsWith(\"scripts/ui-quality/\")"));
+  assert.ok(scope.includes("file === \"package-lock.json\""));
+  assert.equal(scope.includes(".github/workflows/"), false);
+  assert.ok(uiQuality.includes("if: steps.lighthouse_scope.outputs.run == 'true'"));
+});
