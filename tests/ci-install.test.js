@@ -519,5 +519,7 @@ test("repository audits skip redundant work and persist checkpoints only from tr
   assert.ok(taskGraphMarkerJob.includes("actions: write"));
   assert.ok(branchAuditJob.includes("actions: write"));
   assert.ok(branchMarkerJob.includes("actions: write"));
-  assert.ok(branchCaller.includes("  actions: read"), "untrusted pull_request caller remains read-only");
+  assert.doesNotMatch(branchCaller, /^  pull_request:/m);
+  assert.ok(branchCaller.includes("  actions: write"));
+  assert.ok(branchCaller.includes("      actions: write"));
 });
