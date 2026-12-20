@@ -16,7 +16,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write
 concurrency:
   group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
   cancel-in-progress: false
@@ -29,4 +29,4 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: read
+      actions: write
