@@ -56,8 +56,6 @@ if (result.error || result.status !== 0) {
   if (stderr) process.stderr.write(stderr);
   if (result.error) process.stderr.write(result.error.message + "\n");
   process.exitCode = result.status === null || result.status === undefined ? 1 : result.status;
-} else if (stderr) {
-  process.stderr.write(stderr);
 }
 
 if (result.error || result.status !== 0) {
