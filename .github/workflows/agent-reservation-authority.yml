@@ -1,6 +1,8 @@
 name: Durable task reservation authority
 
 on:
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       operation:
@@ -89,7 +91,13 @@ permissions:
 jobs:
   authority:
     name: Execute one durable reservation transition
-    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issue_comment' &&
+          github.event.issue.number == 180 &&
+          startsWith(github.event.comment.body, '/reservation-authority ')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -122,19 +130,21 @@ jobs:
           NEW_OWNER_ID: ${{ inputs.new_owner_id }}
           EXPECTED_CHECKPOINT_SHA: ${{ inputs.expected_checkpoint_sha }}
           DISPOSITION: ${{ inputs.disposition }}
+          OWNER_COMMAND: ${{ github.event_name == 'issue_comment' && github.event.comment.body || '' }}
         with:
           script: |
             const action = require("./scripts/agent-reservation-authority-action");
-            await action.run({
-              github, core, context,
-              inputs: {
-                operation: process.env.OPERATION,
-                request_json: process.env.REQUEST_JSON,
-                checkpoint_json: process.env.CHECKPOINT_JSON,
-                reservation_id: process.env.RESERVATION_ID,
-                fencing_token: process.env.FENCING_TOKEN,
-                new_owner_id: process.env.NEW_OWNER_ID,
-                expected_checkpoint_sha: process.env.EXPECTED_CHECKPOINT_SHA,
-                disposition: process.env.DISPOSITION
-              }
-            });
+            const inputs = context.eventName === "issue_comment"
+              ? action.parseOwnerCommand(process.env.OWNER_COMMAND)
+              : {
+                  operation: process.env.OPERATION,
+                  request_json: process.env.REQUEST_JSON,
+                  checkpoint_json: process.env.CHECKPOINT_JSON,
+                  reservation_id: process.env.RESERVATION_ID,
+                  fencing_token: process.env.FENCING_TOKEN,
+                  new_owner_id: process.env.NEW_OWNER_ID,
+                  expected_checkpoint_sha: process.env.EXPECTED_CHECKPOINT_SHA,
+                  disposition: process.env.DISPOSITION
+                };
+            if (!inputs) throw new Error("No valid owner reservation command was supplied.");
+            await action.run({ github, core, context, inputs });
