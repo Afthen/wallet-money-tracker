@@ -200,3 +200,9 @@ test("workspace lifecycle documentation uses source-native event time",()=>{
  assert.match(documentation,/reservation registry.*distinct internal authority-state transition time/);
  assert.match(documentation,/Legacy result artifacts may still contain `execution\.occurredAt` for compatibility/);
 });
+
+test("workspace patch paths must remain inside the task DAG write set",()=>{
+ assert.equal(validateWriteSet(["src/app.ts"],["src/"]),true);
+ assert.throws(()=>validateWriteSet(["src/app.ts","docs/private.md"],["src/"]),/outside the declared task write set/);
+ assert.throws(()=>validateWriteSet(["src/app.ts"],[]),/outside the declared task write set/);
+});
