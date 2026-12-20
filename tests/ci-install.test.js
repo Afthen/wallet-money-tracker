@@ -483,3 +483,19 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
   assert.equal(metadata, null);
   assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
 });
+
+
+test("repository audits avoid unrelated issue and status-comment fan-out", () => {
+  const taskGraph = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph.yml"), "utf8");
+  const branchLifecycle = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-audit.yml"), "utf8");
+
+  assert.match(taskGraph, /issue_comment:\s*\n\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(taskGraph, /pull_request_review_comment:\s*\n\s*types:\s*\[created, edited, deleted\]/);
+  assert.match(taskGraph, /if:\s*>-/);
+  for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
+    assert.ok(taskGraph.includes("<!-- " + marker + " -->"), marker);
+  }
+  assert.match(branchLifecycle, /pull_request:\s*\n\s*branches:\s*\[main\]\s*\n\s*types:\s*\[opened, synchronize, reopened, closed\]/);
+  assert.doesNotMatch(branchLifecycle, /^\s*issues:/m);
+  assert.doesNotMatch(branchLifecycle, /types:\s*\[[^\]]*edited/);
+});
