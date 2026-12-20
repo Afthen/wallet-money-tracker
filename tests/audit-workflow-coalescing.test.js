@@ -13,6 +13,8 @@ const {
 } = require("../scripts/audit-workflow-coalescing.js");
 
 const uiWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/ui-quality.yml"), "utf8");
+const taskGraphWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/agent-task-graph-workflow-run.yml"), "utf8");
+const branchLifecycleWorkflow = fs.readFileSync(path.resolve(__dirname, "../.github/workflows/branch-lifecycle-workflow-run.yml"), "utf8");
 
 function fixture({ uiQualityRequired = true, includeUiRun = true } = {}) {
   const headSha = "a".repeat(40);
@@ -40,6 +42,16 @@ test("UI-quality matcher mirrors the workflow's path-scoped contract", () => {
   }
   for (const prefix of UI_QUALITY_DIRECTORY_PREFIXES) {
     assert.ok(uiWorkflow.includes("- '" + prefix + "**'"), "workflow directory path missing: " + prefix);
+  }
+});
+
+test("both workflow-run audit preflights use the shared exact-file path-aware gate", () => {
+  for (const workflow of [taskGraphWorkflow, branchLifecycleWorkflow]) {
+    assert.match(workflow, /require\('\.\/scripts\/audit-workflow-coalescing\.js'\)/);
+    assert.match(workflow, /github\.paginate\(github\.rest\.pulls\.listFiles/);
+    assert.match(workflow, /requiresUiQuality\(changedFiles\.map\(file => file\.filename\)\)/);
+    assert.match(workflow, /workflowRuns: response\.data\.workflow_runs, uiQualityRequired/);
+    assert.match(workflow, /pr\.data\.head\?\.sha !== sourceRun\.head_sha/);
   }
 });
 
