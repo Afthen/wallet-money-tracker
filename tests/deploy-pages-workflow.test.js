@@ -10,6 +10,7 @@ const {
   collectDeployInputs,
   classifyRelease,
   sha256,
+  validateReleaseIdentity,
   verifyRemoteAssets
 } = require("../scripts/pages-release-decision");
 const {
@@ -263,9 +264,11 @@ test("deployment lookup requires a successful record for the exact SHA and URL",
   const previousFetch = global.fetch;
   const previousRepository = process.env.GITHUB_REPOSITORY;
   const calls = [];
-  global.fetch = async url => {
+  const previousToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "test-pages-token";
+  global.fetch = async (url, options) => {
     const value = String(url);
-    calls.push(value);
+    calls.push({ url: value, authorization: options?.headers?.Authorization });
     if (value.includes("/deployments?")) {
       return new Response(JSON.stringify([{
         id: 42, sha: SHA_A, environment: "github-pages", created_at: "2026-12-20T00:00:00Z"
@@ -284,16 +287,40 @@ test("deployment lookup requires a successful record for the exact SHA and URL",
     assert.equal(result.deploymentId, 42);
     assert.equal(result.deploymentStatusUpdatedAt, "2026-12-20T00:01:00Z");
     assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.authorization === "Bearer test-pages-token"));
   } finally {
     global.fetch = previousFetch;
     if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
     else process.env.GITHUB_REPOSITORY = previousRepository;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
   }
+});
+
+test("deployed release identity requires complete source, workflow, artifact, and digest provenance", () => {
+  const valid = {
+    schemaVersion: 1,
+    sourceSha: SHA_A,
+    workflowRunId: "123",
+    workflowRunAttempt: "2",
+    artifactName: "github-pages-123-2",
+    manifestSha256: "a".repeat(64),
+    buildGraphSha256: "b".repeat(64),
+    siteContentSha256: "c".repeat(64),
+    assetCount: 0,
+    assets: []
+  };
+  assert.equal(validateReleaseIdentity(valid), valid);
+  assert.throws(() => validateReleaseIdentity({ ...valid, artifactName: "" }), /required provenance fields/);
+  assert.throws(() => validateReleaseIdentity({ ...valid, buildGraphSha256: "bad" }), /required provenance fields/);
+  assert.throws(() => validateReleaseIdentity({ ...valid, assetCount: -1 }), /required provenance fields/);
 });
 
 test("deployment lookup rejects an older success superseded by a later failed status", async () => {
   const previousFetch = global.fetch;
   const previousRepository = process.env.GITHUB_REPOSITORY;
+  const previousToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "test-pages-token";
   global.fetch = async url => {
     const value = String(url);
     if (value.includes("/deployments?")) {
@@ -326,6 +353,8 @@ test("deployment lookup rejects an older success superseded by a later failed st
     global.fetch = previousFetch;
     if (previousRepository === undefined) delete process.env.GITHUB_REPOSITORY;
     else process.env.GITHUB_REPOSITORY = previousRepository;
+    if (previousToken === undefined) delete process.env.GITHUB_TOKEN;
+    else process.env.GITHUB_TOKEN = previousToken;
   }
 });
 
