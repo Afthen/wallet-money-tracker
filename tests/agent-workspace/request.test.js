@@ -183,10 +183,10 @@ test("workspace lifecycle documentation uses source-native event time",()=>{
  assert.doesNotMatch(documentation,/generates a fresh execution ID, event ID, UTC `occurredAt`/);
  assert.doesNotMatch(documentation,/task\/execution\/event correlation, UTC event time/);
  assert.match(documentation,/GitHub\x27s native committer timestamp.*not copied into `agent-event` metadata or commit trailers/);
-  assert.match(documentation,/workspace runner never creates or pushes commits/);
-  assert.match(documentation,/ordinary protected feature branch and pull request/);
+  assert.match(documentation,/it never commits or pushes changes/);
+  assert.match(documentation,/isolated feature branch and opens an ordinary pull request/);
   assert.doesNotMatch(documentation,/agent-commit-apply\.yml/);
-  assert.match(documentation,/There is no commit-intent artifact/);
+  assert.doesNotMatch(documentation,/commit-intent artifact/);
  assert.match(documentation,/No separate reservation registry is consulted/);
  assert.match(documentation,/Legacy result artifacts may still contain `execution\.occurredAt` for compatibility/);
 });
