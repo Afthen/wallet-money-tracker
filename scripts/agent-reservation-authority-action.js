@@ -15,10 +15,16 @@ function parseOwnerCommand(body) {
   payload=JSON.parse(Buffer.from(encoded,"base64").toString("utf8"));
  } catch { throw new Error("reservation owner command must contain valid base64url JSON."); }
  if(!payload||typeof payload!=="object"||Array.isArray(payload)) throw new Error("reservation owner command must decode to an object.");
- const allowed=new Set(["operation","request","checkpoint","reservation_id","fencing_token","new_owner_id","expected_checkpoint_sha","disposition"]);
- if(Object.keys(payload).some(key=>!allowed.has(key))) throw new Error("reservation owner command contains an unsupported field.");
  const operation=payload.operation;
- if(!["acquire","resume","transfer","release"].includes(operation)) throw new Error("reservation owner command has an unsupported operation.");
+ const allowedByOperation={
+  acquire:new Set(["operation","request","checkpoint"]),
+  resume:new Set(["operation","reservation_id","fencing_token","checkpoint"]),
+  transfer:new Set(["operation","reservation_id","fencing_token","new_owner_id","expected_checkpoint_sha"]),
+  release:new Set(["operation","reservation_id","fencing_token","expected_checkpoint_sha","disposition"])
+ };
+ const allowed=allowedByOperation[operation];
+ if(!allowed) throw new Error("reservation owner command has an unsupported operation.");
+ if(Object.keys(payload).some(key=>!allowed.has(key))) throw new Error("reservation owner command contains a field not allowed for this operation.");
  const result={operation};
  const isObject=value=>value&&typeof value==="object"&&!Array.isArray(value);
  if(operation==="acquire") {
