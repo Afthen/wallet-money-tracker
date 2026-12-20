@@ -39,6 +39,28 @@ function supersededByMergedPr(pr, prsByNumber) {
   const ids = Array.isArray(pr.supersededByPrNumbers) ? pr.supersededByPrNumbers : [];
   return ids.filter(number => { const candidate = prsByNumber.get(number); return !!candidate && !!candidate.mergedAt; });
 }
+function issueNumberFromBranchName(branchName) {
+  if (typeof branchName !== "string") return null;
+  const [namespace, leaf] = branchName.split("/");
+  const issueNamespaces = new Set(["feat", "feature", "fix", "chore", "docs", "governance", "test", "ui-baseline-candidate"]);
+  if (issueNamespaces.has(namespace)) {
+    let digits = "";
+    for (const character of leaf || "") {
+      if (character < "0" || character > "9") break;
+      digits += character;
+    }
+    return digits ? Number(digits) : null;
+  }
+  if (namespace === "agent-workspace") {
+    const parts = (leaf || "").split("-");
+    const candidate = parts[parts.length - 1];
+    if (candidate && [...candidate].every(character => character >= "0" && character <= "9")) {
+      return Number(candidate);
+    }
+  }
+  return null;
+}
+
 function buildBranchLifecycleReport(snapshot) {
   const errors = [];
   if (!snapshot || typeof snapshot !== "object") return { errors: ["snapshot must be an object"] };
@@ -108,9 +130,13 @@ function buildBranchLifecycleReport(snapshot) {
     const owners = ownersByBranch.get(branch.name) || [];
     const historicalIssues = historicalIssuesByBranch.get(branch.name) || [];
     const linkedIssues = related.flatMap(pr => Array.isArray(pr.linkedIssueNumbers) ? pr.linkedIssueNumbers : []).filter(number => validIssueNumbers.has(number));
-    const issueNumbers = [...new Set([...owners, ...historicalIssues, ...linkedIssues])].sort((a,b) => a-b);
+    const branchIssueNumber = issueNumberFromBranchName(branch.name);
+    const branchIssue = validIssueNumbers.has(branchIssueNumber) ? issues.find(issue => issue.number === branchIssueNumber) : null;
+    const branchIssueNumbers = branchIssue ? [branchIssueNumber] : [];
+    const activeBranchIssueNumbers = branchIssue && branchIssue.state !== "closed" ? branchIssueNumbers : [];
+    const issueNumbers = [...new Set([...owners, ...historicalIssues, ...linkedIssues, ...branchIssueNumbers])].sort((a,b) => a-b);
     const traceabilityGap = issueNumbers.length === 0;
-    const activeIssueLinks = [...new Set([...owners, ...linkedIssues])];
+    const activeIssueLinks = [...new Set([...owners, ...linkedIssues, ...activeBranchIssueNumbers])];
     if (SYSTEM_STATE_REFS.has(branch.name)) {
       if (related.length || owners.length || historicalIssues.length || linkedIssues.length) {
         errors.push("system state ref " + branch.name + " must not be associated with a task issue or PR");
