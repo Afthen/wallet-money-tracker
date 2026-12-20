@@ -166,8 +166,8 @@ test("metadata-only edits skip execution artifacts while manual dispatch remains
 
 test("workspace execution is read-only and uses ordinary GitHub branch state",()=>{
  const executeJob=extractWorkflowJob(workspaceWorkflow,"execute");
- assert.ok(workspaceWorkflow.includes("permissions:\\n  contents: read\\n  issues: read"));
- assert.ok(executeJob.includes("permissions:\\n      contents: read\\n      issues: read"));
+ assert.ok(workspaceWorkflow.includes("permissions:\n  contents: read\n  issues: read"));
+ assert.ok(executeJob.includes("permissions:\n      contents: read\n      issues: read"));
  assert.ok(workspaceWorkflow.includes("Resolve the current task branch directly from GitHub"));
  assert.ok(workspaceWorkflow.includes("github.rest.git.getRef"));
  assert.ok(!/reservation|fencing|agent-reservations|agent-leases/i.test(workspaceWorkflow));
