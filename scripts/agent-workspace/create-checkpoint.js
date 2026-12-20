@@ -68,6 +68,7 @@ function createCheckpoint(requestPath, outputDir) {
     requestSha256: request ? crypto.createHash("sha256").update(fs.readFileSync(requestPath)).digest("hex") : null,
     requestedCommitSha: request && request.commitSha || result.requestedCommitSha || null,
     checkedOutCommitSha: result.checkedOutCommitSha || null,
+    candidateTreeSha: result.candidateTreeSha || null,
     controllerCommitSha: result.controllerCommitSha || null,
     startedAt: result.startedAt || null,
     finishedAt: result.finishedAt || now,
