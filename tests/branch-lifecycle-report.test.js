@@ -547,6 +547,7 @@ test("resolves conventional branch-name issue references only to real issues", (
 test("recognizes the Level 1 workspace branch's trailing issue number", () => {
   const snapshot = fixture();
   snapshot.issues.push({ number: 239, state: "closed", taskMetadata: null });
+  snapshot.validIssueNumbers.push(239);
   snapshot.branches.push({ name: "agent-workspace/level-1-239", sha: "w1" });
   const branch = buildBranchLifecycleReport(snapshot).branches.find(item => item.name === "agent-workspace/level-1-239");
   assert.deepEqual(branch.issueNumbers, [239]);
