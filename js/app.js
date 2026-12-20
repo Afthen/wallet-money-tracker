@@ -301,7 +301,7 @@ function renderPartitionManager() {
         list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
         return;
     }
-    list.innerHTML = partitionRegistry.map(partition => {
+    list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
         const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
         const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
         const status = partition.isRetired
@@ -405,7 +405,7 @@ async function refreshState() {
     partitionRegistry = partitions;
     const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
         Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
-    const latestActivity = await Promise.all(activeWithHistory.map(async partition => {
+    const latestActivity = await Promise.all(activeWithHistory.map(async (partition) => {
         const [latest] = await storageFunctions.getRecentTransactionsByAccount(partition.account, 1);
         return [partition.account, latest?.date || latest?.createdAt || ""];
     }));
