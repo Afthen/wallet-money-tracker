@@ -94,7 +94,8 @@ test("movement-card template starts empty and offers registered partitions plus 
   assert.match(html, /class="[^"]*new-partition-button"/);
   assert.match(html, /class="new-partition-input"/);
   assert.match(html, /class="[^"]*confirm-new-partition"/);
-  assert.match(html, /class="partition-type-input" aria-label="Partition type" disabled/);
+  assert.match(html, /type="hidden" class="partition-type-input" value="physical"/);
+  assert.doesNotMatch(html, /partition-type-field|aria-label="Partition type"/);
   assert.match(html, /Digital amount/);
   assert.match(html, /data-denom-step="-1"/);
   assert.match(html, /data-denom-step="1"/);
