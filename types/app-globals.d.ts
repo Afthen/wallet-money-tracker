@@ -100,6 +100,7 @@ declare namespace WalletStorage {
   function requestPersistentStorage(): Promise<PersistenceStatus>;
 }
 declare namespace WalletView {
+  function sortPartitionEntries<T extends { displayName: string; total: number; transactionCount?: number; lastActivityAt?: string }>(entries: readonly (readonly [string, T])[]): Array<readonly [string, T]>;
   function renderDescriptionSuggestions(descriptions: readonly string[], escapeHTML: (value: unknown) => string): string;
   function renderAccountDetail(name: string, account: WalletApp.AccountComposition, helpers: unknown): string;
   function renderAccountCard(name: string, account: WalletDomain.AccountComposition, helpers: unknown): string;
