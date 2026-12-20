@@ -233,6 +233,232 @@ function snapshot(commits = records.map(commitFor)) {
         }
       },
       {
+        number: 719,
+        createdAt: "2026-12-20T11:43:40Z",
+        mergedAt: "2026-12-20T11:53:14Z",
+        eventTracked: true,
+        headSha: "fa862f701e52fa565b8dea1e4d4868220365cdd6b9c584166ab52a6e12524bc1",
+        body: renderEventMetadata({
+          taskId: "issue-718",
+          executionId: "exec-719-20261220-1",
+          eventId: "evt-719-20261220-1",
+          runId: null
+        }),
+        commits: [
+                  {
+                            "sha": "68d0450659b7a399600fc2a101e68c070b7f50a3427d8e99c68659476a1a444a",
+                            "committedAt": "2026-12-20T11:38:42Z",
+                            "message": "refactor: remove reservation gate from workspace execution"
+                  },
+                  {
+                            "sha": "386d440f3560fd7e36bc605cf915c25c5768bf78d8b5aeae7df0f026f2ba8de6",
+                            "committedAt": "2026-12-20T11:38:49Z",
+                            "message": "fix: preserve task metadata parsing in workspace preflight"
+                  },
+                  {
+                            "sha": "5ade1b2d98dd47574671f0db2eb8190438848c3f1f57c8bd6983fe1ae968529f",
+                            "committedAt": "2026-12-20T11:39:50Z",
+                            "message": "docs: describe PR-only workspace integration"
+                  },
+                  {
+                            "sha": "f1a751f287bf33b67249c41b0e47ee4ff9addbca32250c73ccca5440b385dfb0",
+                            "committedAt": "2026-12-20T11:39:53Z",
+                            "message": "chore: remove retired reservation tooling from CI contract"
+                  },
+                  {
+                            "sha": "db5a104c89935f56638b9a9aa0602a6b5ebb1f633a77b2f32c5312f7d93f1844",
+                            "committedAt": "2026-12-20T11:39:55Z",
+                            "message": "test: decouple workspace checkpoint tests from reservation contracts"
+                  },
+                  {
+                            "sha": "1af83264b42d2cb371aeaa647314da8a4665a035310a2bbbcd23eebff9cc3a0a",
+                            "committedAt": "2026-12-20T11:40:44Z",
+                            "message": "refactor: validate workspace patches against DAG write sets"
+                  },
+                  {
+                            "sha": "d6b9511a08cd3750d3dfdbeb744e809af0e2cce056add0166113fa5a95e8ee35",
+                            "committedAt": "2026-12-20T11:40:48Z",
+                            "message": "chore: remove obsolete lease probe task profile"
+                  },
+                  {
+                            "sha": "9a3205be7a506c9d952b5c6cb8fb71ee44b990ea0324e9620757f4a9a58a0a2b",
+                            "committedAt": "2026-12-20T11:40:54Z",
+                            "message": "test: enforce DAG write-set boundaries for workspace patches"
+                  },
+                  {
+                            "sha": "7a04ddc4c813c24a6926aff77b9d7d8be91039873490bc92ade3d42737333dcb",
+                            "committedAt": "2026-12-20T11:40:59Z",
+                            "message": "test: remove retired reservation contract imports"
+                  },
+                  {
+                            "sha": "73ca50661811c095dd791b68b5b6598296d3f7c922be130fd3a569bfb3966795",
+                            "committedAt": "2026-12-20T11:41:09Z",
+                            "message": "test: assert PR-only workspace execution without reservations"
+                  },
+                  {
+                            "sha": "22cb34414d75d0fe0f9712b76f7d8603d1bd743518a7d8d817431d1bb26d0e0a",
+                            "committedAt": "2026-12-20T11:41:20Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "cccc748b97ca0f660e35eebe76b3ad63984951fd88e207fdbc59311cc1178bc4",
+                            "committedAt": "2026-12-20T11:41:22Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "2ab445b97e93449ecf3a0239739ae48059a8a53c526447ddfbd03340f957bd3e",
+                            "committedAt": "2026-12-20T11:41:24Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "4063afa15909b2f8ef13bb8e6a2746d89d7ff232972b87be887e60f12c37796c",
+                            "committedAt": "2026-12-20T11:41:27Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "ba427be3907476fdadbe50bf8ea8caa858ca341a8e8ae6c3a51984ca861149d6",
+                            "committedAt": "2026-12-20T11:41:29Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "f92100f2cc9200dc6e4b0a02e693ab646dda89022edf8c4dee4a4dc4f189748b",
+                            "committedAt": "2026-12-20T11:41:32Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "42639fbd8cc6a26b25c5ec499d176aa0fd0d780c8437034406cd838ec210a510",
+                            "committedAt": "2026-12-20T11:41:34Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "53313c8034571f1cc667c3754c0146accd4b04f5f92be25b52713d942bcd768f",
+                            "committedAt": "2026-12-20T11:41:36Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "91361ab4f202d531f4c2e6ec24f287fc94295a50d3caa4eece9eaa4a17bc2c76",
+                            "committedAt": "2026-12-20T11:41:39Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "6a0f6a5ef06bcaa86f6765e13d13ef6bb012ceeba5cf5c89b97b0fc4150ab64a",
+                            "committedAt": "2026-12-20T11:41:41Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "32b13cabe8fa4f0edd1459eea9d5e96850db9b83756128b736d1e85b73c74456",
+                            "committedAt": "2026-12-20T11:41:57Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "57ef60f900310521a8c285cf557be93310dc3eae85a8eb6f635aff9e6e546f83",
+                            "committedAt": "2026-12-20T11:41:59Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "21b9124fabb5113757a73b2c47de29c60fd2e20734e224a259862db47ea0c97a",
+                            "committedAt": "2026-12-20T11:42:01Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "1194948aeafff6311e149d4ad5bf7274c8a84b83b994ef6ba18cdd93756a8b6d",
+                            "committedAt": "2026-12-20T11:42:04Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "494efc963d2daa824b894ea02b3795852133ab904a9d365fbf2014c59dc8170e",
+                            "committedAt": "2026-12-20T11:42:06Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "ba68b435fa4d88bcbf0494047a8d2bd2218bac5c130e9808da650188f24b33fd",
+                            "committedAt": "2026-12-20T11:42:09Z",
+                            "message": "refactor: retire reservation and fencing infrastructure"
+                  },
+                  {
+                            "sha": "4ac35dea0ae16cf11414981c40d067f32dd8bdc72251a6f4326aeb6450a9bae5",
+                            "committedAt": "2026-12-20T11:42:13Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "0df57fd117ada0dca63a644838dd0c7d7eb74dfb3d238306a89bd1c8c4954538",
+                            "committedAt": "2026-12-20T11:42:16Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "47a3dd1822ec2a3ee05c96181016a84df3ef6d526a43915d791439e0c44c3113",
+                            "committedAt": "2026-12-20T11:42:18Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "c0c2072a619508ed5c2c4c25f33486975d3f771b772ddaaae8f423f810082a8c",
+                            "committedAt": "2026-12-20T11:42:20Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "782f0ca41b4238d4bb184d171b837e560e8609f714c900ca9e24b1c4533a19f0",
+                            "committedAt": "2026-12-20T11:42:23Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "20440ce38dd3ee1daf10d60ae7e19509d4751be472b4d3ac535f612776468b6d",
+                            "committedAt": "2026-12-20T11:42:25Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "e61e6d750f1a3a30fff0512161015501e5c5cfb86f85ec2e6d218cd7ad5c4c46",
+                            "committedAt": "2026-12-20T11:42:28Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "022c5fe054036c15bae7450fe07b3eb0b2b1d25cc1279bc34cb67c30f1273e81",
+                            "committedAt": "2026-12-20T11:42:30Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "1ba0a7db54632edd828e96977c14ccde4312322ba6c0bde430c4267cd77786dc",
+                            "committedAt": "2026-12-20T11:42:33Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "53eae677c43692e79f42304fe717cfa882f7015cb13d5001b1ee72ff240e0199",
+                            "committedAt": "2026-12-20T11:42:37Z",
+                            "message": "test: remove retired reservation architecture contracts"
+                  },
+                  {
+                            "sha": "742e2b68418e889f8ea429ebdd79cc8a99f4eaa696f646c14109a49781d7a292",
+                            "committedAt": "2026-12-20T11:44:51Z",
+                            "message": "test: remove obsolete reservation identity test"
+                  },
+                  {
+                            "sha": "7757b2a920d72bc23de93508f3e05a7a58b2395f086938cf4ff3108fd254f783",
+                            "committedAt": "2026-12-20T11:44:58Z",
+                            "message": "test: correct multiline workflow permission assertions"
+                  },
+                  {
+                            "sha": "d75f69ea7f3eb0ed67aa57b36517acd5564415219767a65c65f128965bad74eb",
+                            "committedAt": "2026-12-20T11:45:01Z",
+                            "message": "docs: clarify source-native commit timestamp authority"
+                  },
+                  {
+                            "sha": "2414c6f47d35be0036be57491f27708315b1b1a47c89b889aa45b76b04aceb6e",
+                            "committedAt": "2026-12-20T11:46:16Z",
+                            "message": "docs: state native commit timestamp source explicitly"
+                  },
+                  {
+                            "sha": "fa862f701e52fa565b8dea1e4d4868220365cdd6b9c584166ab52a6e12524bc1",
+                            "committedAt": "2026-12-20T11:47:48Z",
+                            "message": "test: align workspace integration assertions with PR-only model"
+                  }
+        ],
+        mergeCommitSha: "1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806",
+        mergeCommit: {
+          sha: "1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806",
+          committedAt: "2026-12-20T11:53:14Z",
+          message: "refactor: retire reservations and fencing; use PR integration"
+        }
+      },
+      {
         number: 702,
         createdAt: "2026-12-20T05:39:46Z",
         mergedAt: "2026-12-20T06:38:48Z",
@@ -341,7 +567,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 13);
+  assert.equal(manifest.postMigrationRemediations.length, 14);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -378,7 +604,7 @@ test("real snapshot applies exact post-migration remediations to known immutable
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 3);
+  assert.equal(result.remediationsApplied, 4);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
@@ -470,4 +696,35 @@ test("applies PR 513 corrected metadata without changing immutable commit identi
   assert.equal(metadata.executionId, "exec-511-strict-movement-input-validation");
   assert.equal(metadata.eventId, "evt-511-fixture-correction");
   assert.equal(metadata.runId, null);
+});
+
+test("PR #719 immutable merge SHA is bound to its exact timestamp-free source event",()=>{
+ const record=manifest.postMigrationRemediations.find(item=>item.pullRequest===719);
+ assert.ok(record);
+ assert.equal(record.mergeCommitSha,"1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806");
+ assert.equal(record.source,"pull-request-event-record");
+ assert.deepEqual(record.eventMetadata,{schemaVersion:3,taskId:"issue-718",executionId:"exec-719-20261220-1",eventId:"evt-719-20261220-1",runId:null});
+ assert.equal(Object.hasOwn(record.eventMetadata,"occurredAt"),false);
+});
+
+
+
+test("PR #719 remediation rejects a different PR, merge SHA, or source event identity", () => {
+  const wrongPr = clone(manifest);
+  wrongPr.postMigrationRemediations.find(record => record.pullRequest === 719).pullRequest = 718;
+  const wrongPrResult = validateAgentEventSnapshot(snapshot(), wrongPr);
+  assert.equal(wrongPrResult.ok, false);
+  assert.ok(wrongPrResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongSha = clone(manifest);
+  wrongSha.postMigrationRemediations.find(record => record.pullRequest === 719).mergeCommitSha = "e".repeat(64);
+  const wrongShaResult = validateAgentEventSnapshot(snapshot(), wrongSha);
+  assert.equal(wrongShaResult.ok, false);
+  assert.ok(wrongShaResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongEvent = clone(manifest);
+  wrongEvent.postMigrationRemediations.find(record => record.pullRequest === 719).eventMetadata.eventId = "evt-forged";
+  const wrongEventResult = validateAgentEventSnapshot(snapshot(), wrongEvent);
+  assert.equal(wrongEventResult.ok, false);
+  assert.ok(wrongEventResult.errors.some(error => error.includes("does not exactly match")));
 });
