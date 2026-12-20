@@ -200,11 +200,26 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
   assert.equal(manifest.postMigrationRemediations.length, 11);
 });
 
+test("PR #688 immutable merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.remediations.find(item => item.pullRequest === 688);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-687",
+    executionId: "exec-687-path-aware-post-ci-audit",
+    eventId: "evt-687-open-pr",
+    runId: null
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+});
+
 test("real snapshot counts three source-commit remediations and seven exact post-migration merge remediations", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.sourceCommitRemediationsApplied, 3);
-  assert.equal(result.remediationsApplied, 1);
+  assert.equal(result.remediationsApplied, 2);
 });
  
 test("PR #524 same-PR source and merge commits may mirror the exact event identity", () => {
