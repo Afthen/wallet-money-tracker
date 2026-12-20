@@ -468,3 +468,63 @@ test("branch lifecycle caller delegates to the trusted reusable core with bounde
   assert.ok(core.includes("context.payload.workflow_run?.head_sha"));
   assert.ok(core.includes("process.env.CALLER_EVENT_NAME + ':' + String(eventObjectId)"));
 });
+
+
+test("classifies state-only registry refs outside cleanup and traceability gaps", () => {
+  const sha = letter => letter.repeat(64);
+  const report = buildBranchLifecycleReport({
+    repositoryFullName: "Afthen/wallet-money-tracker",
+    defaultBranch: "main",
+    branches: [
+      { name: "main", sha: sha("a") },
+      { name: "agent-leases", sha: sha("b") },
+      { name: "agent-reservations", sha: sha("c") }
+    ],
+    pullRequests: [],
+    issues: [],
+    validIssueNumbers: [],
+    comparisons: [
+      { branch: "agent-leases", status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false },
+      { branch: "agent-reservations", status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false }
+    ]
+  });
+  assert.equal(report.ok, true);
+  assert.equal(report.summary.counts["system-state-ref"], 2);
+  assert.equal(report.summary.cleanupCandidateCount, 0);
+  assert.equal(report.summary.traceabilityGapCount, 0);
+  for (const name of ["agent-leases", "agent-reservations"]) {
+    const item = report.branches.find(branch => branch.name === name);
+    assert.equal(item.status, "system-state-ref");
+    assert.equal(item.safeForOwnerCleanup, false);
+    assert.equal(item.traceabilityGap, false);
+    assert.deepEqual(item.issueNumbers, []);
+    assert.deepEqual(item.prNumbers, []);
+  }
+  assert.deepEqual(report.cleanupCandidates, []);
+  assert.deepEqual(report.traceabilityGaps, []);
+});
+
+test("rejects task or PR ownership of a system-only registry ref", () => {
+  const sha = letter => letter.repeat(64);
+  const report = buildBranchLifecycleReport({
+    repositoryFullName: "Afthen/wallet-money-tracker",
+    defaultBranch: "main",
+    branches: [
+      { name: "main", sha: sha("a") },
+      { name: "agent-leases", sha: sha("b") }
+    ],
+    pullRequests: [
+      { number: 77, headRef: "agent-leases", headSha: sha("b"), state: "open", linkedIssueNumbers: [9] }
+    ],
+    issues: [
+      { number: 9, state: "open", taskMetadata: { readiness: "active", checkpoint: { branch: "agent-leases" } } }
+    ],
+    validIssueNumbers: [9],
+    comparisons: [
+      { branch: "agent-leases", status: "comparison-error", aheadBy: null, behindBy: null, changedPathCount: null, sensitivePathWarning: false }
+    ]
+  });
+  assert.equal(report.ok, false);
+  assert.ok(report.errors.some(error => error.includes("system state ref agent-leases")));
+  assert.deepEqual(report.cleanupCandidates, []);
+});
