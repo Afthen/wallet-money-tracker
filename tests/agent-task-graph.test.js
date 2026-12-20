@@ -10,7 +10,7 @@ const mergePolicy={
   maxConcurrentHeldGates:1,
   statuses:["blocked","queued","eligible","held","merged"],
   mergeGateStates:["free","held","released"],
-  requiredChecks:["Regression tests","Agent task graph audit","Branch lifecycle audit"]
+  requiredChecks:["Regression tests","Agent task graph audit","Branch lifecycle audit","Deterministic UI quality"]
 };
 const fixture=name=>JSON.parse(fs.readFileSync(path.join(__dirname,"fixtures/agent-task-graph",name),"utf8"));
 const metadata=(issue,parent,children,writeSet=[],sharedResources=[])=>({schemaVersion:1,issue,parent,children,dependencies:[],writeSet,sharedResources,readiness:"ready",blockers:[],checkpoint:{state:"test",branch:"test-branch",base:"abcdef1234567",nextAction:"run tests"}});
@@ -149,6 +149,22 @@ test("accepts optional exact workflow name and run attempt fields in integration
   invalidName.integration.checks[0].workflowName="  ";
   replaceMetadata(issue,invalidName);
   assert.ok(validateTaskGraph([issue],context).some(error=>error.includes("malformed check evidence")));
+});
+
+test("requires UI quality evidence only when the exact PR diff matches UI-quality paths",()=>{
+  const head="b".repeat(40);
+  const nonUi=candidate(1021,1821,"feature/non-ui-checks",head,{checks:integration(1821,head).checks.filter(check=>check.name!=="Deterministic UI quality")});
+  const nonUiPr=pull(1821,"feature/non-ui-checks",head,{changedPaths:["src/task.ts"]});
+  assert.deepEqual(validateTaskGraph([nonUi],integrationContext([nonUiPr])),[]);
+
+  const ui=candidate(1022,1822,"feature/ui-checks",head,{checks:integration(1822,head).checks.filter(check=>check.name!=="Deterministic UI quality")});
+  const uiPr=pull(1822,"feature/ui-checks",head,{changedPaths:["src/app.ts"]});
+  assert.ok(validateTaskGraph([ui],integrationContext([uiPr])).some(error=>error.includes("Deterministic UI quality")));
+
+  const uiComplete=metadataFromIssue(ui);
+  uiComplete.integration.checks.push({name:"Deterministic UI quality",headSha:head,conclusion:"success",runId:7999});
+  replaceMetadata(ui,uiComplete);
+  assert.deepEqual(validateTaskGraph([ui],integrationContext([uiPr])),[]);
 });
 
 test("rejects eligible candidates with incomplete exact-head checks or unresolved review threads",()=>{
