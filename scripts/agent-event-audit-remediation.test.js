@@ -706,3 +706,25 @@ test("PR #719 immutable merge SHA is bound to its exact timestamp-free source ev
  assert.deepEqual(record.eventMetadata,{schemaVersion:3,taskId:"issue-718",executionId:"exec-719-20261220-1",eventId:"evt-719-20261220-1",runId:null});
  assert.equal(Object.hasOwn(record.eventMetadata,"occurredAt"),false);
 });
+
+
+
+test("PR #719 remediation rejects a different PR, merge SHA, or source event identity", () => {
+  const wrongPr = clone(manifest);
+  wrongPr.postMigrationRemediations.find(record => record.pullRequest === 719).pullRequest = 718;
+  const wrongPrResult = validateAgentEventSnapshot(snapshot(), wrongPr);
+  assert.equal(wrongPrResult.ok, false);
+  assert.ok(wrongPrResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongSha = clone(manifest);
+  wrongSha.postMigrationRemediations.find(record => record.pullRequest === 719).mergeCommitSha = "e".repeat(64);
+  const wrongShaResult = validateAgentEventSnapshot(snapshot(), wrongSha);
+  assert.equal(wrongShaResult.ok, false);
+  assert.ok(wrongShaResult.errors.some(error => error.includes("not allowlisted")));
+
+  const wrongEvent = clone(manifest);
+  wrongEvent.postMigrationRemediations.find(record => record.pullRequest === 719).eventMetadata.eventId = "evt-forged";
+  const wrongEventResult = validateAgentEventSnapshot(snapshot(), wrongEvent);
+  assert.equal(wrongEventResult.ok, false);
+  assert.ok(wrongEventResult.errors.some(error => error.includes("does not exactly match")));
+});
