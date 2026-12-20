@@ -485,3 +485,14 @@ test("release asset and site-content identities require full SHA-256 digests", a
     /Invalid asset SHA-256/
   );
 });
+
+test("Pages jobs fetch the triggering branch ref before detaching to the exact SHA", () => {
+  const workflow = fs.readFileSync(path.join(root, workflowPath), "utf8");
+  const branchRefCheckouts = workflow.split("ref: ${{ github.ref }}").length - 1;
+  const exactShaDetaches = workflow.split('git checkout --detach "$GITHUB_SHA"').length - 1;
+  assert.equal(branchRefCheckouts, 5,
+    "every Pages job must fetch an advertised branch ref rather than a raw commit SHA");
+  assert.equal(exactShaDetaches, 5,
+    "every Pages job must select the exact triggering commit after fetching full branch history");
+  assert.equal(workflow.includes("ref: ${{ github.sha }}"), false);
+});
