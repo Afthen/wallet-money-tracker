@@ -137,6 +137,25 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    // Reload creates a new page realm, so re-wrap the controller before measuring
+    // adapter delegation in the remainder of this independent lifecycle scenario.
+    await page.evaluate(() => {
+      const controller = globalThis.WalletPartitionManagementController;
+      if (!controller) throw new Error("Partition management controller was not loaded after reload.");
+      const calls = { create: 0, updateType: 0, visibility: 0 };
+      const wrap = (method, key) => {
+        const original = controller[method];
+        if (typeof original !== "function") throw new Error("Missing partition controller method after reload: " + method);
+        controller[method] = (...args) => {
+          calls[key] += 1;
+          return original(...args);
+        };
+      };
+      wrap("createManagedPartition", "create");
+      wrap("updateManagedPartitionType", "updateType");
+      wrap("toggleManagedPartitionVisibility", "visibility");
+      globalThis.__partitionManagementControllerCalls = calls;
+    });
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "Digital Wallet");
