@@ -223,7 +223,7 @@ async function run() {
     workflowRunAttempt: attempt
   };
   writeJson(decisionPath, record);
-  appendOutput(process.env.GITHUB_OUTPUT, { decision: record.decision, reason: record.reason, deployed_sha: deployedSha || "" });
+  appendOutput(process.env.GITHUB_OUTPUT, { decision: record.decision, reason: record.reason, deployed_sha: deployedSha || "", main_sha: mainSha, source_sha: sourceSha });
   appendSummary(process.env.GITHUB_STEP_SUMMARY, record);
   if (record.decision === "blocked") throw new Error(record.reason);
   process.stdout.write(JSON.stringify(record, null, 2) + "\n");
@@ -249,7 +249,7 @@ if (require.main === module) {
       workflowRunAttempt: attempt
     };
     writeJson(path.resolve(process.env.PAGES_DECISION_PATH || path.join(root, "pages-release-decision.json")), record);
-    appendOutput(process.env.GITHUB_OUTPUT, { decision: "blocked", reason: record.reason });
+    appendOutput(process.env.GITHUB_OUTPUT, { decision: "blocked", reason: record.reason, main_sha: "", source_sha: sourceSha });
     appendSummary(process.env.GITHUB_STEP_SUMMARY, record);
     process.stderr.write(record.reason + "\n");
     process.exitCode = 1;
