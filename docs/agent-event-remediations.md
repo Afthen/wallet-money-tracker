@@ -20,3 +20,5 @@ Each record binds the PR number, exact commit SHA, independently captured source
 The audit counts each corrected source commit once under its existing event ID. It does not modify commit objects, create synthetic events, or change the historical merge-commit cutoff and policy above.
 
 A separately owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation covers PR #719 and immutable merge commit `1a7bcfa5d9ece76a5604350fc4f03fa8711cbb3b9ac9c8dc3460dd2bba826806`. It binds that commit only to PR #719's existing timestamp-free schemaVersion 3 source event. The original commit remains unchanged; no synthetic event or timestamp is introduced.
+
+A separately owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation covers PR #721 and immutable merge commit `8ed9de41487210e6e19de8bb17154609324106cbe116cb2229bc84cb6edf7a0e`. It binds that commit only to PR #721's existing timestamp-free schemaVersion 3 source event. The original commit remains unchanged; no synthetic event or timestamp is introduced.
