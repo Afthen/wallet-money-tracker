@@ -6,6 +6,32 @@ const REQUIRED_CI_WORKFLOWS = Object.freeze([
   "Regression tests",
   "Deterministic UI quality"
 ]);
+const UI_QUALITY_EXACT_PATHS = Object.freeze([
+  "index.html",
+  "manifest.json",
+  "service-worker.js",
+  "package.json",
+  "package-lock.json",
+  ".github/workflows/ui-quality.yml"
+]);
+const UI_QUALITY_DIRECTORY_PREFIXES = Object.freeze([
+  "css/",
+  "js/",
+  "src/",
+  "types/",
+  "icons/",
+  "tests/ui-quality/",
+  "scripts/ui-quality/"
+]);
+
+function requiresUiQuality(files) {
+  return (files || []).some(file => {
+    const filename = typeof file === "string" ? file : file?.filename;
+    return typeof filename === "string" &&
+      (UI_QUALITY_EXACT_PATHS.includes(filename) ||
+       UI_QUALITY_DIRECTORY_PREFIXES.some(prefix => filename.startsWith(prefix)));
+  });
+}
 
 function compareRunOrder(a, b) {
   return (Number(a.run_number) - Number(b.run_number)) ||
@@ -19,7 +45,7 @@ function selectLatestRun(runs, name, headSha) {
     .at(-1) || null;
 }
 
-function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyCompleted = false }) {
+function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyCompleted = false, uiQualityRequired = true }) {
   if (alreadyCompleted) return { shouldRun: false, reason: "audit-already-completed-for-this-pr-head" };
   if (!sourceRun || sourceRun.event !== "pull_request") {
     return { shouldRun: false, reason: "source-is-not-a-pull-request-run" };
@@ -34,7 +60,13 @@ function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyComple
   if (!isHexSha(sourceRun.head_sha || "") || pullRequest.head?.sha !== sourceRun.head_sha) {
     return { shouldRun: false, reason: "source-head-is-stale" };
   }
-  const latestRuns = REQUIRED_CI_WORKFLOWS.map(name => selectLatestRun(workflowRuns || [], name, sourceRun.head_sha));
+  const requiredWorkflows = uiQualityRequired
+    ? REQUIRED_CI_WORKFLOWS
+    : [REQUIRED_CI_WORKFLOWS[0]];
+  if (!requiredWorkflows.includes(sourceRun.name)) {
+    return { shouldRun: false, reason: "source-workflow-is-not-required-for-this-pr" };
+  }
+  const latestRuns = requiredWorkflows.map(name => selectLatestRun(workflowRuns || [], name, sourceRun.head_sha));
   if (latestRuns.some(run => !run)) {
     return { shouldRun: false, reason: "both-required-ci-runs-are-not-present" };
   }
@@ -46,7 +78,12 @@ function selectPostCiAudit({ sourceRun, pullRequest, workflowRuns, alreadyComple
       Number(latestSource.run_attempt || 1) !== Number(sourceRun.run_attempt || 1)) {
     return { shouldRun: false, reason: "source-is-not-the-latest-attempt-for-its-workflow" };
   }
-  return { shouldRun: true, reason: "latest-open-pr-head-has-both-successful-ci-runs" };
+  return {
+    shouldRun: true,
+    reason: uiQualityRequired
+      ? "latest-open-pr-head-has-both-successful-ci-runs"
+      : "latest-open-pr-head-has-successful-regression-run"
+  };
 }
 
-module.exports = { REQUIRED_CI_WORKFLOWS, selectPostCiAudit };
+module.exports = { REQUIRED_CI_WORKFLOWS, UI_QUALITY_EXACT_PATHS, UI_QUALITY_DIRECTORY_PREFIXES, requiresUiQuality, selectPostCiAudit };
