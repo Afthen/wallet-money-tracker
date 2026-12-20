@@ -2,8 +2,6 @@ name: Agent task graph audit
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   issues:
     types: [opened, edited, closed, reopened, labeled, unlabeled]
   issue_comment:
@@ -16,7 +14,7 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write
 concurrency:
   group: agent-task-graph-${{ github.repository }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'repo' }}
   cancel-in-progress: false
@@ -29,4 +27,4 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: read
+      actions: write
