@@ -102,6 +102,7 @@ const transactionController = transactionControllerFunctions.create({
     return mergeEditedTransaction(current, description, date, entries.map(withoutPartitionType));
   },
   validateTransactionRecord,
+  buildDigitalTransfer: (source, destination, amount) => buildDigitalTransfer(source, destination, amount),
   hasMonetaryValues: movements => movements.some(movement => {
     const numeric = (value: unknown): number => Number.isFinite(Number(value)) ? Number(value) : 0;
     return numeric(movement.digital) !== 0 || movement.counts.some(count => numeric(count) !== 0);
@@ -111,6 +112,7 @@ const transactionController = transactionControllerFunctions.create({
   deleteTransaction: id => storageFunctions.deleteTransaction(id),
   restoreDeletedTransaction: item => storageFunctions.restoreDeletedTransaction(item),
   refreshState,
+  confirm: window.confirm.bind(window),
   now: () => new Date().toISOString(),
   createId: () => "local-" + crypto.randomUUID()
 });

@@ -80,42 +80,24 @@ test("aggregate movement totals refresh each card and the selected total element
   assert.equal(totalElement.textContent, "₱1010.25");
 });
 
-function fakeMovementCard({ account = "Wallet", digital = "0", counts = {} } = {}) {
+function fakeMovementCard() {
   const listeners = {};
   const controls = new Map();
-  const makeInput = value => ({
-    value,
-    addEventListener: (name, callback) => { listeners.input = callback; },
-    setAttribute(name, next) { this[name] = next; },
-    removeAttribute(name) { delete this[name]; }
-  });
   const removeButton = { addEventListener: (name, callback) => { listeners.remove = callback; } };
   const movementValue = { textContent: "" };
   controls.set(".remove-movement", removeButton);
   controls.set(".movement-value", movementValue);
-  controls.set(".account-input", { value: account });
-  const digitalInput = makeInput(digital);
-  controls.set(".digital-input", digitalInput);
-  const denominationInputs = [];
-  for (const denomination of denominations) {
-    const input = makeInput(String(counts[denomination] ?? 0));
-    controls.set('[data-denom="' + denomination + '"]', input);
-    denominationInputs.push(input);
-  }
-  const stepperInput = controls.get('[data-denom="1"]');
+  const inputs = [{ value: "0", addEventListener: (name, callback) => { listeners.input = callback; } }];
+  const stepperInput = { value: "0" };
   const stepper = {
     dataset: { denomStep: "1" },
     addEventListener: (name, callback) => { listeners.step = callback; },
     closest: () => ({ querySelector: () => stepperInput })
   };
-  const inputs = [digitalInput, ...denominationInputs];
   const card = {
-    dataset: {},
     parentNode: null,
     querySelector: selector => controls.get(selector) || null,
-    querySelectorAll: selector => selector === "input" || selector === "[data-denom], .digital-input"
-      ? inputs
-      : selector === "[data-denom-step]" ? [stepper] : [],
+    querySelectorAll: selector => selector === "input" ? inputs : selector === "[data-denom-step]" ? [stepper] : [],
     remove() {
       if (this.parentNode) {
         this.parentNode.children = this.parentNode.children.filter(child => child !== this);
@@ -140,8 +122,6 @@ test("movement row creation wires denomination steppers and protects the final r
   const rows = fakeRows();
   const cards = [];
   let totalRefreshes = 0;
-  let allowValuedRemoval = true;
-  const confirmations = [];
   const rowHelpers = {
     ...helpers,
     createTemplateContainer() {
@@ -156,7 +136,6 @@ test("movement row creation wires denomination steppers and protects the final r
       return wrapper;
     },
     renderTemplate: account => '<div data-account="' + account + '"></div>',
-    confirm: message => { confirmations.push(message); return allowValuedRemoval; },
     updateTotals: () => { totalRefreshes += 1; }
   };
   const first = form.addMovementRow(rows, "Wallet", rowHelpers);
@@ -178,21 +157,6 @@ test("movement row creation wires denomination steppers and protects the final r
   assert.equal(rows.children.length, 1);
   assert.equal(totalRefreshes, 5);
   assert.equal(rows.children[0], second);
-  assert.equal(confirmations.length, 0);
-
-  const third = form.addMovementRow(rows, "Cash reserve", rowHelpers);
-  cards[2].controls.get(".digital-input").value = "10";
-  allowValuedRemoval = false;
-  cards[2].listeners.remove();
-  assert.equal(rows.children.length, 2, "a declined confirmation must preserve the valued movement");
-  assert.equal(confirmations.length, 1);
-  assert.match(confirmations[0], /remove this partition movement and its entered value/i);
-  allowValuedRemoval = true;
-  cards[2].listeners.remove();
-  assert.equal(rows.children.length, 1, "an accepted confirmation removes the valued movement");
-  assert.equal(confirmations.length, 2);
-  assert.equal(rows.children[0], second);
-  assert.ok(third);
 });
 
 

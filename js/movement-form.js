@@ -18,7 +18,7 @@ var WalletMovementForm;
                 catch {
                     // Invalid input is treated conservatively as potentially valued.
                 }
-                if (hasValue && !helpers.confirm("Remove this partition movement and its entered value?"))
+                if (hasValue && helpers.confirm && !helpers.confirm("Remove this partition movement and its entered value?"))
                     return;
                 card.remove();
                 helpers.updateTotals();

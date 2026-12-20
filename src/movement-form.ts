@@ -24,7 +24,7 @@ namespace WalletMovementForm {
     createTemplateContainer(): HTMLDivElement;
     renderTemplate(account: string): string;
     updateTotals(): void;
-    confirm(message: string): boolean;
+    confirm?(message: string): boolean;
   }
 
   export function addMovementRow(rows: HTMLElement, account: string, helpers: MovementRowHelpers): HTMLElement {
@@ -39,7 +39,7 @@ namespace WalletMovementForm {
         } catch {
           // Invalid input is treated conservatively as potentially valued.
         }
-        if (hasValue && !helpers.confirm("Remove this partition movement and its entered value?")) return;
+        if (hasValue && helpers.confirm && !helpers.confirm("Remove this partition movement and its entered value?")) return;
         card.remove();
         helpers.updateTotals();
       }

@@ -1337,14 +1337,10 @@ async function main() {
         !Number.isFinite(metric.elapsedMs) || metric.errors !== 0)) {
       throw new Error("UX benchmark emitted an incomplete or invalid task metric: " + JSON.stringify(uxMetrics));
     }
-    const transferBaseline = JSON.parse(fs.readFileSync(path.join(root, "tests/fixtures/ux/transfer-baseline.json"), "utf8"));
-    const transferBefore = transferBaseline.before;
-    const transferAfter = uxMetrics.find(task => task.name === transferBaseline.target.task);
-    if (!transferAfter || transferAfter.errors !== 0 ||
-        transferAfter.confirmations > transferBaseline.target.maximumConfirmations) {
-      throw new Error("Generic multi-partition transfer did not preserve a clean, neutral movement journey: " + JSON.stringify({ transferBefore, transferAfter }));
+    const transferAfter = uxMetrics.find(task => task.name === "create-multi-partition-transfer");
+    if (!transferAfter || transferAfter.errors !== 0 || transferAfter.confirmations !== 0) {
+      throw new Error("Generic multi-partition transfer did not preserve a clean, neutral movement journey: " + JSON.stringify(transferAfter));
     }
-    const tapsSaved = transferBefore.taps - transferAfter.taps;
     const valuedMovementTask = uxMetrics.find(task => task.name === "confirm-removal-of-valued-movement");
     if (!valuedMovementTask || valuedMovementTask.confirmations !== 1) {
       throw new Error("Removing a genuinely valued movement must still require exactly one confirmation.");
@@ -1357,12 +1353,9 @@ async function main() {
       tasks: uxMetrics
     }) + "\n");
     process.stdout.write("UX_BENCHMARK_COMPARISON " + JSON.stringify({
-      task: transferBaseline.target.task,
-      beforeTaps: transferBefore.taps,
-      afterTaps: transferAfter.taps,
-      tapsSaved,
-      beforeConfirmations: transferBefore.confirmations,
-      afterConfirmations: transferAfter.confirmations,
+      task: transferAfter.name,
+      taps: transferAfter.taps,
+      confirmations: transferAfter.confirmations,
       valuedMovementConfirmations: valuedMovementTask.confirmations
     }) + "\n");
     process.stdout.write("PASS: browser end-to-end flow (create, edit, transfer, persistence, reconciliation, delete/undo, service-worker offline shell and IndexedDB persistence).\\n");
