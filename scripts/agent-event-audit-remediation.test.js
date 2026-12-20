@@ -594,7 +594,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 14);
+  assert.equal(manifest.postMigrationRemediations.length, 15);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
