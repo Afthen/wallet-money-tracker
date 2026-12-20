@@ -48,7 +48,7 @@ jobs:
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-          MAX_BRANCHES: ${{ github.event_name == 'workflow_dispatch' && inputs.max_branches || '200' }}
+          MAX_BRANCHES: ${{ github.event_name == 'workflow_dispatch' && inputs.max_branches || '500' }}
         with:
           script: |
             const { runBatchCleanup } = require("./scripts/branch-cleanup-batch.js");
