@@ -73,7 +73,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-      actions: write
+      actions: read
   mark-complete:
     needs: [preflight, audit]
     if: needs.preflight.outputs.should_run == 'true' && needs.audit.result == 'success'
