@@ -26,7 +26,7 @@ if (result.error || result.status !== 0) {
     .trim();
   if (diagnostic) process.stderr.write(diagnostic + "\n");
   if (result.error) process.stderr.write(result.error.message + "\n");
-  process.exit(result.status === null || result.status === undefined ? 1 : result.status);
+  process.exitCode = result.status === null || result.status === undefined ? 1 : result.status;
 }
 
 const summary = stdout.match(/^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) .+$/gm) || [];
