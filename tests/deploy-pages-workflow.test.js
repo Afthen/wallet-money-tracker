@@ -313,6 +313,8 @@ test("deployed release identity requires complete source, workflow, artifact, an
   };
   assert.equal(validateReleaseIdentity(valid), valid);
   assert.throws(() => validateReleaseIdentity({ ...valid, artifactName: "" }), /required provenance fields/);
+  assert.throws(() => validateReleaseIdentity({ ...valid, artifactName: "github-pages-999-2" }), /required provenance fields/);
+  assert.throws(() => validateReleaseIdentity({ ...valid, workflowRunId: "not-a-run" }), /required provenance fields/);
   assert.throws(() => validateReleaseIdentity({ ...valid, buildGraphSha256: "bad" }), /required provenance fields/);
   assert.throws(() => validateReleaseIdentity({ ...valid, assetCount: -1 }), /required provenance fields/);
 });
