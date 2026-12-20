@@ -264,6 +264,7 @@ jobs:
         env:
           AGENT_WORKSPACE_REQUEST: ${{ runner.temp }}/agent-workspace-input/request.json
           AGENT_WORKSPACE_OUTPUT: ${{ runner.temp }}/agent-workspace-output
+          AGENT_WORKSPACE_DIR: ${{ github.workspace }}/workspace
         run: node control-plane/scripts/agent-workspace/verify-checkpoint.js
 
       - name: Upload request, result, patch, logs and approved evidence
