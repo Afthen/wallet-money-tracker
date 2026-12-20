@@ -981,12 +981,10 @@ async function main() {
     await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "") {
-      throw new Error("New transactions must start with an empty partition selection.");
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
+      throw new Error("New transactions must preselect the highest-ranked active partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    await choosePartition(cashOnlyMovement, "Offline test wallet");
-    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") throw new Error("Existing partition selection was not retained for the second offline transaction.");
     if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
