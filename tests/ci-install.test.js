@@ -485,21 +485,33 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
 });
 
 
-test("repository audits skip irrelevant events before expensive snapshot work", () => {
+test("repository audits skip redundant work and persist checkpoints only from trusted callers", () => {
   const taskGraphCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph-core.yml"), "utf8");
   const branchLifecycleCore = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-core.yml"), "utf8");
   const taskGraphCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph.yml"), "utf8");
   const taskGraphTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "agent-task-graph.yml"), "utf8");
   const branchCaller = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-audit.yml"), "utf8");
   const branchTemplate = fs.readFileSync(path.join(__dirname, "..", ".github", "audit-caller-templates", "branch-lifecycle-audit.yml"), "utf8");
+  const taskGraphPostCi = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-task-graph-workflow-run.yml"), "utf8");
+  const branchLifecyclePostCi = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "branch-lifecycle-workflow-run.yml"), "utf8");
 
-  assert.ok(taskGraphCore.includes("validate:\n    needs: detect_merge\n    if: >-"));
+  assert.ok(taskGraphCore.includes("validate:\\n    needs: detect_merge\\n    if: >-"));
+  assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
-  assert.ok(branchLifecycleCore.includes("report:\n    if: >-"));
+  assert.ok(branchLifecycleCore.includes("report:\\n    if: >-"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
-  assert.ok(branchLifecycleCore.includes("github.event.action != 'edited'"));
+  assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
+
+  assert.doesNotMatch(taskGraphCaller, /^  pull_request:/m);
+  assert.ok(taskGraphCaller.includes("  actions: write"));
+  assert.ok(taskGraphCaller.includes("      actions: write"));
   assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
   assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
+  assert.match(taskGraphPostCi, /audit:[\\s\\S]*?actions: write/);
+  assert.match(taskGraphPostCi, /mark-complete:[\\s\\S]*?actions: write/);
+  assert.match(branchLifecyclePostCi, /audit:[\\s\\S]*?actions: write/);
+  assert.match(branchLifecyclePostCi, /mark-complete:[\\s\\S]*?actions: write/);
+  assert.ok(branchCaller.includes("  actions: read"), "untrusted pull_request caller remains read-only");
 });
