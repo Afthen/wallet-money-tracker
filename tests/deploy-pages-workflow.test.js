@@ -384,3 +384,33 @@ test("isolated HTTP rollback drill restores the retained known-good Pages artifa
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+
+test("commit identities accept exactly SHA-1 or SHA-256 lengths", () => {
+  assert.equal(classifyRelease({
+    sourceSha: "a".repeat(40), mainSha: "a".repeat(40), deployedSha: null,
+    changedFiles: [], deployInputs: new Set(), remoteAssetsVerified: null
+  }).decision, "deploy");
+  assert.equal(classifyRelease({
+    sourceSha: "a".repeat(64), mainSha: "a".repeat(64), deployedSha: null,
+    changedFiles: [], deployInputs: new Set(), remoteAssetsVerified: null
+  }).decision, "deploy");
+  for (const invalid of ["a".repeat(39), "a".repeat(41), "a".repeat(63), "a".repeat(65)]) {
+    assert.throws(() => classifyRelease({
+      sourceSha: invalid, mainSha: invalid, deployedSha: null,
+      changedFiles: [], deployInputs: new Set(), remoteAssetsVerified: null
+    }), /exact source and main commit SHAs/);
+  }
+});
+
+test("release asset and site-content identities require full SHA-256 digests", async () => {
+  const invalidAsset = {
+    assets: [{ path: "index.html", sha256: "a".repeat(40) }],
+    assetCount: 1,
+    siteContentSha256: sha256("manifest")
+  };
+  await assert.rejects(
+    verifyRemoteAssets(invalidAsset, "https://example.test/app/", "invalid-digest"),
+    /Invalid asset SHA-256/
+  );
+});
