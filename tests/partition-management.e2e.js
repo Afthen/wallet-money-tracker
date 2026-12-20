@@ -96,6 +96,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#descriptionInput").fill("Synthetic physical opening balance");
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("1.00"), null, { timeout: 10000 });
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Physical Wallet") {
+      throw new Error("The next transaction did not default to the most-used active partition.");
+    }
 
     await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
     await page.locator("#reconcileButton").click();
@@ -130,6 +133,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const digital = initialRegistry.find(item => item.displayName === "Digital Wallet");
     if (!digital || digital.type !== "digital" || digital.isHidden !== false) {
       throw new Error("A new digital partition was not persisted before its first movement.");
+    }
+    if (await page.locator("#movementRows .account-input").first().inputValue() !== "Digital Wallet") {
+      throw new Error("Equal-frequency partitions were not ordered by latest activity, then current balance.");
     }
     if (!(await page.locator("#movementRows .partition-type-input").first().isDisabled())) {
       throw new Error("Existing partition type selection must be locked to its registry value.");
