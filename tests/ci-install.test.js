@@ -71,7 +71,7 @@ test("CI and Pages workflows use exact checkout and preserve the Pages manifest 
   assert.equal(regression.includes("refs/pull/{0}/merge"), false);
   assert.equal(regression.includes('git checkout --detach "$GITHUB_SHA"'), false);
   assert.ok(regression.includes("'package-lock.json'"));
-  assert.ok(regression.includes("run: npm ci"));
+  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\\.sh/);
   assert.doesNotMatch(regression, /repos\.getContent/);
   assert.ok(deployment.includes("actions/checkout@11d5960a326750d5838078e36cf38b85af677262"));
@@ -124,7 +124,7 @@ test("Pages allowlist excludes repository-only and private reference files", () 
 
 test("regression workflow requires the canonical lockfile and npm ci on every supported event", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
-  assert.ok(regression.includes("run: npm ci"));
+  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npm ci"));
   assert.doesNotMatch(regression, /app-foundation|ci-install-dependencies\.sh/);
 });
 
@@ -133,7 +133,7 @@ test("Playwright browser caches are keyed by the full Chromium and Firefox set",
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const workspace = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-workspace.yml"), "utf8");
   assert.ok(regression.includes("playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}"));
-  assert.ok(regression.includes("run: npx playwright install chromium firefox"));
+  assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npx playwright install chromium firefox"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-"));
   assert.doesNotMatch(workspace, /agent-workspace-playwright-\$\{\{ runner\.os \}\}-\n/);
@@ -482,4 +482,17 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
   );
   assert.equal(metadata, null);
   assert.match(errors.join("\n"), /no agent-event:v1 block or agent-event:v2 block/);
+});
+
+
+test("Lighthouse measurement is limited to runtime-affecting UI changes", () => {
+  const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
+  const scope = uiQuality.split("id: lighthouse_scope")[1].split("      - uses: actions/setup-node")[0];
+  assert.ok(scope.includes("process.env.EVENT_NAME === \"workflow_dispatch\""));
+  assert.ok(scope.includes("process.env.REF_NAME.startsWith(\"ui-baseline-candidate/\")"));
+  assert.ok(scope.includes("file.startsWith(\"css/\")"));
+  assert.ok(scope.includes("file.startsWith(\"scripts/ui-quality/\")"));
+  assert.ok(scope.includes("file === \"package-lock.json\""));
+  assert.equal(scope.includes(".github/workflows/"), false);
+  assert.ok(uiQuality.includes("if: steps.lighthouse_scope.outputs.run == 'true'"));
 });

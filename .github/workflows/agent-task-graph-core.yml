@@ -46,7 +46,18 @@ jobs:
           NODE
   validate:
     needs: detect_merge
-    if: inputs.caller_event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true'
+    if: >-
+      (inputs.caller_event_name != 'push' || needs.detect_merge.outputs.is_merge != 'true') &&
+      inputs.caller_event_name != 'pull_request' &&
+      (
+        (inputs.caller_event_name != 'issue_comment' && inputs.caller_event_name != 'pull_request_review_comment') ||
+        contains(github.event.comment.body, '<!-- agent-event:v1 -->') ||
+        contains(github.event.comment.body, '<!-- agent-event:v2 -->') ||
+        contains(github.event.comment.body, '<!-- agent-task:v1 -->') ||
+        contains(github.event.changes.body.from, '<!-- agent-event:v1 -->') ||
+        contains(github.event.changes.body.from, '<!-- agent-event:v2 -->') ||
+        contains(github.event.changes.body.from, '<!-- agent-task:v1 -->')
+      )
     runs-on: ubuntu-24.04
     steps:
       - name: Configure Git for SHA-256 object format
@@ -154,7 +165,7 @@ jobs:
             };
             const checkpoint = createQueryCheckpoint(priorCheckpoint, identity);
             const apiClient = createRateAwareGraphql(github.graphql, {
-              checkpoint, identity, reserve: 250, maxRetries: 3,
+              checkpoint, identity, reserve: 200, maxRetries: 3,
               maxPrimaryWaitMs: 30000, maxSecondaryWaitMs: 30000,
               onCheckpoint: value => fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(value))
             });
@@ -181,13 +192,21 @@ jobs:
             } catch (error) {
               const deferred = error && error.code === 'RATE_LIMIT_DEFERRED';
               fs.writeFileSync(checkpointPath, serializeQueryCheckpoint(apiClient.getCheckpoint(!deferred)));
-              core.error('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics));
+              core.error('API budget at capture failure: ' + JSON.stringify(apiClient.metrics) + '; REST budget ' + JSON.stringify(restClient.metrics) + '; failed response ' + JSON.stringify({ reason: error.reason || error.code || 'capture-error', status: error.status || null, rateLimit: error.rateLimit || null, retryAfterMs: error.retryAfterMs || null }));
               const failedCheckpoint = apiClient.getCheckpoint(!deferred);
               core.summary.addHeading('API budget and resumable checkpoint');
               core.summary.addCodeBlock(JSON.stringify({
                 identity,
                 graphql: apiClient.metrics,
                 rest: restClient.metrics,
+                apiFailure: {
+                  reason: error.reason || error.code || 'capture-error',
+                  status: error.status || null,
+                  rateLimit: error.rateLimit || null,
+                  retryAfterMs: error.retryAfterMs || null,
+                  failedResponseRemaining: error.remaining ?? null,
+                  lastKnownGraphqlRemaining: apiClient.metrics.graphqlRemaining
+                },
                 checkpoint: {
                   stage: 'graphql-query-response',
                   resumable: deferred,
@@ -200,8 +219,13 @@ jobs:
                 core.summary.addHeading('Repository audit deferred by API budget');
                 core.summary.addTable([
                   [{ data: 'Reason', header: true }, String(error.reason || 'rate-limit')],
-                  [{ data: 'Retry/reset time', header: true }, String(error.resetAt || 'not supplied')],
-                  [{ data: 'Remaining budget', header: true }, String(error.remaining ?? 'unknown')],
+                  [{ data: 'HTTP status', header: true }, String(error.status ?? 'not supplied')],
+                  [{ data: 'Rate-limit resource', header: true }, String(error.rateLimit?.resource || 'not supplied')],
+                  [{ data: 'Limit / used', header: true }, String(error.rateLimit?.limit ?? 'unknown') + ' / ' + String(error.rateLimit?.used ?? 'unknown')],
+                  [{ data: 'Failed-response remaining', header: true }, String(error.remaining ?? 'not supplied')],
+                  [{ data: 'Last-known GraphQL remaining', header: true }, String(apiClient.metrics.graphqlRemaining ?? 'unknown')],
+                  [{ data: 'Retry-after (ms)', header: true }, String(error.retryAfterMs ?? 'not supplied')],
+                  [{ data: 'Reset time', header: true }, String(error.resetAt || 'not supplied')],
                   [{ data: 'Checkpoint', header: true }, 'Exact repository/source/event identity; completed GraphQL pages replay on rerun']
                 ]);
                 core.setFailed('Repository snapshot deferred until ' + (error.resetAt || 'the API budget is available') + '. Rerun this workflow run to resume its exact-source checkpoint. No partial snapshot was validated.');
