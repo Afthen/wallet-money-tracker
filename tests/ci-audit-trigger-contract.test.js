@@ -39,10 +39,10 @@ test("repository audits skip redundant work without widening permissions", () =>
 
   const taskGraphAuditJob = taskGraphPostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
   const branchAuditJob = branchLifecyclePostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
-  assert.doesNotMatch(taskGraphAuditJob, /actions:\\s*write/);
-  assert.doesNotMatch(branchAuditJob, /actions:\\s*write/);
-  assert.doesNotMatch(taskGraphPostCi, /actions:\\s*write/);
-  assert.doesNotMatch(branchLifecyclePostCi, /actions:\\s*write/);
+  assert.ok(!taskGraphAuditJob.includes("actions: write"));
+  assert.ok(!branchAuditJob.includes("actions: write"));
+  assert.ok(!taskGraphPostCi.includes("actions: write"));
+  assert.ok(!branchLifecyclePostCi.includes("actions: write"));
   assert.ok(taskGraphPostCi.includes("  actions: read"));
   assert.ok(branchLifecyclePostCi.includes("  actions: read"));
   assert.match(branchCaller, /^  pull_request:/m);
