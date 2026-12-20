@@ -99,8 +99,12 @@ async function readRelease(url, cacheKey) {
     throw new Error("The deployed release identity is not valid JSON: " + error.message);
   }
   if (!value || value.schemaVersion !== 1 || !GIT_SHA_PATTERN.test(value.sourceSha || "") ||
+      !String(value.workflowRunId || "").trim() || !String(value.workflowRunAttempt || "").trim() ||
+      !String(value.artifactName || "").trim() || !SHA256_PATTERN.test(value.manifestSha256 || "") ||
+      !SHA256_PATTERN.test(value.buildGraphSha256 || "") ||
+      !Number.isSafeInteger(value.assetCount) || value.assetCount < 0 ||
       !Array.isArray(value.assets) || !SHA256_PATTERN.test(value.siteContentSha256 || "")) {
-    throw new Error("The deployed release identity is missing required schema, source SHA, asset, or digest fields.");
+    throw new Error("The deployed release identity is missing required provenance fields.");
   }
   return value;
 }
