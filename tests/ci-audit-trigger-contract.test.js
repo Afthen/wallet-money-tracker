@@ -19,6 +19,7 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(taskGraphCore.includes(["validate:", "    needs: detect_merge", "    if: >-"].join(newline)));
   assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
   assert.ok(taskGraphCore.includes("  actions: read"));
+  assert.ok(taskGraphCore.split("  validate:" + newline)[1].includes("      actions: write"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
@@ -26,6 +27,7 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
   assert.ok(branchLifecycleCore.includes("  actions: read"));
+  assert.ok(branchLifecycleCore.split("  report:" + newline)[1].includes("      actions: write"));
   assert.ok(taskGraphCore.includes("failedResponseRemaining"));
   assert.ok(taskGraphCore.includes("rateLimit: error.rateLimit || null"));
   assert.ok(branchLifecycleCore.includes("failedResponseRemaining"));
@@ -37,13 +39,21 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.equal(taskGraphCaller, taskGraphTemplate, "trusted task-graph caller and template must remain identical");
   assert.equal(branchCaller, branchTemplate, "trusted branch-lifecycle caller and template must remain identical");
 
+  const taskGraphPreflightJob = taskGraphPostCi.split("  preflight:" + newline)[1].split("  audit:")[0];
+  const branchPreflightJob = branchLifecyclePostCi.split("  preflight:" + newline)[1].split("  audit:")[0];
   const taskGraphAuditJob = taskGraphPostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
   const branchAuditJob = branchLifecyclePostCi.split("  audit:" + newline)[1].split("  mark-complete:")[0];
-  assert.ok(!taskGraphAuditJob.includes("actions: write"));
-  assert.ok(!branchAuditJob.includes("actions: write"));
-  assert.ok(!taskGraphPostCi.includes("actions: write"));
-  assert.ok(!branchLifecyclePostCi.includes("actions: write"));
+  const taskGraphMarkerJob = taskGraphPostCi.split("  mark-complete:" + newline)[1];
+  const branchMarkerJob = branchLifecyclePostCi.split("  mark-complete:" + newline)[1];
+  assert.ok(taskGraphPreflightJob.includes("actions: read"));
+  assert.ok(branchPreflightJob.includes("actions: read"));
+  assert.ok(taskGraphAuditJob.includes("actions: write"));
+  assert.ok(branchAuditJob.includes("actions: write"));
+  assert.ok(taskGraphMarkerJob.includes("actions: write"));
+  assert.ok(branchMarkerJob.includes("actions: write"));
   assert.ok(taskGraphPostCi.includes("  actions: read"));
   assert.ok(branchLifecyclePostCi.includes("  actions: read"));
+  assert.doesNotMatch(taskGraphCaller, /actions: write/);
+  assert.doesNotMatch(branchCaller, /actions: write/);
   assert.match(branchCaller, /^  pull_request:/m);
 });
