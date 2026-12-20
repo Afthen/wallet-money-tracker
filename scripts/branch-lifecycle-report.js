@@ -42,7 +42,7 @@ function supersededByMergedPr(pr, prsByNumber) {
 function issueNumberFromBranchName(branchName) {
   if (typeof branchName !== "string") return null;
   const [namespace, leaf] = branchName.split("/");
-  const issueNamespaces = new Set(["feat", "fix", "chore", "docs", "governance", "test", "ui-baseline-candidate"]);
+  const issueNamespaces = new Set(["feat", "feature", "fix", "chore", "docs", "governance", "test", "ui-baseline-candidate"]);
   if (issueNamespaces.has(namespace)) {
     let digits = "";
     for (const character of leaf || "") {
