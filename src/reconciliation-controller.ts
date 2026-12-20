@@ -253,10 +253,10 @@ namespace WalletReconciliationController {
 
   export function open(preselectedAccount: string, dependencies: Dependencies): void {
     pendingCorrection = null;
-    const accounts = Object.entries(dependencies.getAccountComposition())
-      .filter(([, detail]) => !detail.isRetired)
-      .sort(([, a], [, b]) => a.displayName.localeCompare(b.displayName))
-      .map(([account, detail]) => ({ account, displayName: detail.displayName }));
+    const accounts = WalletView.sortPartitionEntries(
+      Object.entries(dependencies.getAccountComposition())
+        .filter(([, detail]) => !detail.isRetired)
+    ).map(([account, detail]) => ({ account, displayName: detail.displayName }));
     const accountKeys = accounts.map(item => item.account);
     const controls = WalletView.renderReconciliationControls(accounts, dependencies.denominations, dependencies.escapeHTML);
     const accountSelect = getElement<HTMLSelectElement>("reconcileAccount");
