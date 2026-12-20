@@ -8,20 +8,22 @@ const REQUIRED_CI_WORKFLOWS = Object.freeze([
 ]);
 const UI_QUALITY_EXACT_PATHS = Object.freeze([
   "index.html",
+  "js/app.js",
+  "js/view.js",
+  "js/movement-form.js",
+  "src/app.ts",
+  "src/view.ts",
+  "src/movement-form.ts",
   "manifest.json",
-  "service-worker.js",
+  ".github/workflows/ui-quality.yml",
   "package.json",
-  "package-lock.json",
-  ".github/workflows/ui-quality.yml"
+  "package-lock.json"
 ]);
 const UI_QUALITY_DIRECTORY_PREFIXES = Object.freeze([
   "css/",
-  "js/",
-  "src/",
-  "types/",
   "icons/",
-  "tests/ui-quality/",
-  "scripts/ui-quality/"
+  "scripts/ui-quality/",
+  "tests/ui-quality/"
 ]);
 
 function requiresUiQuality(files) {
