@@ -21,7 +21,6 @@
         "docs-checks",
         "full-ui-verification",
         "full-verification",
-        "lease-renewal-probe",
         "repository-checks",
         "ui-quality"
       ]
