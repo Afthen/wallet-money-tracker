@@ -60,8 +60,6 @@ if (result.error || result.status !== 0) {
   process.stderr.write(stderr);
 }
 
-if (summary.length) {
-  process.stdout.write(summary.join("\n") + "\n");
-} else if (result.status === 0) {
-  process.stdout.write("PASS " + [command, ...args].join(" ") + "\n");
+if (result.error || result.status !== 0) {
+  if (summary.length) process.stderr.write(summary.join("\n") + "\n");
 }
