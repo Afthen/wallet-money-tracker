@@ -96,7 +96,7 @@ jobs:
           }
           NODE
       - name: Install dependencies
-        run: npm ci
+        run: node scripts/ci/quiet-command.js npm ci
       - name: Verify generated TypeScript runtime
         if: steps.classify.outputs.generated == 'true'
         run: |
@@ -123,7 +123,7 @@ jobs:
             if [ -f tsconfig.app.json ]; then
               cp js/app.js /tmp/app.js.committed
             fi
-            npm run build:types
+            node scripts/ci/quiet-command.js npm run build:types
             cmp --silent /tmp/domain.js.committed js/domain.js || {
               echo "Committed js/domain.js differs from TypeScript compiler output."
               diff -u /tmp/domain.js.committed js/domain.js
@@ -203,10 +203,10 @@ jobs:
           # which may return 403 and abort apt update before Playwright installs
           # browser libraries. This job does not use packages from that feed.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          npx playwright install-deps chromium firefox
+          node scripts/ci/quiet-command.js npx playwright install-deps chromium firefox
       - name: Install Chromium and Firefox
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true'
-        run: npx playwright install chromium firefox
+        run: node scripts/ci/quiet-command.js npx playwright install chromium firefox
       - name: Save Playwright browser cache
         if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -217,12 +217,12 @@ jobs:
         if: steps.classify.outputs.typecheck == 'true'
         run: |
           if [ -f tsconfig.json ]; then
-            npm run typecheck
+            node scripts/ci/quiet-command.js npm run typecheck
           else
             echo "No TypeScript configuration at this commit; skipping typecheck."
           fi
       - name: Validate agent repository contract
-        run: npm run validate:agent
+        run: node scripts/ci/quiet-command.js npm run validate:agent
       - name: Run regression suite
         if: steps.classify.outputs.scope != 'governance'
         run: node scripts/ci/quiet-command.js npm test
@@ -232,15 +232,15 @@ jobs:
       - name: Run browser end-to-end test
         if: steps.classify.outputs.browser == 'true'
         timeout-minutes: 15
-        run: npm run test:e2e
+        run: node scripts/ci/quiet-command.js npm run test:e2e
 
       - name: Verify atomic reconciliation storage in Chromium
         if: steps.classify.outputs.browser == 'true'
         timeout-minutes: 10
-        run: node tests/reconciliation-storage.e2e.js
+        run: node scripts/ci/quiet-command.js node tests/reconciliation-storage.e2e.js
       - name: Benchmark canonical ledger representations
         if: steps.classify.outputs.benchmarks == 'true'
-        run: npm run benchmark:ledger
+        run: node scripts/ci/quiet-command.js npm run benchmark:ledger
       - name: Restore canonical ledger benchmark cache
         if: steps.classify.outputs.benchmarks == 'true'
         id: ledger_benchmark_cache
@@ -253,10 +253,13 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p .benchmark-cache
-          npm run benchmark:ledger:indexeddb | tee .benchmark-cache/result.txt
+          if ! npm run benchmark:ledger:indexeddb > .benchmark-cache/result.txt 2>&1; then
+            cat .benchmark-cache/result.txt
+            exit 1
+          fi
       - name: Reuse prior ledger benchmark evidence
         if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
-        run: cat .benchmark-cache/result.txt
+        run: node -e "if (!require('fs').existsSync('.benchmark-cache/result.txt')) process.exit(1)"
       - name: Validate browser IndexedDB benchmark evidence
         if: steps.classify.outputs.benchmarks == 'true'
         run: |
@@ -273,7 +276,7 @@ jobs:
       - name: Build and validate the Pages artifact
         if: steps.classify.outputs.pages == 'true'
         run: |
-          npm run build:pages
+          node scripts/ci/quiet-command.js npm run build:pages
           test -f _site/index.html
           test -f _site/js/domain.js
           rm -rf _site
