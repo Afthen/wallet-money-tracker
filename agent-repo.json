@@ -157,10 +157,12 @@
     "requiredFiles": [
       ".github/workflows/agent-main-authority.yml",
       ".github/workflows/agent-reservation-authority.yml",
+      ".github/workflows/agent-task-graph-workflow-run.yml",
       ".github/workflows/agent-task-graph.yml",
       ".github/workflows/agent-workspace.yml",
       ".github/workflows/auto-merge-enrollment.yml",
       ".github/workflows/branch-lifecycle-audit.yml",
+      ".github/workflows/branch-lifecycle-workflow-run.yml",
       ".github/workflows/durable-reservation-live-acceptance.yml",
       ".github/workflows/durable-reservations.yml",
       ".github/workflows/reservation-migration-verification.yml",
