@@ -173,7 +173,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("e2e digital wallet")) {
       throw new Error("Reconciliation partitions are not ordered by latest activity after equal frequency.");
     }
-    await page.locator("#reconcileAccount").selectOption("digital wallet");
+    await page.locator("#reconcileAccount").selectOption("e2e digital wallet");
     await page.locator("#reconcileDigitalCount").fill("125.50");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("No adjustment needed."), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
