@@ -498,12 +498,14 @@ test("repository audits skip redundant work and persist checkpoints only from tr
 
   assert.ok(taskGraphCore.includes(["validate:", "    needs: detect_merge", "    if: >-"].join(newline)));
   assert.ok(taskGraphCore.includes("inputs.caller_event_name != 'pull_request'"));
+  assert.ok(taskGraphCore.includes("  actions: write"));
   for (const marker of ["agent-event:v1", "agent-event:v2", "agent-task:v1"]) {
     assert.ok(taskGraphCore.includes("<!-- " + marker + " -->"), marker);
   }
   assert.ok(branchLifecycleCore.includes(["report:", "    if: >-"].join(newline)));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
+  assert.ok(branchLifecycleCore.includes("  actions: write"));
 
   assert.match(taskGraphCaller, /^  pull_request:/m);
   assert.ok(taskGraphCaller.includes("  actions: read"));
