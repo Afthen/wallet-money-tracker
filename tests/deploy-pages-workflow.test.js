@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const {
@@ -293,4 +294,93 @@ test("deployment lookup requires a successful record for the exact SHA and URL",
 test("deployment URL comparison ignores only a trailing slash", () => {
   assert.equal(normalizedUrl("https://example.test/app/"), normalizedUrl("https://example.test/app"));
   assert.notEqual(normalizedUrl("https://example.test/app"), normalizedUrl("https://example.test/other"));
+});
+
+
+test("isolated HTTP rollback drill restores the retained known-good Pages artifact", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pages-rollback-drill-"));
+  const knownGood = path.join(directory, "artifact-known-good");
+  const candidate = path.join(directory, "artifact-candidate");
+  const current = path.join(directory, "current");
+  let server;
+  const createArtifact = (target, sourceSha, marker, runId) => {
+    fs.mkdirSync(path.join(target, "js"), { recursive: true });
+    fs.writeFileSync(path.join(target, "index.html"), "<main>" + marker + "</main>");
+    fs.writeFileSync(path.join(target, "service-worker.js"), "self.releaseMarker = " + JSON.stringify(marker) + ";");
+    fs.writeFileSync(path.join(target, "js", "app.js"), "globalThis.releaseMarker = " + JSON.stringify(marker) + ";");
+    const assets = collectAssetHashes(target);
+    const release = buildReleaseRecord({
+      sourceSha,
+      workflowRunId: runId,
+      workflowRunAttempt: 1,
+      artifactName: "github-pages-" + runId + "-1",
+      manifestSha256: sha256(Buffer.from("manifest-" + marker)),
+      buildGraphSha256: sha256(Buffer.from("build-graph-" + marker)),
+      assets
+    });
+    fs.writeFileSync(path.join(target, "release.json"), JSON.stringify(release, null, 2));
+    return release;
+  };
+  const verifyCurrent = async (expected, baseUrl) => {
+    const response = await fetch(new URL("release.json", baseUrl));
+    assert.equal(response.status, 200);
+    const published = await response.json();
+    assert.equal(published.sourceSha, expected.sourceSha);
+    assert.equal(published.artifactName, expected.artifactName);
+    assert.equal(published.siteContentSha256, expected.siteContentSha256);
+    const smoke = await verifyRemoteAssets(published, baseUrl, "rollback-drill-" + expected.workflowRunId);
+    assert.equal(smoke.verified, true, JSON.stringify(smoke.results));
+    return published;
+  };
+  try {
+    const goodRelease = createArtifact(knownGood, SHA_A, "known-good", 9001);
+    const candidateRelease = createArtifact(candidate, SHA_B, "candidate", 9002);
+    fs.cpSync(knownGood, current, { recursive: true });
+    server = http.createServer((request, response) => {
+      const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname).replace(/^\\/+/, "");
+      const currentRoot = path.resolve(current);
+      const filePath = path.resolve(currentRoot, pathname);
+      if (filePath !== currentRoot && !filePath.startsWith(currentRoot + path.sep)) {
+        response.writeHead(403).end();
+        return;
+      }
+      fs.readFile(filePath, (error, bytes) => {
+        if (error) {
+          response.writeHead(404).end();
+          return;
+        }
+        response.writeHead(200, { "Cache-Control": "no-store" });
+        response.end(bytes);
+      });
+    });
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    const baseUrl = "http://127.0.0.1:" + address.port + "/";
+    await verifyCurrent(goodRelease, baseUrl);
+
+    const next = path.join(directory, "current.next");
+    const previous = path.join(directory, "current.previous");
+    fs.cpSync(candidate, next, { recursive: true });
+    fs.renameSync(current, previous);
+    fs.renameSync(next, current);
+    await verifyCurrent(candidateRelease, baseUrl);
+
+    const rollback = path.join(directory, "current.rollback");
+    const failed = path.join(directory, "current.failed");
+    fs.cpSync(knownGood, rollback, { recursive: true });
+    fs.renameSync(current, failed);
+    fs.renameSync(rollback, current);
+    const restored = await verifyCurrent(goodRelease, baseUrl);
+    assert.equal(restored.sourceSha, SHA_A);
+    assert.equal(fs.readFileSync(path.join(current, "index.html"), "utf8"), "<main>known-good</main>");
+    assert.equal(fs.existsSync(knownGood), true, "the retained known-good artifact must remain immutable");
+    assert.equal(fs.existsSync(candidate), true, "the promoted candidate must remain available for diagnosis");
+    assert.equal(fs.existsSync(failed), true, "the failed candidate must remain available for diagnosis");
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
