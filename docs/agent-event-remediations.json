@@ -319,6 +319,19 @@
         "eventId": "evt-wallet-merge-event-remediation-issue-655",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 683,
+      "mergeCommitSha": "6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf",
+      "reason": "Owner-authorized exact-PR/exact-SHA history-preserving remediation. Preserve the immutable GitHub squash merge commit and bind it only to PR #683's existing timestamp-free schemaVersion 3 source event. No timestamp is copied into the remediation.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-492",
+        "executionId": "exec-492-state-ref-classification",
+        "eventId": "evt-492-open-pr",
+        "runId": null
+      }
     }
   ]
 }
