@@ -170,7 +170,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const reconciliationOrder = await page.locator("#reconcileAccount option").evaluateAll(options =>
       options.map(option => option.value).filter(Boolean)
     );
-    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("E2E Digital Wallet")) {
+    if (reconciliationOrder.indexOf("physical wallet") > reconciliationOrder.indexOf("e2e digital wallet")) {
       throw new Error("Reconciliation partitions are not ordered by latest activity after equal frequency.");
     }
     await page.locator("#reconcileAccount").selectOption("digital wallet");
