@@ -28,6 +28,7 @@ let recentTransactions: AppTransaction[] = [];
 let partitionTransactions: AppTransaction[] = [];
 let accountSummaries: WalletStorage.AccountSummary[] = [];
 let partitionRegistry: WalletStorage.PartitionRecord[] = [];
+let partitionLastActivity = new Map<string, string>();
 let totalTransactionCount = 0;
 let selectedAccount = "all";
 let ledgerLimit = 50;
@@ -153,6 +154,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       displayName: summary.displayName || partition?.displayName || summary.account,
       counts, cash, digital, total: cash + digital,
       transactionCount: summary.transactionCount,
+      lastActivityAt: partitionLastActivity.get(summary.account) || "",
       type: partition?.type || "physical",
       isHidden: partition?.isHidden === true,
       isRetired: partition?.isRetired === true
@@ -164,6 +166,7 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       displayName: partition.displayName || partition.account,
       counts: Array(DENOMINATIONS.length).fill(0),
       cash: 0, digital: 0, total: 0, transactionCount: 0,
+      transactionCount: 0, lastActivityAt: partitionLastActivity.get(partition.account) || "",
       type: partition.type, isHidden: partition.isHidden === true,
       isRetired: partition.isRetired === true
     });
@@ -291,8 +294,9 @@ function renderPartitionManager(): void {
     list.innerHTML = '<div class="empty-state">No partitions yet. Create one below.</div>';
     return;
   }
-  list.innerHTML = partitionRegistry.map(partition => {
+  list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
     const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
+    
     const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
     const status = partition.isRetired
       ? "Retired" + (partition.isHidden ? " · Hidden" : "")
@@ -405,6 +409,13 @@ async function refreshState(): Promise<void> {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
+  const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
+    Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
+  const latestActivity = await Promise.all(activeWithHistory.map(async partition => {
+    const [latest] = await storageFunctions.getRecentTransactionsByAccount<AppTransaction>(partition.account, 1);
+    return [partition.account, latest?.date || latest?.createdAt || ""] as const;
+  }));
+  partitionLastActivity = new Map(latestActivity);
   document.querySelectorAll<HTMLElement>(".movement-card").forEach(syncMovementPartitionType);
   recentTransactions = sortTransactions(recent);
   totalTransactionCount = count;
@@ -536,11 +547,32 @@ function restorePreviousScreen(): void {
 function toast(message: string, action: WalletUIController.ToastAction | null = null): void {
   uiControllerFunctions.toast(message, action);
 }
+function sortedActivePartitions(): WalletStorage.PartitionRecord[] {
+  const composition = getAccountComposition();
+  return partitionRegistry.filter(partition => !partition.isRetired).slice().sort((left, right) => {
+    const a = composition[left.account];
+    const b = composition[right.account];
+    const frequency = Number(b?.transactionCount || 0) - Number(a?.transactionCount || 0);
+    if (frequency) return frequency;
+    const updated = String(b?.lastActivityAt || "").localeCompare(String(a?.lastActivityAt || ""));
+    if (updated) return updated;
+    const amount = Number(b?.total || 0) - Number(a?.total || 0);
+    if (amount) return amount;
+    return (left.displayName || left.account).localeCompare(right.displayName || right.account) ||
+      left.account.localeCompare(right.account);
+  });
+}
+function defaultPartitionFor(containerId: string): string {
+  const used = new Set([...$(containerId).querySelectorAll<HTMLSelectElement>(".account-input")]
+    .map(select => canonicalPartitionKey(select.value)).filter(Boolean));
+  const next = sortedActivePartitions().find(partition => !used.has(partition.account));
+  return next?.displayName || next?.account || "";
+}
 function movementTemplate(account = ""): string {
   return viewFunctions.renderMovementTemplate(account, {
     denominations: DENOMINATIONS,
     escapeHTML,
-    partitions: partitionRegistry
+    partitions: sortedActivePartitions()
   });
 }
 function syncMovementPartitionType(card: HTMLElement): void {
@@ -548,7 +580,7 @@ function syncMovementPartitionType(card: HTMLElement): void {
   const type = card.querySelector<HTMLSelectElement>(".partition-type-input")!;
   if (!name || !type) return;
   const selectedValue = name.value;
-  for (const item of partitionRegistry) {
+  for (const item of sortedActivePartitions()) {
     const displayName = item.displayName || item.account;
     if (![...name.options].some(option => option.value === displayName)) {
       const option = document.createElement("option");
@@ -570,7 +602,8 @@ function syncMovementPartitionType(card: HTMLElement): void {
   }
 }
 function addMovementRow(account: string, containerId = "movementRows"): AppElement {
-  const card = movementFormFunctions.addMovementRow($(containerId), account, {
+  const selectedAccount = account || defaultPartitionFor(containerId);
+  const card = movementFormFunctions.addMovementRow($(containerId), selectedAccount, {
     denominations: DENOMINATIONS, numeric, entryAmount, formatMoney,
     createTemplateContainer: () => document.createElement("div"),
     renderTemplate: movementTemplate,
