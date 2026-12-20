@@ -25,6 +25,8 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(branchLifecycleCore.includes(["report:", "    if: >-"].join(newline)));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
+  assert.ok(taskGraphCore.includes("reserve: 50"));
+  assert.ok(branchLifecycleCore.includes("reserve: 50"));
   assert.ok(taskGraphCore.includes("failedResponseRemaining"));
   assert.ok(taskGraphCore.includes("rateLimit: error.rateLimit || null"));
   assert.ok(branchLifecycleCore.includes("failedResponseRemaining"));
