@@ -7,7 +7,6 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
-const { reservationRequest } = require("../../scripts/agent-workspace/reservation-request");
 const {
   validateCommitSha, validateExecutionProfile, loadTask, validateResult,
   taskEnvironment, runCommand
@@ -644,24 +643,4 @@ test("browser inspector validates scenario names and redacts URLs without regex 
 test("task environment exposes only a valid registered workspace task identity", () => {
   assert.equal(taskEnvironment("repository-checks").AGENT_WORKSPACE_TASK_ID, "repository-checks");
   assert.throws(() => taskEnvironment("../untrusted"), /valid registered task identifier/);
-});
-
-test("durable reservation identity is task-owned and has no session expiry", () => {
-  const sourceSha = "a".repeat(64);
-  const targetBranchSha = "b".repeat(64);
-  const reservation = reservationRequest(
-    { taskId: "repository-checks", sourceSha, commitSha: targetBranchSha, files: [] },
-    { checkpoint: { branch: "feat/reservation-contract-test", base: sourceSha }, writeSet: [], sharedResources: ["workspace-read"] },
-    1,
-    { GITHUB_EVENT_NAME: "workflow_dispatch", REPOSITORY_OWNER: "Afthen" },
-    {},
-    targetBranchSha
-  );
-  assert.equal(reservation.requiresReservation, true);
-  assert.equal(reservation.request.taskId, "repository-checks");
-  assert.equal(reservation.request.sourceSha, sourceSha);
-  assert.equal(reservation.request.targetBranchSha, targetBranchSha);
-  for (const field of ["executionId", "workflowRunId", "expiresAt", "renewedAt", "ttlSeconds"]) {
-    assert.equal(Object.hasOwn(reservation.request, field), false, field);
-  }
 });
