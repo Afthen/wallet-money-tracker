@@ -3,6 +3,9 @@ namespace WalletReconciliationController {
 
   interface ReconciliationAccountComposition {
     displayName: string;
+    total: number;
+    transactionCount?: number;
+    lastActivityAt?: string;
     counts: number[];
     digital: number;
     type: "physical" | "digital" | "mixed";
