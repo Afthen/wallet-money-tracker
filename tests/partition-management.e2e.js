@@ -171,7 +171,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
     await page.locator("#reconcileAccount").selectOption("digital wallet");
     await page.locator("#reconcileDigitalCount").fill("125.50");
-    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Balanced"), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("No adjustment needed."), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.51");
     await page.waitForFunction(() => document.querySelector("#reconcileResult")?.textContent.includes("Adjustment +₱0.01"), null, { timeout: 10000 });
     await page.locator("#reconcileDigitalCount").fill("125.501");
