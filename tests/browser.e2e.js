@@ -403,7 +403,7 @@ async function main() {
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
     if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
-    if (!(await primaryMovement.locator(".partition-type-input").isDisabled())) throw new Error("Partition type must remain disabled until a partition is selected or created.");
+    if (!(await primaryMovement.locator(".partition-type-field").isHidden())) throw new Error("Partition type must stay out of transaction entry and remain editable only in management.");
     await tapAndFill(page.locator("#descriptionInput"), "Unassigned partition guard");
     await tapAndFill(primaryMovement.locator(".digital-input"), "10");
     await page.locator('#transactionForm button[type="submit"]').click();
@@ -460,7 +460,6 @@ async function main() {
       throw new Error("Unexpected movement state before save: " + JSON.stringify(selectedMovements));
     }
     if (await primaryMovement.getAttribute("aria-label") !== "Everyday wallet composition") throw new Error("Each visible movement card must expose its selected partition name to assistive technology.");
-    await primaryMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     await page.locator('#transactionForm button[type="submit"]').click();
@@ -642,7 +641,6 @@ async function main() {
     await destinationMovement.locator(".new-partition-button").click();
     await tapAndFill(destinationMovement.locator(".new-partition-input"), "Savings");
     await destinationMovement.locator(".confirm-new-partition").click();
-    await destinationMovement.locator(".partition-type-input").selectOption("digital");
     await tapAndFill(destinationMovement.locator(".digital-input"), "25");
     if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
       throw new Error("Balanced multi-partition movements must net to zero before saving.");
@@ -843,8 +841,6 @@ async function main() {
       await page.locator("#addMovementButton").click();
       const destinationMovement = page.locator("#movementRows .movement-card").nth(1);
       await choosePartition(destinationMovement, destination);
-      const destinationType = destinationMovement.locator(".partition-type-input");
-      if (await destinationType.isEnabled()) await destinationType.selectOption("digital");
       await tapAndFill(destinationMovement.locator(".digital-input"), amount);
       if (!(await page.locator("#entryNet").innerText()).includes("0.00")) {
         throw new Error("A partition-to-partition transfer must balance in the normal transaction editor.");
@@ -977,7 +973,6 @@ async function main() {
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
     await choosePartition(offlineMovement, "Offline test wallet");
-    await offlineMovement.locator(".partition-type-input").selectOption("mixed");
     await tapAndFill(offlineMovement.locator(".digital-input"), "42.50");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("42.50"));
@@ -999,7 +994,11 @@ async function main() {
       throw new Error("New transactions must preselect the highest-ranked active partition.");
     }
     if (await cashOnlyMovement.locator(".movement-mode").count()) throw new Error("Cash-only entry must not require a payment mode.");
-    if (!(await cashOnlyMovement.locator(".partition-type-input").isDisabled())) throw new Error("Existing partitions must keep their registered type locked.");
+    await cashOnlyMovement.locator(".new-partition-button").click();
+    await tapAndFill(cashOnlyMovement.locator(".new-partition-input"), "Offline cash wallet");
+    await cashOnlyMovement.locator(".confirm-new-partition").click();
+    if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline cash wallet") throw new Error("New cash partition was not selected.");
+    if (!(await cashOnlyMovement.locator(".partition-type-field").isHidden())) throw new Error("Partition type must remain hidden during cash entry.");
     await tapAndFill(cashOnlyMovement.locator('[data-denom="1000"]'), "1");
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
     await offlinePage.waitForFunction(() => {
@@ -1028,8 +1027,6 @@ async function main() {
     await offsetMovement.locator(".new-partition-button").click();
     await tapAndFill(offsetMovement.locator(".new-partition-input"), "Savings");
     await offsetMovement.locator(".confirm-new-partition").click();
-    const offsetType = offsetMovement.locator(".partition-type-input");
-    if (await offsetType.isEnabled()) await offsetType.selectOption("digital");
     await tapAndFill(offsetMovement.locator(".digital-input"), "1");
     if (!(await offlinePage.locator("#entryNet").innerText()).includes("0.00")) {
       throw new Error("The normal editor must compose an exactly balanced multi-partition transaction.");

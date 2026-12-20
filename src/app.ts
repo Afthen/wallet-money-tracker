@@ -705,10 +705,13 @@ const movement = movementFormFunctions.readMovement(card, {
 denominations: DENOMINATIONS, numeric, entryAmount
 });
 const partition = partitionRegistry.find(item => item.account === canonicalPartitionKey(movement.account));
+const hasCash = movement.counts.some(count => numeric(count) !== 0);
+const hasDigital = numeric(movement.digital) !== 0;
+const inferredType: WalletStorage.PartitionType = hasCash && hasDigital ? "mixed" : hasDigital ? "digital" : "physical";
 return {
 ...movement,
 displayName: partition?.displayName || movement.account,
-partitionType: card.querySelector<HTMLSelectElement>(".partition-type-input")?.value || "physical"
+partitionType: partition?.type || inferredType
 };
 }
 function hasMovementAmount(entry: AppMovement): boolean {
