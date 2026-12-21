@@ -42,7 +42,7 @@ namespace WalletStorage {
   type DateKeyResolver = (value: unknown) => string;
 
   const DB_NAME = "wallet-money-tracker";
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const STORE = "transactions";
   const META = "metadata";
   const ACCOUNT_SUMMARIES = "accountSummaries";
@@ -401,6 +401,7 @@ namespace WalletStorage {
         if (!upgraded.objectStoreNames.contains(META)) upgraded.createObjectStore(META, { keyPath: "key" });
         if (!upgraded.objectStoreNames.contains(ACCOUNT_SUMMARIES)) upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
         if (!upgraded.objectStoreNames.contains(PARTITIONS)) upgraded.createObjectStore(PARTITIONS, { keyPath: "account" });
+        if (!transactions.indexNames.contains("byGoal")) transactions.createIndex("byGoal", "goalId");
 
         const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
         if (oldVersion < 3) {
@@ -513,6 +514,21 @@ namespace WalletStorage {
     return new Promise((resolve, reject) => {
       const request = requireDatabase().transaction(STORE, "readonly").objectStore(STORE).get(id) as IDBRequest<T | undefined>;
       request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  export function getGoalTransactions<T extends { id: string }>(goalId: string): Promise<T[]> {
+    const normalized = String(goalId ?? "").trim();
+    if (!normalized) return Promise.resolve([]);
+    return new Promise((resolve, reject) => {
+      const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+      if (!store.indexNames.contains("byGoal")) {
+        reject(new Error("The goal transaction index is unavailable. Reopen the wallet to finish its database upgrade."));
+        return;
+      }
+      const request = store.index("byGoal").getAll(IDBKeyRange.only(normalized)) as IDBRequest<T[]>;
+      request.onsuccess = () => resolve(request.result || []);
       request.onerror = () => reject(request.error);
     });
   }
