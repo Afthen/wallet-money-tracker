@@ -8,6 +8,16 @@ const { startDevServer } = require("../dev-server");
 const root = path.resolve(__dirname, "../..");
 const output = path.join(root, "artifacts", "ui-quality", "accessibility.json");
 
+const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHistoryScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openHistoryButton").click();
+};
+const openPartitionsScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openAllPartitionsButton").click();
+};
+
 async function main() {
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const server = await startDevServer({ root, host: "localhost", port: 0 });
@@ -53,9 +63,9 @@ async function main() {
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await scan("add-empty");
-    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await openHistoryScreen(page);
     await scan("activity-empty");
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await scan("partitions-empty");
     await page.locator("#managePartitionsButton").click();
     await page.locator("#partitionManagerDialog[open]").waitFor();
@@ -78,7 +88,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await scan("dashboard-populated");
 
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Accessibility wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
@@ -87,7 +97,7 @@ async function main() {
     await scan("cash-reconciliation-inline-panel");
     await page.locator("#closeReconcile").click();
 
-    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await openHistoryScreen(page);
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
     await page.locator("#ledgerTransactions .transaction-breakdown summary").first().waitFor({ state: "visible" });
     await scan("activity-populated");

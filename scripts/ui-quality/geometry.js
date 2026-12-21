@@ -6,6 +6,16 @@ const { chromium } = require("playwright");
 const { startDevServer } = require("../dev-server");
 
 const root = path.resolve(__dirname, "../..");
+const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHistoryScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openHistoryButton").click();
+};
+const openPartitionsScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openAllPartitionsButton").click();
+};
+
 const viewports = [
   { width: 360, height: 800 },
   { width: 390, height: 844 },
@@ -21,7 +31,7 @@ async function main() {
     await page.goto(server.url, { waitUntil: "networkidle" });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached" });
     const movement = page.locator("#movementRows .movement-card").first();
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#managePartitionsButton").click();
     await page.locator("#newPartitionName").fill("Long custom partition name for responsive layout validation");
     await page.locator("#newPartitionType").selectOption("digital");
@@ -56,15 +66,15 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
 
     const states = [
-      ["dashboard", '.bottom-nav [data-screen="dashboardScreen"]'],
-      ["activity", '.bottom-nav [data-screen="ledgerScreen"]'],
-      ["add", '.bottom-nav [data-screen="addScreen"]'],
-      ["partitions", '.bottom-nav [data-screen="accountsScreen"]']
+      ["dashboard", () => openHomeScreen(page)],
+      ["activity", () => openHistoryScreen(page)],
+      ["add", () => page.locator('.bottom-nav [data-screen="addScreen"]').click()],
+      ["partitions", () => openPartitionsScreen(page)]
     ];
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
-      for (const [name, selector] of states) {
-        await page.locator(selector).click();
+      for (const [name, navigate] of states) {
+        await navigate();
         await page.locator(".screen.active").waitFor();
         const metrics = await page.evaluate(() => {
           const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]),select,textarea,[role="button"]')]

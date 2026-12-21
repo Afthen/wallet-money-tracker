@@ -9,6 +9,16 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 
+const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHistoryScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openHistoryButton").click();
+};
+const openPartitionsScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openAllPartitionsButton").click();
+};
+
 async function verifyUnifiedReconciliation(browser, baseUrl) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
@@ -16,7 +26,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
   page.on("pageerror", error => errors.push(error.message));
   try {
     await page.goto(baseUrl);
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await page.waitForFunction(() => typeof window.WalletStorage?.getAllTransactions === "function", null, { timeout: 10000 });
     const seeded = await page.evaluate(async () => {
       const wallet = await WalletStorage.createPartition("Atomic Reconciliation Wallet", "mixed");
@@ -34,8 +44,8 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
       return { wallet, savings };
     });
     await page.reload();
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
+    await openPartitionsScreen(page);
     await page.locator("#reconcileButton").click();
     if (await page.locator("#reconciliationPanel").isVisible() !== true) {
       throw new Error("The inline reconciliation panel did not open from the Accounts screen.");
@@ -122,7 +132,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
     }
 
     await page.reload();
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     const persisted = await page.evaluate(async accounts => {
       const transactions = await WalletStorage.getAllTransactions();
       const summaries = await WalletStorage.getAccountSummaries();
