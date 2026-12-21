@@ -108,6 +108,51 @@
       "width": 390,
       "height": 844,
       "pixelSha256": "e98aa699d55f7f6407ead6cd146dab021bc9cb4063b161849e1c1805693c2e1b"
+    },
+    "home-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "9d5ff28007cde42698df641f0638006d24b5fef897f8d54d6d133788eb938fc6"
+    },
+    "add-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "f8df573948bf9a5d545d78e07974eb6aafaa850276809ef453d6c03eca7de864"
+    },
+    "activity-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "5db6f4ef6602d25a9a0e50eb22cc3bd122c89ce9c1a4e0d647cb54d9514bf5f4"
+    },
+    "partitions-empty@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "064f6f9cbe1e198f1745e7cfff5903832e84bad25e61cfd1cc6559579f618b83"
+    },
+    "home-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "5ad497b5307ffa9ba274aebabf534605cace8df1f0dfbe033a6500aa5af4dc73"
+    },
+    "activity-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "e3c82e7679a44e1deaf4efa7a87abe7dc506f99cebeb124a8d5adad8e745cc5b"
+    },
+    "add-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "c18a9393b334bb0d61879763a2b5c1dec2ae75a0ed23a10fddc7934af1b7e358"
+    },
+    "partitions-populated@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "06caf26254e350618f1be570844a34f174d9b9436439d7a3e0fa0f6e62b95ba8"
+    },
+    "partition-detail@desktop-1440": {
+      "width": 1440,
+      "height": 900,
+      "pixelSha256": "f6cb3895c3667b7884fd24ba1d2b76fef6d155b9115f4e178b0fd4ceeb4036e4"
     }
   }
 }
