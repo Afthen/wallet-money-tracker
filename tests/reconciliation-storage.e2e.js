@@ -9,7 +9,12 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const current = new URL(page.url());
+  current.hash = "";
+  current.search = "";
+  await page.goto(current.origin + current.pathname);
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
