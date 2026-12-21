@@ -7,8 +7,9 @@ This repository inherits `CORE_RULES.md`, the derived universal rules snapshot s
 
 | Surface / artifact | Authoritative responsibility |
 | --- | --- |
-| Issue #1 — Complete core data-management workflows | Current bounded objective and decomposition for core data-management work; maintain its body as current truth and use its thread for chronological correspondence. |
-| Issue #2 — Android-first UI/UX | Product direction and design/implementation follow-up; coordinate with #1 and avoid duplicating its data-integrity scope. |
+| Issues #1 and #2 — completed historical parent outcomes | Closed historical records. Do not reopen them as general-purpose buckets; new work uses bounded outcome issues under E-21. |
+| Issue #758 — Adopt E-21 coherent issue-to-PR workflow | Current repository-local adoption and active-work alignment outcome. |
+| Issue #759 — Implement the finger-tracked Transactions drawer from Home | Active product outcome owning PR #757. |
 | Other task / inbox issues | Bounded work, owner correspondence, decisions, execution evidence, and canonical agent replies. |
 | `CORE_RULES.md` | Derived universal rules snapshot; never edit locally. |
 | `AGENTS.md` | This repository-local operating contract and domain invariants. |
@@ -29,6 +30,7 @@ This repository inherits `CORE_RULES.md`, the derived universal rules snapshot s
 ## 4. Project execution protocol
 
 - **Planning:** Follow CORE_RULES.md M-05. GitHub Issues are the sole planning authority; decompose only when it improves ownership, dependencies, parallel execution, risk control, or verification. Keep issue bodies current and inspect relevant threads before consequential edits or closure.
+- **Issue/PR coherence (E-21):** One leaf issue owns one coherent, independently verifiable outcome and one PR delivers it by default. Issues state the outcome and complete acceptance scenarios, not file-level steps. Do not split by source file, module, test, generated JavaScript, or commit. Fold necessary same-outcome discoveries into the existing issue; keep incidental observations in the relevant PR discussion; create a new issue only for an independently valuable, separately verifiable outcome. A PR may span issues or an issue may require dependent PR increments only with a concrete inseparability/dependency rationale. TypeScript and its required generated browser JavaScript are one outcome and remain in the same PR when generated output is committed.
 - **Recursive completion:** Follow CORE_RULES.md M-10. Continue authorized, in-scope work through implementation, Actions feedback, diagnosis, revision, and verification. A blocker affects only dependent work; leave a restart-safe checkpoint before yielding.
 - **Development and integration:** Use short-lived branches and reviewable PRs targeting `main`. `main` is the sole canonical product line. Use stacked PRs only for genuinely dependent, independently reviewable increments. Never force-push or delete resources without applicable I-10 authorization.
 - **Historical branches:** Treat historical branches as evidence, not supported development lines. Migrate only changes demonstrably needed for current outcomes; otherwise supersede them. Do not preserve parallel product histories or sunk costs.
