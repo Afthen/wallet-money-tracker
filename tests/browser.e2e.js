@@ -46,18 +46,20 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
-  const startY = edge === "bottom" ? window.innerHeight - 20 : 20;
-  const endY = edge === "bottom" ? startY - distance : startY + distance;
+  const startY = edge === "bottom" ? window.innerHeight - 20 : edge === "top" ? 20 : Math.round(window.innerHeight / 2);
+  const endY = edge === "bottom" || edge === "middle" ? startY - distance : startY + distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
   const dispatch = (type, touches, changedTouches) => {
-    const event = new Event(type, { bubbles: true });
+    const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
     document.dispatchEvent(event);
+    return event;
   };
   dispatch("touchstart", [start], [start]);
-  dispatch("touchmove", [end], [end]);
+  const move = dispatch("touchmove", [end], [end]);
   dispatch("touchend", [], [end]);
+  return move.defaultPrevented;
 }, { edge, distance, identifier });
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
@@ -426,18 +428,40 @@ async function main() {
     if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await openHomeScreen(page);
+    const homeScrollState = await page.evaluate(() => {
+      const fixture = document.createElement("div");
+      fixture.id = "gesture-scroll-fixture";
+      fixture.style.height = "100vh";
+      document.body.appendChild(fixture);
+      window.scrollTo(0, 0);
+      return { scrollY: window.scrollY, maxScroll: document.documentElement.scrollHeight - window.innerHeight };
+    });
+    if (homeScrollState.scrollY !== 0 || homeScrollState.maxScroll <= 2) {
+      throw new Error("The pull-up regression fixture must provide a scrollable Home document: " + JSON.stringify(homeScrollState));
+    }
+    const ordinarySwipePrevented = await dispatchTouchSwipe(page, "middle", 110, 75);
+    if (ordinarySwipePrevented || !(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
+      throw new Error("An upward swipe before reaching the bottom must remain ordinary page scrolling.");
+    }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await dispatchTouchSwipe(page, "bottom", 50, 76);
+    const shortPullPrevented = await dispatchTouchSwipe(page, "middle", 50, 76);
+    if (!shortPullPrevented) throw new Error("A vertical pull at the bottom must suppress native page scrolling while the rubber-band gesture is active.");
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await dispatchTouchSwipe(page, "bottom", 110, 77);
+    const longPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 77);
+    if (!longPullPrevented) throw new Error("A threshold pull from the Home content area must retain ownership of the touch gesture.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await page.locator("#searchInput").fill("gesture-cache-check");
     await page.evaluate(() => window.scrollTo(0, 0));
-    await dispatchTouchSwipe(page, "top", 110, 78);
+    const pullDownPrevented = await dispatchTouchSwipe(page, "middle-down", 110, 78);
+    if (!pullDownPrevented) throw new Error("A top-edge pull-down must suppress native scrolling while returning to Home.");
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await dispatchTouchSwipe(page, "bottom", 110, 79);
+    const repeatedPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 79);
+    if (!repeatedPullPrevented) throw new Error("Repeated pull-up navigation must work from the Home content area at the document bottom.");
+    await page.evaluate(() => {
+      document.getElementById("gesture-scroll-fixture")?.remove();
+      window.scrollTo(0, 0);
+    });
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     if (await page.locator("#searchInput").inputValue() !== "gesture-cache-check") throw new Error("Repeated pull navigation must preserve the mounted Transactions search state.");
     await page.locator("#searchInput").fill("");

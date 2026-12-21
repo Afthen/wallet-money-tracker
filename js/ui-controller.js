@@ -45,9 +45,37 @@ var WalletUIController;
         const clearPull = () => {
             if (!gesture)
                 return;
+            document.removeEventListener("touchmove", handleTouchMove);
             gesture.screen.classList.remove("edge-pulling");
             gesture.screen.style.transform = "";
             gesture = null;
+        };
+        const handleTouchMove = (event) => {
+            if (!gesture || event.touches.length !== 1) {
+                clearPull();
+                return;
+            }
+            const touch = event.touches[0];
+            if (!touch)
+                return;
+            const deltaY = touch.clientY - gesture.startY;
+            const deltaX = touch.clientX - gesture.startX;
+            if (Math.abs(deltaX) > Math.abs(deltaY) * 0.7) {
+                clearPull();
+                return;
+            }
+            const movingTowardDestination = gesture.direction === "up" ? deltaY < 0 : deltaY > 0;
+            if (!movingTowardDestination) {
+                clearPull();
+                return;
+            }
+            if (Math.abs(deltaY) > 4 && event.cancelable)
+                event.preventDefault();
+            const pull = gesture.direction === "up" ? Math.max(-44, Math.min(0, deltaY * 0.28)) : Math.min(44, Math.max(0, deltaY * 0.28));
+            if (pull !== 0) {
+                gesture.screen.classList.add("edge-pulling");
+                gesture.screen.style.transform = "translateY(" + pull + "px)";
+            }
         };
         document.addEventListener("touchstart", event => {
             if (event.touches.length !== 1) {
@@ -63,30 +91,14 @@ var WalletUIController;
             const screen = document.getElementById(active);
             if (!screen)
                 return;
-            if (active === "dashboardScreen" && touch.clientY >= window.innerHeight - 44 && atDocumentBottom) {
+            if (active === "dashboardScreen" && atDocumentBottom) {
                 gesture = { screenId: active, startX: touch.clientX, startY: touch.clientY, direction: "up", screen };
             }
-            else if (active === "ledgerScreen" && touch.clientY <= 44 && window.scrollY <= 1) {
+            else if (active === "ledgerScreen" && window.scrollY <= 1) {
                 gesture = { screenId: active, startX: touch.clientX, startY: touch.clientY, direction: "down", screen };
             }
-        }, { passive: true });
-        document.addEventListener("touchmove", event => {
-            if (!gesture || event.touches.length !== 1)
-                return;
-            const touch = event.touches[0];
-            if (!touch)
-                return;
-            const deltaY = touch.clientY - gesture.startY;
-            const deltaX = touch.clientX - gesture.startX;
-            if (Math.abs(deltaX) > Math.abs(deltaY) * 0.7) {
-                clearPull();
-                return;
-            }
-            const pull = gesture.direction === "up" ? Math.max(-44, Math.min(0, deltaY * 0.28)) : Math.min(44, Math.max(0, deltaY * 0.28));
-            if (pull !== 0) {
-                gesture.screen.classList.add("edge-pulling");
-                gesture.screen.style.transform = "translateY(" + pull + "px)";
-            }
+            if (gesture)
+                document.addEventListener("touchmove", handleTouchMove, { passive: false });
         }, { passive: true });
         document.addEventListener("touchend", event => {
             if (!gesture)
