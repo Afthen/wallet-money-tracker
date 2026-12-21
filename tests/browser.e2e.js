@@ -772,6 +772,7 @@ async function main() {
     if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region as a discoverability cue.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#addDialog").waitFor({ state: "hidden" });
+    await openHomeScreen(page);
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
@@ -1024,7 +1025,7 @@ async function main() {
     const cashBeforeDormantTransfers = moneyValue(await page.locator("#totalCashBalance").innerText());
     const digitalBeforeDormantTransfers = moneyValue(await page.locator("#totalDigitalBalance").innerText());
     const submitDormantTransfer = async (description, source, destination, amount) => {
-      await page.locator('[data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await tapAndFill(page.locator("#descriptionInput"), description);
       const sourceMovement = page.locator("#movementRows .movement-card").first();
       await choosePartition(sourceMovement, source);
@@ -1052,6 +1053,7 @@ async function main() {
         throw new Error("A partition-to-partition transfer must balance in the normal transaction editor.");
       }
       await page.locator('#transactionForm button[type="submit"]').click();
+      await openHomeScreen(page);
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
     await submitDormantTransfer("E2E dormant transfer out", "Everyday wallet", "Dormant", "100");
@@ -1250,6 +1252,7 @@ async function main() {
       throw new Error("The normal editor must retain both partition movements.");
     }
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await openHomeScreen(offlinePage);
     await offlinePage.locator("#recentTransactions").getByText("Compose balanced offline movement").waitFor();
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
