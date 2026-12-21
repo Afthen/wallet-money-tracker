@@ -691,6 +691,47 @@ test("PR #761 immutable E-21 snapshot merge SHA is bound to its exact timestamp-
   assert.equal(result.remediationsApplied, 6);
 });
 
+test("PR #757 immutable drawer merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 757);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-759",
+    executionId: "exec-wallet-drawer-20261221",
+    eventId: "evt-wallet-pr-757-created",
+    runId: null
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+
+  const sample = snapshot();
+  sample.pullRequests.push({
+    number: 757,
+    createdAt: "2026-12-21T08:07:15Z",
+    mergedAt: "2026-12-21T09:00:00Z",
+    eventTracked: true,
+    headSha: "9c0454f30d35db0c8852e856f0d6c4bf7ad3cd88ae4f83b184256bbcd71c749c",
+    body: renderEventMetadata({
+      schemaVersion: 3,
+      taskId: "issue-759",
+      executionId: "exec-wallet-drawer-20261221",
+      eventId: "evt-wallet-pr-757-created",
+      runId: null
+    }),
+    commits: [],
+    mergeCommitSha: "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
+    mergeCommit: {
+      sha: "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
+      committedAt: "2026-12-21T09:00:00Z",
+      message: "Replace edge navigation with finger-tracked Transactions drawer (#757)"
+    }
+  });
+  const result = validateAgentEventSnapshot(sample, manifest);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.remediationsApplied, 7);
+});
+
 test("real snapshot applies exact post-migration remediations to known immutable merge commits", () => {
   const result = validateAgentEventSnapshot(snapshot(), manifest);
   assert.equal(result.ok, true, result.errors.join("\n"));
