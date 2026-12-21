@@ -37,15 +37,14 @@ test("the service worker precaches the new controller scripts under a fresh cach
   const generated = read("service-worker.js");
 
   for (const content of [source, generated]) {
-    assert.match(content, /wallet-money-tracker-v72/);
+    assert.match(content, /wallet-money-tracker-v73/);
     assert.match(content, /\.\/js\/history-navigation-controller\.js/);
     assert.match(content, /\.\/js\/ledger-query-controller\.js/);
-    assert.match(content, /\.\/goals\.js/);
-    assert.match(content, /\.\/goals\.js/);
+    assert.doesNotMatch(content, /\.\/goals\.js/);
   }
 });
 
-test("strict app adapter build is part of the normal typecheck and generated build", () => {
+test("lazy goals chunk is cached after first online use, not downloaded during initial install", () => {\n  for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {\n    assert.doesNotMatch(content, /APP_FILES[\\s\\S]*?\\.\\/goals\\.js/);\n    assert.match(content, /cache\\.put\\(event\\.request, copy\\)/);\n  }\n});\n\ntest("strict app adapter build is part of the normal typecheck and generated build", () => {
   const pkg = JSON.parse(read("package.json"));
   const config = JSON.parse(read("tsconfig.app.json"));
 
@@ -89,7 +88,7 @@ test("reconciliation uses shared correction arithmetic and ordinary transaction 
 
 test("the unified transaction release advances the PWA cache", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.match(content, /wallet-money-tracker-v72/);
+    assert.match(content, /wallet-money-tracker-v73/);
   }
 });
 
