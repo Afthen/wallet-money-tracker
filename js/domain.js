@@ -172,7 +172,14 @@ var WalletDomain;
             const entry = value;
             if (typeof entry.account !== "string" || !entry.account.trim())
                 throw new Error("Movement " + (index + 1) + " needs a partition name.");
-            const partition = validatePartitionName(entry.account);
+            const accountIdentity = validatePartitionName(entry.account);
+            const displayName = typeof entry.displayName === "string" && entry.displayName.trim()
+                ? entry.displayName
+                : entry.account;
+            const partition = validatePartitionName(displayName);
+            if (partition.account !== accountIdentity.account) {
+                throw new Error("A movement has inconsistent partition identity and display name.");
+            }
             if (!Array.isArray(entry.counts) || entry.counts.length !== denominations.length)
                 throw new Error("Movement " + (index + 1) + " must contain exactly nine denomination counts.");
             const counts = entry.counts.map(value => {

@@ -151,6 +151,8 @@ declare namespace WalletReconciliationController {
     hasCorrection(account: string): boolean;
     addCorrection(movement: import("./domain").Movement | null, account: string, description: string): void;
   }
+  function parseDigitalCents(raw: string): number;
+  function buildCorrectionMovement(input: { account: string; displayName: string; expectedCounts: readonly number[]; countedCounts: readonly number[]; expectedDigitalCents: number; countedDigitalCents: number; denominations: readonly import("./domain").Denomination[] }): CorrectionMovementResult;
   function refresh(dependencies: Dependencies): void;
   function open(account: string, dependencies: Dependencies): void;
   function close(): void;

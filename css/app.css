@@ -42,22 +42,6 @@
 .reconciliation-panel-heading h2{font-size:13px}
 .reconciliation-panel>section h3{margin:0 0 7px;font-size:11px;color:var(--muted)}
 .reconciliation-panel .field-label select{display:block;width:100%;height:43px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:12px system-ui}
-.reconcile-add-button{width:100%;margin-top:10px}
-.reconcile-denominations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
-.reconcile-denominations input{display:block;width:100%;height:38px;margin-top:5px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:12px system-ui}
-.reconcile-result{border:1px solid var(--line);border-radius:12px;padding:13px;font-size:11px;color:var(--muted);line-height:1.5}
-.reconcile-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.reconcile-totals span,.reconcile-totals b{display:block}
-.reconcile-totals span{font-size:10px;color:var(--muted)}
-.reconcile-totals b{font-size:14px;color:var(--ink);margin-top:3px}
-.reconcile-variance{display:block;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
-.reconcile-variance.balanced{color:var(--green)}
-.reconcile-variance.unbalanced{color:var(--red)}
-
-.reconcile-mismatches{margin-top:10px;border-top:1px solid var(--line);padding-top:7px}
-.reconcile-mismatches>div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:9px;color:var(--muted)}
-.reconcile-mismatches>div span:first-child{font-weight:700;color:var(--ink)}
-.reconcile-match-note{font-size:10px;color:var(--green);margin:9px 0 0}
 .toast.show{pointer-events:auto}
 
 /* Partition navigation and detail */
@@ -185,13 +169,6 @@
 .hidden-partition-list,.inactive-partition-list{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px}
 @media(max-width:420px){.screen-heading-actions{gap:2px}.screen-heading-actions .text-button{padding-left:6px;padding-right:6px;font-size:10px}.partition-manager-row{grid-template-columns:minmax(0,1fr) auto}.partition-manager-type{grid-column:1}.partition-visibility-button{grid-column:2;grid-row:1}}
 
-
-.reconcile-digital-section{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe}
-.reconcile-digital-section h3,#reconcileCashSection h3{margin:0 0 10px;font-size:11px}
-.reconcile-digital-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f8faff}
-.reconcile-digital-summary>span{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:10px}
-.reconcile-digital-summary b{color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
-.reconcile-digital-summary .reconcile-variance{grid-column:1/-1}
 
 .partition-meta-row{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:22px}
 .partition-type-badge{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:#f3f6fa;color:var(--ink);font-size:9px;font-weight:700}
@@ -468,3 +445,11 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
 /* Partition media is inferred from a new movement; type editing belongs in partition management. */
 
 
+
+
+.reconciliation-mode-toggle{display:flex;align-items:center;gap:12px;min-height:60px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}
+.reconciliation-mode-toggle input{appearance:none;display:grid;place-content:center;flex:0 0 44px;width:44px;height:44px;margin:0;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}
+.reconciliation-mode-toggle input::before{content:"";width:8px;height:14px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) scale(0);transition:transform .12s ease-in-out}
+.reconciliation-mode-toggle input:checked{border-color:var(--blue);background:var(--blue)}
+.reconciliation-mode-toggle input:checked::before{transform:rotate(45deg) scale(1)}
+.reconciliation-mode-toggle input:focus-visible{outline:3px solid rgba(49,94,232,.35);outline-offset:2px}

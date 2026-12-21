@@ -166,79 +166,6 @@ test("ledger view clamps remaining count to zero below the page size", () => {
   assert.equal(model.moreText, "Load more (0 remaining)");
 });
 
-test("reconciliation result renders balanced totals and zero variance", () => {
-  const html = view.renderReconciliationResult({
-    expectedTotal: 150,
-    countedTotal: 150,
-    variance: 0,
-    denominationDetails: [{ denomination: 50, expected: 3, counted: 3, difference: 0 }]
-  }, helpers);
-  assert.match(html, /class="reconcile-variance balanced">Balanced · ₱0\.00/);
-  assert.match(html, /class="reconcile-match-note">All denomination counts match\./);
-  assert.doesNotMatch(html, /reconcile-mismatches/);
-});
-
-test("reconciliation result renders positive overage and denomination mismatch", () => {
-  const html = view.renderReconciliationResult({
-    expectedTotal: 100,
-    countedTotal: 150,
-    variance: 50,
-    denominationDetails: [{ denomination: 50, expected: 2, counted: 3, difference: 1 }]
-  }, helpers);
-  assert.match(html, /class="reconcile-variance unbalanced">Over by ₱50\.00/);
-  assert.match(html, /Ledger 2 · Counted 3 · \+1/);
-});
-
-test("reconciliation result renders negative shortage with signed denomination difference", () => {
-  const html = view.renderReconciliationResult({
-    expectedTotal: 150,
-    countedTotal: 100,
-    variance: -50,
-    denominationDetails: [{ denomination: 50, expected: 3, counted: 2, difference: -1 }]
-  }, helpers);
-  assert.match(html, /class="reconcile-variance unbalanced">Short by ₱50\.00/);
-  assert.match(html, /Ledger 3 · Counted 2 · -1/);
-});
-
-test("reconciliation result preserves the supplied denomination order", () => {
-  const html = view.renderReconciliationResult({
-    expectedTotal: 600,
-    countedTotal: 700,
-    variance: 100,
-    denominationDetails: [
-      { denomination: 500, expected: 1, counted: 0, difference: -1 },
-      { denomination: 100, expected: 1, counted: 2, difference: 1 }
-    ]
-  }, helpers);
-  assert.ok(html.indexOf("<span>₱500</span>") < html.indexOf("<span>₱100</span>"));
-  assert.match(html, /Ledger 1 · Counted 0 · -1/);
-  assert.match(html, /Ledger 1 · Counted 2 · \+1/);
-});
-
-test("reconciliation controls escape partition names in both option value and label", () => {
-  const controls = view.renderReconciliationControls([{ account: "malicious", displayName: '<img src=x onerror="alert(1)">' }, { account: "food & bills", displayName: "Food & Bills" }], denominations, escapeHTML);
-  assert.match(controls.accountsHTML, /value="malicious"/);
-  assert.match(controls.accountsHTML, />&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;<\/option>/);
-  assert.match(controls.accountsHTML, /value="food &amp; bills">Food &amp; Bills/);
-  assert.doesNotMatch(controls.accountsHTML, /<img/);
-});
-
-test("reconciliation controls render all nine denomination inputs in supplied order", () => {
-  const controls = view.renderReconciliationControls([{ account: "wallet", displayName: "Wallet" }], denominations, escapeHTML);
-  const values = [...controls.denominationsHTML.matchAll(/data-count-denom="(\d+)"/g)].map(match => Number(match[1]));
-  assert.deepEqual(values, denominations);
-  assert.equal(values.length, 9);
-  assert.equal((controls.denominationsHTML.match(/class="denom-field"/g) || []).length, 9);
-  assert.match(controls.denominationsHTML, /type="number" min="0" step="1" inputmode="numeric" data-count-denom="1000" placeholder="Count"/);
-  assert.match(controls.denominationsHTML, /type="number" min="0" step="1" inputmode="numeric" data-count-denom="1" placeholder="Count"/);
-});
-
-test("reconciliation controls preserve empty account and denomination lists", () => {
-  const controls = view.renderReconciliationControls([], [], escapeHTML);
-  assert.equal(controls.accountsHTML, "");
-  assert.equal(controls.denominationsHTML, "");
-});
-
 test("partition detail renders the exact missing-partition fallback", () => {
   const model = view.buildPartitionDetailView("missing", null, [], {
     denominations,
@@ -580,17 +507,6 @@ test("dashboard offers partition management when every partition is hidden", () 
   assert.match(model.allAccountsHTML, /<details class="hidden-partitions"/);
 });
 
-
-test("digital reconciliation renders exact-cent expected, counted, and variance values", () => {
-  const balanced = view.renderDigitalReconciliationResult(12345, 12345, { formatMoney });
-  assert.match(balanced, /Ledger digital<b>₱123\.45/);
-  assert.match(balanced, /Counted digital<b>₱123\.45/);
-  assert.match(balanced, /Balanced · ₱0\.00/);
-  const short = view.renderDigitalReconciliationResult(12345, 12000, { formatMoney });
-  assert.match(short, /Short by ₱3\.45/);
-  const over = view.renderDigitalReconciliationResult(12345, 13000, { formatMoney });
-  assert.match(over, /Over by ₱6\.55/);
-});
 
 test("dashboard keeps retired partitions out of active lists while preserving history and movement discovery", () => {
   const zero = Array(9).fill(0);

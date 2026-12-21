@@ -126,8 +126,22 @@ async function main() {
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
-    await capture("cash-reconciliation-inline-panel", viewports[1]);
+    const reconciliationToggle = page.locator("#reconciliationMode");
+    await reconciliationToggle.waitFor({ state: "visible" });
+    if (!(await reconciliationToggle.isChecked())) {
+      throw new Error("Partition reconciliation did not activate the shared transaction form.");
+    }
+    const reconciliationRow = page.locator("#movementRows .movement-card").first();
+    await reconciliationRow.locator('[data-denom="1000"]').fill("1");
+    await reconciliationRow.locator(".digital-input").fill("1250");
+    const reconciliationPreview = await reconciliationRow.locator(".movement-amount").innerText();
+    if (!reconciliationPreview.includes("Expected ₱2,250.00") ||
+        !reconciliationPreview.includes("Counted ₱2,250.00") ||
+        !reconciliationPreview.includes("Difference: ₱0.00")) {
+      throw new Error("The visual reconciliation state did not show a balanced in-form comparison: " + reconciliationPreview);
+    }
+    await capture("transaction-form-reconciliation-mode", viewports[1]);
+    await reconciliationToggle.uncheck();
 
     if (process.env.UPDATE_UI_BASELINES === "1") {
       fs.mkdirSync(path.dirname(baselinePath), { recursive: true });

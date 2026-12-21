@@ -38,39 +38,6 @@ namespace WalletView {
     transactionDateKey?(value: string): string;
   }
 
-  export interface CashReconciliationViewData {
-    expectedTotal: number;
-    countedTotal: number;
-    variance: number;
-    denominationDetails: Array<{
-      denomination: number;
-      expected: number;
-      counted: number;
-      difference: number;
-    }>;
-  }
-
-  export function renderReconciliationResult(
-    comparison: CashReconciliationViewData,
-    helpers: Pick<ViewHelpers, "formatMoney">
-  ): string {
-    const mismatches = comparison.denominationDetails.filter(item => item.difference !== 0);
-    const mismatchHTML = mismatches.length
-      ? '<div class="reconcile-mismatches">' + mismatches.map(item => '<div><span>₱' + item.denomination + '</span><span>Ledger ' + item.expected + ' · Counted ' + item.counted + ' · ' + (item.difference > 0 ? "+" : "") + item.difference + '</span></div>').join("") + '</div>'
-      : '<p class="reconcile-match-note">All denomination counts match.</p>';
-    return '<div class="reconcile-totals"><span>Ledger cash<b>' + helpers.formatMoney(comparison.expectedTotal) + '</b></span><span>Counted cash<b>' + helpers.formatMoney(comparison.countedTotal) + '</b></span></div><strong class="reconcile-variance ' + (comparison.variance === 0 ? "balanced" : "unbalanced") + '">' + (comparison.variance > 0 ? "Over by " : comparison.variance < 0 ? "Short by " : "Balanced · ") + helpers.formatMoney(Math.abs(comparison.variance)) + '</strong>' + mismatchHTML;
-  }
-
-  export function renderDigitalReconciliationResult(
-    expectedCents: number,
-    countedCents: number,
-    helpers: Pick<ViewHelpers, "formatMoney">
-  ): string {
-    const varianceCents = countedCents - expectedCents;
-    const label = varianceCents > 0 ? "Over by " : varianceCents < 0 ? "Short by " : "Balanced · ";
-    return '<div class="reconcile-digital-summary"><span>Ledger digital<b>' + helpers.formatMoney(expectedCents / 100) + '</b></span><span>Counted digital<b>' + helpers.formatMoney(countedCents / 100) + '</b></span><strong class="reconcile-variance ' + (varianceCents === 0 ? "balanced" : "unbalanced") + '">' + label + helpers.formatMoney(Math.abs(varianceCents) / 100) + '</strong></div>';
-  }
-
   export function renderAccountDetail(
     name: string,
     account: ViewAccount,
@@ -318,22 +285,6 @@ namespace WalletView {
         ? activity.slice(0, 20).map(item => helpers.renderPartitionActivity(item, selectedPartition)).join('')
         : '<div class="empty-state">No transactions for this partition yet.</div>',
       seeAllHidden: !activity.length
-    };
-  }
-
-  export interface CashReconciliationControls {
-    accountsHTML: string;
-    denominationsHTML: string;
-  }
-
-  export function renderReconciliationControls(
-    accounts: readonly { account: string; displayName: string }[],
-    denominations: readonly number[],
-    escapeHTML: (value: unknown) => string
-  ): CashReconciliationControls {
-    return {
-      accountsHTML: accounts.map(item => '<option value="' + escapeHTML(item.account) + '">' + escapeHTML(item.displayName) + '</option>').join(""),
-      denominationsHTML: denominations.map(value => '<label class="denom-field">₱' + value + '<input type="number" min="0" step="1" inputmode="numeric" data-count-denom="' + value + '" placeholder="Count"></label>').join("")
     };
   }
 
