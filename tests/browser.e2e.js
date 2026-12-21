@@ -509,7 +509,7 @@ async function main() {
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.goBack();
     if (await page.locator("#addDialog").evaluate(element => element.open)) throw new Error("Browser Back must close the Add overlay.");
-    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must return to Home.");
+    if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen" || await page.locator("#dashboardScreen").evaluate(element => getComputedStyle(element).display === "none")) throw new Error("Browser Back must return to Home.");
 
     await openAddDialog(page);
     const primaryMovement = page.locator("#movementRows .movement-card").first();
