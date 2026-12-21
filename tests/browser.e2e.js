@@ -29,12 +29,12 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen");
+  if (activeScreen !== "dashboardScreen") {
     const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
-    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
   }
 };
 const openHistoryScreen = async page => {
@@ -803,6 +803,38 @@ async function main() {
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
     await endUxTask();
+
+    // Transactions must follow the finger as a persistent drawer, not switch screens abruptly.
+    await openHomeScreen(page);
+    await dispatchTouchSwipe(page, "bottom", 180, 91);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
+    await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
+      throw new Error("Home must remain mounted behind the Transactions drawer.");
+    }
+    const drawerState = await page.locator("#ledgerScreen").evaluate(element => ({
+      visible: getComputedStyle(element).visibility,
+      transform: getComputedStyle(element).transform,
+      inert: element.inert,
+      ariaHidden: element.getAttribute("aria-hidden")
+    }));
+    if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false") {
+      throw new Error("The opened Transactions drawer is not interactive and accessible: " + JSON.stringify(drawerState));
+    }
+    await page.locator("#searchInput").fill("E2E savings");
+    const drawerScroll = await page.locator("#ledgerScreen").evaluate(element => { element.scrollTop = 180; return element.scrollTop; });
+    await dispatchTouchSwipe(page, "top", 180, 92);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+    await dispatchTouchSwipe(page, "bottom", 180, 93);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
+    const retainedDrawer = await page.locator("#ledgerScreen").evaluate(element => ({
+      scrollTop: element.scrollTop,
+      search: element.querySelector("#searchInput").value
+    }));
+    if (retainedDrawer.search !== "E2E savings" || retainedDrawer.scrollTop < drawerScroll - 2) {
+      throw new Error("Closing and reopening Transactions must preserve its query and scroll position: " + JSON.stringify(retainedDrawer));
+    }
+    await openHomeScreen(page);
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
