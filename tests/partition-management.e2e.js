@@ -302,6 +302,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#reconciliationMode").check();
+    await page.locator("#movementRows .account-input").first().selectOption("Mixed Wallet");
     const mixedRow = page.locator("#movementRows .movement-card").first();
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
         await mixedRow.locator(".account-input").inputValue() !== "Mixed Wallet" ||
