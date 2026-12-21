@@ -118,6 +118,10 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
 
     </main>
 
+    <div class="pull-create-indicator" id="pullCreateIndicator" role="status" aria-live="polite" aria-hidden="true">
+      <span class="pull-create-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
+      <span class="pull-create-label" data-pull-label>Pull up to add</span>
+    </div>
   </div>
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
     <form id="partitionManagerForm" method="dialog">
