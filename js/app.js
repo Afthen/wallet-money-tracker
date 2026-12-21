@@ -12,7 +12,7 @@ const viewFunctions = globalThis.WalletView;
 const movementFormFunctions = globalThis.WalletMovementForm;
 const uiControllerFunctions = typeof window !== "undefined"
     ? globalThis.WalletUIController
-    : { showScreen: () => { }, toast: () => { } };
+    : { showScreen: () => { }, toast: () => { }, installEdgeNavigation: () => { } };
 const reconciliationControllerFunctions = globalThis.WalletReconciliationController;
 if (typeof module !== "undefined" && module.exports)
     require("./transaction-controller.js");
@@ -486,7 +486,7 @@ function closeAddOverlay() {
 function finishAddOverlay() {
     const dialog = $("addDialog");
     if (dialog instanceof HTMLDialogElement && dialog.open) {
-        const previousScreen = screenHistory.length > 1 ? screenHistory[screenHistory.length - 2] ?? "dashboardScreen";
+        const previousScreen = screenHistory.length > 1 ? (screenHistory[screenHistory.length - 2] ?? "dashboardScreen") : "dashboardScreen";
         const steps = window.history.state?.walletScreen === "addScreen" ? 1 : 0;
         screenHistory.splice(0, screenHistory.length, previousScreen);
         if (steps > 0)
