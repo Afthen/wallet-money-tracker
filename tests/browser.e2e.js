@@ -834,6 +834,7 @@ async function main() {
     if (retainedDrawer.search !== "E2E savings" || retainedDrawer.scrollTop < drawerScroll - 2) {
       throw new Error("Closing and reopening Transactions must preserve its query and scroll position: " + JSON.stringify(retainedDrawer));
     }
+    await page.locator("#searchInput").fill("");
     await openHomeScreen(page);
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
