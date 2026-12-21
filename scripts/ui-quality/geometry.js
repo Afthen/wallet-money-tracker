@@ -102,7 +102,7 @@ async function main() {
         await navigate();
         await page.locator(".screen.active").waitFor();
         const metrics = await page.evaluate(() => {
-          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]),select,textarea,[role="button"]')]
+          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]):not(#reconciliationMode),select,textarea,[role="button"],.reconciliation-mode-toggle')]
             .filter(element => {
               const style = getComputedStyle(element);
               const rect = element.getBoundingClientRect();
