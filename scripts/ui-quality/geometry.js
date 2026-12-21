@@ -87,8 +87,8 @@ async function main() {
       throw new Error("Two visible partition cards overflow a 360px phone viewport.");
     }
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
     await openHomeScreen(page);
+    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
 
     const states = [
       ["dashboard", () => openHomeScreen(page)],
