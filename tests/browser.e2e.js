@@ -825,9 +825,9 @@ async function main() {
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
     await endUxTask();
 
-    // Transactions must follow the finger as a persistent drawer, not switch screens abruptly.
+    // Transactions remain a mounted drawer; opening them is explicit, while the Home pull-up is reserved for creating entries.
     await openHomeScreen(page);
-    await dispatchTouchSwipe(page, "bottom", 180, 91);
+    await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
     await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
@@ -846,7 +846,7 @@ async function main() {
     const drawerScroll = await page.locator("#ledgerScreen").evaluate(element => { element.scrollTop = 180; return element.scrollTop; });
     await dispatchTouchSwipe(page, "top", 180, 92);
     await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
-    await dispatchTouchSwipe(page, "bottom", 180, 93);
+    await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
     const retainedDrawer = await page.locator("#ledgerScreen").evaluate(element => ({
       scrollTop: element.scrollTop,
