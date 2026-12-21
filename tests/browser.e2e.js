@@ -60,11 +60,11 @@ const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.eval
   };
   dispatch("touchstart", [start], [start]);
   const move = dispatch("touchmove", [end], [end]);
-  const indicator = document.getElementById("pullCreateIndicator");
+  const indicator = document.getElementById("dashboardScreen");
   window.__pullCreateSample = indicator ? {
     progress: Number(indicator.style.getPropertyValue("--pull-progress") || 0),
     offset: indicator.style.getPropertyValue("--pull-offset"),
-    visible: indicator.classList.contains("is-visible"),
+    visible: indicator.classList.contains("pull-creating"),
     ready: indicator.classList.contains("is-ready")
   } : null;
   dispatch("touchend", [], [end]);
