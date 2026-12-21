@@ -399,6 +399,63 @@ namespace WalletDomain {
     return descriptions;
   }
 
+
+  export type GoalFrequency = "none" | "daily" | "weekly" | "monthly";
+  export interface GoalSchedule { frequency: GoalFrequency; weekday?: number; monthDay?: number; }
+  export interface GoalRecoveryPlan {
+    occurrenceDates: string[]; dueDates: string[]; futureDates: string[]; nextDueDate: string | null;
+    remainingCents: number; perOccurrenceCents: number; catchUpCents: number; spreadCents: number; onTrack: boolean;
+  }
+  function goalDateParts(value: string): [number, number, number] {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) throw new Error("Goal dates must use YYYY-MM-DD.");
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) throw new Error("Enter a valid goal date.");
+    return [year, month, day];
+  }
+  function goalDateKey(year: number, month: number, day: number): string {
+    return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+  export function goalOccurrenceDates(startDate: string, targetDate: string, schedule: GoalSchedule): string[] {
+    const [sy, sm, sd] = goalDateParts(startDate), [ty, tm, td] = goalDateParts(targetDate);
+    const start = Date.UTC(sy, sm - 1, sd), target = Date.UTC(ty, tm - 1, td);
+    if (target < start || !schedule || schedule.frequency === "none") return [];
+    const result: string[] = [];
+    if (schedule.frequency === "daily") {
+      for (let time = start; time <= target; time += 86400000) { const date = new Date(time); result.push(goalDateKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())); }
+      return result;
+    }
+    if (schedule.frequency === "weekly") {
+      const weekday = Number.isInteger(schedule.weekday) && schedule.weekday! >= 0 && schedule.weekday! <= 6 ? schedule.weekday! : new Date(start).getUTCDay();
+      const offset = (weekday - new Date(start).getUTCDay() + 7) % 7;
+      for (let time = start + offset * 86400000; time <= target; time += 7 * 86400000) { const date = new Date(time); result.push(goalDateKey(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())); }
+      return result;
+    }
+    if (schedule.frequency === "monthly") {
+      const requestedDay = Number.isInteger(schedule.monthDay) ? Math.min(31, Math.max(1, schedule.monthDay!)) : sd;
+      for (let year = sy, month = sm; year < ty || (year === ty && month <= tm); ) {
+        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate(), day = Math.min(requestedDay, lastDay);
+        const time = Date.UTC(year, month - 1, day);
+        if (time >= start && time <= target) result.push(goalDateKey(year, month, day));
+        month++; if (month === 13) { month = 1; year++; }
+      }
+      return result;
+    }
+    throw new Error("Choose a valid goal contribution schedule.");
+  }
+  export function calculateGoalRecovery(targetCents: number, savedCents: number, occurrenceDates: readonly string[], paidDates: ReadonlySet<string>, today: string, preferredCents = 0): GoalRecoveryPlan {
+    if (!Number.isSafeInteger(targetCents) || targetCents <= 0 || !Number.isSafeInteger(savedCents) || savedCents < 0 || !Number.isSafeInteger(preferredCents) || preferredCents < 0) throw new Error("Goal amounts must be non-negative whole cents, with a positive target.");
+    goalDateParts(today);
+    const remainingCents = Math.max(0, targetCents - savedCents), unpaid = occurrenceDates.filter(date => !paidDates.has(date));
+    const dueDates = unpaid.filter(date => date <= today), futureDates = unpaid.filter(date => date > today);
+    const perOccurrenceCents = preferredCents || (unpaid.length ? Math.ceil(remainingCents / unpaid.length) : remainingCents);
+    const catchUpCents = Math.min(remainingCents, dueDates.length * perOccurrenceCents);
+    const spreadCents = futureDates.length ? Math.ceil(remainingCents / futureDates.length) : remainingCents;
+    const onTrack = remainingCents === 0 || (futureDates.length > 0 && savedCents + futureDates.length * perOccurrenceCents >= targetCents);
+    return { occurrenceDates: [...occurrenceDates], dueDates, futureDates, nextDueDate: dueDates[0] || futureDates[0] || null, remainingCents, perOccurrenceCents, catchUpCents, spreadCents, onTrack };
+  }
+
   export function formatMoney(value: number): string {
     return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value || 0);
   }
