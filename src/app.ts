@@ -479,7 +479,7 @@ async function openPartitionDetail(name: string): Promise<void> {
 const screenHistory = ["dashboardScreen"];
 let restoringScreenHistory = false;
 function showScreen(screenId: string): void {
-  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
   if (current === screenId) return;
   if (!restoringScreenHistory) {
     window.history.pushState({ walletScreen: screenId }, "", "#" + screenId);

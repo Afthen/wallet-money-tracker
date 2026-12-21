@@ -465,7 +465,7 @@ async function openPartitionDetail(name) {
 const screenHistory = ["dashboardScreen"];
 let restoringScreenHistory = false;
 function showScreen(screenId) {
-    const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+    const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
     if (current === screenId)
         return;
     if (!restoringScreenHistory) {
