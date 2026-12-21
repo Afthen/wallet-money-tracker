@@ -23,13 +23,13 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen") || await page.locator(".screen.active").first().getAttribute("id");
+  if (activeScreen !== "dashboardScreen") {
     const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
-    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
-    await back.click();
-    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
-    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    if (await back.count()) await back.click();
+    else if (activeScreen === "addScreen") await page.goBack();
+    else throw new Error("The current screen has no contextual route back to Overview: " + activeScreen);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
   }
 };
 const openHistoryScreen = async page => {

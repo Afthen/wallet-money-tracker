@@ -465,7 +465,7 @@ async function openPartitionDetail(name) {
 const screenHistory = ["dashboardScreen"];
 let restoringScreenHistory = false;
 function showScreen(screenId) {
-    const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+    const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
     if (current === screenId)
         return;
     if (!restoringScreenHistory) {
@@ -501,10 +501,11 @@ function finishAddOverlay() {
     }
 }
 function restorePreviousScreen() {
-    const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
-    if (screenHistory.length > 1)
-        screenHistory.pop();
-    const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";
+    const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
+    const hashScreen = window.location.hash.slice(1);
+    const historyScreen = window.history.state?.walletScreen;
+    const previous = document.getElementById(hashScreen)?.classList.contains("screen") ? hashScreen : (typeof historyScreen === "string" ? historyScreen : (screenHistory.length > 1 ? (screenHistory[screenHistory.length - 2] ?? "dashboardScreen") : "dashboardScreen"));
+    screenHistory.splice(0, screenHistory.length, previous);
     if (current !== previous || $("addDialog")?.open) {
         restoringScreenHistory = true;
         uiControllerFunctions.showScreen(previous, localDateString);

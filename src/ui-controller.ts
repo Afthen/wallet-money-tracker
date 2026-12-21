@@ -17,16 +17,32 @@ namespace WalletUIController {
 
   export function showScreen(screenId: string, getLocalDate: () => string): void {
     const previousScreen = document.body.dataset.activeScreen || document.querySelector<HTMLElement>(".screen.active")?.id || "dashboardScreen";
-    if (previousScreen !== screenId) screenScrollPositions.set(previousScreen, window.scrollY);
+    if (previousScreen !== screenId && previousScreen !== "ledgerScreen") screenScrollPositions.set(previousScreen, window.scrollY);
+    const ledger = document.getElementById("ledgerScreen");
+    const dashboard = document.getElementById("dashboardScreen");
+    const isLedger = screenId === "ledgerScreen";
+    if (dashboard) {
+      dashboard.inert = isLedger;
+      dashboard.setAttribute("aria-hidden", String(isLedger));
+    }
     document.querySelectorAll<HTMLElement>(".screen").forEach(screen => {
+      if (screen.id === "ledgerScreen") return;
       screen.classList.toggle("active", screen.id === screenId);
     });
+    if (ledger) {
+      ledger.classList.add("transactions-drawer");
+      ledger.classList.toggle("active", isLedger);
+      ledger.classList.toggle("drawer-open", isLedger);
+      ledger.classList.remove("drawer-dragging");
+      ledger.style.transform = "";
+      ledger.setAttribute("aria-hidden", String(!isLedger));
+      ledger.inert = !isLedger;
+    }
+    document.body.classList.toggle("transaction-drawer-open", isLedger);
     document.body.classList.toggle("add-overlay-open", screenId === "addScreen");
     document.body.dataset.activeScreen = screenId;
     const activeNavScreen = ["ledgerScreen", "accountsScreen", "partitionDetailScreen"].includes(screenId) ? "dashboardScreen" : screenId;
-    document.querySelectorAll<HTMLElement>(".nav-item").forEach(button => {
-      button.classList.toggle("active", button.dataset.screen === activeNavScreen);
-    });
+    document.querySelectorAll<HTMLElement>(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.screen === activeNavScreen));
     const addDialog = document.getElementById("addDialog");
     if (addDialog instanceof HTMLDialogElement) {
       if (screenId === "addScreen" && !addDialog.open) addDialog.showModal();
@@ -34,66 +50,76 @@ namespace WalletUIController {
     }
     const dateInput = document.getElementById("dateInput") as HTMLInputElement | null;
     if (screenId === "addScreen" && dateInput && !dateInput.value) dateInput.value = getLocalDate();
-    const restoreY = screenScrollPositions.get(screenId) ?? 0;
-    window.requestAnimationFrame(() => window.scrollTo(0, restoreY));
+    if (screenId !== "ledgerScreen") {
+      const restoreY = screenScrollPositions.get(screenId) ?? 0;
+      window.requestAnimationFrame(() => window.scrollTo(0, restoreY));
+    }
   }
 
   export function installEdgeNavigation(navigate: (screenId: string) => void): void {
     if (edgeNavigationInstalled) return;
     edgeNavigationInstalled = true;
-    let gesture: { screenId: string; startX: number; startY: number; direction: "up" | "down"; screen: HTMLElement } | null = null;
-    const clearPull = (): void => {
-      if (!gesture) return;
-      document.removeEventListener("touchmove", handleTouchMove);
-      gesture.screen.classList.remove("edge-pulling");
-      gesture.screen.style.transform = "";
+    type Gesture = { source: "home" | "ledger"; startX: number; startY: number; height: number; drawer: HTMLElement };
+    let gesture: Gesture | null = null;
+    const detach = (): void => {
+      document.removeEventListener("touchmove", move);
+      if (gesture) gesture.drawer.classList.remove("drawer-dragging");
       gesture = null;
     };
-    const handleTouchMove = (event: TouchEvent): void => {
-      if (!gesture || event.touches.length !== 1) { clearPull(); return; }
+    const move = (event: TouchEvent): void => {
+      if (!gesture || event.touches.length !== 1) { detach(); return; }
       const touch = event.touches[0];
       if (!touch) return;
-      const deltaY = touch.clientY - gesture.startY;
-      const deltaX = touch.clientX - gesture.startX;
-      if (Math.abs(deltaX) > Math.abs(deltaY) * 0.7) { clearPull(); return; }
-      const movingTowardDestination = gesture.direction === "up" ? deltaY < 0 : deltaY > 0;
-      if (!movingTowardDestination) { clearPull(); return; }
-      if (Math.abs(deltaY) > 4 && event.cancelable) event.preventDefault();
-      const pull = gesture.direction === "up" ? Math.max(-44, Math.min(0, deltaY * 0.28)) : Math.min(44, Math.max(0, deltaY * 0.28));
-      if (pull !== 0) {
-        gesture.screen.classList.add("edge-pulling");
-        gesture.screen.style.transform = "translateY(" + pull + "px)";
-      }
+      const dy = touch.clientY - gesture.startY;
+      const dx = touch.clientX - gesture.startX;
+      if (Math.abs(dx) > Math.abs(dy) * .75) { detach(); return; }
+      const opening = gesture.source === "home" && dy < 0;
+      const closing = gesture.source === "ledger" && dy > 0;
+      if (!opening && !closing) return;
+      if (Math.abs(dy) > 3 && event.cancelable) event.preventDefault();
+      const offset = opening ? Math.max(0, gesture.height + dy) : Math.max(0, dy);
+      gesture.drawer.style.transform = "translate3d(0," + offset + "px,0)";
     };
     document.addEventListener("touchstart", event => {
-      if (event.touches.length !== 1) { clearPull(); return; }
+      if (event.touches.length !== 1) { detach(); return; }
       const active = document.body.dataset.activeScreen || "dashboardScreen";
       const touch = event.touches[0];
       const target = event.target instanceof Element ? event.target : null;
-      if (!touch || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog")) return;
-      const atDocumentBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-      const screen = document.getElementById(active);
-      if (!screen) return;
-      if (active === "dashboardScreen" && atDocumentBottom) {
-        gesture = { screenId: active, startX: touch.clientX, startY: touch.clientY, direction: "up", screen };
-      } else if (active === "ledgerScreen" && window.scrollY <= 1) {
-        gesture = { screenId: active, startX: touch.clientX, startY: touch.clientY, direction: "down", screen };
+      const drawer = document.getElementById("ledgerScreen");
+      if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog")) return;
+      const atGestureHandle = touch.clientY >= window.innerHeight - 84;
+      const atDrawerHandle = touch.clientY <= 84;
+      if (active === "dashboardScreen" && atGestureHandle) {
+        gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
+      } else if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
+        gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
       }
-      if (gesture) document.addEventListener("touchmove", handleTouchMove, { passive: false });
+      if (gesture) {
+        drawer.classList.add("drawer-dragging");
+        document.addEventListener("touchmove", move, { passive: false });
+      }
     }, { passive: true });
     document.addEventListener("touchend", event => {
       if (!gesture) return;
+      const current = gesture;
       const touch = event.changedTouches[0];
-      if (!touch) { clearPull(); return; }
-      const deltaY = touch.clientY - gesture.startY;
-      const shouldNavigate = Math.abs(touch.clientX - gesture.startX) < Math.abs(deltaY) * 0.7 &&
-        (gesture.direction === "up" ? deltaY <= -92 : deltaY >= 92);
-      const destination = gesture.direction === "up" ? "ledgerScreen" : "dashboardScreen";
-      const source = gesture.screenId;
-      clearPull();
-      if (shouldNavigate && document.body.dataset.activeScreen === source) navigate(destination);
+      if (!touch) { detach(); current.drawer.style.transform = ""; return; }
+      const dy = touch.clientY - current.startY;
+      const vertical = Math.abs(touch.clientX - current.startX) < Math.abs(dy) * .75;
+      const settle = vertical && (current.source === "home"
+        ? dy < -Math.max(72, current.height * .12)
+        : dy > Math.max(72, current.height * .12));
+      const destination = current.source === "home" ? "ledgerScreen" : "dashboardScreen";
+      detach();
+      current.drawer.style.transform = "";
+      if (settle) navigate(destination);
     }, { passive: true });
-    document.addEventListener("touchcancel", clearPull, { passive: true });
+    document.addEventListener("touchcancel", () => {
+      if (!gesture) return;
+      const drawer = gesture.drawer;
+      detach();
+      drawer.style.transform = "";
+    }, { passive: true });
   }
 
   export function toast(message: string, action: ToastAction | null = null): void {

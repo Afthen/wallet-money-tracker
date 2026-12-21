@@ -29,17 +29,19 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen") || await page.locator(".screen.active").first().getAttribute("id");
+  if (activeScreen !== "dashboardScreen") {
     const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
-    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
-    await back.click();
-    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    if (await back.count()) await back.click();
+    else if (activeScreen === "addScreen") await page.goBack();
+    else throw new Error("The current screen has no contextual route back to Overview: " + activeScreen);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
   }
 };
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+  await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
 };
 const openAddDialog = async page => {
   await openHistoryScreen(page);
@@ -444,19 +446,19 @@ async function main() {
       throw new Error("An upward swipe before reaching the bottom must remain ordinary page scrolling.");
     }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const shortPullPrevented = await dispatchTouchSwipe(page, "middle", 50, 76);
+    const shortPullPrevented = await dispatchTouchSwipe(page, "bottom", 50, 76);
     if (!shortPullPrevented) throw new Error("A vertical pull at the bottom must suppress native page scrolling while the rubber-band gesture is active.");
-    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
-    const longPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 77);
+    if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") throw new Error("A short pull must not switch screens.");
+    const longPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 77);
     if (!longPullPrevented) throw new Error("A threshold pull from the Home content area must retain ownership of the touch gesture.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await page.locator("#searchInput").fill("gesture-cache-check");
     await page.evaluate(() => window.scrollTo(0, 0));
-    const pullDownPrevented = await dispatchTouchSwipe(page, "middle-down", 110, 78);
+    const pullDownPrevented = await dispatchTouchSwipe(page, "top", 110, 78);
     if (!pullDownPrevented) throw new Error("A top-edge pull-down must suppress native scrolling while returning to Home.");
-    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const repeatedPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 79);
+    const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 79);
     if (!repeatedPullPrevented) throw new Error("Repeated pull-up navigation must work from the Home content area at the document bottom.");
     await page.evaluate(() => {
       document.getElementById("gesture-scroll-fixture")?.remove();
@@ -509,7 +511,9 @@ async function main() {
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
     await page.goBack();
     if (await page.locator("#addDialog").evaluate(element => element.open)) throw new Error("Browser Back must close the Add overlay.");
-    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must return to Home.");
+    await page.waitForTimeout(250);
+    const backState = await page.evaluate(() => ({ active: document.body.dataset.activeScreen, hash: location.hash, history: history.state, screens: [...document.querySelectorAll(".screen")].map(element => ({ id: element.id, active: element.classList.contains("active"), display: getComputedStyle(element).display, inert: element.inert })) }));
+    if (backState.active !== "dashboardScreen" || backState.screens.find(screen => screen.id === "dashboardScreen")?.display === "none") throw new Error("Browser Back must return to Home: " + JSON.stringify(backState));
 
     await openAddDialog(page);
     const primaryMovement = page.locator("#movementRows .movement-card").first();
@@ -803,6 +807,40 @@ async function main() {
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
     await endUxTask();
+
+    // Transactions must follow the finger as a persistent drawer, not switch screens abruptly.
+    await openHomeScreen(page);
+    await dispatchTouchSwipe(page, "bottom", 180, 91);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
+    await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
+      throw new Error("Home must remain mounted and rendered behind the Transactions drawer.");
+    }
+    const drawerState = await page.locator("#ledgerScreen").evaluate(element => ({
+      visible: getComputedStyle(element).visibility,
+      transform: getComputedStyle(element).transform,
+      inert: element.inert,
+      ariaHidden: element.getAttribute("aria-hidden")
+    }));
+    if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false") {
+      throw new Error("The opened Transactions drawer is not interactive and accessible: " + JSON.stringify(drawerState));
+    }
+    await page.locator("#searchInput").fill("E2E savings");
+    const drawerScroll = await page.locator("#ledgerScreen").evaluate(element => { element.scrollTop = 180; return element.scrollTop; });
+    await dispatchTouchSwipe(page, "top", 180, 92);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+    await dispatchTouchSwipe(page, "bottom", 180, 93);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
+    const retainedDrawer = await page.locator("#ledgerScreen").evaluate(element => ({
+      scrollTop: element.scrollTop,
+      search: element.querySelector("#searchInput").value
+    }));
+    if (retainedDrawer.search !== "E2E savings" || retainedDrawer.scrollTop < drawerScroll - 2) {
+      throw new Error("Closing and reopening Transactions must preserve its query and scroll position: " + JSON.stringify(retainedDrawer));
+    }
+    await page.locator("#searchInput").fill("");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await openHomeScreen(page);
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
     }
@@ -828,13 +866,23 @@ async function main() {
 
     await openHistoryScreen(page);
     await page.locator("#clearDateFilters").click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2, null, { timeout: 5000 }).catch(async () => {
+      const state = await page.evaluate(() => ({
+        active: document.body.dataset.activeScreen,
+        search: document.querySelector("#searchInput")?.value,
+        summary: document.querySelector("#ledgerSummary")?.textContent,
+        rows: document.querySelectorAll("#ledgerTransactions .transaction-item").length,
+        filters: [...document.querySelectorAll("#accountFilters button")].map(button => ({ text: button.textContent, selected: button.classList.contains("selected") })),
+        dates: [document.querySelector("#dateFromFilter")?.value, document.querySelector("#dateToFilter")?.value]
+      }));
+      throw new Error("Expected both saved ledger rows after clearing dates: " + JSON.stringify(state));
+    });
     await page.locator('#accountFilters [data-account="e2e physical destination"]').click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
-    await page.locator('#accountFilters [data-account="everyday wallet"]').click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Destination partition filtering did not retain the transfer row.");
+    await page.locator('#accountFilters [data-account="everyday wallet"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Source partition filtering did not retain both matching transactions.");
 
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
@@ -1109,8 +1157,9 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2);
     await submitDormantTransfer("E2E dormant reactivation", "Dormant", "Everyday wallet", "25");
     await openPartitionsScreen(page);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "accountsScreen");
     if (await page.locator("#allAccounts details.inactive-partitions").count() !== 0) throw new Error("A reactivated partition remained in inactive history.");
-    await page.locator(".back-to-overview:visible").first().click();
+    await page.locator("#accountsScreen .back-to-overview").click();
     await page.locator('#accountGrid [data-open-partition="Dormant"]').waitFor();
     if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
     if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Balanced reactivation transfer changed the aggregate wallet total.");
