@@ -9,6 +9,18 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/app.css">
+  <style>
+/* Transactions stays mounted as a full-screen, finger-tracked drawer. */
+#ledgerScreen.transactions-drawer{display:block!important;position:fixed;z-index:30;inset:0;width:100%;max-width:760px;height:100dvh;max-height:100dvh;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:var(--paper);transform:translate3d(0,100%,0);visibility:hidden;pointer-events:none;transition:transform 280ms cubic-bezier(.2,.78,.2,1),visibility 280ms;will-change:transform;border-radius:20px 20px 0 0;box-shadow:0 -12px 42px rgba(16,27,45,.18)}
+#ledgerScreen.transactions-drawer::before{content:"";display:block;width:38px;height:4px;margin:0 auto 16px;border-radius:9px;background:var(--muted);opacity:.45}
+#ledgerScreen.transactions-drawer.drawer-open{transform:translate3d(0,0,0);visibility:visible;pointer-events:auto}
+#ledgerScreen.transactions-drawer.drawer-dragging{transition:none;visibility:visible;pointer-events:auto}
+#ledgerScreen.transactions-drawer .screen-heading{margin-top:0}
+body.transaction-drawer-open #dashboardScreen{display:block}
+#dashboardScreen:not(.active)::after{content:"";position:fixed;z-index:5;left:calc(50% - 20px);bottom:calc(12px + env(safe-area-inset-bottom));width:40px;height:4px;border-radius:9px;background:var(--muted);opacity:.45;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#ledgerScreen.transactions-drawer{transition:none}}
+  </style>
+
   <title>Wallet Money Tracker</title>
 </head>
 <body>
