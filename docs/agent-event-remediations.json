@@ -397,6 +397,19 @@
         "eventId": "evt-721-pr719-remediation-pr-open",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 738,
+      "mergeCommitSha": "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without task/execution/event trailers. Preserve the original commit and bind it only to PR #738's existing timestamp-free schemaVersion 3 source event; do not synthesize a new event or rewrite history.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-180",
+        "executionId": "exec-180-home-navigation-20261221",
+        "eventId": "evt-180-home-navigation-20261221",
+        "runId": null
+      }
     }
   ]
 }

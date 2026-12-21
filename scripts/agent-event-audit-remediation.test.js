@@ -584,7 +584,8 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [683, "6f466ec21ebe75e1b5e28ccf0a4b8c33b92e9deb045dc93578998df772a1deaf"],
     [684, "f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617"],
     [688, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e"],
-    [702, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd"]
+    [702, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd"],
+    [738, "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -594,7 +595,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 15);
+  assert.equal(manifest.postMigrationRemediations.length, 16);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -607,6 +608,21 @@ test("PR #702 immutable merge SHA is bound to its exact timestamp-free source ev
     taskId: "issue-504",
     executionId: "exec-504-pages-checkout-sha-ref",
     eventId: "evt-pr-701-open",
+    runId: null
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+});
+
+test("PR #738 immutable merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 738);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-180",
+    executionId: "exec-180-home-navigation-20261221",
+    eventId: "evt-180-home-navigation-20261221",
     runId: null
   });
   assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
