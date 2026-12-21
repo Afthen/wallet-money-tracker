@@ -10,7 +10,25 @@ const { startDevServer } = require("../dev-server");
 const root = path.resolve(__dirname, "../..");
 const baselinePath = path.join(root, "tests", "ui-quality", "visual-baseline.json");
 const reportPath = path.join(root, "artifacts", "ui-quality", "visual.json");
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const dialog = page.locator("#addDialog");
+  if (await dialog.evaluate(element => element.open)) {
+    const close = page.locator("#closeAddButton");
+    if (await close.isVisible()) {
+      await close.click().catch(() => {});
+      await dialog.waitFor({ state: "hidden", timeout: 5000 }).catch(async () => {
+        if (await dialog.evaluate(element => element.open)) await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      });
+    } else {
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+  }
+  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  }
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
@@ -69,7 +87,7 @@ async function main() {
     await page.addStyleTag({ content: ".toast,.app-update-notice{display:none!important}" });
 
     for (const viewport of viewports) {
-      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await openHomeScreen(page);
       await capture("home-empty", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
       await capture("add-empty", viewport);
@@ -98,10 +116,10 @@ async function main() {
     await movement.locator(".digital-input").fill("1250");
     await movement.locator('[data-denom="1000"]').fill("1");
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await openHomeScreen(page);
 
     for (const viewport of viewports) {
-      await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+      await openHomeScreen(page);
       await capture("home-populated", viewport);
       await openHistoryScreen(page);
       await capture("activity-populated", viewport);

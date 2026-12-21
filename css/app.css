@@ -456,7 +456,7 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
 
 
 /* Compact transaction controls and consistent native date-picker presentation. */
-.movement-top .partition-picker{align-self:stretch;align-items:stretch}.movement-top .partition-picker>.account-field{margin:0}.movement-top .remove-movement{align-self:flex-end;flex:0 0 44px;width:44px;height:44px;min-height:44px;margin:0;padding:0;display:grid;place-items:center;line-height:1;font-size:22px}
+.movement-top .partition-picker{align-self:stretch;align-items:stretch}.movement-top .partition-picker>.account-field{margin:0}.movement-top .remove-movement{align-self:flex-end;flex:0 0 44.5px;width:44.5px;min-width:44.5px;height:44.5px;min-height:44.5px;margin:0;padding:0;display:grid;place-items:center;line-height:1;font-size:22px}
 .transaction-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;margin-left:auto}
 .transaction-actions .transaction-icon-action{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;color:var(--muted);box-shadow:none}
 .transaction-actions .transaction-icon-action[data-delete]{color:var(--red)}
@@ -473,3 +473,62 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
 @media(hover:hover){.transaction-icon-action:hover{color:var(--blue)}.transaction-icon-action[data-delete]:hover{color:var(--red)}}
 
 .movement-top .new-partition-button{align-self:flex-end;height:44px;min-height:44px}
+
+
+/* Home shortcut and Add action float independently; there is no tab bar. */
+.app-shell{padding-bottom:34px}
+.bottom-nav{position:static;height:0;padding:0;border:0;background:transparent;backdrop-filter:none;pointer-events:none;transform:none;left:auto;bottom:auto;width:auto}
+.bottom-nav .nav-item{position:fixed;z-index:16;bottom:calc(22px + env(safe-area-inset-bottom));left:max(22px,calc((100vw - 760px)/2 + 24px));width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--muted);box-shadow:0 5px 18px rgba(16,27,45,.12);pointer-events:auto}
+.bottom-nav .nav-item span{font-size:23px;line-height:1}
+.bottom-nav .nav-item small{display:none}
+.bottom-nav .nav-item.add-fab{left:auto;right:max(22px,calc((100vw - 760px)/2 + 24px));width:58px;height:58px;min-width:58px;min-height:58px;border:0;background:var(--blue);color:#fff;box-shadow:0 8px 24px rgba(49,94,232,.32)}
+.bottom-nav .add-fab svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.bottom-nav .nav-item:focus-visible{outline:3px solid rgba(49,94,232,.4);outline-offset:3px}
+.add-fab:focus-visible,.add-close:focus-visible{outline:3px solid rgba(49,94,232,.4);outline-offset:3px}
+.add-dialog{width:min(100%,760px);max-width:760px;max-height:min(94dvh,900px);margin:auto auto 0;padding:0;overflow:hidden;border:0;border-radius:24px 24px 0 0;background:var(--paper);color:var(--ink);box-shadow:0 -16px 50px rgba(16,27,45,.22)}
+.add-dialog[open]{display:block}
+.add-dialog::backdrop{background:rgba(12,20,34,.48);backdrop-filter:blur(3px)}
+.add-dialog #addScreen{display:block;max-height:min(94dvh,900px);overflow:auto;padding:24px 20px calc(28px + env(safe-area-inset-bottom))}
+.add-dialog .screen-heading{margin-top:0}
+.add-dialog .entry-form{max-width:760px;margin:0 auto;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none}
+.add-close{width:44px;height:44px;min-width:44px;padding:0;font-size:26px;line-height:1}
+.ledger-list .transaction-breakdown{background:transparent!important;border:0!important;box-shadow:none!important;padding:0;margin-top:4px}
+.ledger-list .transaction-breakdown summary{background:transparent;border:0;padding:0 2px;min-height:32px}
+.ledger-list .transaction-breakdown-row{background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 2px}
+@media(min-width:760px){.add-dialog{margin:auto;border-radius:24px;max-height:90dvh}.add-dialog #addScreen{max-height:90dvh;padding:26px 28px}.add-fab{right:max(28px,calc((100vw - 900px)/2 + 30px))}}
+@media(prefers-color-scheme:dark){.add-dialog{background:var(--paper);color:var(--ink)}.add-fab{color:#080808}.ledger-list .transaction-breakdown,.ledger-list .transaction-breakdown-row{background:transparent!important}}
+
+body.add-overlay-open #dashboardScreen{display:block}
+
+.app-shell{padding-bottom:0}main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}.bottom-nav .nav-item.active:not(.add-fab){color:var(--blue)}
+
+/* Keep icon-only controls safely above the 44px touch baseline despite fractional layout rounding. */
+.denom-stepper{grid-template-columns:44.5px minmax(0,82px) 44.5px}.denom-stepper button{width:44.5px;min-width:44.5px}
+.transaction-actions .transaction-icon-action,.add-close,.new-partition-button,.month-step{min-width:44.5px}
+@media(min-width:600px){.denom-stepper{grid-template-columns:44.5px minmax(0,96px) 44.5px}}
+
+body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="dashboardScreen"],body[data-active-screen="addScreen"] .bottom-nav .nav-item[data-screen="dashboardScreen"]{display:none}
+
+/* Icon-only transaction controls keep a full touch target without visible button chrome. */
+.movement-top .remove-movement,
+.movement-top .new-partition-button,
+.transaction-actions .transaction-icon-action,
+.add-close {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
+}
+.movement-top .remove-movement { color: var(--red); }
+.movement-top .new-partition-button { color: var(--blue); }
+.transaction-actions .transaction-icon-action[data-delete] {
+  background: transparent !important;
+  border: 0;
+}
+
+.transaction-actions button.transaction-icon-action,.transaction-actions button.transaction-icon-action[data-delete],.transaction-actions button.transaction-icon-action:hover,.transaction-actions button.transaction-icon-action[data-delete]:hover{background:transparent!important;border:0!important;box-shadow:none!important}

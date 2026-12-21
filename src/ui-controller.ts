@@ -17,10 +17,17 @@ namespace WalletUIController {
     document.querySelectorAll<HTMLElement>(".screen").forEach(screen => {
       screen.classList.toggle("active", screen.id === screenId);
     });
+    document.body.classList.toggle("add-overlay-open", screenId === "addScreen");
+    document.body.dataset.activeScreen = screenId;
     const activeNavScreen = ["ledgerScreen", "accountsScreen", "partitionDetailScreen"].includes(screenId) ? "dashboardScreen" : screenId;
     document.querySelectorAll<HTMLElement>(".nav-item").forEach(button => {
       button.classList.toggle("active", button.dataset.screen === activeNavScreen);
     });
+    const addDialog = document.getElementById("addDialog");
+    if (addDialog instanceof HTMLDialogElement) {
+      if (screenId === "addScreen" && !addDialog.open) addDialog.showModal();
+      else if (screenId !== "addScreen" && addDialog.open) addDialog.close();
+    }
     const dateInput = document.getElementById("dateInput") as HTMLInputElement | null;
     if (screenId === "addScreen" && dateInput && !dateInput.value) dateInput.value = getLocalDate();
     window.scrollTo({ top: 0, behavior: "smooth" });

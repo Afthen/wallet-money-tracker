@@ -14,7 +14,25 @@ const tapAndSelect = async (locator, value) => {
   await locator.click();
   await locator.selectOption(value);
 };
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const dialog = page.locator("#addDialog");
+  if (await dialog.evaluate(element => element.open)) {
+    const close = page.locator("#closeAddButton");
+    if (await close.isVisible()) {
+      await close.click().catch(() => {});
+      await dialog.waitFor({ state: "hidden", timeout: 5000 }).catch(async () => {
+        if (await dialog.evaluate(element => element.open)) await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      });
+    } else {
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+  }
+  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  }
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
@@ -377,8 +395,9 @@ async function main() {
     if (await page.locator("#dashboardScreen .hero-card").count() !== 0) throw new Error("Home must not present an aggregate tracked-balance card.");
     const homeCopy = await page.locator("#dashboardScreen").innerText();
     if (/Total tracked balance|Current balances by partition/i.test(homeCopy)) throw new Error("Home must not imply one aggregate spendable balance or repeat partition headings.");
-    const bottomNavigation = await page.locator(".bottom-nav .nav-item").evaluateAll(items => items.map(item => item.dataset.screen));
-    if (bottomNavigation.join(",") !== "dashboardScreen,addScreen") throw new Error("Bottom navigation must contain only Home and Add.");
+    const quickActions = await page.locator(".bottom-nav .nav-item").evaluateAll(items => items.map(item => item.dataset.screen));
+    if (quickActions.join(",") !== "dashboardScreen,addScreen") throw new Error("The floating quick actions must expose Home and Add without a tab bar.");
+    if (await page.locator(".bottom-nav").evaluate(element => getComputedStyle(element).height) !== "0px") throw new Error("Persistent bottom navigation must not reserve a tab-bar surface.");
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHistoryScreen(page);
@@ -411,13 +430,14 @@ async function main() {
     await assertTouchTarget(firstEntryCta, "Add first transaction");
     await firstEntryCta.click();
     if (!(await page.locator("#addScreen").evaluate(element => element.classList.contains("active")))) throw new Error("The empty-state action did not open transaction entry.");
+    if (!(await page.locator("#addDialog").evaluate(element => element.open))) throw new Error("Transaction entry must open as a modal overlay.");
+    if (await page.locator("#dashboardScreen").evaluate(element => getComputedStyle(element).display) === "none") throw new Error("Home must remain visible beneath the Add overlay.");
     if (!(await page.locator("#transactionForm").isVisible())) throw new Error("The first-transaction form is not visible after using the empty-state action.");
     const addScreenOnboardingText = await page.locator("#addScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(addScreenOnboardingText)) throw new Error("The Add screen must not present spreadsheet-import instructions.");
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
     await page.goBack();
-    if (!(await page.locator("#addScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must restore the previous in-app screen instead of leaving the PWA on a blank route.");
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    if (await page.locator("#addDialog").evaluate(element => element.open)) throw new Error("Browser Back must close the Add overlay.");
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must return to Home.");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const primaryMovement = page.locator("#movementRows .movement-card").first();
@@ -476,7 +496,7 @@ async function main() {
     await page.locator("#closePartitionManager").click();
     const everydayWalletType = await page.evaluate(async () => (await WalletStorage.getPartitions()).find(item => item.displayName === "Everyday wallet")?.type);
     if (everydayWalletType !== "mixed") throw new Error("Everyday wallet must be explicitly configured as Mixed in partition management before a mixed movement.");
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await openHomeScreen(page);
     await beginUxTask("create-mixed-cash-digital-transaction");
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
@@ -636,6 +656,8 @@ async function main() {
     await beginUxTask("edit-existing-transaction");
     const opening = page.locator("#ledgerTransactions .transaction-item").first();
     await opening.locator(".transaction-breakdown summary").click();
+    const breakdownSurface = await opening.locator(".transaction-breakdown").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
+    if (breakdownSurface.background !== "rgba(0, 0, 0, 0)" || breakdownSurface.border !== "0px") throw new Error("Transaction movement details must not add a nested card surface.");
     if (await opening.locator('[data-movement-mode="mixed"]').count() !== 1) throw new Error("Mixed movement type label is missing from the transaction breakdown.");
     await opening.locator("[data-edit]").click();
     await page.locator("#editDialog[open]").waitFor();
@@ -702,6 +724,7 @@ async function main() {
     });
     if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region as a discoverability cue.");
     await page.locator('#transactionForm button[type="submit"]').click();
+    await page.locator("#addDialog").waitFor({ state: "hidden" });
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
@@ -915,6 +938,8 @@ async function main() {
     if (await page.locator("#dateInput").inputValue() !== "2026-12-12") {
       throw new Error("Opening Add did not initialize an empty date field.");
     }
+    await page.locator("#closeAddButton").click();
+    await page.locator("#addDialog").waitFor({ state: "hidden" });
 
     await page.evaluate(() => WalletUIController.toast("Synthetic failure action", {
       label: "Fail",

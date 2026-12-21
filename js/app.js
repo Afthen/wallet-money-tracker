@@ -474,12 +474,37 @@ function showScreen(screenId) {
     }
     uiControllerFunctions.showScreen(screenId, localDateString);
 }
+function closeAddOverlay() {
+    const dialog = $("addDialog");
+    if (dialog instanceof HTMLDialogElement && dialog.open) {
+        if (window.history.state?.walletScreen === "addScreen" && screenHistory.length > 1)
+            window.history.back();
+        else
+            restorePreviousScreen();
+    }
+}
+function finishAddOverlay() {
+    const dialog = $("addDialog");
+    if (dialog instanceof HTMLDialogElement && dialog.open) {
+        const steps = window.history.state?.walletScreen === "addScreen" ? Math.max(1, screenHistory.length - 1) : 0;
+        screenHistory.splice(0, screenHistory.length, "dashboardScreen");
+        if (steps > 0)
+            window.history.go(-steps);
+        else {
+            window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
+            uiControllerFunctions.showScreen("dashboardScreen", localDateString);
+        }
+    }
+    else {
+        showScreen("dashboardScreen");
+    }
+}
 function restorePreviousScreen() {
     const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
     if (screenHistory.length > 1)
         screenHistory.pop();
     const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";
-    if (current !== previous) {
+    if (current !== previous || $("addDialog")?.open) {
         restoringScreenHistory = true;
         uiControllerFunctions.showScreen(previous, localDateString);
         restoringScreenHistory = false;
@@ -818,7 +843,7 @@ async function submitTransaction(event) {
         addMovementRow("");
         $("dateInput").value = localDateString();
         $("formError").textContent = "";
-        showScreen("dashboardScreen");
+        finishAddOverlay();
         toast(isReconciliation ? "Balances reconciled" : "Transaction saved on this device");
     }
     catch (error) {
@@ -876,6 +901,10 @@ async function init() {
         window.addEventListener("popstate", restorePreviousScreen);
         document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => { const screen = button.dataset.screen; if (screen)
             showScreen(screen); }));
+        $("closeAddButton").addEventListener("click", closeAddOverlay);
+        $("addDialog").addEventListener("cancel", event => { event.preventDefault(); closeAddOverlay(); });
+        $("addDialog").addEventListener("click", event => { if (event.target === $("addDialog"))
+            closeAddOverlay(); });
         $("searchInput").addEventListener("input", () => { ledgerLimit = 50; renderLedger(); });
         ["dateFromFilter", "dateToFilter"].forEach(id => $(id).addEventListener("change", () => {
             syncHistoryNavigationFromCustomRange();

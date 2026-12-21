@@ -27,7 +27,25 @@ async function choosePartition(page, name) {
   if (await select.inputValue() !== name) throw new Error("Could not create/select partition: " + name);
 }
 
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const dialog = page.locator("#addDialog");
+  if (await dialog.evaluate(element => element.open)) {
+    const close = page.locator("#closeAddButton");
+    if (await close.isVisible()) {
+      await close.click().catch(() => {});
+      await dialog.waitFor({ state: "hidden", timeout: 5000 }).catch(async () => {
+        if (await dialog.evaluate(element => element.open)) await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      });
+    } else {
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+  }
+  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  }
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
@@ -174,7 +192,8 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const afterRejectedMovement = await page.evaluate(() => WalletStorage.getTransactionCount());
     if (afterRejectedMovement !== 2) throw new Error("An incompatible movement changed the ledger.");
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#closeAddButton").click();
+    await page.locator("#addDialog").waitFor({ state: "hidden" });
     await openPartitionsScreen(page);
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#reconciliationMode").check();
@@ -298,7 +317,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("134.00"), null, { timeout: 10000 });
 
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await openHomeScreen(page);
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await page.locator("#reconciliationMode").check();
