@@ -532,3 +532,68 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 }
 
 .transaction-actions button.transaction-icon-action,.transaction-actions button.transaction-icon-action[data-delete],.transaction-actions button.transaction-icon-action:hover,.transaction-actions button.transaction-icon-action[data-delete]:hover{background:transparent!important;border:0!important;box-shadow:none!important}
+
+
+/* Flat, content-first hierarchy: lists are separated by rules, not nested cards. */
+.account-grid { gap: 0; }
+.account-card,
+.account-detail,
+.transaction-item,
+.movement-card,
+.info-panel,
+.empty-state {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.account-card { padding: 14px 4px; }
+.transaction-list { gap: 0; }
+.transaction-item { padding: 14px 2px; }
+.account-detail-list { gap: 0; }
+.account-detail { padding: 15px 2px; }
+.movement-card { padding: 12px 0; margin: 0; }
+.info-panel { padding: 16px 2px; }
+.empty-state { border-style: dashed; padding: 24px 8px; }
+.partition-detail-card,
+.composition-grid > div,
+.hero-composition > div,
+.reconcile-digital-summary {
+  box-shadow: none;
+}
+.account-card:last-child,
+.account-detail:last-child,
+.transaction-item:last-child,
+.movement-card:last-child { border-bottom: 0; }
+
+/* Icon-only actions are glyphs with generous hit areas, never miniature cards. */
+.transaction-actions .transaction-icon-action,
+.movement-top .remove-movement,
+.add-close,
+.month-step,
+.denom-stepper button,
+.bottom-nav .nav-item.add-fab {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.transaction-actions .transaction-icon-action,
+.movement-top .remove-movement,
+.add-close,
+.month-step,
+.denom-stepper button {
+  color: var(--muted);
+}
+.transaction-actions .transaction-icon-action[data-delete],
+.movement-top .remove-movement { color: var(--red); }
+.bottom-nav .nav-item.add-fab {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  color: var(--blue) !important;
+}
+.bottom-nav .add-fab svg { width: 25px; height: 25px; }
+.bottom-nav .nav-item[data-screen="dashboardScreen"] { display: none !important; }
