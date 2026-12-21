@@ -444,19 +444,19 @@ async function main() {
       throw new Error("An upward swipe before reaching the bottom must remain ordinary page scrolling.");
     }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const shortPullPrevented = await dispatchTouchSwipe(page, "middle", 50, 76);
+    const shortPullPrevented = await dispatchTouchSwipe(page, "bottom", 50, 76);
     if (!shortPullPrevented) throw new Error("A vertical pull at the bottom must suppress native page scrolling while the rubber-band gesture is active.");
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
-    const longPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 77);
+    const longPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 77);
     if (!longPullPrevented) throw new Error("A threshold pull from the Home content area must retain ownership of the touch gesture.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await page.locator("#searchInput").fill("gesture-cache-check");
     await page.evaluate(() => window.scrollTo(0, 0));
-    const pullDownPrevented = await dispatchTouchSwipe(page, "middle-down", 110, 78);
+    const pullDownPrevented = await dispatchTouchSwipe(page, "top", 110, 78);
     if (!pullDownPrevented) throw new Error("A top-edge pull-down must suppress native scrolling while returning to Home.");
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const repeatedPullPrevented = await dispatchTouchSwipe(page, "middle", 110, 79);
+    const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 79);
     if (!repeatedPullPrevented) throw new Error("Repeated pull-up navigation must work from the Home content area at the document bottom.");
     await page.evaluate(() => {
       document.getElementById("gesture-scroll-fixture")?.remove();
