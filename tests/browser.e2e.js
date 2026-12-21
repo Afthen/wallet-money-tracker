@@ -29,8 +29,11 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
+    const back = page.locator(".back-to-overview:visible").first();
+    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
+    await back.click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
   }
 };
 const openHistoryScreen = async page => {
@@ -396,14 +399,29 @@ async function main() {
     const homeCopy = await page.locator("#dashboardScreen").innerText();
     if (/Total tracked balance|Current balances by partition/i.test(homeCopy)) throw new Error("Home must not imply one aggregate spendable balance or repeat partition headings.");
     const quickActions = await page.locator(".bottom-nav .nav-item").evaluateAll(items => items.map(item => item.dataset.screen));
-    if (quickActions.join(",") !== "dashboardScreen,addScreen") throw new Error("The floating quick actions must expose Home and Add without a tab bar.");
-    if (await page.locator(".bottom-nav").evaluate(element => getComputedStyle(element).height) !== "0px") throw new Error("Persistent bottom navigation must not reserve a tab-bar surface.");
+    if (quickActions.join(",") !== "addScreen") throw new Error("Only the Add action should float; Home is already the default screen.");
+    if (await page.locator(".bottom-nav [data-screen='dashboardScreen']").count() !== 0) throw new Error("The redundant Home control must not be rendered.");
+    if (await page.locator(".bottom-nav .add-fab").evaluate(element => {
+      const style = getComputedStyle(element), rect = element.getBoundingClientRect();
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.borderWidth !== "0px" || style.boxShadow !== "none" || rect.width < 44 || rect.height < 44;
+    })) throw new Error("The icon-only Add action must be surface-free with a 44px hit target.");
+    const navGeometry = await page.locator(".bottom-nav").evaluate(element => ({
+      height:getComputedStyle(element).height,width:getComputedStyle(element).width,border:getComputedStyle(element).borderTopWidth,
+      background:getComputedStyle(element).backgroundColor,mainPadding:getComputedStyle(document.querySelector("main")).paddingBottom
+    }));
+    if(navGeometry.height!=="0px"||navGeometry.width!=="0px"||navGeometry.border!=="0px"||navGeometry.background!=="rgba(0, 0, 0, 0)"||parseFloat(navGeometry.mainPadding)>48)
+      throw new Error("The redundant navigation container must not paint a surface or reserve footer space: "+JSON.stringify(navGeometry));
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
+    if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("Transactions must provide contextual navigation back to Overview.");
+    const beforeHistoryBack=await page.evaluate(()=>performance.timeOrigin);
+    await openHomeScreen(page);
+    if(await page.evaluate(()=>performance.timeOrigin)!==beforeHistoryBack)throw new Error("Returning to Overview must use in-app navigation, not a document reload.");
     await openPartitionsScreen(page);
     if (!(await page.locator("#accountsScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to all partitions.");
+    if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("All partitions must provide contextual navigation back to Overview.");
     await openHomeScreen(page);
     await page.emulateMedia({ colorScheme: "dark" });
     const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, homeHeroCount: document.querySelectorAll("#dashboardScreen .hero-card").length }));
@@ -931,8 +949,9 @@ async function main() {
     if (!(await page.locator("#partitionDetailScreen").evaluate(element => element.classList.contains("active")))) {
       throw new Error("Partition detail navigation did not activate the detail screen.");
     }
-    if (!(await page.locator('.nav-item[data-screen="dashboardScreen"]').evaluate(element => element.classList.contains("active")))) {
-      throw new Error("Partition detail navigation did not highlight the Accounts navigation item.");
+    if (!(await page.locator("#backToPartitions").isVisible()) ||
+        !(await page.locator("#partitionDetailScreen .back-to-overview").isVisible())) {
+      throw new Error("Partition detail must expose contextual routes to All partitions and Overview.");
     }
     await page.evaluate(() => WalletUIController.showScreen("addScreen", () => "2026-12-12"));
     if (await page.locator("#dateInput").inputValue() !== "2026-12-12") {
@@ -1031,7 +1050,7 @@ async function main() {
     await submitDormantTransfer("E2E dormant reactivation", "Dormant", "Everyday wallet", "25");
     await openPartitionsScreen(page);
     if (await page.locator("#allAccounts details.inactive-partitions").count() !== 0) throw new Error("A reactivated partition remained in inactive history.");
-    await page.locator('[data-screen="dashboardScreen"]').click();
+    await page.locator(".back-to-overview:visible").first().click();
     await page.locator('#accountGrid [data-open-partition="Dormant"]').waitFor();
     if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
     if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Balanced reactivation transfer changed the aggregate wallet total.");

@@ -25,8 +25,11 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
+    const back = page.locator(".back-to-overview:visible").first();
+    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
+    await back.click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
   }
 };
 const openHistoryScreen = async page => {
@@ -62,6 +65,17 @@ async function main() {
   const capture = async (name, viewport) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      window.scrollTo(0, 0);
+    });
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
     const bytes = await page.screenshot({ animations: "disabled", caret: "hide", scale: "css" });
     const pixels = PNG.sync.read(bytes);
     const hash = crypto.createHash("sha256").update(pixels.data).digest("hex");

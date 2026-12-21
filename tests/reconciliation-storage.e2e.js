@@ -9,7 +9,21 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "..");
 const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml" };
 
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const dialog = page.locator("#addDialog");
+  if (await dialog.evaluate(element => element.open)) {
+    const close = page.locator("#closeAddButton");
+    if (await close.isVisible()) await close.click();
+    else await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  }
+  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
+    const back = page.locator(".back-to-overview:visible").first();
+    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
+    await back.click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+  }
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
