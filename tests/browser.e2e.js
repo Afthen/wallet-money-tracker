@@ -835,6 +835,7 @@ async function main() {
       throw new Error("Closing and reopening Transactions must preserve its query and scroll position: " + JSON.stringify(retainedDrawer));
     }
     await page.locator("#searchInput").fill("");
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     await openHomeScreen(page);
     if (await page.locator("#recentTransactions [data-edit], #recentTransactions [data-delete]").count() !== 0) {
       throw new Error("Home recent-activity cards must not expose ledger edit/delete actions.");
