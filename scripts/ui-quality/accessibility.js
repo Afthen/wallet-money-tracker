@@ -35,6 +35,10 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -83,7 +87,7 @@ async function main() {
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     await scan("dashboard-empty");
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await scan("add-empty");
     await openHistoryScreen(page);
     await scan("activity-empty");
@@ -98,7 +102,7 @@ async function main() {
     await scan("partition-manager-populated");
     await page.locator("#closePartitionManager").click();
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#descriptionInput").fill("Accessibility test transaction");
     const currentDate = new Date();
     await page.locator("#dateInput").fill([currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, "0"), String(currentDate.getDate()).padStart(2, "0")].join("-"));
@@ -114,7 +118,7 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Accessibility wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
     await reconciliationToggle.check();

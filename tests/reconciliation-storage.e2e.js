@@ -28,6 +28,10 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -62,7 +66,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await openPartitionsScreen(page);
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("The all-partitions action did not activate reconciliation mode in the standard transaction form.");

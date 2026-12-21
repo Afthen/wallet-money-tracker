@@ -32,6 +32,10 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -60,7 +64,7 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
       .some(row => row.textContent.includes("Long custom partition name for responsive layout validation")));
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await movement.locator(".account-input").selectOption("Long custom partition name for responsive layout validation");
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
     await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
@@ -89,7 +93,7 @@ async function main() {
     const states = [
       ["dashboard", () => openHomeScreen(page)],
       ["activity", () => openHistoryScreen(page)],
-      ["add", () => page.locator('.bottom-nav [data-screen="addScreen"]').click()],
+      ["add", () => openAddDialog(page)],
       ["partitions", () => openPartitionsScreen(page)]
     ];
     for (const viewport of viewports) {

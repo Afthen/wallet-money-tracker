@@ -53,6 +53,10 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -120,7 +124,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
 
     // Reconciliation now lives in the Add transaction draft; it never mutates the ledger by itself.
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await choosePartition(page, "Physical Wallet");
     await page.locator("#dateInput").fill("2026-01-02");
     await page.locator('#movementRows [data-denom="1"]').first().fill("1");
@@ -133,7 +137,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     }
 
     await openPartitionsScreen(page);
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("The all-partitions reconcile action did not enable the shared transaction form mode.");
@@ -165,7 +169,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#createPartitionButton").click();
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")].some(row => row.textContent.includes("E2E Digital Wallet")), null, { timeout: 10000 });
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await choosePartition(page, "E2E Digital Wallet");
     await page.locator("#dateInput").fill("2026-01-01");
     await page.locator("#movementRows .digital-input").first().fill("125.50");
@@ -184,7 +188,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Partition type controls must be hidden outside partition management.");
     }
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#movementRows .account-input").first().waitFor({ state: "visible", timeout: 10000 });
     await choosePartition(page, "E2E Digital Wallet");
     await page.locator('#movementRows [data-denom="1"]').first().evaluate(input => { input.value = "1"; input.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -198,7 +202,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     await page.locator("#closeAddButton").click();
     await page.locator("#addDialog").waitFor({ state: "hidden" });
     await openPartitionsScreen(page);
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("Digital reconciliation did not enable the shared transaction form mode.");
@@ -282,7 +286,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     }
     await openPartitionsScreen(page);
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await choosePartition(page, "E2E Digital Wallet");
     await page.locator("#movementRows .digital-input").first().fill("1.00");
     await page.locator("#descriptionInput").fill("Synthetic hidden partition reactivation");
@@ -312,7 +316,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (!(await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').count())) {
       throw new Error("An explicitly created empty partition was not visible before its first movement.");
     }
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await choosePartition(page, "Mixed Wallet");
     await page.locator("#movementRows [data-denom=" + '"1"' + "]").first().fill("1");
     await page.locator("#movementRows .digital-input").first().fill("5.50");
@@ -322,7 +326,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
 
     await openHomeScreen(page);
     await page.locator('#accountGrid [data-open-partition="Mixed Wallet"]').click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     await page.locator("#movementRows .account-input").first().selectOption("Mixed Wallet");
     const mixedRow = page.locator("#movementRows .movement-card").first();
