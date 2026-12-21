@@ -52,6 +52,16 @@ const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.eval
   const endY = edge === "bottom" || edge === "middle" ? startY - distance : startY + distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
+  const root = document.scrollingElement || document.documentElement;
+  window.__pullCreateSample = null;
+  window.__pullCreateDiagnostics = {
+    active: document.body.dataset.activeScreen,
+    scrollTop: root.scrollTop,
+    clientHeight: root.clientHeight,
+    scrollHeight: root.scrollHeight,
+    startY,
+    viewportHeight: window.innerHeight
+  };
   const dispatch = (type, touches, changedTouches) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
@@ -481,7 +491,10 @@ async function main() {
       return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
     });
     const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 150, 79);
-    if (!repeatedPullPrevented) throw new Error("Repeated pull-up creation must work from the Home bottom.");
+    if (!repeatedPullPrevented) {
+      const diagnostics = await page.evaluate(() => ({ ...window.__pullCreateDiagnostics, sample: window.__pullCreateSample }));
+      throw new Error("Repeated pull-up creation must work from the Home bottom: " + JSON.stringify(diagnostics));
+    }
     await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
     await page.locator("#closeAddButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
