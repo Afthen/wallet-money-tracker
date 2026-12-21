@@ -439,6 +439,8 @@ async function main() {
     await tapAndFill(primaryMovement.locator(".digital-input"), "100");
     await tapAndFill(primaryMovement.locator('[data-denom="1000"]'), "1");
     await assertTouchTarget(primaryMovement.locator(".remove-movement"), "Remove partition");
+    const removeAlignment = await primaryMovement.evaluate(card => { const select = card.querySelector(".account-input").getBoundingClientRect(); const remove = card.querySelector(".remove-movement").getBoundingClientRect(); return Math.abs((select.top + select.height / 2) - (remove.top + remove.height / 2)); });
+    if (removeAlignment > 1) throw new Error("Remove movement control must align vertically with the partition selector.");
     await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Unified composition did not combine digital and cash amounts.");
     const thousandCountWidth = await primaryMovement.locator('[data-denom="1000"]').evaluate(input => input.getBoundingClientRect().width);
@@ -479,6 +481,7 @@ async function main() {
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
+    if (await page.locator('[data-date-display-for="dateInput"]').innerText() !== "Fri, Jan 2, 2026") throw new Error("Transaction date must display a readable weekday and month name.");
     await choosePartition(primaryMovement, "Everyday wallet");
     const selectedMovements = await page.locator("#movementRows .movement-card").evaluateAll(cards => cards.map(card => ({
       account: card.querySelector(".account-input")?.value || "",
@@ -605,9 +608,13 @@ async function main() {
     if (searchFocus.width < 2 || searchFocus.style === "none") throw new Error("Keyboard focus is not visible on the Activity search field.");
     await assertTouchTarget(page.locator(".filter-chip").first(), "Partition filter");
     await assertTouchTarget(page.locator(".transaction-actions button").first(), "Transaction action");
+    const transactionActionStyle = await page.locator(".transaction-actions button").first().evaluate(button => ({ background: getComputedStyle(button).backgroundColor, width: button.getBoundingClientRect().width, iconWidth: button.querySelector("svg")?.getBoundingClientRect().width }));
+    if (transactionActionStyle.width < 44 || transactionActionStyle.iconWidth > 20 || transactionActionStyle.background !== "rgba(0, 0, 0, 0)") throw new Error("Transaction actions must be compact, icon-only controls with no button surface.");
     await tapAndFill(searchInput, "E2E opening balance");
     await tapAndFill(page.locator("#dateFromFilter"), "2026-01-02");
     await tapAndFill(page.locator("#dateToFilter"), "2026-01-02");
+    const readableDate = await page.locator("#dateFromFilter").evaluate(input => document.querySelector(`[data-date-display-for="${input.id}"]`)?.textContent);
+    if (readableDate !== "Fri, Jan 2, 2026") throw new Error("Date selectors must display a readable weekday and month name.");
     await page.locator("#dateToFilter").dispatchEvent("change");
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Inclusive date filtering did not retain a transaction on both range boundaries.");

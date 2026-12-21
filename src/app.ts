@@ -121,6 +121,15 @@ function localDateString(date: Date = new Date()): string {
 function transactionDateKey(value: unknown): string {
   return domainFunctions.transactionDateKey(value);
 }
+function syncDateDisplay(id: string): void {
+  const input = document.getElementById(id);
+  if (!(input instanceof HTMLInputElement)) return;
+  const display = document.querySelector<HTMLElement>('[data-date-display-for="' + id + '"]');
+  if (!display) return;
+  if (!input.value) { display.textContent = "Choose date"; return; }
+  const date = new Date(input.value + "T12:00:00");
+  display.textContent = Number.isNaN(date.getTime()) ? "Choose date" : new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(date);
+}
 function formatDateHeading(key: string): string {
   if (!key) return "Date unavailable";
   const date = new Date(key + "T12:00:00");
@@ -419,6 +428,8 @@ async function renderLedger(): Promise<void> {
 function setHistoryRange(start: string, end: string, month: string, activePeriod: WalletHistoryNavigationController.HistoryPeriod | null, shouldRender = true): void {
   $("dateFromFilter").value = start;
   $("dateToFilter").value = end;
+  syncDateDisplay("dateFromFilter");
+  syncDateDisplay("dateToFilter");
   $("historyMonth").value = month || "";
   document.querySelectorAll<HTMLButtonElement>("[data-history-period]").forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === (activePeriod === "day" ? "today" : activePeriod)));
@@ -868,6 +879,7 @@ async function init(): Promise<void> {
     await refreshState();
     addMovementRow("");
     $("dateInput").value = localDateString();
+    ["dateInput", "dateFromFilter", "dateToFilter"].forEach(id => { $(id).addEventListener("change", () => syncDateDisplay(id)); syncDateDisplay(id); });
     if (!window.history.state?.walletScreen) {
       window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
     }

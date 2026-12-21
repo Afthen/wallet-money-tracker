@@ -125,6 +125,20 @@ function localDateString(date = new Date()) {
 function transactionDateKey(value) {
     return domainFunctions.transactionDateKey(value);
 }
+function syncDateDisplay(id) {
+    const input = document.getElementById(id);
+    if (!(input instanceof HTMLInputElement))
+        return;
+    const display = document.querySelector('[data-date-display-for="' + id + '"]');
+    if (!display)
+        return;
+    if (!input.value) {
+        display.textContent = "Choose date";
+        return;
+    }
+    const date = new Date(input.value + "T12:00:00");
+    display.textContent = Number.isNaN(date.getTime()) ? "Choose date" : new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }).format(date);
+}
 function formatDateHeading(key) {
     if (!key)
         return "Date unavailable";
@@ -399,6 +413,8 @@ async function renderLedger() {
 function setHistoryRange(start, end, month, activePeriod, shouldRender = true) {
     $("dateFromFilter").value = start;
     $("dateToFilter").value = end;
+    syncDateDisplay("dateFromFilter");
+    syncDateDisplay("dateToFilter");
     $("historyMonth").value = month || "";
     document.querySelectorAll("[data-history-period]").forEach(button => {
         button.setAttribute("aria-pressed", String(button.dataset.historyPeriod === (activePeriod === "day" ? "today" : activePeriod)));
@@ -853,6 +869,7 @@ async function init() {
         await refreshState();
         addMovementRow("");
         $("dateInput").value = localDateString();
+        ["dateInput", "dateFromFilter", "dateToFilter"].forEach(id => { $(id).addEventListener("change", () => syncDateDisplay(id)); syncDateDisplay(id); });
         if (!window.history.state?.walletScreen) {
             window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
         }
