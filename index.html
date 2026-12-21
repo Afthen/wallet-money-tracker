@@ -25,12 +25,7 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
 @media(prefers-reduced-motion:reduce){#ledgerScreen.transactions-drawer,#dashboardScreen::after{transition:none}}
   
 .goal-header-actions{display:flex;align-items:center;gap:10px}
-.goal-reminder{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 20px;padding:16px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:15px;background:var(--card);box-shadow:var(--shadow)}
-.goal-reminder[hidden]{display:none!important}.goal-reminder-copy{min-width:0}.goal-reminder h2{font-size:16px;margin:0 0 5px}.goal-reminder p:not(.eyebrow){font-size:11px;line-height:1.5;color:var(--muted);margin:0}.goal-reminder .primary-button{width:auto;min-width:112px;padding:0 13px}
-.goal-form-details,.goal-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px;margin-bottom:12px}.goal-form-details summary{font-size:12px;font-weight:700;color:var(--blue);cursor:pointer}.goal-form{margin-top:15px}.goal-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.goal-form select,.goal-contribution-dialog select{display:block;width:100%;height:44px;margin-top:7px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:12px system-ui}
-.goal-card-heading,.goal-card-stats{display:flex;align-items:center;justify-content:space-between;gap:10px}.goal-card-heading h2{font-size:15px;margin:0 0 4px;overflow-wrap:anywhere}.goal-card-heading>strong{font-size:16px;white-space:nowrap}.goal-card-meta{font-size:10px;color:var(--muted);margin:5px 0}.goal-progress-track{height:8px;overflow:hidden;background:var(--line);border-radius:10px;margin:13px 0 7px}.goal-progress-track span{display:block;height:100%;background:var(--blue);border-radius:10px}.goal-card-stats{font-size:10px;color:var(--muted)}.goal-due-note{font-size:10px;color:var(--red);margin:8px 0}
-.goal-card-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}.goal-card-actions button{width:auto;min-width:0;min-height:38px;padding:0 11px;font-size:10px}.goal-card-actions .primary-button{flex:1}.goal-denomination-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.goal-denomination-grid label{font-size:10px;color:var(--muted)}.goal-denomination-grid input{display:block;width:100%;min-height:40px;margin-top:4px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--card);color:var(--ink)}
-@media(max-width:420px){.goal-reminder{align-items:stretch;flex-direction:column}.goal-reminder .primary-button{width:100%}.goal-form-grid{grid-template-columns:1fr}.goal-card-actions .primary-button{flex-basis:100%}}
+
 
   </style>
 
@@ -47,7 +42,7 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
       <section class="screen active" id="dashboardScreen">
         <div class="screen-heading">
           <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
-          <div class="goal-header-actions"><button type="button" class="text-button" id="openGoalsButton" data-screen="goalsScreen">Goals</button><span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span></div>
+          <div class="goal-header-actions"><button type="button" class="text-button" id="openGoalsButton">Goals</button><span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span></div>
         </div>
         <div id="goalReminder" class="goal-reminder" aria-live="polite" hidden></div>
         <div class="visually-hidden" aria-hidden="true">
@@ -61,30 +56,6 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" id="openHistoryButton" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
-      </section>
-
-      <section class="screen" id="goalsScreen">
-        <div class="screen-heading"><div><button type="button" class="text-button back-to-overview" data-screen="dashboardScreen">← Overview</button><p class="eyebrow">SAVINGS</p><h1>Goals</h1></div><button type="button" class="text-button" id="newGoalButton">New goal</button></div>
-        <details class="goal-form-details" id="goalFormDetails"><summary id="goalFormSummary">Create a goal</summary>
-          <form id="goalForm" class="goal-form">
-            <label class="field-label">Goal name<input id="goalName" type="text" maxlength="60" autocomplete="off" required></label>
-            <div class="goal-form-grid">
-              <label class="field-label">Target amount (PHP)<input id="goalTargetAmount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
-              <label class="field-label">Target date<input id="goalTargetDate" type="date" required></label>
-              <label class="field-label">Savings partition<select id="goalSavingsPartition" required></select></label>
-              <label class="field-label">Top-up schedule<select id="goalFrequency"><option value="none">No recurring top-up</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
-              <label class="field-label" id="goalWeekdayWrap" hidden>Day of week<select id="goalWeekday"><option value="0">Sunday</option><option value="1" selected>Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select></label>
-              <label class="field-label" id="goalMonthDayWrap" hidden>Day of month<input id="goalMonthDay" type="number" min="1" max="31" value="1"></label>
-              <label class="field-label">Preferred top-up (optional)<input id="goalPreferredAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
-              <label class="field-label">Reminder time<input id="goalReminderTime" type="time" value="09:00"></label>
-            </div>
-            <p class="form-note" id="goalMonthRule" hidden>If a month has fewer days, the top-up uses that month's last day.</p>
-            <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGoalEdit" hidden>Cancel</button><button type="submit" class="primary-button" id="saveGoalButton">Create goal</button></div>
-            <p class="form-error" id="goalFormError" role="alert"></p>
-          </form>
-        </details>
-        <div id="goalList" class="goal-list"></div>
-        <p class="form-note">Progress comes from recorded transfers to the selected partition. In-app reminders appear while Wallet Money Tracker is open.</p>
       </section>
 
       <section class="screen" id="ledgerScreen">
@@ -182,18 +153,6 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
       <p class="form-error" id="editError" role="alert"></p>
     </form>
   </dialog>
-  <dialog id="goalContributionDialog" class="edit-dialog goal-contribution-dialog" aria-labelledby="goalContributionTitle" aria-describedby="goalContributionSummary">
-    <form id="goalContributionForm">
-      <h2 id="goalContributionTitle">Add to goal</h2><p class="form-note" id="goalContributionSummary"></p>
-      <label class="field-label">From partition<select id="goalContributionSource" required></select></label>
-      <div id="goalContributionStrategyWrap" hidden><label class="field-label">Missed top-ups<select id="goalContributionStrategy"><option value="catchup">Catch up missed top-ups</option><option value="spread">Spread across remaining dates</option></select></label></div>
-      <div id="goalContributionModeWrap"><label class="field-label">Contribution type<select id="goalContributionMode"></select></label></div>
-      <label class="field-label" id="goalContributionAmountWrap">Amount (PHP)<input id="goalContributionAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
-      <div id="goalCashFields" hidden><div id="goalDenominationInputs" class="goal-denomination-grid"></div><p class="form-note" id="goalCashAmount"></p></div>
-      <p class="form-error" id="goalContributionError" role="alert"></p>
-      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGoalContribution">Cancel</button><button type="submit" class="primary-button">Add contribution</button></div>
-    </form>
-  </dialog>
   <datalist id="accountNameList"></datalist>
   <div class="toast" id="toast" role="status"></div>
   <script src="./js/domain.js" defer></script>
@@ -207,6 +166,8 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
   <script src="./js/history-navigation-controller.js" defer></script>
   <script src="./js/ledger-query-controller.js" defer></script>
   <script src="./js/app.js" defer></script>
-  <script src="./goals.js" defer></script>
+  <script>
+    document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("openGoalsButton");let loaded=false,loading=null;const load=()=>{if(loaded)return Promise.resolve();if(loading)return loading;loading=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="./goals.js";s.onload=async()=>{try{await window.WalletGoalsReady;}catch(e){}loaded=true;if(b)b.dataset.screen="goalsScreen";resolve();};s.onerror=()=>{loading=null;reject(new Error("Unable to load goals."));};document.head.appendChild(s);});return loading;};if(b){b.removeAttribute("data-screen");b.addEventListener("click",e=>{if(loaded)return;e.preventDefault();load().then(()=>b.click()).catch(()=>{b.textContent="Goals unavailable";});});}const check=async()=>{if(!window.WalletStorage)return;for(let i=0;i<60;i++){try{const saved=await WalletStorage.getMeta("savingsGoals");if(Array.isArray(saved)&&saved.length)await load();return;}catch(e){await new Promise(resolve=>setTimeout(resolve,100));}}};if("requestIdleCallback"in window)requestIdleCallback(()=>check().catch(()=>{}),{timeout:900});else setTimeout(()=>check().catch(()=>{}),0);},{once:true});
+  </script>
 </body>
 </html>
