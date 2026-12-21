@@ -554,3 +554,13 @@ main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 #ledgerScreen .transaction-amount.positive{color:#0e6b44}
 @media(prefers-color-scheme:dark){#ledgerScreen .transaction-amount.positive{color:#4ade80}}
 @media(prefers-reduced-motion:reduce){.screen.edge-pulling{transition:none}}
+
+/* Bottom-boundary pull-up creates a transaction; the icon tracks gesture distance. */
+.pull-create-indicator{--pull-offset:0px;--pull-progress:0;position:fixed;z-index:24;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;min-height:48px;padding:5px 14px 5px 6px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);box-shadow:0 8px 28px rgba(16,27,45,.18);opacity:0;visibility:hidden;pointer-events:none;transform:translate3d(-50%,0,0);transition:opacity 160ms ease,transform 220ms cubic-bezier(.2,.8,.2,1),visibility 220ms;font-size:12px;font-weight:650;white-space:nowrap}
+.pull-create-indicator.is-visible{opacity:1;visibility:visible;transform:translate3d(-50%,calc(-1 * var(--pull-offset)),0);transition:opacity 100ms ease,transform 40ms linear}
+.pull-create-icon{display:grid;place-items:center;width:36px;height:36px;flex:0 0 36px;border-radius:50%;background:conic-gradient(var(--blue) calc(var(--pull-progress) * 1turn),var(--line) 0);color:var(--blue);position:relative}
+.pull-create-icon::before{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--card)}
+.pull-create-icon svg{position:relative;z-index:1;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform 100ms linear}
+.pull-create-indicator.is-ready{border-color:var(--blue);color:var(--blue)}
+.pull-create-indicator.is-ready .pull-create-icon svg{transform:translateY(-2px)}
+@media(prefers-reduced-motion:reduce){.pull-create-indicator,.pull-create-icon svg{transition:none!important}}
