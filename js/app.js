@@ -501,7 +501,7 @@ function finishAddOverlay() {
     }
 }
 function restorePreviousScreen() {
-    const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+    const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
     if (screenHistory.length > 1)
         screenHistory.pop();
     const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";

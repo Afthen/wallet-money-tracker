@@ -510,7 +510,7 @@ function finishAddOverlay(): void {
   }
 }
 function restorePreviousScreen(): void {
-  const current = document.querySelector(".screen.active")?.id || "dashboardScreen";
+  const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
   if (screenHistory.length > 1) screenHistory.pop();
   const previous = screenHistory[screenHistory.length - 1] || "dashboardScreen";
   if (current !== previous || $("addDialog")?.open) {
