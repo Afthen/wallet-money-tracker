@@ -43,10 +43,10 @@ const openHomeScreen = async page => {
     }
   }
   if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    const current = new URL(page.url());
-    current.hash = "";
-    current.search = "";
-    await page.goto(current.origin + current.pathname);
+    const back = page.locator(".back-to-overview:visible").first();
+    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
+    await back.click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
   }
 };
 const openHistoryScreen = async page => {
