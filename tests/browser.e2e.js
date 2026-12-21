@@ -439,6 +439,7 @@ async function main() {
     await dispatchTouchSwipe(page, "bottom", 110, 79);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     if (await page.locator("#searchInput").inputValue() !== "gesture-cache-check") throw new Error("Repeated pull navigation must preserve the mounted Transactions search state.");
+    await page.locator("#searchInput").fill("");
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
     if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("Transactions must provide contextual navigation back to Overview.");
