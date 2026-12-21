@@ -866,7 +866,17 @@ async function main() {
 
     await openHistoryScreen(page);
     await page.locator("#clearDateFilters").click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1, null, { timeout: 5000 }).catch(async () => {
+      const state = await page.evaluate(() => ({
+        active: document.body.dataset.activeScreen,
+        search: document.querySelector("#searchInput")?.value,
+        summary: document.querySelector("#ledgerSummary")?.textContent,
+        rows: document.querySelectorAll("#ledgerTransactions .transaction-item").length,
+        filters: [...document.querySelectorAll("#accountFilters button")].map(button => ({ text: button.textContent, selected: button.classList.contains("selected") })),
+        dates: [document.querySelector("#dateFromFilter")?.value, document.querySelector("#dateToFilter")?.value]
+      }));
+      throw new Error("Expected one ledger row after clearing dates: " + JSON.stringify(state));
+    });
     await page.locator('#accountFilters [data-account="e2e physical destination"]').click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
