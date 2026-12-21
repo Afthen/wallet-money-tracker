@@ -61,14 +61,12 @@ var WalletUIController;
             return;
         edgeNavigationInstalled = true;
         let gesture = null;
-        const resetIndicator = (indicator) => {
-            if (!indicator)
+        const resetIndicator = (dashboard) => {
+            if (!dashboard)
                 return;
-            indicator.classList.remove("is-visible", "is-ready");
-            indicator.style.setProperty("--pull-offset", "0px");
-            indicator.style.setProperty("--pull-progress", "0");
-            indicator.setAttribute("aria-hidden", "true");
-            indicator.querySelector("[data-pull-label]")?.replaceChildren(document.createTextNode("Pull up to add"));
+            dashboard.classList.remove("pull-creating", "is-ready");
+            dashboard.style.setProperty("--pull-offset", "0px");
+            dashboard.style.setProperty("--pull-progress", "0");
         };
         const detach = () => {
             document.removeEventListener("touchmove", move);
@@ -104,14 +102,10 @@ var WalletUIController;
                 const offset = Math.min(148, distance * .82);
                 const indicator = gesture.indicator;
                 if (indicator) {
-                    indicator.classList.add("is-visible");
+                    indicator.classList.add("pull-creating");
                     indicator.classList.toggle("is-ready", progress >= 1);
-                    indicator.setAttribute("aria-hidden", "false");
                     indicator.style.setProperty("--pull-offset", offset + "px");
                     indicator.style.setProperty("--pull-progress", String(progress));
-                    const label = indicator.querySelector("[data-pull-label]");
-                    if (label)
-                        label.textContent = progress >= 1 ? "Release to add" : "Pull up to add";
                 }
             }
             else {
@@ -133,7 +127,7 @@ var WalletUIController;
             const atGestureHandle = touch.clientY >= window.innerHeight - 88;
             const atDrawerHandle = touch.clientY <= 84;
             if (active === "dashboardScreen" && atBottom && atGestureHandle) {
-                gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer, indicator: document.getElementById("pullCreateIndicator") };
+                gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer, indicator: document.getElementById("dashboardScreen") };
             }
             else if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
                 gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer, indicator: null };
