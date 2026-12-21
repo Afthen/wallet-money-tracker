@@ -55,35 +55,33 @@ test("strict app adapter build is part of the normal typecheck and generated bui
 });
 
 
-test("reconciliation is an inline Add-screen draft outside transaction form validation", () => {
+test("reconciliation is a toggle inside the existing transaction form with no second panel", () => {
   const html = read("index.html");
   const addStart = html.indexOf('<section class="screen" id="addScreen"');
   const accountsStart = html.indexOf('<section class="screen" id="accountsScreen"', addStart);
   const addScreen = html.slice(addStart, accountsStart);
   const formStart = addScreen.indexOf('<form id="transactionForm"');
-  const panel = addScreen.indexOf('id="reconciliationPanel"');
+  const formEnd = addScreen.indexOf("</form>", formStart);
+  const toggle = addScreen.indexOf('id="reconciliationMode"');
 
   assert.ok(addStart >= 0 && accountsStart > addStart);
-  assert.ok(formStart >= 0 && panel >= 0 && panel < formStart);
-  assert.doesNotMatch(addScreen.slice(formStart, addScreen.indexOf("</form>", formStart)), /id="reconcileAccount"|id="reconcileDigitalCount"|id="reconcileDenominations"/);
-  assert.doesNotMatch(html, /id="reconcileDialog"|id="reconcileForm"/);
-  assert.match(html, /id="reconcilePanelToggle"/);
-  assert.match(html, /id="reconcileResult"/);
+  assert.ok(formStart >= 0 && formEnd > formStart);
+  assert.ok(toggle > formStart && toggle < formEnd);
+  assert.doesNotMatch(html, /id="reconciliationPanel"|id="reconcileAccount"|id="reconcileDigitalCount"|id="reconcileDenominations"|id="reconcileDialog"|id="reconcileForm"/);
 });
 
-test("reconciliation corrections are draft movements and use ordinary transaction persistence", () => {
+test("reconciliation uses shared correction arithmetic and ordinary transaction persistence", () => {
   const app = read("src/app.ts");
   const controller = read("src/reconciliation-controller.ts");
   const storage = read("src/storage.ts");
 
-  assert.match(app, /reconciliationControllerFunctions\.open/);
-  assert.match(app, /reconciliationControllerFunctions\.handleAction/);
+  assert.match(app, /buildReconciliationCorrection/);
+  assert.match(app, /updateReconciliationPreview/);
   assert.match(app, /transactionController\.createTransaction/);
-  assert.match(app, /addReconciliationCorrection/);
-  assert.doesNotMatch(app, /storageFunctions\.applyReconciliation|reconcileDialog/);
+  assert.doesNotMatch(app, /reconciliationControllerFunctions\.open|reconciliationControllerFunctions\.handleAction|addReconciliationCorrection/);
   assert.match(controller, /buildCorrectionMovement/);
-  assert.match(controller, /addCorrection\(movement/);
-  assert.doesNotMatch(controller, /applyReconciliation|showModal|confirm reconciliation/i);
+  assert.match(controller, /parseDigitalCents/);
+  assert.doesNotMatch(controller, /Dependencies|pendingCorrection|reconcileAccount|reconciliationPanel|addCorrection\(/);
   assert.doesNotMatch(storage, /applyReconciliation|prepareReconciliationAdjustment|type:\s*"reconciliation"/);
 });
 

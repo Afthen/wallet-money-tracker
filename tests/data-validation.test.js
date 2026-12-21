@@ -589,3 +589,32 @@ test("partition movement type validation rejects invalid types and malformed mov
   assert.throws(() => validateMovementType("physical", null), /valid movement/);
   assert.throws(() => validateMovementType("digital", []), /valid movement/);
 });
+
+
+test("transaction validation preserves canonical partition display names", () => {
+  const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+  const valid = validateTransactionRecord({
+    id: "display-name",
+    date: "2026-12-21",
+    description: "Reconciliation",
+    entries: [{
+      account: "mixed wallet",
+      displayName: "Mixed Wallet",
+      counts: Array(9).fill(0),
+      digital: 0.01
+    }]
+  }, denominations);
+  assert.equal(valid.entries[0].account, "mixed wallet");
+  assert.equal(valid.entries[0].displayName, "Mixed Wallet");
+  assert.throws(() => validateTransactionRecord({
+    id: "wrong-display-name",
+    date: "2026-12-21",
+    description: "Invalid",
+    entries: [{
+      account: "mixed wallet",
+      displayName: "Different Partition",
+      counts: Array(9).fill(0),
+      digital: 0.01
+    }]
+  }, denominations), /inconsistent partition identity/);
+});

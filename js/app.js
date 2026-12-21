@@ -39,7 +39,6 @@ let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId = null;
 let selectedPartition = null;
-const reconciliationRows = new Map();
 function getAllTransactions() {
     return storageFunctions.getAllTransactions();
 }
@@ -200,63 +199,20 @@ function getBalances() {
 function calculateCashReconciliation(expectedCounts, countedCounts) {
     return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
-function addReconciliationCorrection(movement, account, description) {
-    let card = reconciliationRows.get(account);
-    if (card && !card.isConnected) {
-        reconciliationRows.delete(account);
-        card = undefined;
-    }
-    if (!movement) {
-        card?.remove();
-        reconciliationRows.delete(account);
-        updateEntryTotal();
-        return;
-    }
-    if (!card) {
-        card = addMovementRow(movement.displayName || movement.account, "movementRows");
-        card.dataset.reconciliationAccount = account;
-        reconciliationRows.set(account, card);
-    }
-    const accountInput = card.querySelector(".account-input");
-    const digitalInput = card.querySelector(".digital-input");
-    if (accountInput)
-        accountInput.value = movement.displayName || movement.account;
-    if (digitalInput)
-        digitalInput.value = String(movement.digital);
-    DENOMINATIONS.forEach((denomination, index) => {
-        const input = card?.querySelector('[data-denom="' + denomination + '"]');
-        if (input)
-            input.value = String(movement.counts[index] ?? 0);
-    });
-    if (card)
-        syncMovementPartitionType(card);
-    if (!$("descriptionInput").value.trim())
-        $("descriptionInput").value = description;
-    updateEntryTotal();
-}
-function reconciliationDependencies() {
-    return {
-        denominations: DENOMINATIONS, getAccountComposition, escapeHTML, formatMoney, toast,
-        hasCorrection: account => reconciliationRows.get(account)?.isConnected === true,
-        addCorrection: addReconciliationCorrection
-    };
-}
-function syncReconciliationSections() {
-    const detail = getAccountComposition()[$("reconcileAccount").value];
-    $("reconcileCashSection").hidden = detail?.type === "digital";
-    $("reconcileDigitalSection").hidden = detail?.type === "physical";
-}
-function refreshReconcileResult() {
-    reconciliationControllerFunctions.refresh(reconciliationDependencies());
-}
 function openCashReconciliation(preselectedAccount = "") {
     showScreen("addScreen");
-    $("reconcilePanelToggle").setAttribute("aria-expanded", "true");
-    reconciliationControllerFunctions.open(preselectedAccount, reconciliationDependencies());
-}
-function closeCashReconciliation() {
-    reconciliationControllerFunctions.close();
-    $("reconcilePanelToggle").setAttribute("aria-expanded", "false");
+    $("reconciliationMode").checked = true;
+    const rows = $("movementRows").querySelectorAll(".movement-card");
+    const first = rows[0];
+    if (preselectedAccount && first) {
+        const partition = partitionRegistry.find(item => item.account === preselectedAccount);
+        const select = first.querySelector(".account-input");
+        if (partition && select) {
+            select.value = partition.displayName || partition.account;
+            syncMovementPartitionType(first);
+        }
+    }
+    syncReconciliationMode();
 }
 function renderAccountDetail(name, account) {
     return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
@@ -573,7 +529,7 @@ function syncMovementPartitionType(card) {
         }
     }
     const key = canonicalPartitionKey(selectedValue);
-    const partition = partitionRegistry.find(item => item.account === key);
+    const partition = partitionRegistry.find(item => canonicalPartitionKey(item.account) === key || canonicalPartitionKey(item.displayName) === key);
     card.setAttribute("aria-label", (name.value.trim() || "Unassigned partition") + " composition");
     if (partition) {
         type.value = partition.type;
@@ -673,8 +629,76 @@ function readMovement(card) {
 function hasMovementAmount(entry) {
     return entry.counts.some(count => numeric(count) !== 0) || numeric(entry.digital) !== 0;
 }
+function buildReconciliationCorrection(counted, card, displayNameOverride = "") {
+    const key = canonicalPartitionKey(counted.account);
+    const expected = getAccountComposition()[key];
+    if (!expected || expected.isRetired)
+        throw new Error("Choose an active partition to reconcile.");
+    const partition = partitionRegistry.find(item => canonicalPartitionKey(item.account) === key || canonicalPartitionKey(item.displayName) === key);
+    const displayName = displayNameOverride || partition?.displayName ||
+        card.querySelector(".account-input")?.selectedOptions[0]?.textContent?.trim() ||
+        expected.displayName;
+    const countedDigitalRaw = card.querySelector(".digital-input")?.value ?? "0";
+    const countedDigitalCents = reconciliationControllerFunctions.parseDigitalCents(countedDigitalRaw || "0");
+    const expectedDigitalCents = reconciliationControllerFunctions.parseDigitalCents(String(expected.digital || 0));
+    const correction = reconciliationControllerFunctions.buildCorrectionMovement({
+        account: key,
+        displayName,
+        expectedCounts: expected.type === "digital" ? Array(9).fill(0) : expected.counts,
+        countedCounts: expected.type === "digital" ? Array(9).fill(0) : counted.counts,
+        expectedDigitalCents: expected.type === "physical" ? 0 : expectedDigitalCents,
+        countedDigitalCents: expected.type === "physical" ? 0 : countedDigitalCents,
+        denominations: DENOMINATIONS
+    });
+    return { expected, correction, displayName };
+}
+function updateReconciliationPreview() {
+    let netAdjustment = 0;
+    let invalid = false;
+    $("movementRows").querySelectorAll(".movement-card").forEach(card => {
+        const amount = card.querySelector(".movement-amount");
+        const value = card.querySelector(".movement-value");
+        const label = amount.firstChild;
+        try {
+            const counted = readMovement(card);
+            if (!counted.account.trim())
+                throw new Error("Select a partition to compare.");
+            const { correction } = buildReconciliationCorrection(counted, card);
+            const expectedTotal = correction.beforeTotalCents / 100;
+            const countedTotal = correction.afterTotalCents / 100;
+            const difference = correction.deltaTotalCents / 100;
+            if (label)
+                label.textContent = "Expected " + formatMoney(expectedTotal) + " · Counted " + formatMoney(countedTotal) + " · Difference: ";
+            value.textContent = signedMoney(difference);
+            value.setAttribute("aria-label", "Difference " + signedMoney(difference) + "; expected " + formatMoney(expectedTotal) + "; counted " + formatMoney(countedTotal));
+            netAdjustment += difference;
+        }
+        catch {
+            invalid = true;
+            if (label)
+                label.textContent = "Expected · Counted · Difference: ";
+            value.textContent = "Check amounts";
+            value.removeAttribute("aria-label");
+        }
+    });
+    $("entryNet").textContent = invalid ? "Check amounts" : signedMoney(netAdjustment);
+}
 function updateEntryTotal(containerId = "movementRows") {
     movementFormFunctions.updateMovementTotals($(containerId), $(containerId === "editMovementRows" ? "editEntryNet" : "entryNet"), { denominations: DENOMINATIONS, numeric, entryAmount, formatMoney });
+    if (containerId === "movementRows") {
+        const reconciliation = $("reconciliationMode").checked;
+        $("transactionForm").querySelector(".entry-total span").textContent = reconciliation ? "Net adjustment" : "Transaction net";
+        if (reconciliation) {
+            updateReconciliationPreview();
+        }
+        else {
+            $("movementRows").querySelectorAll(".movement-amount").forEach(amount => {
+                if (amount.firstChild)
+                    amount.firstChild.textContent = "Movement total: ";
+                amount.querySelector(".movement-value")?.removeAttribute("aria-label");
+            });
+        }
+    }
 }
 function validateTransactionRecord(item) {
     return domainFunctions.validateTransactionRecord(item, DENOMINATIONS);
@@ -742,10 +766,45 @@ function buildDigitalTransfer(source, destination, amount) {
 async function submitTransaction(event) {
     event.preventDefault();
     try {
-        const movements = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement).filter(hasMovementAmount);
-        if (movements.some(entry => !entry.account.trim()))
+        const isReconciliation = $("reconciliationMode").checked;
+        const rows = [...$("movementRows").querySelectorAll(".movement-card")].map(readMovement);
+        const countedOrOrdinary = isReconciliation ? rows : rows.filter(hasMovementAmount);
+        if (countedOrOrdinary.some(entry => !entry.account.trim())) {
             throw new Error("Select an existing partition or create a new one for each movement.");
-        await ensurePartitionRegistry(movements);
+        }
+        let movements = countedOrOrdinary;
+        if (isReconciliation) {
+            if (!countedOrOrdinary.length)
+                throw new Error("Add at least one partition to count.");
+            const availablePartitions = await storageFunctions.getPartitions();
+            const seen = new Set();
+            movements = countedOrOrdinary.map((counted, index) => {
+                const key = canonicalPartitionKey(counted.account);
+                if (seen.has(key))
+                    throw new Error("A partition can only be reconciled once in a transaction.");
+                seen.add(key);
+                const card = $("movementRows").querySelectorAll(".movement-card")[index];
+                if (!card)
+                    throw new Error("A selected partition row is missing.");
+                const partition = availablePartitions.find(item => canonicalPartitionKey(item.account) === key);
+                const displayNameOverride = partition?.displayName ||
+                    card.querySelector(".account-input")?.selectedOptions[0]?.textContent?.trim() ||
+                    "";
+                const { expected, correction, displayName } = buildReconciliationCorrection(counted, card, displayNameOverride);
+                if (!correction.movement)
+                    return null;
+                return {
+                    ...correction.movement,
+                    displayName,
+                    partitionType: expected.type
+                };
+            }).filter((movement) => movement !== null);
+            if (!movements.length)
+                throw new Error("All selected partitions already match. No transaction was created.");
+            if (!$("descriptionInput").value.trim())
+                $("descriptionInput").value = "Balance reconciliation";
+        }
+        await ensurePartitionRegistry(countedOrOrdinary);
         await transactionController.createTransaction({
             date: $("dateInput").value,
             description: $("descriptionInput").value,
@@ -753,17 +812,31 @@ async function submitTransaction(event) {
         });
         $("transactionForm").reset();
         $("movementRows").innerHTML = "";
-        reconciliationRows.clear();
-        closeCashReconciliation();
+        $("reconciliationMode").checked = false;
+        syncReconciliationMode();
         addMovementRow("");
         $("dateInput").value = localDateString();
         $("formError").textContent = "";
         showScreen("dashboardScreen");
-        toast("Transaction saved on this device");
+        toast(isReconciliation ? "Balances reconciled" : "Transaction saved on this device");
     }
     catch (error) {
         $("formError").textContent = "Could not save this transaction: " + (error instanceof Error ? error.message : String(error));
     }
+}
+function syncReconciliationMode() {
+    const enabled = $("reconciliationMode").checked;
+    $("transactionForm").classList.toggle("reconciliation-mode", enabled);
+    $("transactionModeDescription").textContent = enabled
+        ? "Enter the counted balances in the same partition rows. Saving records only the differences."
+        : "Record movements between your partitions.";
+    $("descriptionInput").setAttribute("placeholder", enabled ? "Balance reconciliation" : "e.g. Jeep fare, allowance, groceries");
+    $("transactionSubmit").textContent = enabled ? "Save reconciliation" : "Save transaction";
+    $("transactionForm").querySelector(".form-section-title h2").textContent = enabled
+        ? "Partitions being counted"
+        : "Partitions in this transaction";
+    $("addMovementButton").textContent = enabled ? "Add partition to count" : "Add partition";
+    updateEntryTotal();
 }
 async function init() {
     try {
@@ -871,17 +944,7 @@ async function init() {
             if (button?.dataset.openPartition)
                 openPartitionDetail(button.dataset.openPartition);
         }));
-        $("reconcileAccount").addEventListener("change", () => { syncReconciliationSections(); refreshReconcileResult(); });
-        $("reconcileDenominations").addEventListener("input", refreshReconcileResult);
-        $("reconcileDigitalCount").addEventListener("input", refreshReconcileResult);
-        $("reconcileResult").addEventListener("click", event => reconciliationControllerFunctions.handleAction(event, reconciliationDependencies()));
-        $("closeReconcile").addEventListener("click", closeCashReconciliation);
-        $("reconcilePanelToggle").addEventListener("click", () => {
-            if ($("reconciliationPanel").hidden)
-                openCashReconciliation(selectedPartition || "");
-            else
-                closeCashReconciliation();
-        });
+        $("reconciliationMode").addEventListener("change", syncReconciliationMode);
         $("transactionForm").addEventListener("submit", submitTransaction);
         $("ledgerTransactions").addEventListener("click", async (event) => {
             const target = event.target instanceof Element ? event.target : null;

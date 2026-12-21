@@ -760,43 +760,109 @@ async function main() {
     if (!(await page.locator("#accountFilters .selected").innerText()).includes("Everyday wallet")) throw new Error("See-all activity did not retain the selected partition filter.");
     await openPartitionsScreen(page);
 
-    if (!(await page.evaluate(() => typeof WalletReconciliationController?.open === "function" && typeof WalletReconciliationController?.buildCorrectionMovement === "function"))) {
-      throw new Error("The typed reconciliation correction controller was not loaded.");
+    if (!(await page.evaluate(() => typeof WalletReconciliationController?.parseDigitalCents === "function" && typeof WalletReconciliationController?.buildCorrectionMovement === "function" && typeof WalletReconciliationController?.open === "undefined"))) {
+      throw new Error("The reconciliation runtime must expose only shared correction arithmetic, not the retired panel workflow.");
     }
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    const draftMovement = page.locator("#movementRows .movement-card").first();
+    await tapAndSelect(draftMovement.locator(".account-input"), "Everyday wallet");
+    const preservedDraftInput = draftMovement.locator(".digital-input");
+    await tapAndFill(preservedDraftInput, "12.34");
+    await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
-    if (await page.locator("#reconcileAccount").inputValue() !== "everyday wallet" ||
-        !(await page.locator("#reconciliationPanel").isVisible())) {
-      throw new Error("Partition reconciliation did not open the inline editor with the active partition selected.");
+    if (!(await page.locator("#reconciliationMode").isChecked()) ||
+        await page.locator("#movementRows .account-input").first().inputValue() !== "Everyday wallet") {
+      throw new Error("Partition reconciliation did not activate the existing transaction form with the selected partition.");
     }
-    await page.locator("#closeReconcile").click();
+    if (!(await draftMovement.locator(".movement-amount").innerText()).includes("Expected")) {
+      throw new Error("The shared movement row did not switch to reconciliation comparison semantics.");
+    }
+    await page.locator("#reconciliationMode").uncheck();
+    if (await preservedDraftInput.inputValue() !== "12.34") {
+      throw new Error("Switching reconciliation mode off discarded the existing transaction draft.");
+    }
+    if (!(await draftMovement.locator(".movement-amount").innerText()).startsWith("Movement total:")) {
+      throw new Error("Switching reconciliation mode off did not restore ordinary transaction row semantics.");
+    }
+    await tapAndFill(preservedDraftInput, "0");
     await openPartitionsScreen(page);
-    await beginUxTask("reconcile-physical-cash");
+    const secondPartitionExpected = await page.evaluate(async () => {
+      const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === "e2e physical destination");
+      return summary ? { counts: summary.counts, digitalCents: summary.digitalCents } : null;
+    });
+    if (!secondPartitionExpected) throw new Error("The existing second active partition was not available for multi-partition reconciliation.");
+    await beginUxTask("reconcile-multiple-partitions");
     await page.locator("#reconcileButton").click();
-    await page.locator("#reconcileAccount").selectOption("everyday wallet");
-    const reconciliationCounts = await page.locator("#reconcileDenominations input").all();
+    if (!(await page.locator("#reconciliationMode").isChecked())) {
+      throw new Error("The reconcile action did not enable transaction reconciliation mode.");
+    }
+    const reconciliationRow = page.locator("#movementRows .movement-card").first();
+    await tapAndSelect(reconciliationRow.locator(".account-input"), "Everyday wallet");
+    const reconciliationCounts = await reconciliationRow.locator("[data-denom]").all();
     for (const input of reconciliationCounts) await tapAndFill(input, "0");
-    await tapAndFill(reconciliationCounts[0], "2");
-    await tapAndFill(page.locator("#reconcileDigitalCount"), "100.00");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱1,000.00")) {
-      throw new Error("Cash reconciliation did not produce the expected one-thousand-peso correction.");
+    await tapAndFill(reconciliationRow.locator('[data-denom="1000"]'), "2");
+    await tapAndFill(reconciliationRow.locator(".digital-input"), "100.00");
+    const firstPreview = await reconciliationRow.locator(".movement-amount").innerText();
+    if (!firstPreview.includes("Expected ₱1,100.00") ||
+        !firstPreview.includes("Counted ₱2,100.00") ||
+        !firstPreview.includes("Difference: +₱1,000.00")) {
+      throw new Error("The existing transaction row did not preview its expected, counted, and signed difference values: " + firstPreview);
     }
-    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
-    const correctionRow = page.locator('#movementRows [data-reconciliation-account="everyday wallet"]');
-    if (await correctionRow.locator('[data-denom="1000"]').inputValue() !== "1") {
-      throw new Error("The reconciliation correction was not added as a standard transaction movement.");
+    await page.locator("#addMovementButton").click();
+    const secondReconciliationRow = page.locator("#movementRows .movement-card").nth(1);
+    await tapAndSelect(secondReconciliationRow.locator(".account-input"), "E2E Physical Destination");
+    const secondDenominationInputs = await secondReconciliationRow.locator("[data-denom]").all();
+    for (const input of secondDenominationInputs) {
+      const denomination = Number(await input.getAttribute("data-denom"));
+      const expectedIndex = [1000, 500, 200, 100, 50, 20, 10, 5, 1].indexOf(denomination);
+      if (expectedIndex < 0) throw new Error("Unexpected cash denomination in reconciliation form: " + denomination);
+      const expectedCount = Number(secondPartitionExpected.counts[expectedIndex] || 0);
+      await tapAndFill(input, String(expectedCount + (denomination === 1000 ? 1 : 0)));
     }
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Save the transaction")) {
-      throw new Error("The reconciliation panel did not explain that the correction is only a draft.");
+    await tapAndFill(secondReconciliationRow.locator(".digital-input"), (secondPartitionExpected.digitalCents / 100).toFixed(2));
+    const secondPreview = await secondReconciliationRow.locator(".movement-amount").innerText();
+    if (!secondPreview.includes("Difference: +₱1,000.00")) {
+      throw new Error("The second existing partition did not receive an independent reconciliation preview: " + secondPreview);
     }
-    await page.locator('#transactionForm button[type="submit"]').click();
+    await tapAndFill(page.locator("#descriptionInput"), "Balance reconciliation");
+    await page.locator("#transactionSubmit").click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    const reconciliationEntries = await page.evaluate(async () => {
+      const record = (await WalletStorage.getAllTransactions()).find(item => item.description === "Balance reconciliation");
+      return record?.entries.map(entry => ({ account: entry.account, amount: entry.amount })) ?? [];
+    });
+    if (reconciliationEntries.length !== 2 ||
+        new Set(reconciliationEntries.map(entry => entry.account)).size !== 2) {
+      throw new Error("A multi-partition reconciliation must save both corrections as movements in one ordinary transaction: " + JSON.stringify(reconciliationEntries));
+    }
     await openHistoryScreen(page);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await tapAndFill(page.locator("#searchInput"), "Balance reconciliation");
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor();
     if (!(await page.locator("#ledgerTransactions .transaction-item").first().innerText()).includes("Balance reconciliation")) {
       throw new Error("Saving the normal transaction form did not create a canonical reconciliation ledger entry.");
+    }
+    const savedReconciliation = page.locator("#ledgerTransactions .transaction-item").first();
+    await savedReconciliation.locator(".transaction-breakdown summary").click();
+    if (await savedReconciliation.locator(".transaction-breakdown-row").count() !== 2) {
+      throw new Error("History did not retain both partition movements from the reconciliation transaction.");
+    }
+    await savedReconciliation.locator("[data-edit]").click();
+    await page.locator("#editDialog[open]").waitFor();
+    if (await page.locator("#editMovementRows .movement-card").count() !== 2) {
+      throw new Error("The ordinary transaction editor could not reopen all reconciliation movements.");
+    }
+    await page.locator("#cancelEdit").click();
+    await page.locator("#ledgerTransactions .transaction-item").first().locator("[data-delete]").click();
+    await page.getByText("Transaction deleted").waitFor();
+    await page.locator("#toast .toast-action").click();
+    await page.locator("#ledgerTransactions").getByText("Balance reconciliation").waitFor();
+    const reconciliationAfterUndo = await page.evaluate(async () =>
+      (await WalletStorage.getAllTransactions()).filter(item => item.description === "Balance reconciliation").length
+    );
+    if (reconciliationAfterUndo !== 1) {
+      throw new Error("Undo did not restore the ordinary reconciliation transaction and its grouped movements.");
     }
     await endUxTask();
 

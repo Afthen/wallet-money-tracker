@@ -17,7 +17,7 @@
     "add-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "9886014c5cc3f79d0e9d3abbecb649861d7e368328e6c58e7e912d0c599ee77f"
+      "pixelSha256": "fc867cb27843500a2c27376bf40679d505dd0805c4a95705e276e6ce3e871fe5"
     },
     "activity-empty@phone-360": {
       "width": 360,
@@ -37,7 +37,7 @@
     "add-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "c6cdb5c0e36809494bea5e2e2241fb1928ec8a01e04079d44a10a7dbb9a0e312"
+      "pixelSha256": "94db09c2799b3f71ba2bf63b347c7a6173c193f00edb726b046d1f754901cd42"
     },
     "activity-empty@phone-390": {
       "width": 390,
@@ -62,7 +62,7 @@
     "add-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "25b2748962a21f2c6647752ba805f92f48addad55b98a1cb091206cba7cd325c"
+      "pixelSha256": "b30dc3aa10d396b4ffd0641f20ba650e060724d19823adda4fe6630a0c2a5908"
     },
     "partitions-populated@phone-360": {
       "width": 360,
@@ -87,7 +87,7 @@
     "add-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "8c5b4a226bf1ac7e99f2be6eeda2aee5028bd756d804bda9372ccbae2896f5c6"
+      "pixelSha256": "6c67063fd7c3b81c79b2f4895e40062aabf128733842bd2e6e42e10b423e1093"
     },
     "partitions-populated@phone-390": {
       "width": 390,
@@ -149,10 +149,10 @@
       "height": 900,
       "pixelSha256": "f6cb3895c3667b7884fd24ba1d2b76fef6d155b9115f4e178b0fd4ceeb4036e4"
     },
-    "cash-reconciliation-inline-panel@phone-390": {
+    "transaction-form-reconciliation-mode@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "9c2c93c5b0a074deb9e6b0609e5ebe135268d163a0f6826b93fdc2e3c5fd6064"
+      "pixelSha256": "f0568b64d2a4d3c119fae612ef748be26169b1c12d64080174cf4ebfb5e2d116"
     }
   }
 }

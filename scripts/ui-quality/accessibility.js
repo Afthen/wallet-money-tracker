@@ -93,9 +93,21 @@ async function main() {
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
     await page.locator("#partitionReconcileButton").click();
-    await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
-    await scan("cash-reconciliation-inline-panel");
-    await page.locator("#closeReconcile").click();
+    const reconciliationToggle = page.locator("#reconciliationMode");
+    await reconciliationToggle.waitFor({ state: "visible" });
+    if (!(await reconciliationToggle.isChecked())) {
+      throw new Error("Partition reconciliation did not activate the shared transaction form.");
+    }
+    const reconciliationRow = page.locator("#movementRows .movement-card").first();
+    if (await reconciliationRow.locator(".account-input").inputValue() !== "Accessibility wallet") {
+      throw new Error("Partition reconciliation did not retain the selected partition in the shared movement editor.");
+    }
+    await scan("transaction-form-reconciliation-mode");
+    await reconciliationToggle.uncheck();
+    if (await reconciliationToggle.isChecked() ||
+        await page.locator("#movementRows .movement-card").count() !== 1) {
+      throw new Error("Disabling reconciliation must preserve the existing transaction draft row.");
+    }
 
     await openHistoryScreen(page);
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });

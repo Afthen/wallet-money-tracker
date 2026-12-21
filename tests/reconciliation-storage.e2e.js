@@ -31,6 +31,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
     const seeded = await page.evaluate(async () => {
       const wallet = await WalletStorage.createPartition("Atomic Reconciliation Wallet", "mixed");
       const savings = await WalletStorage.createPartition("Atomic Reconciliation Savings", "digital");
+      const reserve = await WalletStorage.createPartition("Atomic Reconciliation Reserve", "digital");
       await WalletStorage.saveTransaction({
         id: "unified-reconciliation-opening",
         date: "2026-12-20",
@@ -38,56 +39,114 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
         createdAt: "2026-12-20T00:00:00.000Z",
         entries: [
           { account: wallet.account, displayName: wallet.displayName, counts: [1, 0, 0, 0, 0, 0, 0, 0, 0], digital: 10.25 },
-          { account: savings.account, displayName: savings.displayName, counts: Array(9).fill(0), digital: 20 }
+          { account: savings.account, displayName: savings.displayName, counts: Array(9).fill(0), digital: 20 },
+          { account: reserve.account, displayName: reserve.displayName, counts: Array(9).fill(0), digital: 5 }
         ]
       });
-      return { wallet, savings };
+      return { wallet, savings, reserve };
     });
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await openPartitionsScreen(page);
     await page.locator("#reconcileButton").click();
-    if (await page.locator("#reconciliationPanel").isVisible() !== true) {
-      throw new Error("The inline reconciliation panel did not open from the Accounts screen.");
+    if (!(await page.locator("#reconciliationMode").isChecked())) {
+      throw new Error("The all-partitions action did not activate reconciliation mode in the standard transaction form.");
     }
 
-    await page.locator("#reconcileAccount").selectOption(seeded.wallet.account);
-    const walletCounts = await page.locator("#reconcileDenominations input").all();
-    for (const input of walletCounts) await input.fill("0");
-    await walletCounts[0].fill("2");
-    await page.locator("#reconcileDigitalCount").fill("9.75");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱999.50")) {
-      throw new Error("The mixed wallet correction preview did not preserve cash and exact-cent digital differences.");
+    const walletRow = page.locator("#movementRows .movement-card").first();
+    await walletRow.locator(".account-input").selectOption(seeded.wallet.displayName);
+    for (const input of await walletRow.locator("[data-denom]").all()) await input.fill("0");
+    await walletRow.locator('[data-denom="1000"]').fill("2");
+    await walletRow.locator(".digital-input").fill("9.75");
+    const walletPreview = await walletRow.locator(".movement-amount").innerText();
+    if (!walletPreview.includes("Expected ₱1,010.25") ||
+        !walletPreview.includes("Counted ₱2,009.75") ||
+        !walletPreview.includes("Difference: +₱999.50")) {
+      throw new Error("The first partition's mixed correction was not previewed from its own recorded and counted balances: " + walletPreview);
     }
-    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
 
-    await page.locator("#reconcileAccount").selectOption(seeded.savings.account);
-    await page.locator("#reconcileDigitalCount").fill("25.00");
-    if (!(await page.locator("#reconcileResult").innerText()).includes("Adjustment +₱5.00")) {
-      throw new Error("The second partition correction was not calculated against its own recorded balance.");
+    await page.locator("#addMovementButton").click();
+    const savingsRow = page.locator("#movementRows .movement-card").nth(1);
+    await savingsRow.locator(".account-input").selectOption(seeded.savings.displayName);
+    for (const input of await savingsRow.locator("[data-denom]").all()) await input.fill("0");
+    await savingsRow.locator(".digital-input").fill("20.00");
+    const savingsPreview = await savingsRow.locator(".movement-amount").innerText();
+    if (!savingsPreview.includes("Expected ₱20.00") ||
+        !savingsPreview.includes("Counted ₱20.00") ||
+        !savingsPreview.includes("Difference: ₱0.00")) {
+      throw new Error("The matching partition did not remain visible with a zero difference: " + savingsPreview);
     }
-    await page.locator('#reconcileResult [data-reconciliation-action="add"]').click();
 
-    const correctionRows = page.locator("#movementRows [data-reconciliation-account]");
-    if (await correctionRows.count() !== 2) {
-      throw new Error("Corrections for two partitions were not grouped in one transaction draft.");
+    await page.locator("#addMovementButton").click();
+    const reserveRow = page.locator("#movementRows .movement-card").nth(2);
+    await reserveRow.locator(".account-input").selectOption(seeded.reserve.displayName);
+    for (const input of await reserveRow.locator("[data-denom]").all()) await input.fill("0");
+    await reserveRow.locator(".digital-input").fill("7.00");
+    const reservePreview = await reserveRow.locator(".movement-amount").innerText();
+    if (!reservePreview.includes("Expected ₱5.00") ||
+        !reservePreview.includes("Counted ₱7.00") ||
+        !reservePreview.includes("Difference: +₱2.00")) {
+      throw new Error("The third partition's correction was not calculated independently: " + reservePreview);
     }
-    if ((await page.locator("#descriptionInput").inputValue()) !== "Balance reconciliation") {
-      throw new Error("The standard transaction description was not set for the grouped correction.");
+    await page.locator("#descriptionInput").fill("Balance reconciliation");
+
+    const beforeSave = await page.evaluate(async () => ({
+      transactionCount: await WalletStorage.getTransactionCount(),
+      summaries: await WalletStorage.getAccountSummaries()
+    }));
+    if (beforeSave.transactionCount !== 1) {
+      throw new Error("Reconciliation preview changed the canonical ledger before the user saved the transaction.");
     }
-    await page.locator('#transactionForm button[type="submit"]').click();
+    await page.evaluate(() => {
+      window.__originalSaveTransaction = WalletStorage.saveTransaction;
+      WalletStorage.saveTransaction = async () => { throw new Error("Synthetic storage failure"); };
+    });
+    try {
+      await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+      await page.waitForFunction(() => Boolean(document.querySelector("#formError")?.textContent.trim()), null, { timeout: 10000 });
+      const failedSaveDraft = await page.evaluate(() => ({
+        reconciliation: document.querySelector("#reconciliationMode")?.checked,
+        description: document.querySelector("#descriptionInput")?.value,
+        rows: [...document.querySelectorAll("#movementRows .movement-card")].map(card => ({
+          account: card.querySelector(".account-input")?.value,
+          cash: [...card.querySelectorAll("[data-denom]")].map(input => input.value),
+          digital: card.querySelector(".digital-input")?.value
+        }))
+      }));
+      if (!failedSaveDraft.reconciliation ||
+          failedSaveDraft.description !== "Balance reconciliation" ||
+          failedSaveDraft.rows.length !== 3 ||
+          Math.round(Number(failedSaveDraft.rows[0].digital) * 100) !== 975 ||
+          Math.round(Number(failedSaveDraft.rows[1].digital) * 100) !== 2000 ||
+          Math.round(Number(failedSaveDraft.rows[2].digital) * 100) !== 700) {
+        throw new Error("A failed reconciliation save discarded or changed the transaction draft: " + JSON.stringify(failedSaveDraft));
+      }
+    } finally {
+      await page.evaluate(() => {
+        WalletStorage.saveTransaction = window.__originalSaveTransaction;
+        delete window.__originalSaveTransaction;
+      });
+    }
+    if (await page.evaluate(() => WalletStorage.getTransactionCount()) !== 1) {
+      throw new Error("A failed reconciliation persistence attempt partially mutated the canonical ledger.");
+    }
+    await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible", timeout: 10000 });
 
     const committed = await page.evaluate(async accounts => {
       const transactions = await WalletStorage.getAllTransactions();
-      const walletSummary = (await WalletStorage.getAccountSummaries()).find(item => item.account === accounts.wallet);
-      const savingsSummary = (await WalletStorage.getAccountSummaries()).find(item => item.account === accounts.savings);
+      const summaries = await WalletStorage.getAccountSummaries();
+      const walletSummary = summaries.find(item => item.account === accounts.wallet);
+      const savingsSummary = summaries.find(item => item.account === accounts.savings);
+      const reserveSummary = summaries.find(item => item.account === accounts.reserve);
       const correction = transactions.find(item => item.description === "Balance reconciliation");
       const derived = {
         walletCounts: Array(9).fill(0),
         walletDigitalCents: 0,
         savingsCounts: Array(9).fill(0),
-        savingsDigitalCents: 0
+        savingsDigitalCents: 0,
+        reserveCounts: Array(9).fill(0),
+        reserveDigitalCents: 0
       };
       for (const transaction of transactions) {
         for (const entry of transaction.entries || []) {
@@ -95,7 +154,9 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
             ? { counts: derived.walletCounts, digital: "walletDigitalCents" }
             : entry.account === accounts.savings
               ? { counts: derived.savingsCounts, digital: "savingsDigitalCents" }
-              : null;
+              : entry.account === accounts.reserve
+                ? { counts: derived.reserveCounts, digital: "reserveDigitalCents" }
+                : null;
           if (!target) continue;
           (entry.counts || []).forEach((count, index) => { target.counts[index] += Number(count || 0); });
           derived[target.digital] += Math.round(Number(entry.digital || 0) * 100);
@@ -106,13 +167,17 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
         correction,
         walletSummary,
         savingsSummary,
+        reserveSummary,
         derived,
         specialMetadata: correction ? { type: correction.type, reconciliation: correction.reconciliation } : null
       };
-    }, { wallet: seeded.wallet.account, savings: seeded.savings.account });
+    }, { wallet: seeded.wallet.account, savings: seeded.savings.account, reserve: seeded.reserve.account });
 
-    if (!committed.correction || committed.correction.entries.length !== 2) {
-      throw new Error("The standard transaction save did not persist both partition corrections in one ledger record.");
+    if (!committed.correction || committed.correction.entries.length !== 2 ||
+        !committed.correction.entries.some(entry => entry.account === seeded.wallet.account) ||
+        !committed.correction.entries.some(entry => entry.account === seeded.reserve.account) ||
+        committed.correction.entries.some(entry => entry.account === seeded.savings.account)) {
+      throw new Error("The ordinary transaction must persist only the two non-zero corrections and omit the matching partition.");
     }
     if (committed.correction.type !== undefined || committed.correction.reconciliation !== undefined) {
       throw new Error("The correction transaction still carries special reconciliation metadata.");
@@ -121,13 +186,18 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
         committed.walletSummary.transactionCount !== 2) {
       throw new Error("The wallet summary was not atomically updated through standard transaction persistence.");
     }
-    if (committed.savingsSummary.digitalCents !== 2500 || committed.savingsSummary.transactionCount !== 2) {
-      throw new Error("The savings summary was not atomically updated through standard transaction persistence.");
+    if (committed.savingsSummary.digitalCents !== 2000 || committed.savingsSummary.transactionCount !== 1) {
+      throw new Error("A matching partition should remain unchanged and should not receive an empty correction movement.");
+    }
+    if (committed.reserveSummary.digitalCents !== 700 || committed.reserveSummary.transactionCount !== 2) {
+      throw new Error("The non-zero reserve correction was not persisted through the ordinary transaction path.");
     }
     if (JSON.stringify(committed.derived.walletCounts) !== JSON.stringify(committed.walletSummary.counts) ||
         committed.derived.walletDigitalCents !== committed.walletSummary.digitalCents ||
         JSON.stringify(committed.derived.savingsCounts) !== JSON.stringify(committed.savingsSummary.counts) ||
-        committed.derived.savingsDigitalCents !== committed.savingsSummary.digitalCents) {
+        committed.derived.savingsDigitalCents !== committed.savingsSummary.digitalCents ||
+        JSON.stringify(committed.derived.reserveCounts) !== JSON.stringify(committed.reserveSummary.counts) ||
+        committed.derived.reserveDigitalCents !== committed.reserveSummary.digitalCents) {
       throw new Error("Derived account summaries do not equal the canonical transaction ledger.");
     }
 
@@ -141,13 +211,15 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
         transactionCount: transactions.length,
         correctionEntries: correction?.entries?.length,
         wallet: summaries.find(item => item.account === accounts.wallet),
-        savings: summaries.find(item => item.account === accounts.savings)
+        savings: summaries.find(item => item.account === accounts.savings),
+        reserve: summaries.find(item => item.account === accounts.reserve)
       };
-    }, { wallet: seeded.wallet.account, savings: seeded.savings.account });
+    }, { wallet: seeded.wallet.account, savings: seeded.savings.account, reserve: seeded.reserve.account });
     if (persisted.transactionCount !== 2 || persisted.correctionEntries !== 2 ||
         persisted.wallet.digitalCents !== 975 || persisted.wallet.counts[0] !== 2 ||
-        persisted.savings.digitalCents !== 2500) {
-      throw new Error("Grouped correction movements did not survive a full app reload.");
+        persisted.savings.digitalCents !== 2000 || persisted.savings.transactionCount !== 1 ||
+        persisted.reserve.digitalCents !== 700 || persisted.reserve.transactionCount !== 2) {
+      throw new Error("Grouped non-zero correction movements and the matching partition state did not survive a full app reload.");
     }
     if (errors.length) throw new Error("Browser errors: " + errors.join("; "));
     return {
@@ -155,6 +227,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
       groupedEntries: committed.correction.entries.length,
       wallet: { counts: committed.walletSummary.counts, digitalCents: committed.walletSummary.digitalCents },
       savings: { counts: committed.savingsSummary.counts, digitalCents: committed.savingsSummary.digitalCents },
+      reserve: { counts: committed.reserveSummary.counts, digitalCents: committed.reserveSummary.digitalCents },
       persisted
     };
   } finally {

@@ -65,36 +65,18 @@
 
       <section class="screen" id="addScreen">
         <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
-        <div class="reconciliation-entry">
-          <button class="text-button" id="reconcilePanelToggle" type="button" aria-expanded="false" aria-controls="reconciliationPanel">Reconcile</button>
-        </div>
-        <section id="reconciliationPanel" class="reconciliation-panel" hidden aria-labelledby="reconciliationHeading">
-          <div class="section-title reconciliation-panel-heading">
-            <h2 id="reconciliationHeading">Count a partition</h2>
-            <button class="text-button" id="closeReconcile" type="button">Close</button>
-          </div>
-          <p class="form-note">Count the actual balance. Add its difference to this transaction, then save once.</p>
-          <label class="field-label">Partition<select id="reconcileAccount"></select></label>
-          <section id="reconcileCashSection">
-            <h3>Cash count</h3>
-            <div class="reconcile-denominations" id="reconcileDenominations"></div>
-          </section>
-          <section id="reconcileDigitalSection" class="reconcile-digital-section">
-            <h3>Digital balance</h3>
-            <label class="field-label">Counted amount (₱)<input id="reconcileDigitalCount" type="number" step="0.01" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
-          </section>
-          <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
-        </section>
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, groceries"></label>
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
             
+          <label class="reconciliation-mode-toggle"><input id="reconciliationMode" type="checkbox"><span>Reconcile balances</span></label>
+          <p class="form-note" id="transactionModeDescription">Record movements between your partitions.</p>
           <div class="section-title form-section-title"><h2>Partitions in this transaction</h2></div>
           <div id="movementRows"></div>
           <button class="secondary-button add-partition-button" id="addMovementButton" type="button">Add partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
-          <button class="primary-button" type="submit">Save transaction</button>
+          <button class="primary-button" id="transactionSubmit" type="submit">Save transaction</button>
           <p class="form-error" id="formError" role="alert"></p>
         </form>
       </section>
