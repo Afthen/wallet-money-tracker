@@ -31,19 +31,33 @@ const openHomeScreen = async page => {
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await waitForDrawerSettled(page);
   }
 };
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+  await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
+  await waitForDrawerSettled(page);
 };
 const openAddDialog = async page => {
   await openHistoryScreen(page);
   await page.locator("#openAddFromHistoryButton").click();
 };
+const waitForDrawerSettled = async page => {
+  await page.waitForFunction(() => {
+    const drawer = document.querySelector("#ledgerScreen");
+    if (!drawer) return true;
+    const active = document.body.dataset.activeScreen === "ledgerScreen";
+    const top = drawer.getBoundingClientRect().top;
+    return active ? top <= 1 : top >= window.innerHeight - 1;
+  });
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
+  await page.waitForFunction(() => document.body.dataset.activeScreen === "accountsScreen");
+  await waitForDrawerSettled(page);
 };
 
 const viewports = [
@@ -71,6 +85,7 @@ async function main() {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}" });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await waitForDrawerSettled(page);
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       window.scrollTo(0, 0);
