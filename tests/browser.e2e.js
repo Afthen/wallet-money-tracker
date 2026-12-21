@@ -949,8 +949,9 @@ async function main() {
     if (!(await page.locator("#partitionDetailScreen").evaluate(element => element.classList.contains("active")))) {
       throw new Error("Partition detail navigation did not activate the detail screen.");
     }
-    if (!(await page.locator('.nav-item[data-screen="dashboardScreen"]').evaluate(element => element.classList.contains("active")))) {
-      throw new Error("Partition detail navigation did not highlight the Accounts navigation item.");
+    if (!(await page.locator("#backToPartitions").isVisible()) ||
+        !(await page.locator("#partitionDetailScreen .back-to-overview").isVisible())) {
+      throw new Error("Partition detail must expose contextual routes to All partitions and Overview.");
     }
     await page.evaluate(() => WalletUIController.showScreen("addScreen", () => "2026-12-12"));
     if (await page.locator("#dateInput").inputValue() !== "2026-12-12") {
