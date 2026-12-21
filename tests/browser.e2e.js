@@ -44,6 +44,20 @@ const openAddDialog = async page => {
   await openHistoryScreen(page);
   await page.locator("#openAddFromHistoryButton").click();
 };
+const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
+  const startY = edge === "bottom" ? window.innerHeight - 20 : 20;
+  const endY = edge === "bottom" ? startY - distance : startY + distance;
+  const start = { identifier, clientX: 180, clientY: startY };
+  const end = { identifier, clientX: 180, clientY: endY };
+  const dispatch = (type, touches, changedTouches) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
+    document.dispatchEvent(event);
+  };
+  dispatch("touchstart", [start], [start]);
+  dispatch("touchmove", [end], [end]);
+  dispatch("touchend", [], [end]);
+}, { edge, distance, identifier });
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -413,45 +427,17 @@ async function main() {
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHomeScreen(page);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.evaluate(() => {
-      const y = window.innerHeight - 20, target = document.body;
-      const start = new Touch({ identifier: 76, target, clientX: 180, clientY: y });
-      const end = new Touch({ identifier: 76, target, clientX: 180, clientY: y - 50 });
-      document.dispatchEvent(new TouchEvent("touchstart", { touches: [start], changedTouches: [start], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchmove", { touches: [end], changedTouches: [end], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
-    });
+    await dispatchTouchSwipe(page, "bottom", 50, 76);
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.evaluate(() => {
-      const y = window.innerHeight - 20, target = document.body;
-      const start = new Touch({ identifier: 77, target, clientX: 180, clientY: y });
-      const end = new Touch({ identifier: 77, target, clientX: 180, clientY: y - 110 });
-      document.dispatchEvent(new TouchEvent("touchstart", { touches: [start], changedTouches: [start], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchmove", { touches: [end], changedTouches: [end], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
-    });
+    await dispatchTouchSwipe(page, "bottom", 110, 77);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await page.locator("#searchInput").fill("gesture-cache-check");
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.evaluate(() => {
-      const target = document.body;
-      const start = new Touch({ identifier: 78, target, clientX: 180, clientY: 20 });
-      const end = new Touch({ identifier: 78, target, clientX: 180, clientY: 130 });
-      document.dispatchEvent(new TouchEvent("touchstart", { touches: [start], changedTouches: [start], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchmove", { touches: [end], changedTouches: [end], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
-    });
+    await dispatchTouchSwipe(page, "top", 110, 78);
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.evaluate(() => {
-      const y = window.innerHeight - 20, target = document.body;
-      const start = new Touch({ identifier: 79, target, clientX: 180, clientY: y });
-      const end = new Touch({ identifier: 79, target, clientX: 180, clientY: y - 110 });
-      document.dispatchEvent(new TouchEvent("touchstart", { touches: [start], changedTouches: [start], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchmove", { touches: [end], changedTouches: [end], bubbles: true }));
-      document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
-    });
+    await dispatchTouchSwipe(page, "bottom", 110, 79);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     if (await page.locator("#searchInput").inputValue() !== "gesture-cache-check") throw new Error("Repeated pull navigation must preserve the mounted Transactions search state.");
     await openHistoryScreen(page);
