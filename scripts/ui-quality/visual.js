@@ -45,13 +45,8 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const waitForDrawerSettled = async page => {
-  await page.waitForFunction(() => {
-    const drawer = document.querySelector("#ledgerScreen");
-    if (!drawer) return true;
-    const active = document.body.dataset.activeScreen === "ledgerScreen";
-    const top = drawer.getBoundingClientRect().top;
-    return active ? top <= 1 : top >= window.innerHeight - 1;
-  });
+  // The drawer uses a 300ms transform/visibility transition; wait for it to finish before capturing.
+  await page.waitForTimeout(350);
 };
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
