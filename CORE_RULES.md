@@ -1,4 +1,4 @@
-<!-- DERIVED FILE — DO NOT EDIT LOCALLY. Source: core-rules@aabfab708c6211798150b885a4db33f080a54f182cc0731d80d3879bdf81ae46 -->
+<!-- DERIVED FILE — DO NOT EDIT LOCALLY. Source: core-rules@3a52e9e1afe7d2ace596890d512d7433caf315f3725be6140de4205021cc4cbf -->
 
 # CORE_RULES.md
 > Canonical universal ruleset. Any synchronized copies are derived read-only snapshots.
@@ -148,6 +148,16 @@
 
 - **E-20 — Reconcile consequential transitions:** After a consequential issue, PR, branch, commit, integration, or release transition, verify its actual result and reconcile only the affected issues, dependencies, branches, checks, generated outputs, and downstream state. Update the existing authoritative record with verified evidence and unresolved residue. Continue newly exposed work that is causally required and authorized; record out-of-scope discoveries without silently adopting them. Do not perform indiscriminate repository-wide housekeeping or duplicate status logs.
 
+**E-21 — Coherent issue-to-PR boundaries and discovery absorption:**
+  - **Default unit:** One leaf issue owns one coherent, independently verifiable outcome; one PR delivers that outcome and links to that issue. This is a strong default, not an absolute constraint. The issue describes the outcome and acceptance contract, not a list of file edits, commits, layers, or implementation steps. A PR should normally close exactly one leaf issue.
+  - **Do not manufacture granularity:** Different files, modules, layers, test suites, generated outputs, or implementation steps do not by themselves justify separate issues or PRs. Batch causally related changes that are jointly necessary to deliver and verify the same outcome. Keep commits coherent within the PR; commit count is not an issue-decomposition signal.
+  - **Classify discoveries:** (1) Necessary to achieve or correctly verify the current issue's outcome → update that issue's body/acceptance criteria in place and continue. (2) Incidental, non-blocking observation with no independent deliverable → leave a concise PR comment or record it in the existing discussion; do not create an issue. (3) Independently valuable outcome that can be implemented and verified separately → create a distinct issue and link it as a non-owning dependency/reference or structural child when it is genuine decomposition. (4) A mere implementation detail → keep it in the current issue/PR plan, not a new issue.
+  - **Split only at real outcome boundaries:** Create child issues only when each child has an independently meaningful result, acceptance criteria, and verification boundary, or when ownership/risk/dependency separation materially improves execution. A parent may aggregate multiple child outcomes; each implementation PR maps to one leaf issue. Never split merely to assign one file, test, or layer per issue.
+  - **Narrow exceptions:** A PR may span multiple issues only when the outcomes are genuinely inseparable in implementation and verification; state why in the PR description and reconcile each issue's scope so the PR does not close unrelated work. Multiple PRs may address one issue only for genuinely dependent, independently reviewable increments represented by a real issue DAG/stack; each PR must state its bounded increment and dependency, and the issue remains open until the full outcome is verified. Do not use exceptions to preserve accidental fragmentation.
+  - **Acceptance before implementation:** Define the complete outcome-level acceptance scenarios before implementation, including relevant adjacent and boundary cases. Implement against that model; tests should verify the contract rather than discover one requirement at a time through serial reactive patches. Iterative test runs remain appropriate for diagnosis, but newly exposed in-scope requirements are folded into the same outcome.
+  - **Generated artifacts:** Identify the authoritative source and generation boundary. Generated output is part of the same outcome/PR when it must be committed; do not create a separate issue or PR solely for generated output. Prefer generation during build/deploy when reliable and consistent with the repository's distribution model.
+  - **PR/issue integrity:** Before opening, updating, retargeting, or closing a PR/issue, verify the mapping against the actual diff and acceptance contract. Do not close an issue from a partial PR, and do not leave a PR with no owning issue unless the repository explicitly treats it as non-task maintenance (for example, automated snapshot synchronization).
+
 ---
 
 ## 4. Rule Governance---
@@ -191,6 +201,7 @@
 | E-18 | Check relevant active work and changed paths/shared interfaces before editing and integration; coordinate actual overlaps | Relevant conflicts are identified and resolved before mutation; shared target changes remain serialized without requiring a lease platform |
 | E-19 | Proportionate outcome contract in relevant active planning issues; explicit end-use state/evidence where applicable; drift reassessment before optional infrastructure expands | Issue DAG distinguishes meaningful use from tests/demos/simulations and justifies not-yet-usable, blocked, or not-applicable states; adversarial cases cover underuse drift and forced-use overcorrection |
 | E-20 | Verify consequential transitions and reconcile only affected records and downstream state | The resulting state is verified, relevant records are coherent, and authorized causal follow-up work is identified |
+| E-21 | One coherent outcome per leaf issue and one owning PR by default; absorb same-outcome discoveries and split only at real outcome boundaries | Active issue/PR mapping is explicit, incidental findings do not create issue noise, acceptance is outcome-complete before implementation, and exceptions carry a concrete rationale |
 
 ---
 
