@@ -667,6 +667,7 @@ test("PR #761 immutable E-21 snapshot merge SHA is bound to its exact timestamp-
     eventTracked: true,
     headSha: "524433981e26a64ecc39700a267752dc4b053b387ac5a0fba3f82d8b7a21a9fe",
     body: renderEventMetadata({
+      schemaVersion: 3,
       taskId: "issue-574",
       executionId: "exec-core-rules-sync-50756898516-attempt-1",
       eventId: "evt-core-rules-sync-afthen-wallet-money-tracker-3a52e9e1afe7",
