@@ -416,9 +416,9 @@ async function main() {
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
     if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("Transactions must provide contextual navigation back to Overview.");
-    const beforeHistoryBack=page.url();
+    const beforeHistoryBack=await page.evaluate(()=>performance.timeOrigin);
     await openHomeScreen(page);
-    if(page.url()!==beforeHistoryBack)throw new Error("Returning to Overview must use in-app navigation, not a document reload.");
+    if(await page.evaluate(()=>performance.timeOrigin)!==beforeHistoryBack)throw new Error("Returning to Overview must use in-app navigation, not a document reload.");
     await openPartitionsScreen(page);
     if (!(await page.locator("#accountsScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to all partitions.");
     if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("All partitions must provide contextual navigation back to Overview.");
