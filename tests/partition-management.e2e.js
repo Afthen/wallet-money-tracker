@@ -27,6 +27,16 @@ async function choosePartition(page, name) {
   if (await select.inputValue() !== name) throw new Error("Could not create/select partition: " + name);
 }
 
+const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHistoryScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openHistoryButton").click();
+};
+const openPartitionsScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openAllPartitionsButton").click();
+};
+
 async function captureWalletAccountingSnapshot(page) {
   return page.evaluate(async () => {
     const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
@@ -83,7 +93,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
   page.on("pageerror", error => errors.push(error.message));
   try {
     await page.goto(baseUrl);
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     // #totalBalance can render before async storage hydration and nav handlers finish.
     // Wait for the initial movement card, which is created only after app initialization.
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
@@ -101,7 +111,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("The next transaction did not default to the most-used active partition.");
     }
 
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#reconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
     await page.locator("#reconcileAccount").selectOption("physical wallet");
@@ -121,9 +131,9 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Adding a physical reconciliation correction changed the ledger before the ordinary transaction was saved.");
     }
     await page.reload();
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#managePartitionsButton").click();
     await page.locator("#newPartitionName").fill("E2E Digital Wallet");
     await page.locator("#newPartitionType").selectOption("digital");
@@ -161,7 +171,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     if (afterRejectedMovement !== 2) throw new Error("An incompatible movement changed the ledger.");
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#reconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });
     if (await page.locator("#reconcileAccount").inputValue() !== "physical wallet") {
@@ -194,7 +204,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       throw new Error("Adding a digital reconciliation correction changed the ledger before the ordinary transaction was saved.");
     }
     await page.reload();
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     // Reload creates a fresh page realm; reinstall the controller spy after the
     // final reload so subsequent lifecycle actions are measured in this realm.
@@ -215,7 +225,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       wrap("toggleManagedPartitionVisibility", "visibility");
       globalThis.__partitionManagementControllerCalls = calls;
     });
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#managePartitionsButton").click();
     const digitalRow = page.locator(".partition-manager-row").filter({ hasText: "E2E Digital Wallet" });
     await digitalRow.locator("[data-toggle-partition-hidden]").click();
@@ -233,12 +243,12 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     const hiddenTotal = await page.locator("#totalBalance").textContent();
     if (!hiddenTotal.includes("126.50")) throw new Error("Hiding a partition changed the wallet aggregate.");
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await openHistoryScreen(page);
     const hiddenAccountKey = await page.evaluate(() => WalletDomain.canonicalPartitionKey("E2E Digital Wallet"));
     if (!(await page.locator('#accountFilters [data-account="' + hiddenAccountKey + '"]').count())) {
       throw new Error("A hidden partition disappeared from the history filters.");
     }
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
 
     await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     await choosePartition(page, "E2E Digital Wallet");
@@ -249,7 +259,7 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
     });
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => document.querySelector("#totalBalance")?.textContent.includes("127.50"), null, { timeout: 10000 });
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.waitForFunction(() => document.querySelector("#allAccounts .hidden-partitions")?.textContent.includes("E2E Digital Wallet"), null, { timeout: 10000 });
     if (await page.locator('#accountGrid [data-open-partition="E2E Digital Wallet"]').count()) {
       throw new Error("A hidden partition became visible after reactivation.");
@@ -501,10 +511,10 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
       await WalletStorage.retirePartition(partition.account);
     });
     await page.reload();
-    await page.locator("#totalBalance").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     const beforeUiLifecycle = await captureWalletAccountingSnapshot(page);
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#managePartitionsButton").click();
     await page.locator("#partitionManagerDialog[open]").waitFor();
     const nonZeroRow = page.locator(".partition-manager-row").filter({ hasText: "E2E Digital Wallet" });

@@ -10,6 +10,16 @@ const { startDevServer } = require("../dev-server");
 const root = path.resolve(__dirname, "../..");
 const baselinePath = path.join(root, "tests", "ui-quality", "visual-baseline.json");
 const reportPath = path.join(root, "artifacts", "ui-quality", "visual.json");
+const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHistoryScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openHistoryButton").click();
+};
+const openPartitionsScreen = async page => {
+  await openHomeScreen(page);
+  await page.locator("#openAllPartitionsButton").click();
+};
+
 const viewports = [
   { name: "phone-360", width: 360, height: 800 },
   { name: "phone-390", width: 390, height: 844 }
@@ -63,13 +73,13 @@ async function main() {
       await capture("home-empty", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
       await capture("add-empty", viewport);
-      await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+      await openHistoryScreen(page);
       await capture("activity-empty", viewport);
-      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await openPartitionsScreen(page);
       await capture("partitions-empty", viewport);
     }
 
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator("#managePartitionsButton").click();
     await page.locator("#newPartitionName").fill("Visual wallet");
     await page.locator("#newPartitionType").selectOption("mixed");
@@ -93,19 +103,19 @@ async function main() {
     for (const viewport of viewports) {
       await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
       await capture("home-populated", viewport);
-      await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+      await openHistoryScreen(page);
       await capture("activity-populated", viewport);
       await page.locator('.bottom-nav [data-screen="addScreen"]').click();
       await capture("add-populated", viewport);
-      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await openPartitionsScreen(page);
       await capture("partitions-populated", viewport);
       await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
       await page.locator("#partitionDetailScreen.active").waitFor();
       await capture("partition-detail", viewport);
-      await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+      await openPartitionsScreen(page);
     }
 
-    await page.locator('.bottom-nav [data-screen="ledgerScreen"]').click();
+    await openHistoryScreen(page);
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
     await page.locator("#ledgerTransactions .transaction-breakdown summary").first().waitFor({ state: "visible" });
     await page.locator("#ledgerTransactions .transaction-breakdown summary").first().click();
@@ -113,7 +123,7 @@ async function main() {
     await page.locator("#editDialog[open]").waitFor();
     await capture("transaction-edit-dialog", viewports[1]);
     await page.locator("#cancelEdit").click();
-    await page.locator('.bottom-nav [data-screen="accountsScreen"]').click();
+    await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
     await page.locator("#partitionReconcileButton").click();
     await page.locator("#reconciliationPanel").waitFor({ state: "visible" });

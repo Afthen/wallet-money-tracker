@@ -17,7 +17,7 @@ namespace WalletUIController {
     document.querySelectorAll<HTMLElement>(".screen").forEach(screen => {
       screen.classList.toggle("active", screen.id === screenId);
     });
-    const activeNavScreen = screenId === "partitionDetailScreen" ? "accountsScreen" : screenId;
+    const activeNavScreen = ["ledgerScreen", "accountsScreen", "partitionDetailScreen"].includes(screenId) ? "dashboardScreen" : screenId;
     document.querySelectorAll<HTMLElement>(".nav-item").forEach(button => {
       button.classList.toggle("active", button.dataset.screen === activeNavScreen);
     });

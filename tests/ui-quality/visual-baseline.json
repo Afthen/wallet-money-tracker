@@ -12,97 +12,97 @@
     "home-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "b64a98245b47102ee4d84abd33bc1f20278e938107c19b23b251d7607d3080f5"
+      "pixelSha256": "33403d2e984705d131f0ce7a63808bab3015476408469cb9fa1f923496e847dc"
     },
     "add-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "23e5361d44142efc9b5a707ce779a1b6c6e7f0a58100abe868d1461295bd2826"
+      "pixelSha256": "9886014c5cc3f79d0e9d3abbecb649861d7e368328e6c58e7e912d0c599ee77f"
     },
     "activity-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "0afcc700a33b422a1da4cb9916fda689d4cae750310b9f6305a9a1a6b7fa01cd"
+      "pixelSha256": "75e900b0f6608dfaa7cddbd52d033b35838c6c740ea1a484f8fb12f7b3ac314d"
     },
     "partitions-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "33165bad5dd10b4c9fa8a26c6a6e5a0d5d0c37f5948230572fa43270a63d5e3a"
+      "pixelSha256": "9e228d0f97632432254c5d35a3ec5c17fae8d339727cd498bc2c18435186f251"
     },
     "home-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "73dd3ee8a13c66fbdaf8b2eea4c52d4c016c991eb46c76471152bacfdbd67ca8"
+      "pixelSha256": "328bf6e0fdce028fffbd181e1ae4b77ce9a7f3602a2ab02d0749ef3f3d80d479"
     },
     "add-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "1a58a41dd47071ff4f6d741cbe2d7b67ead005a8599cb74d0bc6c6c11dfb3321"
+      "pixelSha256": "c6cdb5c0e36809494bea5e2e2241fb1928ec8a01e04079d44a10a7dbb9a0e312"
     },
     "activity-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "34060a3963aee520c58459322ddb359588133f7dc1f3fbda9bd499100a2f2d68"
+      "pixelSha256": "b3ddd8a80dcebf56e6628c07208f528189b821018b742bedda35c4eabfbbe24a"
     },
     "partitions-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "8e85c47aa547ff68c33201581cec2cb893b6c89f42e697588a84bee749d93169"
+      "pixelSha256": "ab680ed7b7276f9453ac04f15579c116ca477425ecd2a0195042d1ee47a104a2"
     },
     "home-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "b7db45337053f74750c12ed7c7c2e2efe3780df9a3f30b4b3c699b9f3fb3b071"
+      "pixelSha256": "eba6338b8a27c0f2787a6805cd360da4e054c95d75b2761eb7c90f6c63ee5f45"
     },
     "activity-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "9d454e6cf8f02536e84730fdac4df4d5439ca2a6ade1630f9af1905d57273bee"
+      "pixelSha256": "65b0f3ef6e235f711c46cc5d221a53233508dd81cfc844fb4620b6f7b15a12da"
     },
     "add-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "c23d5ce809cb693f2b5f3901f3eddd7cc50b1a0a003ad2b165e1f3f897d012ce"
+      "pixelSha256": "25b2748962a21f2c6647752ba805f92f48addad55b98a1cb091206cba7cd325c"
     },
     "partitions-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "bf27d36c4f90442779d3327ea01b66d73f64f5736fcc7316bf024e02574b8cb7"
+      "pixelSha256": "9913cdf0fd9c783855b8470d4dfd4129d0ab8ee33486f8f868134ebf722a6b57"
     },
     "partition-detail@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "c96d996049d1fe7a8000dd16dd53a4b5dfdce42a233c1890d80ceb0e731eb808"
+      "pixelSha256": "85e720940a90fc105321e4cef4a027bfc5d08ec17ea1b62346dd9d2954e50d14"
     },
     "home-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "3373dbd5a3373efc298ae4dd08dd7719df5562869515e0a15499901388afc59d"
+      "pixelSha256": "f1c238fa5302eba2a25d9f4e7b4405ead894f7f31e4b83e14d592a705b88297c"
     },
     "activity-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "8f8f09d7b0cbdcac4e7add97d89ea4c099d68bee53985d450e338c64d43e64d9"
+      "pixelSha256": "2c5327e5cd3f7c1eb91972cee604c4ee0e1be9c80e9b6dcc8fafcef5251a1154"
     },
     "add-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "ab748b7d4ff52f104e0cd3014efe6b2304aae55ef158cf0bd0b15142327a4352"
+      "pixelSha256": "8c5b4a226bf1ac7e99f2be6eeda2aee5028bd756d804bda9372ccbae2896f5c6"
     },
     "partitions-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "3f1e32fb731c5d26d149582f8b92cb8824ef6c5880614782980077b51d1e53ff"
+      "pixelSha256": "e5cf9d8ed51bda0f09931cd0177e8c931b520b6dc6d395fa833f191ee8fdee8a"
     },
     "partition-detail@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "082c3c8fa0e5bb7223a891eeb8a7ab0eb46ecddced284fe490addb171b019c17"
+      "pixelSha256": "3ead13df84a2d0009fce64d56b21d9e26b40d554e0bc3153a8ca59be9e144db9"
     },
     "transaction-edit-dialog@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "61e873a4a43eda01c9ececa46aec80e906496fa58aa3b8f7440af2dd3fc94995"
+      "pixelSha256": "8a42c567aaab83dfcfcdf891c3417d671d012cb928996d3b5e468c4be8e7b1cf"
     },
     "home-empty@desktop-1440": {
       "width": 1440,
@@ -152,7 +152,7 @@
     "cash-reconciliation-inline-panel@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "9e92f60de7df3ae13632f31847bb2881c2cbf7a45f4f090b8cf7a80780529f82"
+      "pixelSha256": "9c2c93c5b0a074deb9e6b0609e5ebe135268d163a0f6826b93fdc2e3c5fd6064"
     }
   }
 }

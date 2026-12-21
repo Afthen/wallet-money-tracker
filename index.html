@@ -24,18 +24,16 @@
           <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
           <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
         </div>
-        <article class="hero-card">
-          <div class="hero-top"><span>Total tracked balance</span><span class="hero-currency">PHP · ₱</span></div>
-          <div class="hero-total" id="totalBalance">₱0.00</div>
-          <div class="hero-composition" role="group" aria-label="Balance composition">
-            <div><small>Physical cash</small><strong id="totalCashBalance">₱0.00</strong></div>
-            <div><small>Digital</small><strong id="totalDigitalBalance">₱0.00</strong></div>
-          </div>
-          <div class="hero-foot"><span id="accountCount">0 partitions</span><span id="transactionCount">0 transactions</span></div>
-        </article>
-        <div class="section-title"><h2>Partitions</h2><span>Current balances by partition</span></div>
+        <div class="visually-hidden" aria-hidden="true">
+          <span id="totalBalance">₱0.00</span>
+          <span id="totalCashBalance">₱0.00</span>
+          <span id="totalDigitalBalance">₱0.00</span>
+          <span id="accountCount">0 partitions</span>
+          <span id="transactionCount">0 transactions</span>
+        </div>
+        <div class="section-title"><h2>Partitions</h2><button type="button" class="text-button" id="openAllPartitionsButton" data-screen="accountsScreen">All partitions</button></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
-        <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" data-screen="ledgerScreen">See all</button></div>
+        <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" id="openHistoryButton" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
 
@@ -88,7 +86,7 @@
           <div class="reconcile-result" id="reconcileResult" aria-live="polite">Enter the counted balance to compare.</div>
         </section>
         <form id="transactionForm" class="entry-form">
-          <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, transfer"></label>
+          <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, groceries"></label>
           <datalist id="descriptionSuggestions"></datalist>
           <label class="field-label">Date<input id="dateInput" type="date" required></label>
             
@@ -96,7 +94,6 @@
           <div id="movementRows"></div>
           <button class="secondary-button add-partition-button" id="addMovementButton" type="button">Add partition</button>
           <div class="entry-total"><span>Transaction net</span><strong id="entryNet">₱0.00</strong></div>
-          <p class="form-note">Combine physical cash and digital value in the same partition. Add another partition for a transfer or a multi-partition transaction.</p>
           <button class="primary-button" type="submit">Save transaction</button>
           <p class="form-error" id="formError" role="alert"></p>
         </form>
@@ -105,7 +102,7 @@
       <section class="screen" id="accountsScreen">
         <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><div class="screen-heading-actions"><button class="text-button" id="managePartitionsButton" type="button">Manage</button><button class="text-button" id="reconcileButton" type="button">Reconcile balances</button></div></div>
         <div id="allAccounts" class="account-detail-list"></div>
-        <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its imported opening entries and every subsequent movement. Transfers can contain multiple partition movements but remain one transaction in the ledger.</p></div>
+        <div class="info-panel"><strong>How balances work</strong><p>Each partition balance is calculated from its opening entries and every recorded movement.</p></div>
       </section>
 
       <section class="screen" id="partitionDetailScreen">
@@ -128,9 +125,7 @@
 
     <nav class="bottom-nav" aria-label="Main navigation">
       <button type="button" class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
-      <button type="button" class="nav-item" data-screen="ledgerScreen"><span>▤</span><small>History</small></button>
       <button type="button" class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
-      <button type="button" class="nav-item" data-screen="accountsScreen"><span>◫</span><small>Partitions</small></button>
     </nav>
   </div>
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
@@ -154,7 +149,6 @@
       <div id="editMovementRows"></div>
       <button class="secondary-button add-partition-button" id="addEditMovementButton" type="button">Add partition</button>
       <div class="entry-total"><span>Transaction net</span><strong id="editEntryNet">₱0.00</strong></div>
-      <p class="form-note">Cash and digital values can be combined. Transfers remain grouped as one transaction. Existing source metadata is preserved.</p>
       <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelEdit">Cancel</button><button type="submit" class="primary-button">Save changes</button></div>
       <p class="form-error" id="editError" role="alert"></p>
     </form>
