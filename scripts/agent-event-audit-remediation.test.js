@@ -674,7 +674,11 @@ test("PR #761 immutable E-21 snapshot merge SHA is bound to its exact timestamp-
       runId: null,
       runCorrelation: { repository: "Afthen/core-rules", runId: "50756898516" }
     }),
-    commits: [],
+    commits: [{
+      sha: "524433981e26a64ecc39700a267752dc4b053b387ac5a0fba3f82d8b7a21a9fe",
+      committedAt: "2026-12-21T08:07:29Z",
+      message: "chore: sync CORE_RULES.md (3a52e9e1afe7d2ace596890d512d7433caf315f3725be6140de4205021cc4cbf)"
+    }],
     mergeCommitSha: "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
     mergeCommit: {
       sha: "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
