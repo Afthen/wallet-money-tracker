@@ -28,6 +28,7 @@ const openHomeScreen = async page => {
     current.hash = "";
     current.search = "";
     await page.goto(current.origin + current.pathname);
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
   }
 };
 const openHistoryScreen = async page => {
