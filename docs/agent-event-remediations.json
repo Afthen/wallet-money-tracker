@@ -427,6 +427,19 @@
           "runId": "50756898516"
         }
       }
+    },
+    {
+      "pullRequest": 757,
+      "mergeCommitSha": "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
+      "reason": "Owner-authorized exact-PR/exact-merge-SHA history-preserving remediation. Preserve PR #757's immutable GitHub squash merge commit and bind it only to PR #757's existing timestamp-free schemaVersion 3 source-native event. No synthetic event or timestamp is added.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-759",
+        "executionId": "exec-wallet-drawer-20261221",
+        "eventId": "evt-wallet-pr-757-created",
+        "runId": null
+      }
     }
   ]
 }
