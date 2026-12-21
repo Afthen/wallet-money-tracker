@@ -36,6 +36,10 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -107,7 +111,7 @@ async function main() {
     for (const viewport of viewports) {
       await openHomeScreen(page);
       await capture("home-empty", viewport);
-      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await capture("add-empty", viewport);
       await openHistoryScreen(page);
       await capture("activity-empty", viewport);
@@ -123,7 +127,7 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
       .some(row => row.textContent.includes("Visual wallet")));
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#descriptionInput").fill("Visual regression synthetic transaction");
     await page.locator("#dateInput").fill("2026-01-02");
     const movement = page.locator("#movementRows .movement-card").first();
@@ -141,7 +145,7 @@ async function main() {
       await capture("home-populated", viewport);
       await openHistoryScreen(page);
       await capture("activity-populated", viewport);
-      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await capture("add-populated", viewport);
       await openPartitionsScreen(page);
       await capture("partitions-populated", viewport);
@@ -161,7 +165,7 @@ async function main() {
     await page.locator("#cancelEdit").click();
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
     await reconciliationToggle.check();

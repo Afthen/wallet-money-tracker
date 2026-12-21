@@ -534,147 +534,32 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 .transaction-actions button.transaction-icon-action,.transaction-actions button.transaction-icon-action[data-delete],.transaction-actions button.transaction-icon-action:hover,.transaction-actions button.transaction-icon-action[data-delete]:hover{background:transparent!important;border:0!important;box-shadow:none!important}
 
 
-/* Flat, content-first hierarchy: lists are separated by rules, not nested cards. */
-.account-grid { gap: 0; }
-.account-card,
-.account-detail,
-.transaction-item,
-.movement-card,
-.info-panel,
-.empty-state {
-  background: transparent !important;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  box-shadow: none;
-}
-.account-card { padding: 14px 4px; }
-.transaction-list { gap: 0; }
-.transaction-item { padding: 14px 2px; }
-.account-detail-list { gap: 0; }
-.account-detail { padding: 15px 2px; }
-.movement-card { padding: 12px 0; margin: 0; }
-.info-panel { padding: 16px 2px; }
-.empty-state { border-style: dashed; padding: 24px 8px; }
-.partition-detail-card,
-.composition-grid > div,
-.hero-composition > div,
-.reconcile-digital-summary {
-  box-shadow: none;
-}
-.account-card:last-child,
-.account-detail:last-child,
-.transaction-item:last-child,
-.movement-card:last-child { border-bottom: 0; }
 
-/* Icon-only actions are glyphs with generous hit areas, never miniature cards. */
-.transaction-actions .transaction-icon-action,
-.movement-top .remove-movement,
-.add-close,
-.month-step,
-.denom-stepper button,
-.bottom-nav .nav-item.add-fab {
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.transaction-actions .transaction-icon-action,
-.movement-top .remove-movement,
-.add-close,
-.month-step,
-.denom-stepper button {
-  color: var(--muted);
-}
-.transaction-actions .transaction-icon-action[data-delete],
-.movement-top .remove-movement { color: var(--red); }
-.bottom-nav .nav-item.add-fab {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  min-height: 48px;
-  color: var(--blue) !important;
-}
-.bottom-nav .add-fab svg { width: 25px; height: 25px; }
-.bottom-nav .nav-item[data-screen="dashboardScreen"] { display: none !important; }
-
-
-/* One floating action, no navigation bar or reserved footer space. */
-.app-shell{padding-bottom:0}
+/* Keep the low-chrome treatment scoped to Transactions. Home retains its card hierarchy. */
+#dashboardScreen .account-grid{gap:10px}
+#dashboardScreen .account-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px;box-shadow:none}
+#dashboardScreen .transaction-list{gap:9px}
+#dashboardScreen .transaction-item{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:13px 14px;box-shadow:none}
+#dashboardScreen .transaction-icon{width:38px;height:38px;flex:none;border-radius:13px;background:#eef2ff;color:var(--blue);display:grid;place-items:center;font-size:16px;font-weight:700}
+#dashboardScreen .empty-state{background:var(--card);border:1px dashed #d8e0eb;border-radius:15px;padding:25px;text-align:center;color:var(--muted)}
+#dashboardScreen .privacy-pill{padding:7px 10px;border-radius:20px;background:#edf2f8}
+#accountsScreen .account-detail-list{gap:9px}
+#accountsScreen .account-detail{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:none}
+#accountsScreen .info-panel,#partitionDetailScreen .info-panel{background:#edf2fa;border-radius:15px;padding:15px;margin-top:20px}
+#addDialog .entry-form{max-width:760px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:17px;box-shadow:var(--shadow)}
+#addDialog .movement-card{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+#ledgerScreen .transaction-list{gap:0}
+#ledgerScreen .ledger-list .transaction-item{background:transparent!important;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 2px}
+#ledgerScreen .ledger-list .transaction-item:last-child{border-bottom:0}
+#ledgerScreen .ledger-list .transaction-icon{width:24px;height:24px;border-radius:0;background:transparent}
+#ledgerScreen .search-box{height:44px;padding:0 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+#ledgerScreen .filter-chip,#ledgerScreen .period-chip{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding-right:9px;padding-left:9px}
+#ledgerScreen .filter-chip.selected,#ledgerScreen .period-chip[aria-pressed="true"]{border-bottom-color:var(--blue);background:transparent!important;color:var(--blue)!important}
+#ledgerScreen .date-filter-row input{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+.reconciliation-mode-toggle{display:flex;align-items:center;gap:9px;min-height:44px;margin:0 0 8px;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}
+.reconciliation-mode-toggle input{appearance:auto;display:block;flex:0 0 18px;width:18px;height:18px;min-height:18px;margin:0 2px 0 0;padding:0;accent-color:var(--blue);border:0;border-radius:0;background:transparent;box-shadow:none}
+.history-add-action{min-width:44px;min-height:44px;padding:0 4px;font-size:12px}
+.screen.edge-pulling{transition:transform 120ms cubic-bezier(.2,.8,.2,1);will-change:transform}
 main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-.bottom-nav{position:static;width:0;height:0;min-height:0;padding:0;border:0;background:transparent;backdrop-filter:none;transform:none;pointer-events:none}
-.bottom-nav .nav-item.add-fab{position:fixed;z-index:16;left:auto;right:max(22px,calc((100vw - 760px)/2 + 24px));bottom:calc(22px + env(safe-area-inset-bottom));width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--blue)!important;box-shadow:none!important;pointer-events:auto}
-.bottom-nav .add-fab svg{width:25px;height:25px}
+.app-shell{padding-bottom:0}
 .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
-
-/* Remove decorative containers while keeping inputs and modal dialogs legible. */
-.entry-form,.reconciliation-panel,.movement-card,.info-panel,.account-composition,.composition-grid>div,.hero-composition>div,.reconcile-digital-summary{background:transparent!important;border:0;border-radius:0;box-shadow:none}
-.entry-form{padding:0}
-.reconciliation-panel{padding:0;margin-bottom:14px}
-.movement-card{padding:12px 0;margin:0;border-bottom:1px solid var(--line)}
-.account-composition summary{padding:12px 0}
-.composition-grid{padding:0;gap:8px}
-.composition-grid>div{padding:4px 0}
-.composition-denominations{padding:0 0 12px}
-.composition-denominations span{background:transparent;border:1px solid var(--line);border-radius:5px}
-.info-panel{padding:12px 0;margin-top:16px;border-top:1px solid var(--line)!important}
-.partition-detail-card{background:transparent!important;border:0!important}
-
-/* Icon-only actions are unboxed but retain accessible touch targets. */
-.transaction-actions .transaction-icon-action,.movement-top .remove-movement,.movement-top .new-partition-button,.add-close,.month-step,.denom-stepper button,.bottom-nav .nav-item.add-fab{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
-.transaction-actions .transaction-icon-action,.movement-top .remove-movement,.movement-top .new-partition-button,.add-close,.month-step,.denom-stepper button{color:var(--muted)}
-.transaction-actions .transaction-icon-action[data-delete],.movement-top .remove-movement{color:var(--red)}
-.movement-top .new-partition-button{color:var(--blue)}
-.transaction-actions .transaction-icon-action:focus-visible,.movement-top .remove-movement:focus-visible,.movement-top .new-partition-button:focus-visible,.add-close:focus-visible,.month-step:focus-visible,.denom-stepper button:focus-visible,.bottom-nav .add-fab:focus-visible{outline:3px solid rgba(49,94,232,.4);outline-offset:2px}
-.transaction-actions .transaction-icon-action:disabled,.movement-top .remove-movement:disabled,.movement-top .new-partition-button:disabled,.month-step:disabled,.denom-stepper button:disabled{opacity:.45;cursor:not-allowed}
-.back-to-overview{display:block;margin:0 0 8px;padding:0;min-height:44px}
-
-
-/* Remove decorative containers from secondary controls; keep one sheet surface only. */
-.privacy-pill {
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.transaction-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 0;
-  background: transparent;
-}
-.reconciliation-mode-toggle {
-  min-height: 44px;
-  padding: 8px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent !important;
-}
-.search-box {
-  height: 44px;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-}
-.filter-chip,
-.period-chip {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  padding-right: 9px;
-  padding-left: 9px;
-}
-.filter-chip.selected,
-.period-chip[aria-pressed="true"] {
-  border-bottom-color: var(--blue);
-  background: transparent !important;
-  color: var(--blue) !important;
-}
-.date-filter-row input {
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-}
