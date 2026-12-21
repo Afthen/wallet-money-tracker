@@ -511,8 +511,9 @@ function finishAddOverlay(): void {
 }
 function restorePreviousScreen(): void {
   const current = document.body.dataset.activeScreen || document.querySelector(".screen.active")?.id || "dashboardScreen";
+  const hashScreen = window.location.hash.slice(1);
   const historyScreen = window.history.state?.walletScreen;
-  const previous = typeof historyScreen === "string" ? historyScreen : (screenHistory.length > 1 ? (screenHistory[screenHistory.length - 2] ?? "dashboardScreen") : "dashboardScreen");
+  const previous = document.getElementById(hashScreen)?.classList.contains("screen") ? hashScreen : (typeof historyScreen === "string" ? historyScreen : (screenHistory.length > 1 ? (screenHistory[screenHistory.length - 2] ?? "dashboardScreen") : "dashboardScreen"));
   screenHistory.splice(0, screenHistory.length, previous);
   if (current !== previous || $("addDialog")?.open) {
     restoringScreenHistory = true;
