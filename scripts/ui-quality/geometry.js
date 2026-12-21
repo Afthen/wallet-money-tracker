@@ -6,7 +6,25 @@ const { chromium } = require("playwright");
 const { startDevServer } = require("../dev-server");
 
 const root = path.resolve(__dirname, "../..");
-const openHomeScreen = async page => page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+const openHomeScreen = async page => {
+  const dialog = page.locator("#addDialog");
+  if (await dialog.evaluate(element => element.open)) {
+    const close = page.locator("#closeAddButton");
+    if (await close.isVisible()) {
+      await close.click().catch(() => {});
+      await dialog.waitFor({ state: "hidden", timeout: 5000 }).catch(async () => {
+        if (await dialog.evaluate(element => element.open)) await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      });
+    } else {
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+  }
+  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
+    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+  }
+};
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
@@ -63,7 +81,7 @@ async function main() {
     }
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await openHomeScreen(page);
 
     const states = [
       ["dashboard", () => openHomeScreen(page)],

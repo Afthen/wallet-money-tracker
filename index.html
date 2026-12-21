@@ -63,8 +63,9 @@
         <button class="secondary-button load-more" id="loadMoreTransactions" type="button" hidden>Load more</button>
       </section>
 
+      <dialog id="addDialog" class="add-dialog" aria-labelledby="addDialogTitle">
       <section class="screen" id="addScreen">
-        <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1>Add transaction</h1></div></div>
+        <div class="screen-heading"><div><p class="eyebrow">NEW ENTRY</p><h1 id="addDialogTitle">Add transaction</h1></div><button type="button" class="text-button add-close" id="closeAddButton" aria-label="Close add transaction">×</button></div>
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, groceries"></label>
           <datalist id="descriptionSuggestions"></datalist>
@@ -80,6 +81,7 @@
           <p class="form-error" id="formError" role="alert"></p>
         </form>
       </section>
+      </dialog>
 
       <section class="screen" id="accountsScreen">
         <div class="screen-heading"><div><p class="eyebrow">BALANCES</p><h1>All partitions</h1></div><div class="screen-heading-actions"><button class="text-button" id="managePartitionsButton" type="button">Manage</button></div></div>
@@ -104,9 +106,9 @@
 
     </main>
 
-    <nav class="bottom-nav" aria-label="Main navigation">
-      <button type="button" class="nav-item active" data-screen="dashboardScreen"><span>⌂</span><small>Home</small></button>
-      <button type="button" class="nav-item add-nav" data-screen="addScreen"><span>＋</span><small>Add</small></button>
+    <nav class="bottom-nav" aria-label="Quick actions">
+      <button type="button" class="nav-item active" data-screen="dashboardScreen" aria-label="Home" title="Home"><span>⌂</span></button>
+      <button type="button" id="openAddButton" class="nav-item add-fab" data-screen="addScreen" aria-label="Add transaction" title="Add transaction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </nav>
   </div>
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
