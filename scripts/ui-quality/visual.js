@@ -25,7 +25,7 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
+  if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
     const back = page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
