@@ -453,6 +453,10 @@ async function main() {
       throw new Error("An upward swipe before reaching the bottom must remain ordinary page scrolling.");
     }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => {
+      const root = document.scrollingElement || document.documentElement;
+      return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+    });
     const shortPullPrevented = await dispatchTouchSwipe(page, "bottom", 50, 76);
     if (!shortPullPrevented) throw new Error("A short pull at the Home bottom must suppress native scrolling while rubberbanding.");
     const shortPullSample = await page.evaluate(() => window.__pullCreateSample);
@@ -472,6 +476,10 @@ async function main() {
     if (!pullDownPrevented) throw new Error("A top-edge pull-down must continue to return from Transactions to Home.");
     await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => {
+      const root = document.scrollingElement || document.documentElement;
+      return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+    });
     const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 150, 79);
     if (!repeatedPullPrevented) throw new Error("Repeated pull-up creation must work from the Home bottom.");
     await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
