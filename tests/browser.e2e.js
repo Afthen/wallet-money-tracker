@@ -866,7 +866,7 @@ async function main() {
 
     await openHistoryScreen(page);
     await page.locator("#clearDateFilters").click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1, null, { timeout: 5000 }).catch(async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2, null, { timeout: 5000 }).catch(async () => {
       const state = await page.evaluate(() => ({
         active: document.body.dataset.activeScreen,
         search: document.querySelector("#searchInput")?.value,
@@ -875,14 +875,14 @@ async function main() {
         filters: [...document.querySelectorAll("#accountFilters button")].map(button => ({ text: button.textContent, selected: button.classList.contains("selected") })),
         dates: [document.querySelector("#dateFromFilter")?.value, document.querySelector("#dateToFilter")?.value]
       }));
-      throw new Error("Expected one ledger row after clearing dates: " + JSON.stringify(state));
+      throw new Error("Expected both saved ledger rows after clearing dates: " + JSON.stringify(state));
     });
     await page.locator('#accountFilters [data-account="e2e physical destination"]').click();
-    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 0);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 0) throw new Error("Account filtering did not compose with text search.");
-    await page.locator('#accountFilters [data-account="everyday wallet"]').click();
     await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 1);
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Selecting the matching account did not restore the searched transaction.");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 1) throw new Error("Destination partition filtering did not retain the transfer row.");
+    await page.locator('#accountFilters [data-account="everyday wallet"]').click();
+    await page.waitForFunction(() => document.querySelectorAll("#ledgerTransactions .transaction-item").length === 2);
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Source partition filtering did not retain both matching transactions.");
 
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
