@@ -421,7 +421,7 @@ async function main() {
     const addAction = page.locator("#openAddFromHistoryButton");
     const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
     if (addGeometry.width < 44 || addGeometry.height < 44 || addGeometry.background !== "rgba(0, 0, 0, 0)" || addGeometry.border !== "0px") throw new Error("The Transactions Add action must be a compact unboxed control with an accessible hit target.");
-    const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
+    const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
     if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
