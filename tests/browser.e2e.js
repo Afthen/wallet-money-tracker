@@ -597,6 +597,7 @@ async function main() {
     }
     const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
+    await openHomeScreen(page);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     const openingBalanceRow = page.locator("#recentTransactions .transaction-item").filter({ hasText: "E2E opening balance" }).first();
     const recentMeta = await openingBalanceRow.locator(".transaction-meta").innerText();
