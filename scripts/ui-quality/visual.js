@@ -69,6 +69,10 @@ async function main() {
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       window.scrollTo(0, 0);
+      for (const element of document.querySelectorAll("*")) {
+        if (element.scrollTop) element.scrollTop = 0;
+        if (element.scrollLeft) element.scrollLeft = 0;
+      }
     });
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready);

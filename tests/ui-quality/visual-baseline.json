@@ -62,7 +62,7 @@
     "add-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "992d8e7c19bd4301e4da06456eef8414ebbba2e536d5a5c0dc1ccbb575e0df99"
+      "pixelSha256": "f089a20fb97378d79d8f1e4784a2d53d96ec93eef21220807e9851ff505dd99b"
     },
     "partitions-populated@phone-360": {
       "width": 360,
@@ -107,7 +107,7 @@
     "transaction-form-reconciliation-mode@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "0620d2f4b96f0c0e5108405b6e834235fa91e1bad54216492e9cfccf40843f6b"
+      "pixelSha256": "faf5f4f2a06fe92ffa8e5f0605ec0718e6e14d485a6ae5d03feda66b2557644d"
     },
     "home-empty@desktop-1440": {
       "width": 1440,
