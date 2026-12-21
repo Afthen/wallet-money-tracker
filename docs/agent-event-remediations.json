@@ -410,6 +410,23 @@
         "eventId": "evt-180-home-navigation-20261221",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 761,
+      "mergeCommitSha": "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable squash merge commit without M-11 trailers while integrating the canonical E-21 snapshot. Preserve it and bind it only to PR #761's existing timestamp-free schemaVersion 3 source-native event. No history rewrite or timestamp is introduced.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-574",
+        "executionId": "exec-core-rules-sync-50756898516-attempt-1",
+        "eventId": "evt-core-rules-sync-afthen-wallet-money-tracker-3a52e9e1afe7",
+        "runId": null,
+        "runCorrelation": {
+          "repository": "Afthen/core-rules",
+          "runId": "50756898516"
+        }
+      }
     }
   ]
 }
