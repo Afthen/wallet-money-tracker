@@ -723,6 +723,10 @@ test("PR #757 immutable drawer merge SHA is bound to its exact timestamp-free so
       sha: "2a553decd19937b64c54419cb2445947d99d1048cff8452cf1d3fe8548381b30",
       committedAt: "2026-12-21T07:09:42Z",
       message: "feat: replace edge navigation with finger-tracked Transactions drawer"
+    }, {
+      sha: "9c0454f30d35db0c8852e856f0d6c4bf7ad3cd88ae4f83b184256bbcd71c749c",
+      committedAt: "2026-12-21T08:24:29Z",
+      message: "test(ui): approve reviewed Transactions drawer screenshots"
     }],
     mergeCommitSha: "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
     mergeCommit: {
