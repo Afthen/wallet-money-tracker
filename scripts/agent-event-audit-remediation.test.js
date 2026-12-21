@@ -585,7 +585,8 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [684, "f287a8a7c686741f70fc6c99da2ebefabcb60d15e340de344dd273334b8d8617"],
     [688, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e"],
     [702, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd"],
-    [738, "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b"]
+    [738, "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b"],
+    [761, "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -595,7 +596,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 16);
+  assert.equal(manifest.postMigrationRemediations.length, 17);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -641,6 +642,48 @@ test("PR #688 immutable merge SHA is bound to its exact timestamp-free source ev
     runId: null
   });
   assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+});
+
+test("PR #761 immutable E-21 snapshot merge SHA is bound to its exact timestamp-free source event", () => {
+  const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 761);
+  assert.ok(record);
+  assert.equal(record.mergeCommitSha, "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0");
+  assert.equal(record.source, "pull-request-event-record");
+  assert.deepEqual(record.eventMetadata, {
+    schemaVersion: 3,
+    taskId: "issue-574",
+    executionId: "exec-core-rules-sync-50756898516-attempt-1",
+    eventId: "evt-core-rules-sync-afthen-wallet-money-tracker-3a52e9e1afe7",
+    runId: null,
+    runCorrelation: { repository: "Afthen/core-rules", runId: "50756898516" }
+  });
+  assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+
+  const sample = snapshot();
+  sample.pullRequests.push({
+    number: 761,
+    createdAt: "2026-12-21T08:07:33Z",
+    mergedAt: "2026-12-21T08:15:27Z",
+    eventTracked: true,
+    headSha: "524433981e26a64ecc39700a267752dc4b053b387ac5a0fba3f82d8b7a21a9fe",
+    body: renderEventMetadata({
+      taskId: "issue-574",
+      executionId: "exec-core-rules-sync-50756898516-attempt-1",
+      eventId: "evt-core-rules-sync-afthen-wallet-money-tracker-3a52e9e1afe7",
+      runId: null,
+      runCorrelation: { repository: "Afthen/core-rules", runId: "50756898516" }
+    }),
+    commits: [],
+    mergeCommitSha: "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
+    mergeCommit: {
+      sha: "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
+      committedAt: "2026-12-21T08:15:26Z",
+      message: "Sync canonical CORE_RULES.md (E-21)\\n\\nSynchronize the exact canonical CORE_RULES.md snapshot from core-rules@3a52e9e1afe7d2ace596890d512d7433caf315f3725be6140de4205021cc4cbf."
+    }
+  });
+  const result = validateAgentEventSnapshot(sample, manifest);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.remediationsApplied, 6);
 });
 
 test("real snapshot applies exact post-migration remediations to known immutable merge commits", () => {
