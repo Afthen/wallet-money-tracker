@@ -770,7 +770,9 @@ async function main() {
     await tapAndFill(preservedDraftInput, "12.34");
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
-    await page.locator("#partitionReconcileButton").click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#reconciliationMode").check();
+    await page.locator("#movementRows .account-input").first().selectOption("Everyday wallet");
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
         await page.locator("#movementRows .account-input").first().inputValue() !== "Everyday wallet") {
       throw new Error("Partition reconciliation did not activate the existing transaction form with the selected partition.");
@@ -793,7 +795,8 @@ async function main() {
     });
     if (!secondPartitionExpected) throw new Error("The existing second active partition was not available for multi-partition reconciliation.");
     await beginUxTask("reconcile-multiple-partitions");
-    await page.locator("#reconcileButton").click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("The reconcile action did not enable transaction reconciliation mode.");
     }

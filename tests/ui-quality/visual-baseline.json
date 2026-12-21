@@ -27,7 +27,7 @@
     "partitions-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "9e228d0f97632432254c5d35a3ec5c17fae8d339727cd498bc2c18435186f251"
+      "pixelSha256": "9d84843e105f37041c8c87d7f999523472a0a24f2a0276d5a5944a59bfe54575"
     },
     "home-empty@phone-390": {
       "width": 390,
@@ -47,7 +47,7 @@
     "partitions-empty@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "ab680ed7b7276f9453ac04f15579c116ca477425ecd2a0195042d1ee47a104a2"
+      "pixelSha256": "5e955f6bb7f2fb6aaf0d9bac934fef294d9c826a006659dd075c749dbbfb51e5"
     },
     "home-populated@phone-360": {
       "width": 360,
@@ -67,12 +67,12 @@
     "partitions-populated@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "9913cdf0fd9c783855b8470d4dfd4129d0ab8ee33486f8f868134ebf722a6b57"
+      "pixelSha256": "f0e60e2273cba34d46d8474c81df56f4f11735dae018e0f171a588bc4641effa"
     },
     "partition-detail@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "85e720940a90fc105321e4cef4a027bfc5d08ec17ea1b62346dd9d2954e50d14"
+      "pixelSha256": "83f57a56c7ccaa6d963458d13fbcac7482a457973d730c8c36dd5480163fe196"
     },
     "home-populated@phone-390": {
       "width": 390,
@@ -92,12 +92,12 @@
     "partitions-populated@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "e5cf9d8ed51bda0f09931cd0177e8c931b520b6dc6d395fa833f191ee8fdee8a"
+      "pixelSha256": "3fb84639c5b8a70ee6812d6b8f591595e33212f6e90028b3a7e6ba1b521678a0"
     },
     "partition-detail@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "3ead13df84a2d0009fce64d56b21d9e26b40d554e0bc3153a8ca59be9e144db9"
+      "pixelSha256": "83ea97a57eec9b8c4296da24097f5b29b8f0eea5d1088a571e5d34a5f4ec56b8"
     },
     "transaction-edit-dialog@phone-390": {
       "width": 390,

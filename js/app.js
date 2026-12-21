@@ -199,21 +199,6 @@ function getBalances() {
 function calculateCashReconciliation(expectedCounts, countedCounts) {
     return domainFunctions.calculateCashReconciliation(expectedCounts, countedCounts, DENOMINATIONS);
 }
-function openCashReconciliation(preselectedAccount = "") {
-    showScreen("addScreen");
-    $("reconciliationMode").checked = true;
-    const rows = $("movementRows").querySelectorAll(".movement-card");
-    const first = rows[0];
-    if (preselectedAccount && first) {
-        const partition = partitionRegistry.find(item => item.account === preselectedAccount);
-        const select = first.querySelector(".account-input");
-        if (partition && select) {
-            select.value = partition.displayName || partition.account;
-            syncMovementPartitionType(first);
-        }
-    }
-    syncReconciliationMode();
-}
 function renderAccountDetail(name, account) {
     return viewFunctions.renderAccountDetail(name, account, { escapeHTML, formatMoney });
 }
@@ -924,9 +909,7 @@ async function init() {
             if (event.target instanceof Element && event.target.closest("[data-manage-partitions]"))
                 openPartitionManager();
         }));
-        $("reconcileButton").addEventListener("click", () => openCashReconciliation());
         $("backToPartitions").addEventListener("click", () => showScreen("accountsScreen"));
-        $("partitionReconcileButton").addEventListener("click", () => openCashReconciliation(selectedPartition || ""));
         $("partitionSeeAll").addEventListener("click", async () => {
             if (!selectedPartition)
                 return;

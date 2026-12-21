@@ -92,9 +92,11 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Accessibility wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
-    await page.locator("#partitionReconcileButton").click();
+    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
+    await reconciliationToggle.check();
+    await page.locator("#movementRows .account-input").first().selectOption({ label: "Accessibility wallet" });
     if (!(await reconciliationToggle.isChecked())) {
       throw new Error("Partition reconciliation did not activate the shared transaction form.");
     }
