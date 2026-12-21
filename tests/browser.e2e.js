@@ -29,7 +29,7 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  const activeScreen = await page.locator("body").getAttribute("data-active-screen");
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen") || await page.locator(".screen.active").first().getAttribute("id");
   if (activeScreen !== "dashboardScreen") {
     const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (await back.count()) await back.click();
