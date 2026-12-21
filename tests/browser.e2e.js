@@ -407,9 +407,20 @@ async function main() {
     const addAction = page.locator("#openAddFromHistoryButton");
     const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
     if (addGeometry.width < 44 || addGeometry.height < 44 || addGeometry.background !== "rgba(0, 0, 0, 0)" || addGeometry.border !== "0px") throw new Error("The Transactions Add action must be a compact unboxed control with an accessible hit target.");
+    const homeCardStyle = await page.locator("#dashboardScreen .account-card").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
+    if (homeCardStyle.background === "rgba(0, 0, 0, 0)" || homeCardStyle.radius === "0px" || homeCardStyle.border === "0px") throw new Error("Home partition cards must retain their original surfaced card hierarchy.");
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHomeScreen(page);
+    await page.evaluate(() => {
+      const y = window.innerHeight - 20, target = document.body;
+      const start = new Touch({ identifier: 76, target, clientX: 180, clientY: y });
+      const end = new Touch({ identifier: 76, target, clientX: 180, clientY: y - 50 });
+      document.dispatchEvent(new TouchEvent("touchstart", { touches: [start], changedTouches: [start], bubbles: true }));
+      document.dispatchEvent(new TouchEvent("touchmove", { touches: [end], changedTouches: [end], bubbles: true }));
+      document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
+    });
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
     await page.evaluate(() => {
       const y = window.innerHeight - 20, target = document.body;
       const start = new Touch({ identifier: 77, target, clientX: 180, clientY: y });
@@ -454,7 +465,9 @@ async function main() {
     const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, homeHeroCount: document.querySelectorAll("#dashboardScreen .hero-card").length }));
     if (darkTheme.body !== "rgb(0, 0, 0)" || darkTheme.homeHeroCount !== 0) throw new Error("Dark mode must keep the neutral black canvas without restoring an aggregate balance card.");
     await page.emulateMedia({ colorScheme: "light" });
+    await openHistoryScreen(page);
     await page.locator("#openAddFromHistoryButton").waitFor({ state: "visible", timeout: 10000 });
+    await openHomeScreen(page);
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
     const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(dashboardOnboardingText)) throw new Error("The empty dashboard must not present spreadsheet-import instructions.");

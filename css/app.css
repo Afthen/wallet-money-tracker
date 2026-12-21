@@ -557,9 +557,11 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 #ledgerScreen .filter-chip.selected,#ledgerScreen .period-chip[aria-pressed="true"]{border-bottom-color:var(--blue);background:transparent!important;color:var(--blue)!important}
 #ledgerScreen .date-filter-row input{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
 .reconciliation-mode-toggle{display:flex;align-items:center;gap:9px;min-height:44px;margin:0 0 8px;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}
-.reconciliation-mode-toggle input{appearance:auto;display:block;flex:0 0 18px;width:18px;height:18px;min-height:18px;margin:0 2px 0 0;padding:0;accent-color:var(--blue);border:0;border-radius:0;background:transparent;box-shadow:none}
+.reconciliation-mode-toggle input[type="checkbox"]{appearance:auto;display:block;flex:0 0 18px;width:18px;height:18px;min-height:18px;margin:0 2px 0 0;padding:0;accent-color:var(--blue);border:0;border-radius:0;background:transparent;box-shadow:none}
 .history-add-action{min-width:44px;min-height:44px;padding:0 4px;font-size:12px}
 .screen.edge-pulling{transition:transform 120ms cubic-bezier(.2,.8,.2,1);will-change:transform}
 main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 .app-shell{padding-bottom:0}
 .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+
+@media(prefers-reduced-motion:reduce){.screen.edge-pulling{transition:none}}
