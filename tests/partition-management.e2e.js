@@ -628,6 +628,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     await page.locator("#openGoalsButton").click();
+    await page.locator("#goalsScreen").waitFor({ state: "visible", timeout: 10000 });
     const goalFormDetails = page.locator("#goalFormDetails");
     if (!(await goalFormDetails.evaluate(element => element.open))) {
       await goalFormDetails.locator("> summary").click();
