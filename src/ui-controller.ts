@@ -54,7 +54,7 @@ namespace WalletUIController {
   export function installEdgeNavigation(navigate: (screenId: string) => void): void {
     if (edgeNavigationInstalled) return;
     edgeNavigationInstalled = true;
-    type Gesture = { source: "home" | "ledger"; startX: number; startY: number; startedAt: number; height: number; drawer: HTMLElement };
+    type Gesture = { source: "home" | "ledger"; startX: number; startY: number; height: number; drawer: HTMLElement };
     let gesture: Gesture | null = null;
     const detach = (): void => {
       document.removeEventListener("touchmove", move);
@@ -85,7 +85,7 @@ namespace WalletUIController {
       const atGestureHandle = touch.clientY >= window.innerHeight - 84;
       const atDrawerHandle = touch.clientY <= 84;
       if (active === "dashboardScreen" && atGestureHandle) {
-        gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, startedAt: performance.now(), height: window.innerHeight, drawer };
+        gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
       } else if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
         gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, startedAt: performance.now(), height: window.innerHeight, drawer };
       }
@@ -100,12 +100,10 @@ namespace WalletUIController {
       const touch = event.changedTouches[0];
       if (!touch) { detach(); current.drawer.style.transform = ""; return; }
       const dy = touch.clientY - current.startY;
-      const elapsed = Math.max(1, performance.now() - current.startedAt);
-      const velocity = dy / elapsed;
       const vertical = Math.abs(touch.clientX - current.startX) < Math.abs(dy) * .75;
       const settle = vertical && (current.source === "home"
-        ? dy < -Math.max(72, current.height * .12) || velocity < -.65
-        : dy > Math.max(72, current.height * .12) || velocity > .65);
+        ? dy < -Math.max(72, current.height * .12)
+        : dy > Math.max(72, current.height * .12));
       const destination = current.source === "home" ? "ledgerScreen" : "dashboardScreen";
       detach();
       current.drawer.style.transform = "";
