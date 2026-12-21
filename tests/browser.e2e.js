@@ -29,13 +29,11 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  let attempts = 0;
-  while (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen" && attempts++ < 12) {
-    const moved = await page.goBack().catch(() => null);
-    if (!moved) break;
-  }
   if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    await page.reload();
+    const current = new URL(page.url());
+    current.hash = "";
+    current.search = "";
+    await page.goto(current.origin + current.pathname);
   }
 };
 const openHistoryScreen = async page => {
