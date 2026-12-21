@@ -123,7 +123,8 @@ var WalletUIController;
             const drawer = document.getElementById("ledgerScreen");
             if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog"))
                 return;
-            const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+            const scrollRoot = document.scrollingElement || document.documentElement;
+            const atBottom = scrollRoot.scrollTop + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 2;
             const atGestureHandle = touch.clientY >= window.innerHeight - 88;
             const atDrawerHandle = touch.clientY <= 84;
             if (active === "dashboardScreen" && atBottom && atGestureHandle) {
