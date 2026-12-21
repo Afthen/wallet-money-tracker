@@ -258,11 +258,11 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
       const [records, metadata, summaries, partitions] = await Promise.all([
         readAll("transactions"), readAll("metadata"), readAll("accountSummaries"), readAll("partitions")
       ]);
-      const result = { version: db.version, records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries, partitions };
+      const result = { version: db.version, goalIndexExists: tx.objectStore("transactions").indexNames.contains("byGoal"), records, metadata: Object.fromEntries(metadata.map(item => [item.key, item.value])), summaries, partitions };
       db.close();
       return result;
     });
-    if (migrated.version !== 5 || !tx.objectStore("transactions").indexNames.contains("byGoal") || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v5 with its goal index without losing transactions.");
+    if (migrated.version !== 5 || !migrated.goalIndexExists || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v5 with its goal index without losing transactions.");
     const entries = migrated.records.flatMap(record => record.entries);
     if (entries.some(entry => !entry.displayName || !entry.account)) throw new Error("Migration did not preserve display labels and canonical identities.");
     if (entries[0].account !== "wallet" || entries[0].displayName !== "Wallet" ||
