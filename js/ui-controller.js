@@ -50,6 +50,7 @@ var WalletUIController;
             window.requestAnimationFrame(() => window.scrollTo(0, restoreY));
         }
     }
+    WalletUIController.showScreen = showScreen;
     function installEdgeNavigation(navigate) {
         if (edgeNavigationInstalled)
             return;
@@ -139,6 +140,7 @@ var WalletUIController;
             drawer.style.transform = "";
         }, { passive: true });
     }
+    WalletUIController.installEdgeNavigation = installEdgeNavigation;
     function toast(message, action = null) {
         const element = document.getElementById("toast");
         if (!element)
