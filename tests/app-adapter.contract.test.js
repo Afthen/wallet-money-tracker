@@ -40,7 +40,7 @@ test("the service worker precaches the new controller scripts under a fresh cach
     assert.match(content, /wallet-money-tracker-v71/);
     assert.match(content, /\.\/js\/history-navigation-controller\.js/);
     assert.match(content, /\.\/js\/ledger-query-controller\.js/);
-    assert.match(content, /\.\/src\/goals\.js/);
+    assert.match(content, /\.\/goals\.js/);
   }
 });
 
