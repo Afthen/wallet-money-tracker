@@ -407,11 +407,12 @@ async function main() {
     const addAction = page.locator("#openAddFromHistoryButton");
     const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
     if (addGeometry.width < 44 || addGeometry.height < 44 || addGeometry.background !== "rgba(0, 0, 0, 0)" || addGeometry.border !== "0px") throw new Error("The Transactions Add action must be a compact unboxed control with an accessible hit target.");
-    const homeCardStyle = await page.locator("#dashboardScreen .account-card").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
-    if (homeCardStyle.background === "rgba(0, 0, 0, 0)" || homeCardStyle.radius === "0px" || homeCardStyle.border === "0px") throw new Error("Home partition cards must retain their original surfaced card hierarchy.");
+    const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
+    if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHomeScreen(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.evaluate(() => {
       const y = window.innerHeight - 20, target = document.body;
       const start = new Touch({ identifier: 76, target, clientX: 180, clientY: y });
@@ -421,6 +422,7 @@ async function main() {
       document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
     });
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.evaluate(() => {
       const y = window.innerHeight - 20, target = document.body;
       const start = new Touch({ identifier: 77, target, clientX: 180, clientY: y });
@@ -441,6 +443,7 @@ async function main() {
       document.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [end], bubbles: true }));
     });
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.evaluate(() => {
       const y = window.innerHeight - 20, target = document.body;
       const start = new Touch({ identifier: 79, target, clientX: 180, clientY: y });
@@ -860,6 +863,8 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
+    const reconcileControl = await page.locator(".reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
+    if (reconcileControl.background !== "rgba(0, 0, 0, 0)" || reconcileControl.border !== "0px" || reconcileControl.checkboxWidth > 22 || reconcileControl.checkboxHeight > 22) throw new Error("Reconciliation mode must use a compact, unboxed checkbox.");
     await page.locator("#movementRows .account-input").first().selectOption("Everyday wallet");
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
         await page.locator("#movementRows .account-input").first().inputValue() !== "Everyday wallet") {
