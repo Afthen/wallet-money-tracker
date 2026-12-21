@@ -51,11 +51,7 @@ jobs:
       inputs.caller_event_name != 'pull_request' &&
       (
         (inputs.caller_event_name != 'issue_comment' && inputs.caller_event_name != 'pull_request_review_comment') ||
-        contains(github.event.comment.body, '<!-- agent-event:v1 -->') ||
-        contains(github.event.comment.body, '<!-- agent-event:v2 -->') ||
         contains(github.event.comment.body, '<!-- agent-task:v1 -->') ||
-        contains(github.event.changes.body.from, '<!-- agent-event:v1 -->') ||
-        contains(github.event.changes.body.from, '<!-- agent-event:v2 -->') ||
         contains(github.event.changes.body.from, '<!-- agent-task:v1 -->')
       )
     runs-on: ubuntu-24.04

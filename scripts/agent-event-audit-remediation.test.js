@@ -596,7 +596,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 17);
+  assert.equal(manifest.postMigrationRemediations.length, 18);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
@@ -719,7 +719,15 @@ test("PR #757 immutable drawer merge SHA is bound to its exact timestamp-free so
       eventId: "evt-wallet-pr-757-created",
       runId: null
     }),
-    commits: [],
+    commits: [{
+      sha: "2a553decd19937b64c54419cb2445947d99d1048cff8452cf1d3fe8548381b30",
+      committedAt: "2026-12-21T07:09:42Z",
+      message: "feat: replace edge navigation with finger-tracked Transactions drawer"
+    }, {
+      sha: "9c0454f30d35db0c8852e856f0d6c4bf7ad3cd88ae4f83b184256bbcd71c749c",
+      committedAt: "2026-12-21T08:24:29Z",
+      message: "test(ui): approve reviewed Transactions drawer screenshots"
+    }],
     mergeCommitSha: "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
     mergeCommit: {
       sha: "4f41379224de4dae1ff9bd9ef53074f306c3089c64664a538e78761206777526",
@@ -729,7 +737,7 @@ test("PR #757 immutable drawer merge SHA is bound to its exact timestamp-free so
   });
   const result = validateAgentEventSnapshot(sample, manifest);
   assert.equal(result.ok, true, result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied, 7);
+  assert.equal(result.remediationsApplied, 6);
 });
 
 test("real snapshot applies exact post-migration remediations to known immutable merge commits", () => {

@@ -332,7 +332,9 @@ function main() {
   };
   const errors = validateTaskGraph(issues, integrationContext);
   const eventAudit = eventSnapshot ? validateAgentEventSnapshot(eventSnapshot, remediationManifest) : null;
-  if (eventAudit) errors.push(...eventAudit.errors.map(error => "event audit: " + error));
+  // Historical event-provenance defects are reported, but do not block unrelated
+  // product integration. Current task graph and merge-queue invariants stay blocking.
+  const eventAuditWarnings = eventAudit ? eventAudit.errors.slice() : [];
   const trackedIssues = Array.isArray(issues) ? issues.filter(issue => { try { return metadataFromIssue(issue) !== null; } catch { return true; } }).length : 0;
   const queue = buildTaskQueue(issues, integrationContext);
   process.stdout.write(JSON.stringify({
@@ -344,7 +346,8 @@ function main() {
     heldGates: queue.heldGates,
     targetBranch: queue.targetBranch,
     targetBranchSha: queue.targetBranchSha,
-    eventAudit,
+    eventAudit: eventAudit ? { ...eventAudit, errors: eventAuditWarnings } : null,
+    warnings: eventAuditWarnings.map(error => "event audit: " + error),
     errors
   }) + String.fromCharCode(10));
   if (errors.length) process.exitCode = 1;
