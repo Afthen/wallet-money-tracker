@@ -29,8 +29,13 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
+  let attempts = 0;
+  while (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen" && attempts++ < 12) {
+    const moved = await page.goBack().catch(() => null);
+    if (!moved) break;
+  }
   if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    await page.locator('.bottom-nav [data-screen="dashboardScreen"]').click();
+    await page.reload();
   }
 };
 const openHistoryScreen = async page => {
@@ -396,8 +401,12 @@ async function main() {
     const homeCopy = await page.locator("#dashboardScreen").innerText();
     if (/Total tracked balance|Current balances by partition/i.test(homeCopy)) throw new Error("Home must not imply one aggregate spendable balance or repeat partition headings.");
     const quickActions = await page.locator(".bottom-nav .nav-item").evaluateAll(items => items.map(item => item.dataset.screen));
-    if (quickActions.join(",") !== "dashboardScreen,addScreen") throw new Error("The floating quick actions must expose Home and Add without a tab bar.");
-    if (await page.locator(".bottom-nav").evaluate(element => getComputedStyle(element).height) !== "0px") throw new Error("Persistent bottom navigation must not reserve a tab-bar surface.");
+    if (quickActions.join(",") !== "addScreen") throw new Error("Only the Add action should float; Home is already the default screen.");
+    if (await page.locator(".bottom-nav [data-screen='dashboardScreen']").count() !== 0) throw new Error("The redundant Home control must not be rendered.");
+    if (await page.locator(".bottom-nav .add-fab").evaluate(element => {
+      const style = getComputedStyle(element);
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.borderWidth !== "0px" || style.boxShadow !== "none";
+    })) throw new Error("The icon-only Add action must not render a button surface.");
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHistoryScreen(page);
