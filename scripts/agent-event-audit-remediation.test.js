@@ -678,11 +678,11 @@ test("PR #761 immutable E-21 snapshot merge SHA is bound to its exact timestamp-
     mergeCommit: {
       sha: "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0",
       committedAt: "2026-12-21T08:15:26Z",
-      message: "Sync canonical CORE_RULES.md (E-21)\\n\\nSynchronize the exact canonical CORE_RULES.md snapshot from core-rules@3a52e9e1afe7d2ace596890d512d7433caf315f3725be6140de4205021cc4cbf."
+      message: "Sync canonical CORE_RULES.md (E-21)\n\nSynchronize the exact canonical CORE_RULES.md snapshot from core-rules@3a52e9e1afe7d2ace596890d512d7433caf315f3725be6140de4205021cc4cbf."
     }
   });
   const result = validateAgentEventSnapshot(sample, manifest);
-  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.ok, true, result.errors.join("\n"));
   assert.equal(result.remediationsApplied, 6);
 });
 
