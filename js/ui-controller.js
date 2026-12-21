@@ -102,7 +102,7 @@ var WalletUIController;
                 gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
             }
             else if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
-                gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, startedAt: performance.now(), height: window.innerHeight, drawer };
+                gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
             }
             if (gesture) {
                 drawer.classList.add("drawer-dragging");
