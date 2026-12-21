@@ -911,6 +911,7 @@ async function main() {
     }
     await tapAndFill(page.locator("#descriptionInput"), "Balance reconciliation");
     await page.locator("#transactionSubmit").click();
+    await openHomeScreen(page);
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     const reconciliationEntries = await page.evaluate(async () => {
       const record = (await WalletStorage.getAllTransactions()).find(item => item.description === "Balance reconciliation");
