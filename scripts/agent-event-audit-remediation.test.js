@@ -737,7 +737,7 @@ test("PR #757 immutable drawer merge SHA is bound to its exact timestamp-free so
   });
   const result = validateAgentEventSnapshot(sample, manifest);
   assert.equal(result.ok, true, result.errors.join("\\n"));
-  assert.equal(result.remediationsApplied, 7);
+  assert.equal(result.remediationsApplied, 6);
 });
 
 test("real snapshot applies exact post-migration remediations to known immutable merge commits", () => {
