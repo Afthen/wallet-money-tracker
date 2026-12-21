@@ -36,6 +36,7 @@ var WalletUIController;
         const restoreY = screenScrollPositions.get(screenId) ?? 0;
         window.requestAnimationFrame(() => window.scrollTo(0, restoreY));
     }
+    WalletUIController.showScreen = showScreen;
     function installEdgeNavigation(navigate) {
         if (edgeNavigationInstalled)
             return;
@@ -49,7 +50,10 @@ var WalletUIController;
             gesture = null;
         };
         document.addEventListener("touchstart", event => {
-            if (event.touches.length !== 1) { clearPull(); return; }
+            if (event.touches.length !== 1) {
+                clearPull();
+                return;
+            }
             const active = document.body.dataset.activeScreen || "dashboardScreen";
             const touch = event.touches[0];
             const target = event.target instanceof Element ? event.target : null;
@@ -74,7 +78,10 @@ var WalletUIController;
                 return;
             const deltaY = touch.clientY - gesture.startY;
             const deltaX = touch.clientX - gesture.startX;
-            if (Math.abs(deltaX) > Math.abs(deltaY) * 0.7) { clearPull(); return; }
+            if (Math.abs(deltaX) > Math.abs(deltaY) * 0.7) {
+                clearPull();
+                return;
+            }
             const pull = gesture.direction === "up" ? Math.max(-44, Math.min(0, deltaY * 0.28)) : Math.min(44, Math.max(0, deltaY * 0.28));
             if (pull !== 0) {
                 gesture.screen.classList.add("edge-pulling");
@@ -85,7 +92,10 @@ var WalletUIController;
             if (!gesture)
                 return;
             const touch = event.changedTouches[0];
-            if (!touch) { clearPull(); return; }
+            if (!touch) {
+                clearPull();
+                return;
+            }
             const deltaY = touch.clientY - gesture.startY;
             const shouldNavigate = Math.abs(touch.clientX - gesture.startX) < Math.abs(deltaY) * 0.7 &&
                 (gesture.direction === "up" ? deltaY <= -92 : deltaY >= 92);
@@ -98,7 +108,6 @@ var WalletUIController;
         document.addEventListener("touchcancel", clearPull, { passive: true });
     }
     WalletUIController.installEdgeNavigation = installEdgeNavigation;
-    WalletUIController.showScreen = showScreen;
     function toast(message, action = null) {
         const element = document.getElementById("toast");
         if (!element)
