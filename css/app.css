@@ -628,3 +628,53 @@ main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 .transaction-actions .transaction-icon-action:focus-visible,.movement-top .remove-movement:focus-visible,.movement-top .new-partition-button:focus-visible,.add-close:focus-visible,.month-step:focus-visible,.denom-stepper button:focus-visible,.bottom-nav .add-fab:focus-visible{outline:3px solid rgba(49,94,232,.4);outline-offset:2px}
 .transaction-actions .transaction-icon-action:disabled,.movement-top .remove-movement:disabled,.movement-top .new-partition-button:disabled,.month-step:disabled,.denom-stepper button:disabled{opacity:.45;cursor:not-allowed}
 .back-to-overview{display:block;margin:0 0 8px;padding:0;min-height:44px}
+
+
+/* Remove decorative containers from secondary controls; keep one sheet surface only. */
+.privacy-pill {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.transaction-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  background: transparent;
+}
+.reconciliation-mode-toggle {
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+}
+.search-box {
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.filter-chip,
+.period-chip {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding-right: 9px;
+  padding-left: 9px;
+}
+.filter-chip.selected,
+.period-chip[aria-pressed="true"] {
+  border-bottom-color: var(--blue);
+  background: transparent !important;
+  color: var(--blue) !important;
+}
+.date-filter-row input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
