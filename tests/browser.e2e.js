@@ -446,7 +446,7 @@ async function main() {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const shortPullPrevented = await dispatchTouchSwipe(page, "bottom", 50, 76);
     if (!shortPullPrevented) throw new Error("A vertical pull at the bottom must suppress native page scrolling while the rubber-band gesture is active.");
-    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
+    if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") throw new Error("A short pull must not switch screens.");
     const longPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 77);
     if (!longPullPrevented) throw new Error("A threshold pull from the Home content area must retain ownership of the touch gesture.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
@@ -454,7 +454,7 @@ async function main() {
     await page.evaluate(() => window.scrollTo(0, 0));
     const pullDownPrevented = await dispatchTouchSwipe(page, "top", 110, 78);
     if (!pullDownPrevented) throw new Error("A top-edge pull-down must suppress native scrolling while returning to Home.");
-    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 110, 79);
     if (!repeatedPullPrevented) throw new Error("Repeated pull-up navigation must work from the Home content area at the document bottom.");
@@ -809,8 +809,8 @@ async function main() {
     await dispatchTouchSwipe(page, "bottom", 180, 91);
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
     await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
-    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-      throw new Error("Home must remain mounted behind the Transactions drawer.");
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
+      throw new Error("Home must remain mounted and rendered behind the Transactions drawer.");
     }
     const drawerState = await page.locator("#ledgerScreen").evaluate(element => ({
       visible: getComputedStyle(element).visibility,

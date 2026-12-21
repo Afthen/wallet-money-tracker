@@ -19,11 +19,11 @@ var WalletUIController;
         document.querySelectorAll(".screen").forEach(screen => {
             if (screen.id === "ledgerScreen")
                 return;
-            screen.classList.toggle("active", screen.id === (isLedger ? "dashboardScreen" : screenId));
+            screen.classList.toggle("active", screen.id === screenId);
         });
         if (ledger) {
             ledger.classList.add("transactions-drawer");
-            ledger.classList.add("active");
+            ledger.classList.toggle("active", isLedger);
             ledger.classList.toggle("drawer-open", isLedger);
             ledger.classList.remove("drawer-dragging");
             ledger.style.transform = "";
