@@ -486,10 +486,28 @@ async function main() {
     if (!pullDownPrevented) throw new Error("A top-edge pull-down must continue to return from Transactions to Home.");
     await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForFunction(() => {
-      const root = document.scrollingElement || document.documentElement;
-      return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
-    });
+    try {
+      await page.waitForFunction(() => {
+        const root = document.scrollingElement || document.documentElement;
+        return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+      }, { timeout: 3000 });
+    } catch {
+      const state = await page.evaluate(() => {
+        const root = document.scrollingElement || document.documentElement;
+        const dashboard = document.getElementById("dashboardScreen");
+        return {
+          active: document.body.dataset.activeScreen,
+          bodyClasses: document.body.className,
+          scrollY: window.scrollY,
+          root: { top: root.scrollTop, height: root.clientHeight, scrollHeight: root.scrollHeight },
+          htmlHeight: document.documentElement.scrollHeight,
+          bodyHeight: document.body.scrollHeight,
+          fixtureConnected: Boolean(document.getElementById("gesture-scroll-fixture")?.isConnected),
+          dashboard: dashboard ? { display: getComputedStyle(dashboard).display, height: dashboard.getBoundingClientRect().height } : null
+        };
+      });
+      throw new Error("Home must remain scrollable after returning from Transactions: " + JSON.stringify(state));
+    }
     const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 150, 79);
     if (!repeatedPullPrevented) {
       const diagnostics = await page.evaluate(() => ({ ...window.__pullCreateDiagnostics, sample: window.__pullCreateSample }));
