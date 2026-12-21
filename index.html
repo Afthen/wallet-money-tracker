@@ -53,8 +53,8 @@
           </div>
         </div>
         <div class="date-filter-row" role="group" aria-label="Filter transactions by date range">
-          <label>From<input id="dateFromFilter" type="date"></label>
-          <label>To<input id="dateToFilter" type="date"></label>
+          <label>From<span class="date-input-control"><span class="date-input-display" data-date-display-for="dateFromFilter" aria-hidden="true">Choose date</span><input id="dateFromFilter" type="date" aria-label="From date"></span></label>
+          <label>To<span class="date-input-control"><span class="date-input-display" data-date-display-for="dateToFilter" aria-hidden="true">Choose date</span><input id="dateToFilter" type="date" aria-label="To date"></span></label>
           <button class="text-button" id="clearDateFilters" type="button">Clear dates</button>
         </div>
         <div class="filter-row" id="accountFilters"><button type="button" class="filter-chip selected" data-account="all">All partitions</button></div>
@@ -68,7 +68,7 @@
         <form id="transactionForm" class="entry-form">
           <label class="field-label">Description<input type="text" id="descriptionInput" list="descriptionSuggestions" required maxlength="120" placeholder="e.g. Jeep fare, allowance, groceries"></label>
           <datalist id="descriptionSuggestions"></datalist>
-          <label class="field-label">Date<input id="dateInput" type="date" required></label>
+          <label class="field-label">Date<span class="date-input-control"><span class="date-input-display" data-date-display-for="dateInput" aria-hidden="true">Choose date</span><input id="dateInput" type="date" required></span></label>
             
           <label class="reconciliation-mode-toggle"><input id="reconciliationMode" type="checkbox"><span>Reconcile balances</span></label>
           <p class="form-note" id="transactionModeDescription">Record movements between your partitions.</p>

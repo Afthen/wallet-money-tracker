@@ -453,3 +453,23 @@ main{padding-top:calc(18px + env(safe-area-inset-top,0px))}@media(min-width:600p
 .reconciliation-mode-toggle input:checked{border-color:var(--blue);background:var(--blue)}
 .reconciliation-mode-toggle input:checked::before{transform:rotate(45deg) scale(1)}
 .reconciliation-mode-toggle input:focus-visible{outline:3px solid rgba(49,94,232,.35);outline-offset:2px}
+
+
+/* Compact transaction controls and consistent native date-picker presentation. */
+.movement-top .partition-picker{align-self:stretch;align-items:stretch}.movement-top .partition-picker>.account-field{margin:0}.movement-top .remove-movement{align-self:flex-end;flex:0 0 44px;width:44px;height:44px;min-height:44px;margin:0;padding:0;display:grid;place-items:center;line-height:1;font-size:22px}
+.transaction-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;margin-left:auto}
+.transaction-actions .transaction-icon-action{display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;color:var(--muted);box-shadow:none}
+.transaction-actions .transaction-icon-action[data-delete]{color:var(--red)}
+.transaction-icon-action svg{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.transaction-icon-action:focus-visible,.remove-movement:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.transaction-item{align-items:center}
+.transaction-breakdown{flex:1 0 100%;width:100%}
+.date-input-control{position:relative;display:block;width:100%;height:44px;margin-top:5px;border:1px solid var(--line);border-radius:9px;background:var(--surface-input,#fbfcfe);color:var(--ink);overflow:hidden}
+.date-input-display{display:flex;align-items:center;width:100%;height:100%;padding:0 11px;font:12px system-ui;font-variant-numeric:tabular-nums;pointer-events:none}
+.date-input-control input[type=date]{position:absolute;inset:0;display:block;width:100%;height:100%;min-height:44px;margin:0;padding:0;border:0;border-radius:inherit;opacity:0;cursor:pointer}
+.date-input-control:focus-within{outline:3px solid rgba(49,94,232,.3);outline-offset:2px}
+.date-filter-row .date-input-control{height:44px;margin-top:5px}
+.date-filter-row .date-input-display{font-size:11px;padding:0 7px}
+@media(hover:hover){.transaction-icon-action:hover{color:var(--blue)}.transaction-icon-action[data-delete]:hover{color:var(--red)}}
+
+.movement-top .new-partition-button{align-self:flex-end;height:44px;min-height:44px}
