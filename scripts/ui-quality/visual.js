@@ -26,7 +26,8 @@ const openHomeScreen = async page => {
     }
   }
   if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const back = page.locator(".back-to-overview:visible").first();
+    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
@@ -35,6 +36,10 @@ const openHomeScreen = async page => {
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+};
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
 };
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
@@ -107,7 +112,7 @@ async function main() {
     for (const viewport of viewports) {
       await openHomeScreen(page);
       await capture("home-empty", viewport);
-      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await capture("add-empty", viewport);
       await openHistoryScreen(page);
       await capture("activity-empty", viewport);
@@ -123,7 +128,7 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
       .some(row => row.textContent.includes("Visual wallet")));
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#descriptionInput").fill("Visual regression synthetic transaction");
     await page.locator("#dateInput").fill("2026-01-02");
     const movement = page.locator("#movementRows .movement-card").first();
@@ -141,7 +146,7 @@ async function main() {
       await capture("home-populated", viewport);
       await openHistoryScreen(page);
       await capture("activity-populated", viewport);
-      await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await capture("add-populated", viewport);
       await openPartitionsScreen(page);
       await capture("partitions-populated", viewport);
@@ -161,7 +166,8 @@ async function main() {
     await page.locator("#cancelEdit").click();
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await page.locator("#partitionDetailScreen.active").waitFor({ state: "visible" });
+    await openAddDialog(page);
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
     await reconciliationToggle.check();

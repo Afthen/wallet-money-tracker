@@ -18,7 +18,8 @@ const openHomeScreen = async page => {
     await dialog.waitFor({ state: "hidden" });
   }
   if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const back = page.locator(".back-to-overview:visible").first();
+    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
@@ -27,6 +28,10 @@ const openHomeScreen = async page => {
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+};
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
 };
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
@@ -62,7 +67,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
     await page.reload();
     await page.locator("#totalBalance").waitFor({ state: "attached", timeout: 10000 });
     await openPartitionsScreen(page);
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("The all-partitions action did not activate reconciliation mode in the standard transaction form.");
@@ -146,6 +151,8 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
       throw new Error("A failed reconciliation persistence attempt partially mutated the canonical ledger.");
     }
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await page.locator("#addDialog").waitFor({ state: "hidden", timeout: 10000 });
+    await openHomeScreen(page);
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible", timeout: 10000 });
 
     const committed = await page.evaluate(async accounts => {

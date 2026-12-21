@@ -22,7 +22,8 @@ const openHomeScreen = async page => {
     }
   }
   if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const back = page.locator(".back-to-overview:visible").first();
+    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
@@ -31,6 +32,10 @@ const openHomeScreen = async page => {
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+};
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
 };
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
@@ -60,7 +65,7 @@ async function main() {
     await page.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")]
       .some(row => row.textContent.includes("Long custom partition name for responsive layout validation")));
     await page.locator("#closePartitionManager").click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await movement.locator(".account-input").selectOption("Long custom partition name for responsive layout validation");
     await page.locator("#descriptionInput").fill("Long synthetic transaction description used to exercise narrow responsive layouts");
     await page.locator("#dateInput").fill(new Date().toISOString().slice(0, 10));
@@ -83,13 +88,13 @@ async function main() {
       throw new Error("Two visible partition cards overflow a 360px phone viewport.");
     }
     await page.locator('#transactionForm button[type="submit"]').click();
-    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
     await openHomeScreen(page);
+    await page.locator("#recentTransactions").getByText("Long synthetic transaction description used to exercise narrow responsive layouts").waitFor();
 
     const states = [
       ["dashboard", () => openHomeScreen(page)],
       ["activity", () => openHistoryScreen(page)],
-      ["add", () => page.locator('.bottom-nav [data-screen="addScreen"]').click()],
+      ["add", () => openAddDialog(page)],
       ["partitions", () => openPartitionsScreen(page)]
     ];
     for (const viewport of viewports) {
@@ -98,7 +103,7 @@ async function main() {
         await navigate();
         await page.locator(".screen.active").waitFor();
         const metrics = await page.evaluate(() => {
-          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]),select,textarea,[role="button"]')]
+          const targets = [...document.querySelectorAll('button:not([disabled]),input:not([type="hidden"]):not(#reconciliationMode),select,textarea,[role="button"],.reconciliation-mode-toggle')]
             .filter(element => {
               const style = getComputedStyle(element);
               const rect = element.getBoundingClientRect();

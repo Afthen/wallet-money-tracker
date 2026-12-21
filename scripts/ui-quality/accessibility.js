@@ -24,7 +24,8 @@ const openHomeScreen = async page => {
     }
   }
   if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const back = page.locator(".back-to-overview:visible").first();
+    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
@@ -34,6 +35,10 @@ const openHomeScreen = async page => {
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+};
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
 };
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
@@ -83,7 +88,7 @@ async function main() {
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     await scan("dashboard-empty");
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await scan("add-empty");
     await openHistoryScreen(page);
     await scan("activity-empty");
@@ -98,7 +103,7 @@ async function main() {
     await scan("partition-manager-populated");
     await page.locator("#closePartitionManager").click();
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#descriptionInput").fill("Accessibility test transaction");
     const currentDate = new Date();
     await page.locator("#dateInput").fill([currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, "0"), String(currentDate.getDate()).padStart(2, "0")].join("-"));
@@ -114,7 +119,7 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Accessibility wallet"]').click();
     await page.locator("#partitionDetailScreen.active").waitFor();
     await scan("partition-detail");
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
     await reconciliationToggle.check();

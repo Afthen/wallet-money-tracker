@@ -38,7 +38,7 @@
       </section>
 
       <section class="screen" id="ledgerScreen">
-        <div class="screen-heading"><div><button type="button" class="text-button back-to-overview" data-screen="dashboardScreen">← Overview</button><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div></div>
+        <div class="screen-heading"><div><button type="button" class="text-button back-to-overview" data-screen="dashboardScreen">← Overview</button><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div><button type="button" class="text-button history-add-action" id="openAddFromHistoryButton" data-screen="addScreen" aria-label="Add transaction">Add</button></div>
         <label class="search-box"><span>⌕</span><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
         <div class="history-period-nav" role="group" aria-label="Navigate transaction history by period">
           <div class="history-period-presets">
@@ -106,9 +106,6 @@
 
     </main>
 
-    <div class="bottom-nav">
-      <button type="button" id="openAddButton" class="nav-item add-fab" data-screen="addScreen" aria-label="Add transaction" title="Add transaction"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-    </div>
   </div>
   <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
     <form id="partitionManagerForm" method="dialog">

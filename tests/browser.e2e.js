@@ -30,7 +30,8 @@ const openHomeScreen = async page => {
     }
   }
   if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-    const back = page.locator(".back-to-overview:visible").first();
+    const activeScreen = await page.locator(".screen.active").getAttribute("id");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
     if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
     await back.click();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
@@ -40,6 +41,24 @@ const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
 };
+const openAddDialog = async page => {
+  await openHistoryScreen(page);
+  await page.locator("#openAddFromHistoryButton").click();
+};
+const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
+  const startY = edge === "bottom" ? window.innerHeight - 20 : 20;
+  const endY = edge === "bottom" ? startY - distance : startY + distance;
+  const start = { identifier, clientX: 180, clientY: startY };
+  const end = { identifier, clientX: 180, clientY: endY };
+  const dispatch = (type, touches, changedTouches) => {
+    const event = new Event(type, { bubbles: true });
+    Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
+    document.dispatchEvent(event);
+  };
+  dispatch("touchstart", [start], [start]);
+  dispatch("touchmove", [end], [end]);
+  dispatch("touchend", [], [end]);
+}, { edge, distance, identifier });
 const openPartitionsScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openAllPartitionsButton").click();
@@ -398,21 +417,30 @@ async function main() {
     if (await page.locator("#dashboardScreen .hero-card").count() !== 0) throw new Error("Home must not present an aggregate tracked-balance card.");
     const homeCopy = await page.locator("#dashboardScreen").innerText();
     if (/Total tracked balance|Current balances by partition/i.test(homeCopy)) throw new Error("Home must not imply one aggregate spendable balance or repeat partition headings.");
-    const quickActions = await page.locator(".bottom-nav .nav-item").evaluateAll(items => items.map(item => item.dataset.screen));
-    if (quickActions.join(",") !== "addScreen") throw new Error("Only the Add action should float; Home is already the default screen.");
-    if (await page.locator(".bottom-nav [data-screen='dashboardScreen']").count() !== 0) throw new Error("The redundant Home control must not be rendered.");
-    if (await page.locator(".bottom-nav .add-fab").evaluate(element => {
-      const style = getComputedStyle(element), rect = element.getBoundingClientRect();
-      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.borderWidth !== "0px" || style.boxShadow !== "none" || rect.width < 44 || rect.height < 44;
-    })) throw new Error("The icon-only Add action must be surface-free with a 44px hit target.");
-    const navGeometry = await page.locator(".bottom-nav").evaluate(element => ({
-      height:getComputedStyle(element).height,width:getComputedStyle(element).width,border:getComputedStyle(element).borderTopWidth,
-      background:getComputedStyle(element).backgroundColor,mainPadding:getComputedStyle(document.querySelector("main")).paddingBottom
-    }));
-    if(navGeometry.height!=="0px"||navGeometry.width!=="0px"||navGeometry.border!=="0px"||navGeometry.background!=="rgba(0, 0, 0, 0)"||parseFloat(navGeometry.mainPadding)>48)
-      throw new Error("The redundant navigation container must not paint a surface or reserve footer space: "+JSON.stringify(navGeometry));
-    await page.locator("#openHistoryButton").waitFor({ state: "visible" });
-    await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
+    if (await page.locator(".bottom-nav, #openAddButton, .add-fab").count() !== 0) throw new Error("The floating plus action and its redundant navigation wrapper must be removed.");
+    await openHistoryScreen(page);
+    const addAction = page.locator("#openAddFromHistoryButton");
+    const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
+    if (addGeometry.width < 44 || addGeometry.height < 44 || addGeometry.background !== "rgba(0, 0, 0, 0)" || addGeometry.border !== "0px") throw new Error("The Transactions Add action must be a compact unboxed control with an accessible hit target.");
+    const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
+    if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
+    await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    await openHomeScreen(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await dispatchTouchSwipe(page, "bottom", 50, 76);
+    if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("A short pull must not switch screens.");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await dispatchTouchSwipe(page, "bottom", 110, 77);
+    await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    await page.locator("#searchInput").fill("gesture-cache-check");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await dispatchTouchSwipe(page, "top", 110, 78);
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await dispatchTouchSwipe(page, "bottom", 110, 79);
+    await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    if (await page.locator("#searchInput").inputValue() !== "gesture-cache-check") throw new Error("Repeated pull navigation must preserve the mounted Transactions search state.");
+    await page.locator("#searchInput").fill("");
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
     if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("Transactions must provide contextual navigation back to Overview.");
@@ -427,7 +455,9 @@ async function main() {
     const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, homeHeroCount: document.querySelectorAll("#dashboardScreen .hero-card").length }));
     if (darkTheme.body !== "rgb(0, 0, 0)" || darkTheme.homeHeroCount !== 0) throw new Error("Dark mode must keep the neutral black canvas without restoring an aggregate balance card.");
     await page.emulateMedia({ colorScheme: "light" });
-    await page.locator(".bottom-nav [data-screen=\"addScreen\"]").waitFor({ state: "visible", timeout: 10000 });
+    await openHistoryScreen(page);
+    await page.locator("#openAddFromHistoryButton").waitFor({ state: "visible", timeout: 10000 });
+    await openHomeScreen(page);
     if (await page.locator("#legacyImportPanel, #legacyImportFile, #legacyImportButton").count()) throw new Error("A fresh wallet must not require or prompt for spreadsheet import.");
     const dashboardOnboardingText = await page.locator("#dashboardScreen").innerText();
     if (/\b(spreadsheet|csv|excel|xlsx|tsv)\b/i.test(dashboardOnboardingText)) throw new Error("The empty dashboard must not present spreadsheet-import instructions.");
@@ -457,7 +487,7 @@ async function main() {
     if (await page.locator("#addDialog").evaluate(element => element.open)) throw new Error("Browser Back must close the Add overlay.");
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Browser Back must return to Home.");
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
     if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
@@ -516,7 +546,7 @@ async function main() {
     if (everydayWalletType !== "mixed") throw new Error("Everyday wallet must be explicitly configured as Mixed in partition management before a mixed movement.");
     await openHomeScreen(page);
     await beginUxTask("create-mixed-cash-digital-transaction");
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await tapAndFill(page.locator("#descriptionInput"), "E2E opening balance");
     await tapAndFill(page.locator("#dateInput"), "2026-01-02");
     if (await page.locator('[data-date-display-for="dateInput"]').innerText() !== "Fri, Jan 2, 2026") throw new Error("Transaction date must display a readable weekday and month name.");
@@ -569,6 +599,7 @@ async function main() {
     }
     const initialFormError = (await page.locator("#formError").textContent())?.trim() || "";
     if (initialFormError) throw new Error("Initial Firefox transaction save failed: " + initialFormError);
+    await openHomeScreen(page);
     await page.locator("#recentTransactions").getByText("E2E opening balance").waitFor({ timeout: 5000 });
     const openingBalanceRow = page.locator("#recentTransactions .transaction-item").filter({ hasText: "E2E opening balance" }).first();
     const recentMeta = await openingBalanceRow.locator(".transaction-meta").innerText();
@@ -603,7 +634,7 @@ async function main() {
     if (homeOverflow) throw new Error("Home balance composition overflows a 360px phone viewport.");
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const initialSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (initialSuggestions[0] !== "E2E opening balance" || new Set(initialSuggestions.map(value => value.toLowerCase())).size !== initialSuggestions.length || initialSuggestions.length > 8) throw new Error("Recent description suggestions were not newest-first, unique, and capped.");
     await tapAndFill(page.locator("#descriptionInput"), "E2E freeform description");
@@ -692,7 +723,7 @@ async function main() {
     await tapAndFill(page.locator("#editMovementRows .digital-input").first(), "125");
     await page.locator('#editForm button[type="submit"]').click();
     await page.getByText("Transaction updated").waitFor();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const updatedSuggestions = await page.locator("#descriptionSuggestions option").evaluateAll(options => options.map(option => option.value));
     if (updatedSuggestions[0] !== "E2E edited opening balance") throw new Error("Recent description suggestions did not refresh after editing a transaction.");
     await openHistoryScreen(page);
@@ -743,6 +774,7 @@ async function main() {
     if (!nextColumnPeek) throw new Error("The next partition column must visibly peek into the horizontal scroll region as a discoverability cue.");
     await page.locator('#transactionForm button[type="submit"]').click();
     await page.locator("#addDialog").waitFor({ state: "hidden" });
+    await openHomeScreen(page);
     await page.locator("#recentTransactions").getByText("E2E savings transfer").waitFor();
     const transferPartitions = await page.evaluate(() => WalletStorage.getPartitions());
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
@@ -811,15 +843,17 @@ async function main() {
     if (!(await page.evaluate(() => typeof WalletReconciliationController?.parseDigitalCents === "function" && typeof WalletReconciliationController?.buildCorrectionMovement === "function" && typeof WalletReconciliationController?.open === "undefined"))) {
       throw new Error("The reconciliation runtime must expose only shared correction arithmetic, not the retired panel workflow.");
     }
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     const draftMovement = page.locator("#movementRows .movement-card").first();
     await tapAndSelect(draftMovement.locator(".account-input"), "Everyday wallet");
     const preservedDraftInput = draftMovement.locator(".digital-input");
     await tapAndFill(preservedDraftInput, "12.34");
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
+    const reconcileControl = await page.locator(".reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
+    if (reconcileControl.background !== "rgba(0, 0, 0, 0)" || reconcileControl.border !== "0px" || reconcileControl.checkboxWidth > 22 || reconcileControl.checkboxHeight > 22) throw new Error("Reconciliation mode must use a compact, unboxed checkbox.");
     await page.locator("#movementRows .account-input").first().selectOption("Everyday wallet");
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
         await page.locator("#movementRows .account-input").first().inputValue() !== "Everyday wallet") {
@@ -843,7 +877,7 @@ async function main() {
     });
     if (!secondPartitionExpected) throw new Error("The existing second active partition was not available for multi-partition reconciliation.");
     await beginUxTask("reconcile-multiple-partitions");
-    await page.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
     if (!(await page.locator("#reconciliationMode").isChecked())) {
       throw new Error("The reconcile action did not enable transaction reconciliation mode.");
@@ -878,6 +912,7 @@ async function main() {
     }
     await tapAndFill(page.locator("#descriptionInput"), "Balance reconciliation");
     await page.locator("#transactionSubmit").click();
+    await openHomeScreen(page);
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
     const reconciliationEntries = await page.evaluate(async () => {
       const record = (await WalletStorage.getAllTransactions()).find(item => item.description === "Balance reconciliation");
@@ -993,7 +1028,7 @@ async function main() {
     const cashBeforeDormantTransfers = moneyValue(await page.locator("#totalCashBalance").innerText());
     const digitalBeforeDormantTransfers = moneyValue(await page.locator("#totalDigitalBalance").innerText());
     const submitDormantTransfer = async (description, source, destination, amount) => {
-      await page.locator('[data-screen="addScreen"]').click();
+      await openAddDialog(page);
       await tapAndFill(page.locator("#descriptionInput"), description);
       const sourceMovement = page.locator("#movementRows .movement-card").first();
       await choosePartition(sourceMovement, source);
@@ -1021,6 +1056,7 @@ async function main() {
         throw new Error("A partition-to-partition transfer must balance in the normal transaction editor.");
       }
       await page.locator('#transactionForm button[type="submit"]').click();
+      await openHomeScreen(page);
       await page.locator("#recentTransactions").getByText(description).waitFor();
     };
     await submitDormantTransfer("E2E dormant transfer out", "Everyday wallet", "Dormant", "100");
@@ -1154,7 +1190,7 @@ async function main() {
     await offlinePage.waitForFunction(() => [...document.querySelectorAll(".partition-manager-row")].some(row => row.textContent.includes("Savings")), null, { timeout: 10000 });
     await offlinePage.locator("#closePartitionManager").click();
     await offlinePage.evaluate(() => window.__uxBeginTask("create-simple-digital-transaction"));
-    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(offlinePage);
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Offline persistence check");
     await tapAndFill(offlinePage.locator("#dateInput"), "2026-01-02");
     const offlineMovement = offlinePage.locator("#movementRows .movement-card").first();
@@ -1173,7 +1209,7 @@ async function main() {
     if (offlineErrors.length) throw new Error("Offline service-worker browser errors: " + offlineErrors.join("; "));
     await offlineContext.setOffline(false);
     await offlinePage.evaluate(() => window.__uxBeginTask("create-cash-only-transaction"));
-    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(offlinePage);
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Cash-only entry check");
     const cashOnlyMovement = offlinePage.locator("#movementRows .movement-card").first();
     if (await cashOnlyMovement.locator(".account-input").inputValue() !== "Offline test wallet") {
@@ -1198,7 +1234,7 @@ async function main() {
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
 
     await offlinePage.evaluate(() => window.__uxBeginTask("normal-editor-composes-balanced-movements"));
-    await offlinePage.locator('.bottom-nav [data-screen="addScreen"]').click();
+    await openAddDialog(offlinePage);
     await tapAndFill(offlinePage.locator("#descriptionInput"), "Compose balanced offline movement");
     if (await offlinePage.locator("#guidedTransferButton, #guidedTransferPanel").count() !== 0) {
       throw new Error("The normal transaction editor must not expose a separate guided-transfer flow.");
@@ -1219,6 +1255,7 @@ async function main() {
       throw new Error("The normal editor must retain both partition movements.");
     }
     await offlinePage.locator('#transactionForm button[type="submit"]').click();
+    await openHomeScreen(offlinePage);
     await offlinePage.locator("#recentTransactions").getByText("Compose balanced offline movement").waitFor();
     auxiliaryUxMetrics.push(await offlinePage.evaluate(() => window.__uxEndTask()));
     await offlineContext.close();
