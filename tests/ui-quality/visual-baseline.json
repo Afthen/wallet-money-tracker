@@ -22,7 +22,7 @@
     "activity-empty@phone-360": {
       "width": 360,
       "height": 800,
-      "pixelSha256": "3d830f6f9f12a542238f3a30159113d934a508e00a36543c771f551a54379e34"
+      "pixelSha256": "139ef17e1372ae2eae6a0a07a1d12d1617c1d8cbfd1cf8e734508c32af9b46fc"
     },
     "partitions-empty@phone-360": {
       "width": 360,
@@ -102,12 +102,12 @@
     "transaction-edit-dialog@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "4817f225a793238ab9b0569c101b886c1c12a67b83badbc55f530ea62afc9224"
+      "pixelSha256": "a57a329bc6f3ee159ca4308ea8855306fda382b8fcb450c9ef68d254c76a51c1"
     },
     "transaction-form-reconciliation-mode@phone-390": {
       "width": 390,
       "height": 844,
-      "pixelSha256": "efc4c7ec5491887621830a37144d5b5b711c26f247371aab2accbf75667f9ba3"
+      "pixelSha256": "5873705af31ce31fbd82934142f04ddfc2a5228ecdd1e4c0c399b18da18989f2"
     },
     "home-empty@desktop-1440": {
       "width": 1440,
