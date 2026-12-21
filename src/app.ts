@@ -908,7 +908,7 @@ async function init(): Promise<void> {
       window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
     }
     window.addEventListener("popstate", restorePreviousScreen);
-    document.querySelectorAll<HTMLButtonElement>("[data-screen]").forEach(button => button.addEventListener("click", () => { const screen = button.dataset.screen; if (screen) showScreen(screen); }));
+    document.addEventListener("click", event => { const target = event.target; const button = target instanceof Element ? target.closest<HTMLButtonElement>("[data-screen]") : null; if (button) { const screen = button.dataset.screen; if (screen) showScreen(screen); } });
     uiControllerFunctions.installEdgeNavigation(showScreen);
     $("closeAddButton").addEventListener("click", closeAddOverlay);
     $("addDialog").addEventListener("cancel", event => { event.preventDefault(); closeAddOverlay(); });
