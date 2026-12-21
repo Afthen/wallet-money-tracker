@@ -597,3 +597,34 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 }
 .bottom-nav .add-fab svg { width: 25px; height: 25px; }
 .bottom-nav .nav-item[data-screen="dashboardScreen"] { display: none !important; }
+
+
+/* One floating action, no navigation bar or reserved footer space. */
+.app-shell{padding-bottom:0}
+main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+.bottom-nav{position:static;width:0;height:0;min-height:0;padding:0;border:0;background:transparent;backdrop-filter:none;transform:none;pointer-events:none}
+.bottom-nav .nav-item.add-fab{position:fixed;z-index:16;left:auto;right:max(22px,calc((100vw - 760px)/2 + 24px));bottom:calc(22px + env(safe-area-inset-bottom));width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--blue)!important;box-shadow:none!important;pointer-events:auto}
+.bottom-nav .add-fab svg{width:25px;height:25px}
+.toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+
+/* Remove decorative containers while keeping inputs and modal dialogs legible. */
+.entry-form,.reconciliation-panel,.movement-card,.info-panel,.account-composition,.composition-grid>div,.hero-composition>div,.reconcile-digital-summary{background:transparent!important;border:0;border-radius:0;box-shadow:none}
+.entry-form{padding:0}
+.reconciliation-panel{padding:0;margin-bottom:14px}
+.movement-card{padding:12px 0;margin:0;border-bottom:1px solid var(--line)}
+.account-composition summary{padding:12px 0}
+.composition-grid{padding:0;gap:8px}
+.composition-grid>div{padding:4px 0}
+.composition-denominations{padding:0 0 12px}
+.composition-denominations span{background:transparent;border:1px solid var(--line);border-radius:5px}
+.info-panel{padding:12px 0;margin-top:16px;border-top:1px solid var(--line)!important}
+.partition-detail-card{background:transparent!important;border:0!important}
+
+/* Icon-only actions are unboxed but retain accessible touch targets. */
+.transaction-actions .transaction-icon-action,.movement-top .remove-movement,.movement-top .new-partition-button,.add-close,.month-step,.denom-stepper button,.bottom-nav .nav-item.add-fab{min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+.transaction-actions .transaction-icon-action,.movement-top .remove-movement,.movement-top .new-partition-button,.add-close,.month-step,.denom-stepper button{color:var(--muted)}
+.transaction-actions .transaction-icon-action[data-delete],.movement-top .remove-movement{color:var(--red)}
+.movement-top .new-partition-button{color:var(--blue)}
+.transaction-actions .transaction-icon-action:focus-visible,.movement-top .remove-movement:focus-visible,.movement-top .new-partition-button:focus-visible,.add-close:focus-visible,.month-step:focus-visible,.denom-stepper button:focus-visible,.bottom-nav .add-fab:focus-visible{outline:3px solid rgba(49,94,232,.4);outline-offset:2px}
+.transaction-actions .transaction-icon-action:disabled,.movement-top .remove-movement:disabled,.movement-top .new-partition-button:disabled,.month-step:disabled,.denom-stepper button:disabled{opacity:.45;cursor:not-allowed}
+.back-to-overview{display:block;margin:0 0 8px;padding:0;min-height:44px}
