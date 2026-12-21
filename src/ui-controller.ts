@@ -19,7 +19,12 @@ namespace WalletUIController {
     const previousScreen = document.body.dataset.activeScreen || document.querySelector<HTMLElement>(".screen.active")?.id || "dashboardScreen";
     if (previousScreen !== screenId && previousScreen !== "ledgerScreen") screenScrollPositions.set(previousScreen, window.scrollY);
     const ledger = document.getElementById("ledgerScreen");
+    const dashboard = document.getElementById("dashboardScreen");
     const isLedger = screenId === "ledgerScreen";
+    if (dashboard) {
+      dashboard.inert = isLedger;
+      dashboard.setAttribute("aria-hidden", String(isLedger));
+    }
     document.querySelectorAll<HTMLElement>(".screen").forEach(screen => {
       if (screen.id === "ledgerScreen") return;
       screen.classList.toggle("active", screen.id === screenId);

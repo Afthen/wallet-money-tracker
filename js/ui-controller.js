@@ -15,7 +15,12 @@ var WalletUIController;
         if (previousScreen !== screenId && previousScreen !== "ledgerScreen")
             screenScrollPositions.set(previousScreen, window.scrollY);
         const ledger = document.getElementById("ledgerScreen");
+        const dashboard = document.getElementById("dashboardScreen");
         const isLedger = screenId === "ledgerScreen";
+        if (dashboard) {
+            dashboard.inert = isLedger;
+            dashboard.setAttribute("aria-hidden", String(isLedger));
+        }
         document.querySelectorAll(".screen").forEach(screen => {
             if (screen.id === "ledgerScreen")
                 return;
