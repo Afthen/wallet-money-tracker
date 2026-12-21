@@ -41,6 +41,7 @@ const openHomeScreen = async page => {
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
   await page.locator("#openHistoryButton").click();
+  await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
 };
 const openAddDialog = async page => {
   await openHistoryScreen(page);
