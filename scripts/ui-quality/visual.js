@@ -166,6 +166,7 @@ async function main() {
     await page.locator("#cancelEdit").click();
     await openPartitionsScreen(page);
     await page.locator('#allAccounts [data-open-partition="Visual wallet"]').click();
+    await page.locator("#partitionDetailScreen.active").waitFor({ state: "visible" });
     await openAddDialog(page);
     const reconciliationToggle = page.locator("#reconciliationMode");
     await reconciliationToggle.waitFor({ state: "visible" });
