@@ -486,17 +486,18 @@ function closeAddOverlay() {
 function finishAddOverlay() {
     const dialog = $("addDialog");
     if (dialog instanceof HTMLDialogElement && dialog.open) {
-        const steps = window.history.state?.walletScreen === "addScreen" ? Math.max(1, screenHistory.length - 1) : 0;
-        screenHistory.splice(0, screenHistory.length, "dashboardScreen");
+        const previousScreen = screenHistory.length > 1 ? screenHistory[screenHistory.length - 2] : "dashboardScreen";
+        const steps = window.history.state?.walletScreen === "addScreen" ? 1 : 0;
+        screenHistory.splice(0, screenHistory.length, previousScreen);
         if (steps > 0)
             window.history.go(-steps);
         else {
-            window.history.replaceState({ walletScreen: "dashboardScreen" }, "", location.pathname + location.search + "#dashboardScreen");
-            uiControllerFunctions.showScreen("dashboardScreen", localDateString);
+            window.history.replaceState({ walletScreen: previousScreen }, "", location.pathname + location.search + "#" + previousScreen);
+            uiControllerFunctions.showScreen(previousScreen, localDateString);
         }
     }
     else {
-        showScreen("dashboardScreen");
+        showScreen(screenHistory[screenHistory.length - 1] || "dashboardScreen");
     }
 }
 function restorePreviousScreen() {
@@ -901,6 +902,7 @@ async function init() {
         window.addEventListener("popstate", restorePreviousScreen);
         document.querySelectorAll("[data-screen]").forEach(button => button.addEventListener("click", () => { const screen = button.dataset.screen; if (screen)
             showScreen(screen); }));
+        uiControllerFunctions.installEdgeNavigation(showScreen);
         $("closeAddButton").addEventListener("click", closeAddOverlay);
         $("addDialog").addEventListener("cancel", event => { event.preventDefault(); closeAddOverlay(); });
         $("addDialog").addEventListener("click", event => { if (event.target === $("addDialog"))
