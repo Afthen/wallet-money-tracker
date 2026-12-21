@@ -550,3 +550,6 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 .toast{bottom:calc(22px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.screen.edge-pulling{transition:none}}
+
+#ledgerScreen .transaction-amount.positive{color:#0e6b44}
+@media(prefers-color-scheme:dark){#ledgerScreen .transaction-amount.positive{color:#4ade80}}
