@@ -23,13 +23,14 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  await page.evaluate(() => {
-    const controller = window.WalletUIController;
-    if (document.body.dataset.activeScreen !== "dashboardScreen" && controller?.showScreen) {
-      controller.showScreen("dashboardScreen", () => new Date().toISOString().slice(0, 10));
-    }
-  });
-  await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen");
+  if (activeScreen !== "dashboardScreen") {
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
+    if (await back.count()) await back.click();
+    else if (activeScreen === "addScreen") await page.goBack();
+    else throw new Error("The current screen has no contextual route back to Overview: " + activeScreen);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+  }
 };
 const openHistoryScreen = async page => {
   await openHomeScreen(page);
