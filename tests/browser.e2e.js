@@ -30,11 +30,10 @@ const openHomeScreen = async page => {
     }
   }
   if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") {
-    const current = new URL(page.url());
-    current.hash = "";
-    current.search = "";
-    await page.goto(current.origin + current.pathname);
-    await page.evaluate(installUxInstrumentation);
+    const back = page.locator(".back-to-overview:visible").first();
+    if (!(await back.count())) throw new Error("The current screen has no contextual route back to Overview.");
+    await back.click();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
   }
 };
 const openHistoryScreen = async page => {
@@ -403,15 +402,26 @@ async function main() {
     if (quickActions.join(",") !== "addScreen") throw new Error("Only the Add action should float; Home is already the default screen.");
     if (await page.locator(".bottom-nav [data-screen='dashboardScreen']").count() !== 0) throw new Error("The redundant Home control must not be rendered.");
     if (await page.locator(".bottom-nav .add-fab").evaluate(element => {
-      const style = getComputedStyle(element);
-      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.borderWidth !== "0px" || style.boxShadow !== "none";
-    })) throw new Error("The icon-only Add action must not render a button surface.");
+      const style = getComputedStyle(element), rect = element.getBoundingClientRect();
+      return style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.borderWidth !== "0px" || style.boxShadow !== "none" || rect.width < 44 || rect.height < 44;
+    })) throw new Error("The icon-only Add action must be surface-free with a 44px hit target.");
+    const navGeometry = await page.locator(".bottom-nav").evaluate(element => ({
+      height:getComputedStyle(element).height,width:getComputedStyle(element).width,border:getComputedStyle(element).borderTopWidth,
+      background:getComputedStyle(element).backgroundColor,mainPadding:getComputedStyle(document.querySelector("main")).paddingBottom
+    }));
+    if(navGeometry.height!=="0px"||navGeometry.width!=="0px"||navGeometry.border!=="0px"||navGeometry.background!=="rgba(0, 0, 0, 0)"||parseFloat(navGeometry.mainPadding)>48)
+      throw new Error("The redundant navigation container must not paint a surface or reserve footer space: "+JSON.stringify(navGeometry));
     await page.locator("#openHistoryButton").waitFor({ state: "visible" });
     await page.locator("#openAllPartitionsButton").waitFor({ state: "visible" });
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
+    if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("Transactions must provide contextual navigation back to Overview.");
+    const beforeHistoryBack=page.url();
+    await openHomeScreen(page);
+    if(page.url()!==beforeHistoryBack)throw new Error("Returning to Overview must use in-app navigation, not a document reload.");
     await openPartitionsScreen(page);
     if (!(await page.locator("#accountsScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to all partitions.");
+    if (!(await page.locator(".back-to-overview:visible").count())) throw new Error("All partitions must provide contextual navigation back to Overview.");
     await openHomeScreen(page);
     await page.emulateMedia({ colorScheme: "dark" });
     const darkTheme = await page.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, homeHeroCount: document.querySelectorAll("#dashboardScreen .hero-card").length }));
