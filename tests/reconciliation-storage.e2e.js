@@ -150,6 +150,7 @@ async function verifyUnifiedReconciliation(browser, baseUrl) {
       throw new Error("A failed reconciliation persistence attempt partially mutated the canonical ledger.");
     }
     await page.locator("#transactionForm").evaluate(form => form.requestSubmit());
+    await openHomeScreen(page);
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible", timeout: 10000 });
 
     const committed = await page.evaluate(async accounts => {
