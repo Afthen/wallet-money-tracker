@@ -548,5 +548,5 @@ body[data-active-screen="dashboardScreen"] .bottom-nav .nav-item[data-screen="da
 .screen.edge-pulling{transition:transform 120ms cubic-bezier(.2,.8,.2,1);will-change:transform}
 .app-shell{padding-bottom:0}
 main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-.toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+.toast{bottom:calc(22px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.screen.edge-pulling{transition:none}}
