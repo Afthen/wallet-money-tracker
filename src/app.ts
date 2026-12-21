@@ -497,7 +497,7 @@ function closeAddOverlay(): void {
 function finishAddOverlay(): void {
   const dialog = $("addDialog");
   if (dialog instanceof HTMLDialogElement && dialog.open) {
-    const previousScreen = screenHistory.length > 1 ? screenHistory[screenHistory.length - 2] : "dashboardScreen";
+    const previousScreen = screenHistory.length > 1 ? screenHistory[screenHistory.length - 2] ?? "dashboardScreen";
     const steps = window.history.state?.walletScreen === "addScreen" ? 1 : 0;
     screenHistory.splice(0, screenHistory.length, previousScreen);
     if (steps > 0) window.history.go(-steps);
@@ -506,7 +506,7 @@ function finishAddOverlay(): void {
       uiControllerFunctions.showScreen(previousScreen, localDateString);
     }
   } else {
-    showScreen(screenHistory[screenHistory.length - 1] || "dashboardScreen");
+    showScreen(screenHistory[screenHistory.length - 1] ?? "dashboardScreen");
   }
 }
 function restorePreviousScreen(): void {

@@ -122,6 +122,7 @@ declare namespace WalletMovementForm {
 declare namespace WalletUIController {
   interface ToastAction { label: string; run: () => unknown; }
   function showScreen(screenId: string, getLocalDate: () => string): void;
+  function installEdgeNavigation(navigate: (screenId: string) => void): void;
   function toast(message: string, action?: ToastAction | null): void;
 }
 declare namespace WalletReconciliationController {
