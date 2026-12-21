@@ -34,6 +34,7 @@ const openHomeScreen = async page => {
     current.hash = "";
     current.search = "";
     await page.goto(current.origin + current.pathname);
+    await page.evaluate(installUxInstrumentation);
   }
 };
 const openHistoryScreen = async page => {
