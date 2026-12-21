@@ -1,6 +1,6 @@
 "use strict";
 const serviceWorker = self;
-const CACHE_NAME = "wallet-money-tracker-v66";
+const CACHE_NAME = "wallet-money-tracker-v67";
 const APP_FILES = [
     "./",
     "./index.html",
