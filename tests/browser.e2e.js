@@ -1050,7 +1050,7 @@ async function main() {
     await submitDormantTransfer("E2E dormant reactivation", "Dormant", "Everyday wallet", "25");
     await openPartitionsScreen(page);
     if (await page.locator("#allAccounts details.inactive-partitions").count() !== 0) throw new Error("A reactivated partition remained in inactive history.");
-    await page.locator('[data-screen="dashboardScreen"]').click();
+    await page.locator(".back-to-overview:visible").first().click();
     await page.locator('#accountGrid [data-open-partition="Dormant"]').waitFor();
     if (await page.locator("#accountCount").innerText() !== "3 partitions") throw new Error("A new movement did not automatically reactivate the zero-position partition.");
     if (Math.abs(moneyValue(await page.locator("#totalBalance").innerText()) - balanceBeforeDormantTransfers) > 0.001) throw new Error("Balanced reactivation transfer changed the aggregate wallet total.");
