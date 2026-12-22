@@ -61,19 +61,10 @@ var WalletUIController;
             return;
         edgeNavigationInstalled = true;
         let gesture = null;
-        const resetIndicator = (dashboard) => {
-            if (!dashboard)
-                return;
-            dashboard.classList.remove("pull-creating", "is-ready");
-            dashboard.style.setProperty("--pull-offset", "0px");
-            dashboard.style.setProperty("--pull-progress", "0");
-        };
         const detach = () => {
             document.removeEventListener("touchmove", move);
-            if (gesture?.source === "ledger")
+            if (gesture)
                 gesture.drawer.classList.remove("drawer-dragging");
-            if (gesture?.source === "home")
-                resetIndicator(gesture.indicator);
             gesture = null;
         };
         const move = (event) => {
@@ -90,27 +81,11 @@ var WalletUIController;
                 detach();
                 return;
             }
-            const opening = gesture.source === "home" && dy < 0;
-            const closing = gesture.source === "ledger" && dy > 0;
-            if (!opening && !closing)
+            if (dy <= 0)
                 return;
-            if (Math.abs(dy) > 3 && event.cancelable)
+            if (dy > 3 && event.cancelable)
                 event.preventDefault();
-            if (gesture.source === "home") {
-                const distance = Math.max(0, -dy);
-                const progress = Math.min(1, distance / 128);
-                const offset = Math.min(148, distance * .82);
-                const indicator = gesture.indicator;
-                if (indicator) {
-                    indicator.classList.add("pull-creating");
-                    indicator.classList.toggle("is-ready", progress >= 1);
-                    indicator.style.setProperty("--pull-offset", offset + "px");
-                    indicator.style.setProperty("--pull-progress", String(progress));
-                }
-            }
-            else {
-                gesture.drawer.style.transform = "translate3d(0," + Math.max(0, dy) + "px,0)";
-            }
+            gesture.drawer.style.transform = "translate3d(-50%," + Math.max(0, dy) + "px,0)";
         };
         document.addEventListener("touchstart", event => {
             if (event.touches.length !== 1) {
@@ -123,19 +98,12 @@ var WalletUIController;
             const drawer = document.getElementById("ledgerScreen");
             if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog"))
                 return;
-            const scrollRoot = document.scrollingElement || document.documentElement;
-            const atBottom = scrollRoot.scrollTop + scrollRoot.clientHeight >= scrollRoot.scrollHeight - 2;
-            const atGestureHandle = touch.clientY >= window.innerHeight - 88;
-            const atDrawerHandle = touch.clientY <= 84;
-            if (active === "dashboardScreen" && atBottom && atGestureHandle) {
-                gesture = { source: "home", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer, indicator: document.getElementById("dashboardScreen") };
-            }
-            else if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
-                gesture = { source: "ledger", startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer, indicator: null };
+            const atDrawerHandle = !!target?.closest(".transactions-drawer-grab") && touch.clientY <= 64;
+            if (active === "ledgerScreen" && atDrawerHandle && drawer.scrollTop <= 1) {
+                gesture = { startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
             }
             if (gesture) {
-                if (gesture.source === "ledger")
-                    drawer.classList.add("drawer-dragging");
+                drawer.classList.add("drawer-dragging");
                 document.addEventListener("touchmove", move, { passive: false });
             }
         }, { passive: true });
@@ -151,10 +119,8 @@ var WalletUIController;
             }
             const dy = touch.clientY - current.startY;
             const vertical = Math.abs(touch.clientX - current.startX) < Math.abs(dy) * .75;
-            const settle = vertical && (current.source === "home"
-                ? dy <= -128
-                : dy >= Math.max(72, current.height * .12));
-            const destination = current.source === "home" ? "addScreen" : "dashboardScreen";
+            const settle = vertical && dy >= Math.max(72, current.height * .12);
+            const destination = "dashboardScreen";
             detach();
             current.drawer.style.transform = "";
             if (settle)
