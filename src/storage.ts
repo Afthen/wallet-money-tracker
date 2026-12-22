@@ -639,7 +639,7 @@ namespace WalletStorage {
     const request = store.get(account);
     request.onsuccess = () => {
       const current = request.result as PartitionRecord | undefined;
-      if (!current || current.isRetired) { tx.abort(); return; }
+      if (!current || (current.isRetired && goal)) { tx.abort(); return; }
       if (goal) current.goal = { ...goal, schedule: { ...goal.schedule } };
       else delete current.goal;
       store.put(current);
