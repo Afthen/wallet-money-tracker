@@ -912,3 +912,65 @@ test("PR #719 remediation rejects a different PR, merge SHA, or source event ide
   assert.equal(wrongEventResult.ok, false);
   assert.ok(wrongEventResult.errors.some(error => error.includes("does not exactly match")));
 });
+
+
+test("accepts an exact PR event envelope mirrored in a native squash commit message without trailers", () => {
+  const value = snapshot();
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const body = renderLegacyEventMetadata(event);
+  const mergeSha = "c".repeat(64);
+  value.pullRequests.push({
+    number: 803,
+    createdAt: event.occurredAt,
+    mergedAt: "2026-12-22T06:56:00Z",
+    eventTracked: true,
+    headSha: "d".repeat(64),
+    body,
+    commits: [],
+    mergeCommitSha: mergeSha,
+    mergeCommit: {
+      sha: mergeSha,
+      committedAt: "2026-12-22T06:56:00Z",
+      message: "[Product] Validate goal settings before creating partitions (#803)\n\n" + body
+    }
+  });
+  const result = validateAgentEventSnapshot(value);
+  assert.deepEqual(result.errors, []);
+});
+
+test("rejects a squash commit event envelope that does not mirror its PR event identity", () => {
+  const value = snapshot();
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const body = renderLegacyEventMetadata(event);
+  const wrongCommitEvent = renderLegacyEventMetadata({ ...event, eventId: "evt-wrong-event" });
+  const mergeSha = "e".repeat(64);
+  value.pullRequests.push({
+    number: 803,
+    createdAt: event.occurredAt,
+    mergedAt: "2026-12-22T06:56:00Z",
+    eventTracked: true,
+    headSha: "f".repeat(64),
+    body,
+    commits: [],
+    mergeCommitSha: mergeSha,
+    mergeCommit: {
+      sha: mergeSha,
+      committedAt: "2026-12-22T06:56:00Z",
+      message: "[Product] Validate goal settings before creating partitions (#803)\n\n" + wrongCommitEvent
+    }
+  });
+  const result = validateAgentEventSnapshot(value);
+  assert.ok(result.errors.some(error => error.includes("does not exactly mirror")));
+});
