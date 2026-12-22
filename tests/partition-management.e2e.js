@@ -688,15 +688,14 @@ async function verifyGoalOwnershipMigration(browser, baseUrl) {
     if (migrated.version !== 6 || migrated.metadata || migrated.goalIndexExists) throw new Error("v5 goal migration must remove the legacy collection and goal-specific index.");
     if (migrated.partition.displayName !== "Savings" || migrated.partition.goal?.targetCents !== 5000 || migrated.partition.goal?.name) throw new Error("Legacy goal settings must migrate onto the existing partition without replacing its name.");
     if (migrated.record.goalId || migrated.record.goalOccurrenceKeys || migrated.record.goalContributionAmountCents || migrated.record.entries[1].digital !== 5) throw new Error("Goal migration must preserve ordinary ledger entries while stripping goal-only transaction metadata.");
-    await page.locator("#openGoalsButton").click();
-    await page.locator("#goalList .goal-card").getByText("Savings").waitFor({ state: "visible", timeout: 10000 });
-    if (!(await page.locator("#goalList .goal-card").innerText()).includes("₱5.00")) throw new Error("Migrated goal progress must equal the existing partition balance.");
+    await page.locator("#accountGrid").getByText("Goal · 10% of ₱50.00").waitFor({ state: "visible", timeout: 10000 });
+    if (await page.locator("#goalsScreen, #goalContributionDialog, #openGoalsButton").count()) throw new Error("Goal migration must present the goal as an ordinary partition, not a separate Goals workflow.");
   } finally {
     await context.close();
   }
 }
 
-async function verifyGoalFlows(browser, baseUrl) {
+async function verifyInlineGoalFlows(browser, baseUrl) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -706,165 +705,95 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.goto(baseUrl);
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
     const seed = await page.evaluate(async () => {
-      const source = await WalletStorage.createPartition("Goal E2E Source", "mixed");
-      const backup = await WalletStorage.createPartition("Goal E2E Backup", "mixed");
-      const savings = await WalletStorage.createPartition("Goal E2E Savings", "mixed");
-      const otherGoal = await WalletStorage.createPartition("Goal E2E Other", "mixed");
+      const source = await WalletStorage.createPartition("Inline Goal Source", "physical");
+      const backup = await WalletStorage.createPartition("Inline Goal Backup", "physical");
       const date = WalletDomain.localDateString(new Date());
-      const tomorrowDate = new Date(date + "T12:00:00");
-      tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-      const targetDate = WalletDomain.localDateString(tomorrowDate);
-      await WalletStorage.setPartitionGoal(otherGoal.account, { targetCents: 100000, targetDate, schedule: { frequency: "none" }, preferredCents: 0, reminderTime: "09:00", createdDate: date, paused: false });
-      const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
-      const seedTransaction = WalletDomain.createTransactionRecord(
-        "goal-e2e-seed-" + Date.now(), date, "Goal E2E seed",
-        [{ account: source.account, displayName: source.displayName, counts: [1,0,0,0,0,0,0,0,0], digital: 1000 }],
-        new Date().toISOString(), denominations
-      );
-      await WalletStorage.saveTransaction(seedTransaction);
-      return { source: source.account, backup: backup.account, savings: savings.account, otherGoal: otherGoal.account, date, targetDate };
+      const denominations = [1000,500,200,100,50,20,10,5,1];
+      const tx = WalletDomain.createTransactionRecord("inline-goal-seed-" + Date.now(), date, "Inline goal seed", [
+        {account:source.account,displayName:source.displayName,counts:[2,0,0,0,0,0,0,0,0],digital:0},
+        {account:backup.account,displayName:backup.displayName,counts:[0,0,0,1,0,0,0,0,0],digital:0}
+      ], new Date().toISOString(), denominations);
+      await WalletStorage.saveTransaction(tx);
+      const tomorrow = new Date(date + "T12:00:00");
+      tomorrow.setDate(tomorrow.getDate()+1);
+      return {source:source.displayName,backup:backup.displayName,date,targetDate:WalletDomain.localDateString(tomorrow)};
     });
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
-    await page.locator("#openGoalsButton").click();
-    await page.locator("#goalsScreen").waitFor({ state: "visible", timeout: 10000 });
-    const goalFormDetails = page.locator("#goalFormDetails");
-    if (!(await goalFormDetails.evaluate(element => element.open))) await goalFormDetails.locator("> summary").click();
-    await page.locator("#goalSavingsPartition").selectOption(seed.savings);
-    await page.locator("#goalTargetAmount").fill("2000");
-    await page.locator("#goalTargetDate").fill(seed.targetDate);
-    await page.locator("#goalFrequency").selectOption("daily");
-    await page.locator("#goalPreferredAmount").fill("1000");
-    await page.locator("#goalReminderTime").fill("00:00");
-    await page.locator("#goalForm button[type='submit']").click();
-    await page.locator("#goalList .goal-card").first().waitFor({ state: "visible", timeout: 10000 });
-    if (await page.locator("#goalList .goal-card").count() !== 2) throw new Error("Multiple goal-enabled partitions must coexist in the Goals view.");
-    const configured = await page.evaluate(async account => (await WalletStorage.getPartitions()).find(partition => partition.account === account), seed.savings);
-    if (!configured?.goal || configured.goal.targetCents !== 200000) throw new Error("Goal configuration must be stored on the selected partition.");
-    const goalCard = page.locator('[data-goal-partition="' + seed.savings + '"]');
-    await goalCard.locator("button[data-goal-action='edit']").click();
-    await page.locator("#goalPreferredAmount").fill("900");
-    await page.locator("#goalForm button[type='submit']").click();
-    await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(item => item.account === account)?.goal?.preferredCents === 90000, seed.savings);
-    await goalCard.locator("button[data-goal-action='edit']").click();
-    await page.locator("#goalPreferredAmount").fill("1000");
-    await page.locator("#goalForm button[type='submit']").click();
-    await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(item => item.account === account)?.goal?.preferredCents === 100000, seed.savings);
-    await page.locator("#goalsScreen .back-to-overview").click();
-    await page.locator("#accountGrid").getByText("Goal · 0% of ₱2,000.00").waitFor({ state: "visible" });
-    await page.locator("#accountGrid").locator('[data-open-partition="Goal E2E Savings"]').click();
-    if (!(await page.locator("#partitionTypeBadge").innerText()).includes("Goal")) throw new Error("Goal-enabled partitions must retain their ordinary partition detail with a goal marker.");
-    await page.locator("#partitionDetailScreen .back-to-overview").click();
-    await page.locator("#openGoalsButton").click();
-    await goalCard.locator("button[data-goal-action='pause']").click();
-    await page.locator("#goalsScreen .back-to-overview").click();
-    if (await page.locator("#goalReminder").isVisible()) throw new Error("Pausing a goal must suppress its reminder.");
-    await page.locator("#openGoalsButton").click();
-    await page.locator('[data-goal-partition="' + seed.savings + '"]').locator("button[data-goal-action='pause']").click();
-    await page.locator("#goalsScreen .back-to-overview").click();
-    await page.locator("#goalReminder").waitFor({ state: "visible", timeout: 10000 });
+    await page.locator("#openAddButton").click();
+    const sourceRow = page.locator("#movementRows .movement-card").first();
+    await sourceRow.locator(".account-input").selectOption(seed.source);
+    await sourceRow.locator('[data-denom="1000"]').fill("-1");
+    await page.locator("#addMovementButton").click();
+    const goalRow = page.locator("#movementRows .movement-card").nth(1);
+    await goalRow.locator(".new-partition-button").click();
+    await goalRow.locator(".new-partition-input").fill("Inline Goal Savings");
+    await goalRow.locator(".confirm-new-partition").click();
+    if (!(await goalRow.locator(".goal-enabled").isEnabled())) throw new Error("A newly created partition must be eligible for goal configuration before saving its first transaction.");
+    await goalRow.locator(".goal-enabled").check();
+    await goalRow.locator(".goal-target-amount").fill("2000");
+    await goalRow.locator(".goal-target-date").fill(seed.targetDate);
+    await goalRow.locator('[data-denom="1000"]').fill("1");
+    await page.locator("#descriptionInput").fill("Ordinary transfer into goal partition");
+    await page.locator("#transactionSubmit").click();
+    await page.waitForFunction(async () => (await WalletStorage.getPartitions()).some(p=>p.displayName==="Inline Goal Savings"&&p.goal?.targetCents===200000));
+    const initial = await page.evaluate(async () => {
+      const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
+      const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
+      return {p,s,txs:await WalletStorage.getAllTransactions()};
+    });
+    if (initial.s.counts[0] !== 1 || initial.p.goal.targetCents !== 200000 || initial.txs.length !== 2) throw new Error("Goal configuration must be saved atomically with the ordinary transaction while progress remains the partition balance.");
+    await page.locator("#accountGrid").getByText("Goal · 50% of ₱2,000.00").waitFor({state:"visible"});
+    if (await page.locator("#goalsScreen, #goalContributionDialog, #openGoalsButton").count()) throw new Error("The standalone Goals screen and contribution dialog must be absent.");
 
-    await page.locator('#goalReminder button[data-goal-action="remind"]').click();
-    await page.locator("#goalContributionDialog[open]").waitFor({ state: "visible" });
-    if (await page.locator("#goalContributionSource option").count() !== 3) throw new Error("Goal contributions must support multiple source partitions, including another goal-enabled partition.");
-    await page.locator("#goalContributionSource").selectOption(seed.source);
-    await page.locator("#cancelGoalContribution").click();
-    if (!(await page.locator("#goalReminder").isVisible())) throw new Error("Closing the contribution dialog must not dismiss a due goal reminder.");
-    await page.locator('#goalReminder button[data-goal-action="remind"]').click();
-    await page.locator("#goalContributionSource").selectOption(seed.source);
-    await page.locator("#goalContributionMode").selectOption("cash");
-    if (await page.locator('[data-goal-denomination="0"]').inputValue() !== "1") throw new Error("The cash suggestion should preserve the ₱1,000 denomination.");
-    await page.locator("#goalContributionForm button[type='submit']").click();
-    await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
-    if (await page.locator("#goalReminder").isVisible()) {
-      const reminderDebug = await page.evaluate(async account => {
-        const partition = (await WalletStorage.getPartitions()).find(item => item.account === account);
-        const range = partition?.goal ? await WalletStorage.getTransactionsByDateRange(partition.goal.createdDate, partition.goal.targetDate, account, 100) : { records: [] };
-        const all = (await WalletStorage.getAllTransactions()).filter(tx => (tx.entries || []).some(entry => entry.account === account));
-        const dates = partition?.goal ? WalletDomain.goalOccurrenceDates(partition.goal.createdDate, partition.goal.targetDate, partition.goal.schedule) : [];
-        const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === account);
-        return {
-          goal: partition?.goal,
-          records: range.records.map(tx => ({ date: tx.date, dateKey: WalletDomain.transactionDateKey(tx.date), entries: tx.entries.map(entry => ({ account: entry.account, counts: entry.counts, digital: entry.digital })) })),
-          all: all.map(tx => ({ date: tx.date, dateKey: WalletDomain.transactionDateKey(tx.date), entries: tx.entries.map(entry => ({ account: entry.account, counts: entry.counts, digital: entry.digital })) })),
-          dates,
-          balance: summary,
-          reminder: document.getElementById("goalReminder")?.textContent
-        };
-      }, seed.savings);
-      throw new Error("A recorded ordinary transfer must satisfy the current scheduled occurrence: " + JSON.stringify(reminderDebug));
-    }
-    await page.locator("#accountGrid").getByText("Goal · 50% of ₱2,000.00").waitFor({ state: "visible" });
+    // Edit goal configuration from the same movement row while recording an ordinary balanced transfer.
+    await page.locator("#openAddButton").click();
+    const editSource = page.locator("#movementRows .movement-card").first();
+    await editSource.locator(".account-input").selectOption(seed.backup);
+    await editSource.locator('[data-denom="100"]').fill("-1");
+    await page.locator("#addMovementButton").click();
+    const editGoal = page.locator("#movementRows .movement-card").nth(1);
+    await editGoal.locator(".account-input").selectOption("Inline Goal Savings");
+    if (!(await editGoal.locator(".goal-enabled").isChecked())) throw new Error("Selecting a goal-enabled partition must restore its configuration toggle and values.");
+    await editGoal.locator(".goal-preferred").fill("100");
+    await editGoal.locator('[data-denom="100"]').fill("1");
+    await page.locator("#descriptionInput").fill("Edit goal configuration with ordinary movement");
+    await page.locator("#transactionSubmit").click();
+    await page.waitForFunction(async () => (await WalletStorage.getPartitions()).find(p=>p.displayName==="Inline Goal Savings")?.goal?.preferredCents===10000);
+    const edited = await page.evaluate(async () => {
+      const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
+      const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
+      return {goal:p.goal,balance:s.counts.reduce((n,c,i)=>n+c*[1000,500,200,100,50,20,10,5,1][i],0)};
+    });
+    if (edited.goal.preferredCents !== 10000 || edited.balance !== 1100) throw new Error("Editing goal configuration must preserve ordinary ledger accounting and derive progress from the new partition balance.");
 
-    await page.locator("#openGoalsButton").click();
-    await page.locator('[data-goal-partition="' + seed.savings + '"]').locator("button[data-goal-action='contribute']").click();
-    await page.locator("#goalContributionSource").selectOption(seed.source);
-    await page.locator("#goalContributionMode").selectOption("digital");
-    await page.locator("#goalContributionAmount").fill("1000");
-    await page.locator("#goalContributionForm button[type='submit']").click();
-    await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
-    await goalCard.getByText("Complete").waitFor({ state: "visible" });
-    await page.locator("#goalsScreen .back-to-overview").click();
-    await page.locator("#accountGrid").getByText("Goal · 100% of ₱2,000.00").waitFor({ state: "visible" });
-
-    const final = await page.evaluate(async seedData => {
-      const partitions = await WalletStorage.getPartitions();
-      const transactions = await WalletStorage.getRecentTransactionsByAccount(seedData.savings, 20);
-      const summaries = await WalletStorage.getAccountSummaries();
-      const denominations = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
-      const savings = summaries.find(account => account.account === seedData.savings);
-      const savedCents = (savings?.counts || []).reduce((sum, count, index) => sum + count * denominations[index] * 100, 0) + Number(savings?.digitalCents || 0);
-      return {
-        goalCount: partitions.filter(partition => partition.goal).length,
-        transactionCount: transactions.length,
-        savedCents,
-        legacyGoals: await WalletStorage.getMeta("savingsGoals"),
-        goalIndexExists: await new Promise(resolve => { const request = indexedDB.open("wallet-money-tracker"); request.onsuccess = () => { const db = request.result; const exists = db.transaction("transactions", "readonly").objectStore("transactions").indexNames.contains("byGoal"); db.close(); resolve(exists); }; request.onerror = () => resolve(true); }),
-        taggedTransactions: transactions.filter(tx => "goalId" in tx || "goalOccurrenceKeys" in tx || "goalContributionAmountCents" in tx).length,
-        cashTotal: summaries.reduce((sum, account) => sum + account.counts.reduce((n, count, index) => n + count * denominations[index] * 100, 0), 0),
-        digitalTotal: summaries.reduce((sum, account) => sum + account.digitalCents, 0),
-        source: summaries.find(account => account.account === seedData.source),
-        savings,
-        partition: partitions.find(item => item.account === seedData.savings)
-      };
-    }, seed);
-    if (final.goalCount !== 2 || final.transactionCount !== 2 || final.savedCents !== 200000 || final.goalIndexExists) throw new Error("Goal progress must equal the partition balance and no goal-only transaction index may remain.");
-    if (final.legacyGoals !== undefined || final.taggedTransactions !== 0) throw new Error("Goal configuration and contributions must not retain parallel metadata or tagged ledger entries.");
-    if (final.cashTotal !== 100000 || final.digitalTotal !== 100000 ||
-        final.source.counts.reduce((sum, n) => sum + n, 0) !== 0 || final.source.digitalCents !== 0 ||
-        final.savings.counts[0] !== 1 || final.savings.digitalCents !== 100000) {
-      throw new Error("Goal contributions must transfer cash denominations and digital balance without changing wallet totals.");
-    }
+    // Turning the same toggle off removes only the goal presentation, not the partition or its history.
+    await page.locator("#openAddButton").click();
+    const removeSource = page.locator("#movementRows .movement-card").first();
+    await removeSource.locator(".account-input").selectOption("Inline Goal Savings");
+    await removeSource.locator('[data-denom="100"]').fill("-1");
+    await page.locator("#addMovementButton").click();
+    const removeGoal = page.locator("#movementRows .movement-card").nth(1);
+    await removeGoal.locator(".account-input").selectOption(seed.backup);
+    await removeSource.locator(".goal-enabled").uncheck();
+    await removeGoal.locator('[data-denom="100"]').fill("1");
+    await page.locator("#descriptionInput").fill("Remove goal presentation through transaction form");
+    await page.locator("#transactionSubmit").click();
+    await page.waitForFunction(async () => {
+      const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
+      return Boolean(p && !p.goal);
+    });
+    const after = await page.evaluate(async () => {
+      const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
+      const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
+      const txs=await WalletStorage.getRecentTransactionsByAccount(p.account,20);
+      return {p,s,txs};
+    });
+    if (!after.p || after.p.goal || after.s.counts[0] !== 1 || after.s.counts[3] !== 0 || after.txs.length !== 3) throw new Error("Disabling a goal must preserve the ordinary partition and all transaction history.");
     await page.locator("#openHistoryButton").click();
-    await page.locator("#searchInput").fill("Transfer to Goal E2E Savings");
-    await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Goal contributions must appear as ordinary transactions in history.");
-    await page.locator("#searchInput").fill("");
-    await page.locator("#ledgerScreen .back-to-overview").click();
-    await page.locator("#openGoalsButton").click();
-    page.once("dialog", dialog => dialog.accept());
-    await page.locator('[data-goal-partition="' + seed.savings + '"]').locator("button[data-goal-action='delete']").click();
-    await page.waitForFunction(async account => !(await WalletStorage.getPartitions()).find(partition => partition.account === account)?.goal, seed.savings);
-    const afterRemoval = await page.evaluate(async account => {
-      const partitions = await WalletStorage.getPartitions();
-      const summaries = await WalletStorage.getAccountSummaries();
-      return { partition: partitions.find(item => item.account === account), summary: summaries.find(item => item.account === account), remainingGoals: partitions.filter(item => item.goal).length };
-    }, seed.savings);
-    const remainingBalance = (afterRemoval.summary?.counts || []).reduce((sum, count, index) => sum + count * [1000,500,200,100,50,20,10,5,1][index] * 100, 0) + Number(afterRemoval.summary?.digitalCents || 0);
-    if (!afterRemoval.partition || afterRemoval.partition.goal || remainingBalance !== 200000 || afterRemoval.remainingGoals !== 1) throw new Error("Removing one goal presentation must preserve the ordinary partition, other goals, and complete ledger history.");
-    await page.locator("#newGoalButton").click();
-    await page.locator("#goalSavingsPartition").selectOption(seed.savings);
-    await page.locator("#goalTargetAmount").fill("2000");
-    await page.locator("#goalTargetDate").fill(seed.targetDate);
-    await page.locator("#goalFrequency").selectOption("none");
-    await page.locator("#goalForm button[type='submit']").click();
-    await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(item => item.account === account)?.goal?.targetCents === 200000, seed.savings);
-    const promotedBalance = await page.evaluate(async account => {
-      const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === account);
-      return (summary?.counts || []).reduce((sum, count, index) => sum + count * [1000,500,200,100,50,20,10,5,1][index] * 100, 0) + Number(summary?.digitalCents || 0);
-    }, seed.savings);
-    if (promotedBalance !== 200000) throw new Error("Re-enabling goal presentation must reuse the existing partition balance without creating a second ledger.");
-    if (errors.length) throw new Error("Goal flows produced browser errors: " + errors.join("; "));
+    await page.locator("#searchInput").fill("goal");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 3) throw new Error("Goal funding and subsequent movements must remain ordinary searchable transactions.");
+    if (errors.length) throw new Error("Inline goal flow produced browser errors: " + errors.join("; "));
   } finally {
     await context.close();
   }
@@ -891,7 +820,7 @@ async function main() {
     browser = await firefox.launch({ headless: true });
     await verifyPartitionManagementFlows(browser, "http://127.0.0.1:4174");
     await verifyGoalOwnershipMigration(browser, "http://127.0.0.1:4174");
-    await verifyGoalFlows(browser, "http://127.0.0.1:4174");
+    await verifyInlineGoalFlows(browser, "http://127.0.0.1:4174");
   } finally {
     if (browser) await browser.close();
     await new Promise((resolve, reject) => {
