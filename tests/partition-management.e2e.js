@@ -823,10 +823,16 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
         targetCents: 100000, targetDate: WalletDomain.localDateString(tomorrowDate),
         createdDate: WalletDomain.localDateString(yesterdayDate),
         schedule: { frequency: "daily" }, preferredCents: 10000,
-        reminderTime: "00:00", paused: false
+        reminderTime: "23:59", paused: false
       });
       return partition.account;
     });
+    await page.reload();
+    if (!(await page.locator("#goalReminder").isHidden())) throw new Error("A scheduled goal reminder must remain hidden before its configured reminder time.");
+    await page.evaluate(async account => {
+      const partition = (await WalletStorage.getPartitions()).find(p=>p.account===account);
+      await WalletStorage.setPartitionGoal(account, {...partition.goal, reminderTime:"00:00"});
+    }, reminderAccount);
     await page.reload();
     await page.locator("#goalReminder").waitFor({state:"visible",timeout:10000});
     if (!(await page.locator("#goalReminder h2").textContent()).includes("Goal Reminder Partition")) throw new Error("A scheduled partition goal with missed occurrences must produce a contextual Home reminder.");
