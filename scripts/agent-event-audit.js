@@ -139,7 +139,14 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
   if (parsed.values["Agent-Id"] !== undefined) errors.push(source + " contains a forbidden Agent-Id trailer");
   if (parsed.duplicates.length) errors.push(source + " contains duplicate commit trailers: " + parsed.duplicates.join(", "));
   let metadata;
-  if (!parsed.hasAny) {
+  const hasAnyIdentityTrailer = REQUIRED_COMMIT_TRAILERS.some(name => parsed.values[name] !== undefined);
+  const hasCompleteIdentityTrailers = REQUIRED_COMMIT_TRAILERS.every(name => !!parsed.values[name]);
+  if (!hasCompleteIdentityTrailers) {
+    if (hasAnyIdentityTrailer) {
+      const missing = REQUIRED_COMMIT_TRAILERS.filter(name => !parsed.values[name]);
+      errors.push(source + " has incomplete commit trailers; missing " + missing.join(", "));
+      return null;
+    }
     let embedded = null;
     if (expectedEventMetadata && typeof commit.message === "string") {
       try {
@@ -163,11 +170,6 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
     }
     metadata = embedded;
   } else {
-    const missing = REQUIRED_COMMIT_TRAILERS.filter(name => !parsed.values[name]);
-    if (missing.length) {
-      errors.push(source + " has incomplete commit trailers; missing " + missing.join(", "));
-      return null;
-    }
     const values = parsed.values;
     metadata = {
       taskId: values["Task-Id"],
