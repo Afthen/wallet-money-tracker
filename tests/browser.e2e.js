@@ -448,6 +448,12 @@ async function main() {
     await page.locator("#closeAddButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
     if (!(await addFab.isVisible())) throw new Error("The floating action must return when Home is active.");
+    await addFab.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
+    await page.locator("#closeAddButton").click();
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+    if (!(await addFab.isVisible())) throw new Error("Keyboard activation must return to Home with the floating action restored.");
     await openHistoryScreen(page);
     const addAction = page.locator("#openAddFromHistoryButton");
     const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
@@ -799,7 +805,7 @@ async function main() {
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
     await endUxTask();
 
-    // Transactions remain a mounted drawer; opening them is explicit, while the Home pull-up is reserved for creating entries.
+    // Transactions remain a mounted drawer; opening and closing it must preserve its state.
     await openHomeScreen(page);
     await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
