@@ -551,7 +551,7 @@ function syncMovementGoal(card, partition) {
     const goal = partition?.goal;
     const isNewPartition = card.querySelector(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
     toggle.checked = Boolean(goal);
-    toggle.disabled = (!partition && !isNewPartition) || Boolean(partition?.isRetired);
+    toggle.disabled = $("reconciliationMode").checked || (!partition && !isNewPartition) || Boolean(partition?.isRetired);
     fields.hidden = !toggle.checked || $("reconciliationMode").checked;
     const target = card.querySelector(".goal-target-amount");
     const date = card.querySelector(".goal-target-date");
@@ -630,7 +630,7 @@ function readPartitionGoalUpdates() {
         const reminderTime = card.querySelector(".goal-reminder-time")?.value || "09:00";
         if (!Number.isFinite(targetValue) || targetCents <= 0 || Math.abs(targetValue * 100 - targetCents) > .00001)
             throw new Error("Enter a valid savings goal target amount.");
-        const createdDate = partition.goal?.createdDate || $("dateInput").value || localDateString();
+        const createdDate = partition.goal?.createdDate || localDateString();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate < createdDate)
             throw new Error("Choose a goal date on or after the partition goal start date.");
         if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001)
