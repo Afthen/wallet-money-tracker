@@ -607,7 +607,8 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
         const mergeSource = "PR #" + pr.number + " merge commit " + pr.mergeCommitSha;
         const mergeTrailers = parseCommitTrailers(pr.mergeCommit.message);
         const remediation = remediations.get(pr.number);
-        if (!mergeTrailers.hasAny && remediation) {
+        const hasMergeIdentityTrailers = REQUIRED_COMMIT_TRAILERS.some(name => mergeTrailers.values[name] !== undefined);
+        if (!hasMergeIdentityTrailers && remediation) {
           appliedRemediations.add(pr.number);
           if (remediation.mergeCommitSha !== pr.mergeCommitSha) errors.push(mergeSource + " does not match the exact SHA in its remediation record");
           if (!eventMetadata || !sameRemediationMetadata(remediation.eventMetadata, eventMetadata)) {
@@ -632,7 +633,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
             }
           } catch (error) { errors.push(error.message); }
         } else {
-          if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
+          if (remediation) errors.push(mergeSource + " has identity trailers and must not use a missing-trailer remediation");
           const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number, "PR #" + pr.number, null, eventMetadata);
           if (metadata) {
             eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata, pullRequestNumber: pr.number });
