@@ -720,6 +720,27 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     });
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
+    await page.locator("#openAddButton").click();
+    const invalidSource = page.locator("#movementRows .movement-card").first();
+    await invalidSource.locator(".account-input").selectOption(seed.source);
+    await invalidSource.locator('[data-denom="1000"]').fill("-1");
+    await page.locator("#addMovementButton").click();
+    const invalidGoal = page.locator("#movementRows .movement-card").nth(1);
+    await invalidGoal.locator(".new-partition-button").click();
+    await invalidGoal.locator(".new-partition-input").fill("Inline Goal Invalid");
+    await invalidGoal.locator(".confirm-new-partition").click();
+    await invalidGoal.locator(".goal-enabled").check();
+    await invalidGoal.locator(".goal-target-amount").fill("0");
+    await invalidGoal.locator(".goal-target-date").fill(seed.targetDate);
+    await invalidGoal.locator('[data-denom="1000"]').fill("1");
+    await page.locator("#transactionSubmit").click();
+    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("valid savings goal target amount"), null, {timeout:10000});
+    const invalidPartitionState = await page.evaluate(async () => ({
+      partitions: (await WalletStorage.getPartitions()).map(p=>p.displayName),
+      transactions: (await WalletStorage.getAllTransactions()).length
+    }));
+    if (invalidPartitionState.partitions.includes("Inline Goal Invalid") || invalidPartitionState.transactions !== 1) throw new Error("Invalid goal configuration must be rejected before the new partition or transaction is written.");
+    await page.locator("#closeAddButton").click();
     const atomicity = await page.evaluate(async seedData => {
       const before = (await WalletStorage.getAccountSummaries()).find(x=>x.account===seedData.sourceAccount);
       const record = WalletDomain.createTransactionRecord("invalid-goal-atomicity", seedData.date, "Invalid goal atomicity", [
