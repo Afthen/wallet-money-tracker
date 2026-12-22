@@ -78,7 +78,8 @@ declare namespace WalletApp {
 }
 declare namespace WalletStorage {
   interface AccountSummary { account: string; displayName: string; transactionCount: number; counts: number[]; digitalCents: number; }
-  interface PartitionRecord { account: string; displayName: string; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; }
+  interface PartitionGoalConfig { targetCents:number; targetDate:string; schedule:WalletDomain.GoalSchedule; preferredCents:number; reminderTime:string; createdDate:string; paused:boolean; }
+  interface PartitionRecord { account: string; displayName: string; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; goal?:PartitionGoalConfig; }
   interface PersistenceStatus { persisted: boolean; }
   function openDatabase(dateKeyResolver: (value: unknown) => string): Promise<void>;
   function getAllTransactions(): Promise<AppTransaction[]>;
@@ -93,6 +94,7 @@ declare namespace WalletStorage {
   function getTransaction<T extends {id:string}>(id:string): Promise<T | undefined>;
   function createPartition(name: unknown, type: "physical" | "digital" | "mixed"): Promise<PartitionRecord>;
   function updatePartition(account: string, changes: {type?:"physical"|"digital"|"mixed";isHidden?:boolean}): Promise<PartitionRecord>;
+  function setPartitionGoal(account:string, goal:PartitionGoalConfig|null):Promise<PartitionRecord>;
   function retirePartition(account: string): Promise<PartitionRecord>;
   function reactivatePartition(account: string): Promise<PartitionRecord>;
   function deleteTransaction(id: string): Promise<void>;
