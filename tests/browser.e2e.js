@@ -741,7 +741,7 @@ async function main() {
     await endUxTask();
 
     await beginUxTask("create-balanced-multi-partition-transaction");
-    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator("#openAddFromHistoryButton").click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     const sourceMovement = page.locator("#movementRows .movement-card").first();
     await choosePartition(sourceMovement, "Everyday wallet");
