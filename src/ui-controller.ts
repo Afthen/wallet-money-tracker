@@ -84,7 +84,7 @@ namespace WalletUIController {
       const target = event.target instanceof Element ? event.target : null;
       const drawer = document.getElementById("ledgerScreen");
       if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog")) return;
-      const atDrawerHandle = !!target?.closest(".transactions-drawer-grab") && touch.clientY <= 64;
+      const atDrawerHandle = !!target?.closest(".transactions-drawer-grab");
       if (active === "ledgerScreen" && atDrawerHandle) {
         gesture = { startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
       }
