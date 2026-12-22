@@ -48,20 +48,10 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
-  const startY = edge === "bottom" ? window.innerHeight - 20 : edge === "top" ? 20 : Math.round(window.innerHeight / 2);
-  const endY = edge === "bottom" || edge === "middle" ? startY - distance : startY + distance;
+  const startY = edge === "top" ? 2 : window.innerHeight - 2;
+  const endY = edge === "top" ? startY + distance : startY - distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
-  const root = document.scrollingElement || document.documentElement;
-  window.__pullCreateSample = null;
-  window.__pullCreateDiagnostics = {
-    active: document.body.dataset.activeScreen,
-    scrollTop: root.scrollTop,
-    clientHeight: root.clientHeight,
-    scrollHeight: root.scrollHeight,
-    startY,
-    viewportHeight: window.innerHeight
-  };
   const dispatch = (type, touches, changedTouches) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
@@ -70,13 +60,6 @@ const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.eval
   };
   dispatch("touchstart", [start], [start]);
   const move = dispatch("touchmove", [end], [end]);
-  const indicator = document.getElementById("dashboardScreen");
-  window.__pullCreateSample = indicator ? {
-    progress: Number(indicator.style.getPropertyValue("--pull-progress") || 0),
-    offset: indicator.style.getPropertyValue("--pull-offset"),
-    visible: indicator.classList.contains("pull-creating"),
-    ready: indicator.classList.contains("is-ready")
-  } : null;
   dispatch("touchend", [], [end]);
   return move.defaultPrevented;
 }, { edge, distance, identifier });
