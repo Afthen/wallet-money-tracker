@@ -461,8 +461,8 @@ async function main() {
     const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
     if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
-    await openHomeScreen(page);
     if (await page.locator("#openAddButton").isVisible()) throw new Error("The floating Add action must be hidden while Transactions is active.");
+    await openHomeScreen(page);
     await page.locator("#searchInput").fill("");
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
