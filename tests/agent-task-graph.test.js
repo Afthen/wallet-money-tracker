@@ -2387,3 +2387,28 @@ test("closed tasks are archived and do not require reciprocal active-graph links
 test("archived-link tolerance never hides missing active task nodes",()=>{const parent=wrapped(metadata(1111,null,[1112]));parent.state="open";const openChild={number:1112,state:"open",body:"active but not task-bearing"};assert.ok(validateTaskGraph([parent,openChild]).some(error=>error.includes("child #1112 is not in the active task graph")));const activeChild=wrapped(metadata(1113,1112,[]));activeChild.state="open";const openParent={number:1112,state:"open",body:"active but not task-bearing"};assert.ok(validateTaskGraph([openParent,activeChild]).some(error=>error.includes("parent #1112 is not in the active task graph")));});
 })();
 
+
+
+test("post-M-11 remediation manifest and validator allowlist bind exact recent PR merge SHAs", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/agent-event-remediations.json"), "utf8"));
+  const validator = fs.readFileSync(path.join(__dirname, "../scripts/agent-event-audit.js"), "utf8");
+  const expected = [
+    [782, "21b5a7a5e223a43d92608eefdcdd1100ee00d8ed789589c3a420a6109c880437", "issue-781"],
+    [784, "38b4f685bc8e4ce332db760fc36834b17e1ad098c531abaad71edecf1ffcbb0c", "issue-783"],
+    [788, "47804834cf4897342eb7f495e57e2b6d3ccb710f89c2e1831ed6a4961011cafe", "issue-787"],
+    [791, "776139a987e8e424ace9447ac5c4e3f05a65950950504db4130bcccd31f3e409", "issue-790"],
+    [793, "f066c8f0868909c741a93e25bb89a96ddd7bb42b998d5820b523bc37d65aa80f", "issue-792"],
+    [796, "52cd1616939ad13c64a8f34e0f3b4aa0a83152254d7b561b06922dbcd2852900", "issue-794"]
+  ];
+  for (const [pullRequest, mergeCommitSha, taskId] of expected) {
+    const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
+    assert.ok(record, "missing exact remediation for PR #" + pullRequest);
+    assert.equal(record.mergeCommitSha, mergeCommitSha);
+    assert.equal(record.source, "pull-request-event-record");
+    assert.equal(record.eventMetadata.schemaVersion, 3);
+    assert.equal(record.eventMetadata.taskId, taskId);
+    assert.equal(record.eventMetadata.runId, null);
+    assert.ok(validator.includes("[" + pullRequest + ", \"" + mergeCommitSha + "\"]"), "validator must allowlist the exact merge SHA");
+    assert.notEqual(record.mergeCommitSha, "0".repeat(64));
+  }
+});
