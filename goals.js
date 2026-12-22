@@ -138,7 +138,7 @@
       const from={account:src.account,displayName:src.displayName,counts:counts.map(n=>-n),digital:-digital},to={account:dst.account,displayName:dst.displayName,counts:counts.slice(),digital:digital};
       W.validateMovementType(src.type,from);W.validateMovementType(dst.type,to);
       const tx=W.createTransactionRecord(id(),today(),"Transfer to "+g.name,[from,to],new Date().toISOString(),D);
-      await S.saveTransaction(tx);notifyPartitionChange();$("goalContributionDialog").close();await refresh();
+      await S.saveTransaction(tx);await refresh();notifyPartitionChange();$("goalContributionDialog").close();
     }catch(err){error.textContent=err.message||"Could not save this contribution.";}
   }
   async function action(e){
