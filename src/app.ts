@@ -268,7 +268,7 @@ function renderPartitionManager(): void {
   list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
     const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
     
-    const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
+    const inactive = Number(account.transactionCount) > 1 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
     const status = (partition.goal ? "Goal · " : "") + (partition.isRetired
       ? "Retired" + (partition.isHidden ? " · Hidden" : "")
       : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty");
@@ -405,12 +405,16 @@ function renderGoalReminder(): void {
     panel.innerHTML = "";
     return;
   }
-  const count = candidate.plan.dueDates.length;
-  const recovery = candidate.plan.futureDates.length
-    ? "Catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now, or spread it at " + formatMoney(candidate.plan.spreadCents / 100) + " per remaining top-up."
-    : "No future top-up dates remain; catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now.";
+  const { missedDates, upcomingDates, perOccurrenceCents, nextCents, spreadCents, remainingCents } = candidate.plan;
+  const money = (cents: number): string => formatMoney(cents / 100);
+  const missed = missedDates.length;
+  const advice = !upcomingDates.length
+    ? "No top-ups are left before the target date. " + money(remainingCents) + " is still needed."
+    : !missed
+      ? "Today’s top-up is " + money(Math.min(remainingCents, perOccurrenceCents)) + "."
+      : "You missed " + missed + (missed > 1 ? " top-ups" : " top-up") + ". You could add " + money(nextCents) + " on " + upcomingDates[0] + " to catch up, or " + money(spreadCents) + " on each of the " + upcomingDates.length + " remaining.";
   panel.hidden = false;
-  panel.innerHTML = '<div class="goal-reminder-copy"><p class="eyebrow">GOAL TOP-UP</p><h2>' + escapeHTML(candidate.displayName) + '</h2><p>' + (count > 1 ? count + " scheduled top-ups are due. " : "Your scheduled top-up is due. ") + recovery + '</p></div><button type="button" class="primary-button" data-goal-reminder-open="' + escapeHTML(candidate.account) + '">Add to goal</button>';
+  panel.innerHTML = '<div class="goal-reminder-copy"><p class="eyebrow">GOAL TOP-UP</p><h2>' + escapeHTML(candidate.displayName) + '</h2><p>' + advice + '</p></div><button type="button" class="primary-button" data-goal-reminder-open="' + escapeHTML(candidate.account) + '">Add to goal</button>';
 }
 async function togglePartitionGoalPaused(account: string): Promise<void> {
   const partition = partitionRegistry.find(item => item.account === account);
@@ -652,13 +656,17 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   const monthday = card.querySelector<HTMLInputElement>(".goal-monthday");
   const preferred = card.querySelector<HTMLInputElement>(".goal-preferred");
   const reminder = card.querySelector<HTMLInputElement>(".goal-reminder-time");
-  if (target) target.value = "";
-  if (date) { date.value = ""; date.min = localDateString(); }
-  if (frequency) frequency.value = "none";
-  if (weekday) weekday.value = "1";
-  if (monthday) monthday.value = "1";
-  if (preferred) preferred.value = "0";
-  if (reminder) reminder.value = "09:00";
+  if (date) date.min = localDateString();
+  // Clear only when this is not a new partition, so confirming its name keeps what was typed.
+  if (!isNewPartition) {
+    if (target) target.value = "";
+    if (date) date.value = "";
+    if (frequency) frequency.value = "none";
+    if (weekday) weekday.value = "1";
+    if (monthday) monthday.value = "1";
+    if (preferred) preferred.value = "0";
+    if (reminder) reminder.value = "09:00";
+  }
   card.querySelector<HTMLElement>(".goal-weekday-wrap")!.hidden = frequency?.value !== "weekly";
   card.querySelector<HTMLElement>(".goal-monthday-wrap")!.hidden = frequency?.value !== "monthly";
 }
@@ -971,7 +979,8 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
   try {
     const isReconciliation = $("reconciliationMode").checked;
     const rows = [...$("movementRows").querySelectorAll<HTMLElement>(".movement-card")].map(readMovement);
-    const countedOrOrdinary = isReconciliation ? rows : rows.filter(hasMovementAmount);
+    const countedOrOrdinary = isReconciliation ? rows : rows.filter(entry => hasMovementAmount(entry) ||
+      (Boolean(entry.account.trim()) && !partitionRegistry.some(item => item.account === canonicalPartitionKey(entry.account))));
     if (countedOrOrdinary.some(entry => !entry.account.trim())) {
       throw new Error("Select an existing partition or create a new one for each movement.");
     }
@@ -1002,15 +1011,15 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
       if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Balance reconciliation";
     }
     const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
-    const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) =>
-      hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll<HTMLElement>(".movement-card")[index]?.querySelector<HTMLInputElement>(".goal-enabled")?.checked)
-    );
+    const registryEntries = countedOrOrdinary;
+    // Decided before registration: a new partition may start empty.
+    const createsPartition = !isReconciliation && registryEntries.some(entry => !partitionRegistry.some(item => item.account === canonicalPartitionKey(entry.account)));
     await ensurePartitionRegistry(registryEntries);
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
       movements,
-      goalUpdates
+      createsPartition, goalUpdates
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";

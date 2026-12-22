@@ -20,7 +20,10 @@ test("goal recovery separates missed top-ups from future top-ups", () => {
   assert.deepEqual(plan.dueDates, ["2026-12-22"]);
   assert.deepEqual(plan.futureDates, ["2026-12-23"]);
   assert.equal(plan.catchUpCents, 10000);
-  assert.equal(plan.spreadCents, 30000);
+  // Today's top-up is one of the remaining ticks.
+  assert.equal(plan.spreadCents, 15000);
+  assert.equal(domain.roundContribution(3334), 3500);
+  assert.equal(domain.roundContribution(123456), 125000);
 });
 
 test("goal recovery caps catch-up at the remaining target and handles expired schedules", () => {

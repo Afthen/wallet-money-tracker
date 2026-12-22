@@ -356,17 +356,25 @@ var WalletDomain;
         throw new Error("Choose a valid goal contribution schedule.");
     }
     WalletDomain.goalOccurrenceDates = goalOccurrenceDates;
+    /** Rounds a suggested top-up up to a step that suits its size: 5, 10, 50 or 100 pesos. */
+    function roundContribution(cents) {
+        const step = cents < 10000 ? 500 : cents < 100000 ? 1000 : cents < 1000000 ? 5000 : 10000;
+        return Math.ceil(cents / step) * step;
+    }
+    WalletDomain.roundContribution = roundContribution;
     function calculateGoalRecovery(targetCents, savedCents, occurrenceDates, paidDates, today, preferredCents = 0) {
         if (!Number.isSafeInteger(targetCents) || targetCents <= 0 || !Number.isSafeInteger(savedCents) || savedCents < 0 || !Number.isSafeInteger(preferredCents) || preferredCents < 0)
             throw new Error("Goal amounts must be non-negative whole cents, with a positive target.");
         goalDateParts(today);
         const remainingCents = Math.max(0, targetCents - savedCents), unpaid = occurrenceDates.filter(date => !paidDates.has(date));
         const dueDates = unpaid.filter(date => date <= today), futureDates = unpaid.filter(date => date > today);
-        const perOccurrenceCents = preferredCents || (unpaid.length ? Math.ceil(remainingCents / unpaid.length) : remainingCents);
+        const perOccurrenceCents = preferredCents || (unpaid.length ? roundContribution(Math.ceil(remainingCents / unpaid.length)) : remainingCents);
         const catchUpCents = Math.min(remainingCents, dueDates.length * perOccurrenceCents);
-        const spreadCents = futureDates.length ? Math.ceil(remainingCents / futureDates.length) : remainingCents;
+        const missedDates = dueDates.filter(date => date < today), upcoming = unpaid.filter(date => date >= today);
+        const nextCents = Math.min(remainingCents, (missedDates.length + 1) * perOccurrenceCents);
+        const spreadCents = upcoming.length ? Math.min(remainingCents, roundContribution(Math.ceil(remainingCents / upcoming.length))) : remainingCents;
         const onTrack = remainingCents === 0 || (futureDates.length > 0 && savedCents + futureDates.length * perOccurrenceCents >= targetCents);
-        return { occurrenceDates: [...occurrenceDates], dueDates, futureDates, nextDueDate: dueDates[0] || futureDates[0] || null, remainingCents, perOccurrenceCents, catchUpCents, spreadCents, onTrack };
+        return { occurrenceDates: [...occurrenceDates], dueDates, futureDates, nextDueDate: dueDates[0] || futureDates[0] || null, remainingCents, perOccurrenceCents, catchUpCents, spreadCents, onTrack, missedDates, nextCents, upcomingDates: upcoming };
     }
     WalletDomain.calculateGoalRecovery = calculateGoalRecovery;
     function formatMoney(value) {
