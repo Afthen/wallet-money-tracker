@@ -79,7 +79,7 @@ declare namespace WalletApp {
 }
 declare namespace WalletStorage {
   interface AccountSummary { account: string; displayName: string; transactionCount: number; counts: number[]; digitalCents: number; }
-  interface PartitionGoalConfig { targetCents:number; targetDate:string; schedule:WalletDomain.GoalSchedule; preferredCents:number; reminderTime:string; createdDate:string; paused:boolean; }
+  interface PartitionGoalConfig { targetCents:number; targetDate:string; schedule:{frequency:"none"|"daily"|"weekly"|"monthly";weekday?:number;monthDay?:number}; preferredCents:number; reminderTime:string; createdDate:string; paused:boolean; }
   interface PartitionRecord { account: string; displayName: string; type: "physical" | "digital" | "mixed"; isHidden: boolean; isRetired: boolean; goal?:PartitionGoalConfig; }
   interface PersistenceStatus { persisted: boolean; }
   function openDatabase(dateKeyResolver: (value: unknown) => string): Promise<void>;
