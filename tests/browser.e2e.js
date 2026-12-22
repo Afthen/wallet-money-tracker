@@ -48,20 +48,10 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
-  const startY = edge === "bottom" ? window.innerHeight - 20 : edge === "top" ? 20 : Math.round(window.innerHeight / 2);
-  const endY = edge === "bottom" || edge === "middle" ? startY - distance : startY + distance;
+  const startY = edge === "top" ? 2 : window.innerHeight - 2;
+  const endY = edge === "top" ? startY + distance : startY - distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
-  const root = document.scrollingElement || document.documentElement;
-  window.__pullCreateSample = null;
-  window.__pullCreateDiagnostics = {
-    active: document.body.dataset.activeScreen,
-    scrollTop: root.scrollTop,
-    clientHeight: root.clientHeight,
-    scrollHeight: root.scrollHeight,
-    startY,
-    viewportHeight: window.innerHeight
-  };
   const dispatch = (type, touches, changedTouches) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
@@ -70,13 +60,6 @@ const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.eval
   };
   dispatch("touchstart", [start], [start]);
   const move = dispatch("touchmove", [end], [end]);
-  const indicator = document.getElementById("dashboardScreen");
-  window.__pullCreateSample = indicator ? {
-    progress: Number(indicator.style.getPropertyValue("--pull-progress") || 0),
-    offset: indicator.style.getPropertyValue("--pull-offset"),
-    visible: indicator.classList.contains("pull-creating"),
-    ready: indicator.classList.contains("is-ready")
-  } : null;
   dispatch("touchend", [], [end]);
   return move.defaultPrevented;
 }, { edge, distance, identifier });
@@ -438,7 +421,22 @@ async function main() {
     if (await page.locator("#dashboardScreen .hero-card").count() !== 0) throw new Error("Home must not present an aggregate tracked-balance card.");
     const homeCopy = await page.locator("#dashboardScreen").innerText();
     if (/Total tracked balance|Current balances by partition/i.test(homeCopy)) throw new Error("Home must not imply one aggregate spendable balance or repeat partition headings.");
-    if (await page.locator(".bottom-nav, #openAddButton, .add-fab").count() !== 0) throw new Error("The floating plus action and its redundant navigation wrapper must be removed.");
+    const addFab = page.locator("#openAddButton");
+    if (await addFab.count() !== 1 || !(await addFab.isVisible())) throw new Error("Home must expose one visible floating Add transaction action.");
+    if ((await addFab.getAttribute("aria-label")) !== "Add transaction") throw new Error("The floating action must have an accessible name.");
+    const fabGeometry = await addFab.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height }));
+    if (fabGeometry.width < 48 || fabGeometry.height < 48) throw new Error("The floating action must retain a comfortable touch target.");
+    await addFab.click();
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
+    await page.locator("#closeAddButton").click();
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+    if (!(await addFab.isVisible())) throw new Error("The floating action must return when Home is active.");
+    await addFab.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
+    await page.locator("#closeAddButton").click();
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
+    if (!(await addFab.isVisible())) throw new Error("Keyboard activation must return to Home with the floating action restored.");
     await openHistoryScreen(page);
     const addAction = page.locator("#openAddFromHistoryButton");
     const addGeometry = await addAction.evaluate(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderWidth }));
@@ -446,82 +444,8 @@ async function main() {
     const homeEmptyStyle = await page.locator("#dashboardScreen .empty-state").first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius, border: getComputedStyle(element).borderTopWidth }));
     if (homeEmptyStyle.background === "rgba(0, 0, 0, 0)" || homeEmptyStyle.radius === "0px" || homeEmptyStyle.border === "0px") throw new Error("Home empty state must retain its original surfaced card hierarchy.");
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
+    if (await page.locator("#openAddButton").isVisible()) throw new Error("The floating Add action must be hidden while Transactions is active.");
     await openHomeScreen(page);
-    const homeScrollState = await page.evaluate(() => {
-      const fixture = document.createElement("div");
-      fixture.id = "gesture-scroll-fixture";
-      fixture.style.height = "100vh";
-      document.body.appendChild(fixture);
-      window.scrollTo(0, 0);
-      return { scrollY: window.scrollY, maxScroll: document.documentElement.scrollHeight - window.innerHeight };
-    });
-    if (homeScrollState.scrollY !== 0 || homeScrollState.maxScroll <= 2) {
-      throw new Error("The pull-up regression fixture must provide a scrollable Home document: " + JSON.stringify(homeScrollState));
-    }
-    const ordinarySwipePrevented = await dispatchTouchSwipe(page, "middle", 110, 75);
-    if (ordinarySwipePrevented || !(await page.locator("#dashboardScreen").evaluate(element => element.classList.contains("active")))) {
-      throw new Error("An upward swipe before reaching the bottom must remain ordinary page scrolling.");
-    }
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForFunction(() => {
-      const root = document.scrollingElement || document.documentElement;
-      return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
-    });
-    const shortPullPrevented = await dispatchTouchSwipe(page, "bottom", 50, 76);
-    if (!shortPullPrevented) throw new Error("A short pull at the Home bottom must suppress native scrolling while rubberbanding.");
-    const shortPullSample = await page.evaluate(() => window.__pullCreateSample);
-    if (!shortPullSample?.visible || shortPullSample.progress < .3 || shortPullSample.progress >= 1) throw new Error("The pull icon must visibly track sub-threshold drag progress.");
-    if (await page.locator("body").getAttribute("data-active-screen") !== "dashboardScreen") throw new Error("A short pull must not open transaction entry.");
-    const longPullPrevented = await dispatchTouchSwipe(page, "bottom", 150, 77);
-    if (!longPullPrevented) throw new Error("A threshold pull from the Home bottom must retain ownership of the touch gesture.");
-    const longPullSample = await page.evaluate(() => window.__pullCreateSample);
-    if (!longPullSample?.ready || longPullSample.progress !== 1) throw new Error("The moving icon must reach its ready state at the activation threshold.");
-    await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
-    await page.locator("#closeAddButton").click();
-    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
-    await openHistoryScreen(page);
-    await page.locator("#searchInput").fill("gesture-cache-check");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const pullDownPrevented = await dispatchTouchSwipe(page, "top", 110, 78);
-    if (!pullDownPrevented) throw new Error("A top-edge pull-down must continue to return from Transactions to Home.");
-    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    try {
-      await page.waitForFunction(() => {
-        const root = document.scrollingElement || document.documentElement;
-        return root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
-      }, { timeout: 3000 });
-    } catch {
-      const state = await page.evaluate(() => {
-        const root = document.scrollingElement || document.documentElement;
-        const dashboard = document.getElementById("dashboardScreen");
-        return {
-          active: document.body.dataset.activeScreen,
-          bodyClasses: document.body.className,
-          scrollY: window.scrollY,
-          root: { top: root.scrollTop, height: root.clientHeight, scrollHeight: root.scrollHeight },
-          htmlHeight: document.documentElement.scrollHeight,
-          bodyHeight: document.body.scrollHeight,
-          fixtureConnected: Boolean(document.getElementById("gesture-scroll-fixture")?.isConnected),
-          dashboard: dashboard ? { display: getComputedStyle(dashboard).display, height: dashboard.getBoundingClientRect().height } : null
-        };
-      });
-      throw new Error("Home must remain scrollable after returning from Transactions: " + JSON.stringify(state));
-    }
-    const repeatedPullPrevented = await dispatchTouchSwipe(page, "bottom", 150, 79);
-    if (!repeatedPullPrevented) {
-      const diagnostics = await page.evaluate(() => ({ ...window.__pullCreateDiagnostics, sample: window.__pullCreateSample }));
-      throw new Error("Repeated pull-up creation must work from the Home bottom: " + JSON.stringify(diagnostics));
-    }
-    await page.waitForFunction(() => document.body.dataset.activeScreen === "addScreen" && document.getElementById("addDialog")?.open);
-    await page.locator("#closeAddButton").click();
-    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
-    await page.evaluate(() => {
-      document.getElementById("gesture-scroll-fixture")?.remove();
-      window.scrollTo(0, 0);
-    });
-    await openHistoryScreen(page);
-    if (await page.locator("#searchInput").inputValue() !== "gesture-cache-check") throw new Error("Pull-to-create must not unmount or reset the cached Transactions screen.");
     await page.locator("#searchInput").fill("");
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
@@ -817,7 +741,7 @@ async function main() {
     await endUxTask();
 
     await beginUxTask("create-balanced-multi-partition-transaction");
-    await page.locator('[data-screen="addScreen"]').click();
+    await page.locator("#openAddFromHistoryButton").click();
     await tapAndFill(page.locator("#descriptionInput"), "E2E savings transfer");
     const sourceMovement = page.locator("#movementRows .movement-card").first();
     await choosePartition(sourceMovement, "Everyday wallet");
@@ -864,7 +788,7 @@ async function main() {
     if (transferPartitions.find(item => item.displayName === "E2E Physical Destination")?.type !== "physical") throw new Error("A new partition created from the normal editor must use the explicit Physical default.");
     await endUxTask();
 
-    // Transactions remain a mounted drawer; opening them is explicit, while the Home pull-up is reserved for creating entries.
+    // Transactions remain a mounted drawer; opening and closing it must preserve its state.
     await openHomeScreen(page);
     await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
