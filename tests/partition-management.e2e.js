@@ -833,6 +833,18 @@ async function verifyGoalFlows(browser, baseUrl) {
     }, seed.savings);
     const remainingBalance = (afterRemoval.summary?.counts || []).reduce((sum, count, index) => sum + count * [1000,500,200,100,50,20,10,5,1][index] * 100, 0) + Number(afterRemoval.summary?.digitalCents || 0);
     if (!afterRemoval.partition || afterRemoval.partition.goal || remainingBalance !== 200000 || afterRemoval.remainingGoals !== 1) throw new Error("Removing one goal presentation must preserve the ordinary partition, other goals, and complete ledger history.");
+    await page.locator("#newGoalButton").click();
+    await page.locator("#goalSavingsPartition").selectOption(seed.savings);
+    await page.locator("#goalTargetAmount").fill("2000");
+    await page.locator("#goalTargetDate").fill(seed.targetDate);
+    await page.locator("#goalFrequency").selectOption("none");
+    await page.locator("#goalForm button[type='submit']").click();
+    await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(item => item.account === account)?.goal?.targetCents === 200000, seed.savings);
+    const promotedBalance = await page.evaluate(async account => {
+      const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === account);
+      return (summary?.counts || []).reduce((sum, count, index) => sum + count * [1000,500,200,100,50,20,10,5,1][index] * 100, 0) + Number(summary?.digitalCents || 0);
+    }, seed.savings);
+    if (promotedBalance !== 200000) throw new Error("Re-enabling goal presentation must reuse the existing partition balance without creating a second ledger.");
     if (errors.length) throw new Error("Goal flows produced browser errors: " + errors.join("; "));
   } finally {
     await context.close();
