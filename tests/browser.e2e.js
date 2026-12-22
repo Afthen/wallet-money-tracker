@@ -802,19 +802,22 @@ async function main() {
       const style = getComputedStyle(element);
       const bounds = element.getBoundingClientRect();
       const backdrop = getComputedStyle(document.body, "::before");
+      const grab = getComputedStyle(element.querySelector(".transactions-drawer-grab"));
       return {
         visible: style.visibility, transform: style.transform, inert: element.inert,
         ariaHidden: element.getAttribute("aria-hidden"), bottom: Math.round(bounds.bottom),
         top: Math.round(bounds.top), height: Math.round(bounds.height),
         backdropFilter: backdrop.backdropFilter,
         homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter,
+        grabPosition: grab.position, grabTouchAction: grab.touchAction,
         viewportHeight: window.innerHeight
       };
     });
     if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false" ||
         drawerState.bottom < drawerState.viewportHeight - 2 || drawerState.top < 0 ||
         drawerState.height > drawerState.viewportHeight || drawerState.backdropFilter !== "none" ||
-        drawerState.homeFilter !== "none") {
+        drawerState.homeFilter !== "none" || drawerState.grabPosition !== "sticky" ||
+        drawerState.grabTouchAction !== "none") {
       throw new Error("Transactions must be an anchored bottom drawer with an unblurred Home backdrop: " + JSON.stringify(drawerState));
     }
     await page.locator("#searchInput").fill("E2E savings");
