@@ -52,6 +52,7 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
         </div>
         <div class="section-title"><h2>Partitions</h2><button type="button" class="text-button" id="openAllPartitionsButton" data-screen="accountsScreen">All partitions</button></div>
         <div class="account-grid" id="accountGrid"><div class="empty-state">Loading partitions…</div></div>
+        <section class="goal-reminder" id="goalReminder" aria-live="polite" hidden></section>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button type="button" class="text-button" id="openHistoryButton" data-screen="ledgerScreen">See all</button></div>
         <div class="transaction-list" id="recentTransactions"></div>
       </section>
@@ -118,7 +119,8 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
           <div class="hero-total" id="partitionDetailBalance">₱0.00</div>
           <div class="hero-foot"><span id="partitionCashBalance">Cash ₱0.00</span><span id="partitionDigitalBalance">Digital ₱0.00</span></div>
         </article>
-        <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
+<section class="partition-goal-detail" id="partitionGoalDetail" hidden></section>
+                <div class="section-title"><h2>Cash composition</h2><span>Ledger-derived</span></div>
         <div id="partitionDenominations" class="composition-denominations partition-denomination-list"></div>
         <div class="section-title transaction-heading"><h2>Recent activity</h2><button class="text-button" id="partitionSeeAll" type="button">See all</button></div>
         <div class="transaction-list" id="partitionActivity"></div>
