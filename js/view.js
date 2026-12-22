@@ -83,7 +83,7 @@ var WalletView;
         const currentEntries = accountEntries.filter(([, account]) => account.isRetired !== true);
         const hiddenEntries = currentEntries.filter(([, account]) => account.isHidden === true);
         const visibleEntries = currentEntries.filter(([, account]) => account.isHidden !== true);
-        const inactiveEntries = visibleEntries.filter(([, account]) => Number(account.transactionCount) > 0 &&
+        const inactiveEntries = visibleEntries.filter(([, account]) => Number(account.transactionCount) > 1 &&
             account.counts.every(count => Number(count) === 0) &&
             Number(account.digital) === 0);
         const inactiveKeys = new Set(inactiveEntries.map(([account]) => account));

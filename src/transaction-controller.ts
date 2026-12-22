@@ -1,6 +1,6 @@
 namespace WalletTransactionController {
   export function create(dependencies: Dependencies): Controller {
-    async function createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: PartitionGoalUpdate[] }): Promise<Transaction> {
+    async function createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: PartitionGoalUpdate[]; createsPartition?: boolean }): Promise<Transaction> {
       const description = typeof input.description === "string" ? input.description.trim() : "";
       const date = typeof input.date === "string" ? input.date.trim() : "";
       if (!description) throw new Error("Every transaction needs a description.");
@@ -8,7 +8,7 @@ namespace WalletTransactionController {
       if (!Array.isArray(input.movements) || input.movements.length === 0) {
         throw new Error("Every transaction needs at least one partition movement.");
       }
-      if (!dependencies.hasMonetaryValues(input.movements)) {
+      if (!input.createsPartition && !dependencies.hasMonetaryValues(input.movements)) {
         throw new Error("Enter a cash denomination or digital amount.");
       }
       const record = dependencies.createTransactionRecord(

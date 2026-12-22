@@ -186,7 +186,7 @@ namespace WalletView {
     const hiddenEntries = currentEntries.filter(([, account]) => account.isHidden === true);
     const visibleEntries = currentEntries.filter(([, account]) => account.isHidden !== true);
     const inactiveEntries = visibleEntries.filter(([, account]) =>
-      Number(account.transactionCount) > 0 &&
+      Number(account.transactionCount) > 1 &&
       account.counts.every(count => Number(count) === 0) &&
       Number(account.digital) === 0
     );

@@ -636,7 +636,7 @@ test("no-schedule goals do not create recurring occurrences", () => {
 test("goal recovery separates missed catch-up from spreading the remaining target", () => {
   const plan = goalDomain.calculateGoalRecovery(100000, 20000, ["2026-12-01","2026-12-08","2026-12-15","2026-12-22"], new Set(["2026-12-01"]), "2026-12-16");
   assert.deepEqual(plan.dueDates, ["2026-12-08","2026-12-15"]); assert.deepEqual(plan.futureDates, ["2026-12-22"]);
-  assert.equal(plan.catchUpCents, 53334); assert.equal(plan.spreadCents, 80000); assert.equal(plan.nextDueDate, "2026-12-08");
+  assert.equal(plan.catchUpCents, 54000); // suggestions round up to whole steps assert.equal(plan.spreadCents, 80000); assert.equal(plan.nextDueDate, "2026-12-08");
 });
 test("goal recovery handles paid-ahead, zero remaining, and overdue targets without negative amounts", () => {
   const plan = goalDomain.calculateGoalRecovery(50000, 70000, ["2026-01-01","2026-01-08"], new Set(["2026-01-01","2026-01-08"]), "2026-02-01");

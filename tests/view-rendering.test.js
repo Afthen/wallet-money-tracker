@@ -332,7 +332,7 @@ test("dashboard separates zero-position history without hiding zero-total or exp
 
 test("dashboard keeps inactive history discoverable when no active partitions remain", () => {
   const model = view.buildDashboardViewModel({
-    dormant: { displayName: "Dormant", total: 0, cash: 0, digital: 0, counts: denominations.map(() => 0), transactionCount: 1 }
+    dormant: { displayName: "Dormant", total: 0, cash: 0, digital: 0, counts: denominations.map(() => 0), transactionCount: 2 } // money in, then out; a single record is a new, empty partition
   }, { total: 0, cash: 0, digital: 0 }, [], "all", {
     escapeHTML,
     formatMoney,
