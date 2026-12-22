@@ -380,7 +380,7 @@ async function refreshGoalReminderCandidates() {
             continue;
         const result = await storageFunctions.getTransactionsByDateRange(goal.createdDate, goal.targetDate, partition.account, 100000);
         const paid = new Set();
-        const records = sortTransactions(result.records).reverse();
+        const records = [...result.records].sort((a, b) => transactionDateKey(a.date).localeCompare(transactionDateKey(b.date)));
         for (const transaction of records) {
             const date = transactionDateKey(transaction.date);
             if (!date || !transaction.entries.some(entry => canonicalPartitionKey(entry.account) === partition.account && entryAmount(entry) > 0))
