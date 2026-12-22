@@ -187,12 +187,14 @@ jobs:
           else
             echo "No TypeScript runtime build at this commit; skipping."
           fi
-      - name: Upload generated app adapter for exact-head diagnosis
+      - name: Upload generated runtime for exact-head diagnosis
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          name: generated-app-adapter-${{ github.run_id }}
-          path: js/app.js
+          name: generated-runtime-${{ github.run_id }}
+          path: |
+            js/*.js
+            service-worker.js
           if-no-files-found: ignore
           retention-days: 1
       - name: Restore Playwright browser cache
