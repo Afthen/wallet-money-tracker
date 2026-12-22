@@ -129,11 +129,13 @@ test("regression workflow requires the canonical lockfile and npm ci on every su
 });
 
 
-test("Playwright browser caches are keyed by the full Chromium and Firefox set", () => {
+test("Playwright browser acceptance is opt-in and caches are keyed by the full browser set", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const workspace = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "agent-workspace.yml"), "utf8");
   assert.ok(regression.includes("playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}"));
   assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npx playwright install chromium firefox"));
+  assert.ok(regression.includes("inputs.run_browser_acceptance == true"));
+  assert.equal((regression.match(/github.event_name == .workflow_dispatch. && inputs.run_browser_acceptance == true/g) || []).length, 6);
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-"));
   assert.doesNotMatch(workspace, /agent-workspace-playwright-\$\{\{ runner\.os \}\}-\n/);
