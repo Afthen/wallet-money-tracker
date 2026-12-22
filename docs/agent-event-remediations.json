@@ -440,6 +440,84 @@
         "eventId": "evt-wallet-pr-757-created",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 782,
+      "mergeCommitSha": "21b5a7a5e223a43d92608eefdcdd1100ee00d8ed789589c3a420a6109c880437",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-781",
+        "executionId": "exec-781-one-owner-per-leaf-issue",
+        "eventId": "evt-pr-782-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 784,
+      "mergeCommitSha": "38b4f685bc8e4ce332db760fc36834b17e1ad098c531abaad71edecf1ffcbb0c",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-783",
+        "executionId": "exec-783-full-height-drawer-correction",
+        "eventId": "evt-pr-784-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 788,
+      "mergeCommitSha": "47804834cf4897342eb7f495e57e2b6d3ccb710f89c2e1831ed6a4961011cafe",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-787",
+        "executionId": "exec-787-exact-head-branch-audit",
+        "eventId": "evt-pr-788-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 791,
+      "mergeCommitSha": "776139a987e8e424ace9447ac5c4e3f05a65950950504db4130bcccd31f3e409",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-790",
+        "executionId": "exec-790-static-ui-ci",
+        "eventId": "evt-pr-791-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 793,
+      "mergeCommitSha": "f066c8f0868909c741a93e25bb89a96ddd7bb42b998d5820b523bc37d65aa80f",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-792",
+        "executionId": "exec-792-closed-task-compatibility",
+        "eventId": "evt-pr-793-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 796,
+      "mergeCommitSha": "52cd1616939ad13c64a8f34e0f3b4aa0a83152254d7b561b06922dbcd2852900",
+      "reason": "Owner-authorized, exact-PR/exact-merge-SHA, history-preserving remediation. GitHub generated the immutable merge commit without M-11 task/event trailers; preserve the commit and bind it only to the exact source-native PR event record.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-794",
+        "executionId": "exec-794-full-height-transactions-drawer",
+        "eventId": "evt-pr-796-opened-20261222",
+        "runId": null
+      }
     }
   ]
 }
