@@ -758,7 +758,7 @@ async function verifyGoalFlows(browser, baseUrl) {
 
     await page.locator('#goalReminder button[data-goal-action="remind"]').click();
     await page.locator("#goalContributionDialog[open]").waitFor({ state: "visible" });
-    if (await page.locator("#goalContributionSource option").count() !== 2) throw new Error("Goal contributions must support multiple source partitions.");
+    if (await page.locator("#goalContributionSource option").count() !== 3) throw new Error("Goal contributions must support multiple source partitions, including another goal-enabled partition.");
     await page.locator("#goalContributionSource").selectOption(seed.source);
     await page.locator("#cancelGoalContribution").click();
     if (!(await page.locator("#goalReminder").isVisible())) throw new Error("Closing the contribution dialog must not dismiss a due goal reminder.");
