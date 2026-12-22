@@ -778,6 +778,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
     await page.locator("#goalsScreen .back-to-overview").click();
     if (await page.locator("#goalReminder").isVisible()) throw new Error("A recorded ordinary transfer must satisfy the current scheduled occurrence.");
+    await page.locator("#accountGrid").getByText("Goal · 50% of ₱2,000.00").waitFor({ state: "visible" });
 
     await page.locator("#openGoalsButton").click();
     await page.locator('[data-goal-partition="' + seed.savings + '"]').locator("button[data-goal-action='contribute']").click();
@@ -786,6 +787,8 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.locator("#goalContributionForm button[type='submit']").click();
     await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
     await goalCard.getByText("Complete").waitFor({ state: "visible" });
+    await page.locator("#goalsScreen .back-to-overview").click();
+    await page.locator("#accountGrid").getByText("Goal · 100% of ₱2,000.00").waitFor({ state: "visible" });
 
     const final = await page.evaluate(async seedData => {
       const partitions = await WalletStorage.getPartitions();
@@ -815,7 +818,6 @@ async function verifyGoalFlows(browser, baseUrl) {
         final.savings.counts[0] !== 1 || final.savings.digitalCents !== 100000) {
       throw new Error("Goal contributions must transfer cash denominations and digital balance without changing wallet totals.");
     }
-    await page.locator("#goalsScreen .back-to-overview").click();
     await page.locator("#openHistoryButton").click();
     await page.locator("#searchInput").fill("Transfer to Goal E2E Savings");
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
