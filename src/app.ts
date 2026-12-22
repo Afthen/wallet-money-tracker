@@ -35,6 +35,13 @@ let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId: string | null = null;
 let selectedPartition: string | null = null;
+interface GoalReminderCandidate {
+  account: string;
+  displayName: string;
+  goal: WalletStorage.PartitionGoalConfig;
+  plan: ReturnType<typeof domainFunctions.calculateGoalRecovery>;
+}
+let goalReminderCandidates: GoalReminderCandidate[] = [];
 
 function getAllTransactions(): Promise<AppTransaction[]> {
   return storageFunctions.getAllTransactions();
@@ -232,6 +239,17 @@ function renderPartitionDetail(): void {
   $('partitionDenominations').innerHTML = model.denominationsHTML;
   $('partitionActivity').innerHTML = model.activityHTML;
   $('partitionSeeAll').hidden = model.seeAllHidden;
+  const goalPanel = $('partitionGoalDetail');
+  if (!account?.goal) {
+    goalPanel.hidden = true;
+    goalPanel.innerHTML = "";
+  } else {
+    const goal = account.goal;
+    const savedCents = Math.max(0, Math.round(account.total * 100));
+    const percent = Math.min(100, Math.round(savedCents / goal.targetCents * 100));
+    goalPanel.hidden = false;
+    goalPanel.innerHTML = '<div class="partition-goal-detail-head"><strong>Savings goal</strong><span>' + (goal.paused ? "Paused" : savedCents >= goal.targetCents ? "Complete" : "Active") + '</span></div><div class="goal-progress-track" role="progressbar" aria-label="Savings goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><span style="width:' + percent + '%"></span></div><p>' + formatMoney(savedCents / 100) + ' of ' + formatMoney(goal.targetCents / 100) + ' · ' + percent + '%</p>' + (account.isRetired || savedCents >= goal.targetCents ? "" : '<button type="button" class="secondary-button goal-pause-button" data-toggle-goal-pause="' + escapeHTML(selectedPartition || "") + '">' + (goal.paused ? "Resume goal" : "Pause goal") + '</button>');
+  }
 }
 function renderTransaction(item: AppTransaction, actions = false): string {
   return viewFunctions.renderTransaction(item, actions, {
@@ -347,10 +365,74 @@ function render(): void {
   $("accountNameList").innerHTML = model.accountNameListHTML;
   $("allAccounts").innerHTML = model.allAccountsHTML;
   renderPartitionDetail();
+  renderGoalReminder();
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
   updateAccountOptions(model.accountFilters);
   if ($("partitionManagerDialog")?.open) renderPartitionManager();
+}
+async function refreshGoalReminderCandidates(): Promise<void> {
+  const candidates: GoalReminderCandidate[] = [];
+  const today = localDateString();
+  for (const partition of partitionRegistry) {
+    const goal = partition.goal;
+    if (!goal || partition.isRetired || goal.paused || goal.schedule.frequency === "none") continue;
+    const summary = accountSummaries.find(item => item.account === partition.account);
+    const savedCents = Math.max(0, Math.round((summary?.counts || []).reduce((sum, count, index) => sum + Number(count || 0) * DENOMINATIONS[index]! * 100, 0) + Number(summary?.digitalCents || 0)));
+    if (savedCents >= goal.targetCents) continue;
+    const occurrences = domainFunctions.goalOccurrenceDates(goal.createdDate, goal.targetDate, goal.schedule);
+    if (!occurrences.length) continue;
+    const result = await storageFunctions.getTransactionsByDateRange<AppTransaction>(goal.createdDate, goal.targetDate, partition.account, 100000);
+    const paid = new Set<string>();
+    const records = [...result.records].sort((a, b) => transactionDateKey(a.date).localeCompare(transactionDateKey(b.date)));
+    for (const transaction of records) {
+      const date = transactionDateKey(transaction.date);
+      if (!date || !transaction.entries.some(entry => canonicalPartitionKey(entry.account) === partition.account && entryAmount(entry) > 0)) continue;
+      const occurrence = occurrences.find(value => value <= date && !paid.has(value)) || occurrences.find(value => !paid.has(value));
+      if (occurrence) paid.add(occurrence);
+    }
+    const plan = domainFunctions.calculateGoalRecovery(goal.targetCents, savedCents, occurrences, paid, today, goal.preferredCents || 0);
+    if (plan.dueDates.length) candidates.push({ account: partition.account, displayName: partition.displayName, goal, plan });
+  }
+  goalReminderCandidates = candidates.sort((a, b) => (a.plan.dueDates[0] || "").localeCompare(b.plan.dueDates[0] || ""));
+}
+function renderGoalReminder(): void {
+  const panel = $("goalReminder");
+  const clock = new Date().toTimeString().slice(0, 5);
+  const candidate = goalReminderCandidates.find(item => clock >= (item.goal.reminderTime || "09:00"));
+  if (!candidate) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  const count = candidate.plan.dueDates.length;
+  const recovery = candidate.plan.futureDates.length
+    ? "Catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now, or spread it at " + formatMoney(candidate.plan.spreadCents / 100) + " per remaining top-up."
+    : "No future top-up dates remain; catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now.";
+  panel.hidden = false;
+  panel.innerHTML = '<div class="goal-reminder-copy"><p class="eyebrow">GOAL TOP-UP</p><h2>' + escapeHTML(candidate.displayName) + '</h2><p>' + (count > 1 ? count + " scheduled top-ups are due. " : "Your scheduled top-up is due. ") + recovery + '</p></div><button type="button" class="primary-button" data-goal-reminder-open="' + escapeHTML(candidate.account) + '">Add to goal</button>';
+}
+async function togglePartitionGoalPaused(account: string): Promise<void> {
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition?.goal || partition.isRetired) return;
+  try {
+    await storageFunctions.setPartitionGoal(account, { ...partition.goal, schedule: { ...partition.goal.schedule }, paused: !partition.goal.paused });
+    await refreshState();
+    toast(partition.goal.paused ? "Savings goal resumed" : "Savings goal paused");
+  } catch (failure) {
+    toast(failure instanceof Error ? failure.message : "Could not update savings goal");
+  }
+}
+function openGoalReminder(account: string): void {
+  const partition = partitionRegistry.find(item => item.account === account && !item.isRetired);
+  if (!partition) return;
+  showScreen("addScreen");
+  const card = $("movementRows").querySelector<HTMLElement>(".movement-card");
+  const select = card?.querySelector<HTMLSelectElement>(".account-input");
+  if (select) {
+    select.value = partition.displayName || partition.account;
+    syncMovementPartitionType(card!);
+  }
 }
 async function refreshState(): Promise<void> {
   const [summaries, partitions, recent, count, partitionRecent] = await Promise.all([
@@ -362,6 +444,7 @@ async function refreshState(): Promise<void> {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
+  await refreshGoalReminderCandidates();
   const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
     Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
   const latestActivity = await Promise.all(activeWithHistory.map(async partition => {
@@ -1021,6 +1104,15 @@ async function init(): Promise<void> {
     $("createPartitionButton").addEventListener("click", createManagedPartition);
     $("addMovementButton").addEventListener("click", () => addMovementRow("", "movementRows"));
     $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
+    $("goalReminder").addEventListener("click", event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-goal-reminder-open]") : null;
+      if (button?.dataset.goalReminderOpen) openGoalReminder(button.dataset.goalReminderOpen);
+    });
+    $("partitionGoalDetail").addEventListener("click", event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-toggle-goal-pause]") : null;
+      if (button?.dataset.toggleGoalPause) void togglePartitionGoalPaused(button.dataset.toggleGoalPause);
+    });
+    window.setInterval(renderGoalReminder, 60000);
     $("partitionManagerList").addEventListener("change", event => {
       const select = event.target instanceof HTMLSelectElement ? event.target : null;
       if (select) updateManagedPartitionType(select);
