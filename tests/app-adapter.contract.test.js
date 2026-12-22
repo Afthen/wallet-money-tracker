@@ -37,20 +37,33 @@ test("the service worker precaches the new controller scripts under a fresh cach
   const generated = read("service-worker.js");
 
   for (const content of [source, generated]) {
-    assert.match(content, /wallet-money-tracker-v74/);
+    assert.match(content, /wallet-money-tracker-v75/);
     assert.match(content, /\.\/js\/history-navigation-controller\.js/);
     assert.match(content, /\.\/js\/ledger-query-controller\.js/);
-    assert.match(content, /\.\/goals\.js/);
+    assert.doesNotMatch(content, /\.\/goals\.js/);
   }
 });
 
-test("goal UI controller is precached for offline goal management", () => {
+test("standalone Goals runtime is removed from the offline app shell", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.match(content, /APP_FILES[\s\S]*?\.\/goals\.js/);
-    assert.match(content, /wallet-money-tracker-v74/);
+    assert.doesNotMatch(content, /APP_FILES[\\s\\S]*?\\.\\/goals\\.js/);
+    assert.match(content, /wallet-money-tracker-v75/);
   }
 });
 
+test("savings goals are configured per partition in ordinary transaction creation", () => {
+  const view = read("src/view.ts");
+  const app = read("src/app.ts");
+  const storage = read("src/storage.ts");
+  const html = read("index.html");
+  assert.match(view, /class="goal-enabled"/);
+  assert.match(app, /readPartitionGoalUpdates/);
+  assert.match(app, /goalUpdates/);
+  assert.match(storage, /goalUpdates: readonly/);
+  assert.match(storage, /partitions\.get\(update\.account\)/);
+  assert.match(storage, /transactions\.put\(withIndexes\(item\)\)/);
+  assert.doesNotMatch(html, /openGoalsButton|goalsScreen|goalContributionDialog|goalReminder/);
+});
 test("strict app adapter build is part of the normal typecheck and generated build", () => {
   const pkg = JSON.parse(read("package.json"));
   const config = JSON.parse(read("tsconfig.app.json"));
@@ -95,7 +108,7 @@ test("reconciliation uses shared correction arithmetic and ordinary transaction 
 
 test("the unified transaction release advances the PWA cache", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.match(content, /wallet-money-tracker-v74/);
+    assert.match(content, /wallet-money-tracker-v75/);
   }
 });
 
