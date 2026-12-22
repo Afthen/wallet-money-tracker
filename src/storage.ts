@@ -883,9 +883,13 @@ namespace WalletStorage {
     }
   }
 
-  export function saveTransaction<T extends StoredTransaction>(item: T): Promise<void> {
+  export function saveTransaction<T extends StoredTransaction>(
+    item: T,
+    goalUpdates: readonly { account: string; goal: PartitionGoalConfig | null }[] = []
+  ): Promise<void> {
     const tx = requireDatabase().transaction([STORE, ACCOUNT_SUMMARIES, META, PARTITIONS], "readwrite");
     const transactions = tx.objectStore(STORE);
+    const partitions = tx.objectStore(PARTITIONS);
     const request = transactions.get(item.id);
     request.onsuccess = () => {
       const previous = request.result as StoredTransaction | undefined;
@@ -893,9 +897,34 @@ namespace WalletStorage {
       try {
         if (previous) addRecordDelta(deltas, previous, -1);
         addRecordDelta(deltas, item, 1);
+        const seen = new Set<string>();
+        for (const update of goalUpdates) {
+          if (!update.account || seen.has(update.account)) throw new Error("A partition goal can only be configured once per transaction.");
+          seen.add(update.account);
+          if (update.goal && (!Number.isSafeInteger(update.goal.targetCents) || update.goal.targetCents <= 0 ||
+              !/^\\d{4}-\\d{2}-\\d{2}$/.test(update.goal.targetDate) ||
+              !/^\\d{4}-\\d{2}-\\d{2}$/.test(update.goal.createdDate) ||
+              update.goal.targetDate < update.goal.createdDate || !update.goal.schedule ||
+              !["none", "daily", "weekly", "monthly"].includes(update.goal.schedule.frequency) ||
+              !Number.isSafeInteger(update.goal.preferredCents) || update.goal.preferredCents < 0 ||
+              !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(update.goal.reminderTime))) {
+            throw new Error("A savings goal needs a valid target, date, schedule, and reminder time.");
+          }
+        }
       } catch {
         tx.abort();
         return;
+      }
+      for (const update of goalUpdates) {
+        const partitionRequest = partitions.get(update.account);
+        partitionRequest.onsuccess = () => {
+          const current = partitionRequest.result as PartitionRecord | undefined;
+          if (!current || (current.isRetired && update.goal)) { tx.abort(); return; }
+          if (update.goal) current.goal = { ...update.goal, schedule: { ...update.goal.schedule } };
+          else delete current.goal;
+          partitions.put(current);
+        };
+        partitionRequest.onerror = () => tx.abort();
       }
       transactions.put(withIndexes(item));
       writeSummaryDeltas(tx, deltas);
