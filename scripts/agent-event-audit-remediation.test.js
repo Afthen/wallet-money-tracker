@@ -592,7 +592,10 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [788, "47804834cf4897342eb7f495e57e2b6d3ccb710f89c2e1831ed6a4961011cafe"],
     [791, "776139a987e8e424ace9447ac5c4e3f05a65950950504db4130bcccd31f3e409"],
     [793, "f066c8f0868909c741a93e25bb89a96ddd7bb42b998d5820b523bc37d65aa80f"],
-    [796, "52cd1616939ad13c64a8f34e0f3b4aa0a83152254d7b561b06922dbcd2852900"]
+    [796, "52cd1616939ad13c64a8f34e0f3b4aa0a83152254d7b561b06922dbcd2852900"],
+    [797, "d95843e3deb2898ebad192847aeb9e6e20b927b0eb06b95250e1c43fb9c177c1"],
+    [799, "3e87b85e4732ff6efdf4344f064e26456193870ca47803efd01926a9b3865543"],
+    [801, "4032c388674b91bb60a1f7e7473295a2d0ef06a05672bc4b5e76d8206f1ee668"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -602,7 +605,24 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 24);
+  assert.equal(manifest.postMigrationRemediations.length, 27);
+});
+
+test("recent PR #797, #799, and #801 remediations preserve exact source event identities", () => {
+  const expected = [
+    [797, "issue-795", "exec-795-inline-partition-goals", "evt-pr-797-opened-20261222"],
+    [799, "issue-798", "exec-798-post-m11-event-provenance", "evt-pr-799-opened-20261222"],
+    [801, "issue-800", "exec-800-event-remediation-test-count", "evt-pr-801-opened-20261222"]
+  ];
+  for (const [pullRequest, taskId, executionId, eventId] of expected) {
+    const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
+    assert.ok(record, "PR #" + pullRequest);
+    assert.equal(record.eventMetadata.taskId, taskId);
+    assert.equal(record.eventMetadata.executionId, executionId);
+    assert.equal(record.eventMetadata.eventId, eventId);
+    assert.equal(record.eventMetadata.runId, null);
+    assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
+  }
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
