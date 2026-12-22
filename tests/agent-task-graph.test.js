@@ -127,6 +127,7 @@ test("closed historical task records do not require retroactive native closing r
   const historical=pull(1817,"feature/legacy-task","b".repeat(40),{closingIssueNumbers:[]});
   historical.state="closed";
   historical.merged=true;
+  historical.mergedAt="2026-12-22T00:00:00Z";
   assert.deepEqual(validateTaskGraph([issue],integrationContext([historical])),[]);
 });
 test("rejects task PRs that close another pull request instead of an issue",()=>{
