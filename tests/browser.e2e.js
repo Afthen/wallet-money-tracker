@@ -48,7 +48,8 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
-  const startY = edge === "top" ? 16 : window.innerHeight - 2;
+  const drawerTop = document.querySelector("#ledgerScreen").getBoundingClientRect().top;
+  const startY = edge === "top" ? drawerTop + 16 : window.innerHeight - 2;
   const endY = edge === "top" ? startY + distance : startY - distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
