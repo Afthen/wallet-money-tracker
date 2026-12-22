@@ -62,6 +62,10 @@ function validateIntegrationQueue(nodes, context) {
   const openOwners = new Map();
   for (const pr of pullRequests.values()) {
     if (pr.state !== "open" || !Array.isArray(pr.closingIssueNumbers)) continue;
+    const pullRequestTargets = pr.closingIssueNumbers.filter(number => pullRequests.has(number));
+    if (pullRequestTargets.length) {
+      errors.push("PR #" + pr.number + " references PR #" + pullRequestTargets.join(", #") + " as a closing issue; an owning PR must close a GitHub Issue");
+    }
     const claimed = pr.closingIssueNumbers.filter(number => taskIssueNumbers.has(number));
     if (!claimed.length) continue;
     if (pr.closingIssueNumbers.length !== 1 || claimed.length !== 1) {
