@@ -35,6 +35,13 @@ let ledgerLimit = 50;
 let ledgerRenderRevision = 0;
 let editingTransactionId: string | null = null;
 let selectedPartition: string | null = null;
+interface GoalReminderCandidate {
+  account: string;
+  displayName: string;
+  goal: WalletStorage.PartitionGoalConfig;
+  plan: ReturnType<typeof domainFunctions.calculateGoalRecovery>;
+}
+let goalReminderCandidates: GoalReminderCandidate[] = [];
 
 function getAllTransactions(): Promise<AppTransaction[]> {
   return storageFunctions.getAllTransactions();
@@ -232,6 +239,17 @@ function renderPartitionDetail(): void {
   $('partitionDenominations').innerHTML = model.denominationsHTML;
   $('partitionActivity').innerHTML = model.activityHTML;
   $('partitionSeeAll').hidden = model.seeAllHidden;
+  const goalPanel = $('partitionGoalDetail');
+  if (!account?.goal) {
+    goalPanel.hidden = true;
+    goalPanel.innerHTML = "";
+  } else {
+    const goal = account.goal;
+    const savedCents = Math.max(0, Math.round(account.total * 100));
+    const percent = Math.min(100, Math.round(savedCents / goal.targetCents * 100));
+    goalPanel.hidden = false;
+    goalPanel.innerHTML = '<div class="partition-goal-detail-head"><strong>Savings goal</strong><span>' + (goal.paused ? "Paused" : savedCents >= goal.targetCents ? "Complete" : "Active") + '</span></div><div class="goal-progress-track" role="progressbar" aria-label="Savings goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '"><span style="width:' + percent + '%"></span></div><p>' + formatMoney(savedCents / 100) + ' of ' + formatMoney(goal.targetCents / 100) + ' · ' + percent + '%</p>' + (account.isRetired || savedCents >= goal.targetCents ? "" : '<button type="button" class="secondary-button goal-pause-button" data-toggle-goal-pause="' + escapeHTML(selectedPartition || "") + '">' + (goal.paused ? "Resume goal" : "Pause goal") + '</button>');
+  }
 }
 function renderTransaction(item: AppTransaction, actions = false): string {
   return viewFunctions.renderTransaction(item, actions, {
