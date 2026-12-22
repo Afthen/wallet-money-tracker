@@ -142,7 +142,7 @@ test("retired metadata defaults to false for pre-existing v4 records", () => {
 });
 
 
-test("partition retirement exposes explicit reactivation while upgrading the database to v5", () => {
+test("partition retirement exposes explicit reactivation while upgrading the database to v6", () => {
   for (const contract of ["export function retirePartition(account: string)","export function reactivatePartition(account: string)","current.isRetired = true","current.isRetired = false","const DB_VERSION = 6;"]) {
     assert.ok(storageSource.includes(contract), "missing retirement contract: " + contract);
   }
