@@ -639,7 +639,8 @@ function syncMovementGoal(card, partition) {
     const toggleLabel = toggle.closest(".partition-goal-toggle");
     if (toggleLabel)
         toggleLabel.hidden = !isNewPartition || $("reconciliationMode").checked;
-    toggle.checked = false;
+    if (!isNewPartition)
+        toggle.checked = false;
     toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
     fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
     const target = card.querySelector(".goal-target-amount");
