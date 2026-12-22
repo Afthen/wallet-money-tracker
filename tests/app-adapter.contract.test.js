@@ -58,6 +58,8 @@ test("savings goals are configured per partition in ordinary transaction creatio
   const html = read("index.html");
   assert.match(view, /class="goal-enabled"/);
   assert.match(app, /readPartitionGoalUpdates/);
+  assert.match(app, /toggleLabel\.hidden = !isNewPartition/);
+  assert.match(app, /selected\?\.dataset\.newPartition !== "true"/);
   assert.match(app, /goalUpdates/);
   assert.match(storage, /goalUpdates: readonly/);
   assert.match(storage, /partitions\.get\(update\.account\)/);
