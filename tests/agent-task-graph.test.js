@@ -2291,9 +2291,9 @@ test("permits overlapping write sets only for an exact explicit PR stack",()=>{
   childMeta.writeSet=["scripts/shared-lease.js"];
   parentMeta.writeSet=["scripts/shared-lease.js"];
   replaceMetadata(parent,parentMeta); replaceMetadata(child,childMeta);
-  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead,changedPaths:["scripts/shared-lease.js"]});
+  const parentPr=pull(2901,"feature/lease-foundation",parentHead,{baseSha:mainHead,changedPaths:["scripts/shared-lease.js"],closingIssueNumbers:[1901]});
   const childPr=pull(2902,"feature/lease-writer",childHead,{
-    baseRef:"feature/lease-foundation",baseSha:parentHead,changedPaths:["scripts/shared-lease.js"]
+    baseRef:"feature/lease-foundation",baseSha:parentHead,changedPaths:["scripts/shared-lease.js"],closingIssueNumbers:[1902]
   });
   assert.deepEqual(validateTaskGraph([parent,child],integrationContext([parentPr,childPr],mainHead)),[]);
   const invalid=JSON.parse(JSON.stringify(child));
