@@ -55,6 +55,8 @@ declare namespace WalletDomain {
   function getTotalComposition(records: readonly AppTransaction[], denominations: readonly number[]): TotalComposition;
   function getRecentDescriptions(records: readonly AppTransaction[], limit?: number): string[];
   function calculateCashReconciliation(expected: unknown, counted: unknown, denominations: readonly number[]): CashReconciliation;
+  function goalOccurrenceDates(startDate: string, targetDate: string, schedule: {frequency:"none"|"daily"|"weekly"|"monthly";weekday?:number;monthDay?:number}): string[];
+  function calculateGoalRecovery(targetCents:number,savedCents:number,occurrenceDates:readonly string[],paidDates:ReadonlySet<string>,today:string,preferredCents?:number): {occurrenceDates:string[];dueDates:string[];futureDates:string[];nextDueDate:string|null;remainingCents:number;perOccurrenceCents:number;catchUpCents:number;spreadCents:number;onTrack:boolean};
   function inferMovementMode(entry: AppMovement): "cash" | "digital" | "mixed";
   function validateTransactionRecord(item: unknown, denominations: readonly number[]): AppTransaction;
   function mergeEditedTransaction(current: AppTransaction, description: string, date: string, entries: readonly AppMovement[], denominations: readonly number[]): AppTransaction;
