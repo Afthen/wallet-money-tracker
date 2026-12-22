@@ -84,7 +84,7 @@ var WalletUIController;
                 return;
             if (dy > 3 && event.cancelable)
                 event.preventDefault();
-            gesture.drawer.style.transform = "translate3d(0," + dy + "px,0)";
+            gesture.drawer.style.transform = "translate3d(-50%," + dy + "px,0)";
         };
         document.addEventListener("touchstart", event => {
             if (event.touches.length !== 1) {
@@ -98,7 +98,7 @@ var WalletUIController;
             const drawer = document.getElementById("ledgerScreen");
             if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog"))
                 return;
-            if (touch.clientY > 84 || drawer.scrollTop > 1)
+            if (!target?.closest(".transactions-drawer-grab") || touch.clientY > 64)
                 return;
             gesture = { startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
             drawer.classList.add("drawer-dragging");
