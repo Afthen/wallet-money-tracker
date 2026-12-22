@@ -9,7 +9,7 @@ This repository inherits `CORE_RULES.md`, the derived universal rules snapshot s
 | --- | --- |
 | Issues #1 and #2 — completed historical parent outcomes | Closed historical records. Do not reopen them as general-purpose buckets; new work uses bounded outcome issues under E-21. |
 | Issue #758 — Adopt E-21 coherent issue-to-PR workflow | Current repository-local adoption and active-work alignment outcome. |
-| Issue #759 — Implement the finger-tracked Transactions drawer from Home | Active product outcome owning PR #757. |
+| Issue #759 — Implement the finger-tracked Transactions drawer from Home | Completed historical outcome; PR #757 merged. Its bottom-sheet visual correction is tracked separately by issue #783 / PR #784. |
 | Other task / inbox issues | Bounded work, owner correspondence, decisions, execution evidence, and canonical agent replies. |
 | `CORE_RULES.md` | Derived universal rules snapshot; never edit locally. |
 | `AGENTS.md` | This repository-local operating contract and domain invariants. |
