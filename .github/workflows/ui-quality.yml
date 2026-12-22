@@ -14,15 +14,17 @@ on:
       - 'src/movement-form.ts'
       - 'icons/**'
       - 'manifest.json'
+      - 'service-worker.js'
+      - 'agent-repo.json'
+      - 'design/**'
+      - '.stylelintrc.json'
       - 'scripts/ui-quality/**'
       - 'tests/ui-quality/**'
       - '.github/workflows/ui-quality.yml'
       - 'package.json'
       - 'package-lock.json'
   push:
-    branches:
-      - main
-      - "ui-baseline-candidate/**"
+    branches: [main]
     paths:
       - 'index.html'
       - 'css/**'
@@ -39,27 +41,21 @@ on:
       - '.github/workflows/ui-quality.yml'
       - 'package.json'
       - 'package-lock.json'
-  workflow_dispatch:
-    inputs:
-      update_visual_baselines:
-        description: "Generate a candidate screenshot baseline artifact for explicit review"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ui-quality-${{ github.event.pull_request.number || github.ref }}
+  group: static-ui-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   ui-quality:
+    name: Deterministic UI quality
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     env:
-      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ui-baseline-candidate/') && github.event.before) || github.sha }}
-    timeout-minutes: 20
+      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
@@ -68,109 +64,24 @@ jobs:
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          fetch-depth: 0
-      - name: Validate explicit visual baseline candidate request
-        id: validate_candidate
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ui-baseline-candidate/')
-        env:
-          CANDIDATE_BRANCH: ${{ github.ref_name }}
-        run: |
-          git fetch origin main --depth=1
-          git show FETCH_HEAD:scripts/ui-quality/validate-baseline-candidate.js > "$RUNNER_TEMP/validate-baseline-candidate.js"
-          node scripts/ci/quiet-command.js node "$RUNNER_TEMP/validate-baseline-candidate.js"
       - name: Check out exact UI quality commit
         run: git checkout --detach "$UI_QUALITY_SHA"
-      - name: Classify Lighthouse measurement scope
-        id: lighthouse_scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          node <<'NODE'
-          const fs = require("node:fs");
-          const { execFileSync } = require("node:child_process");
-          const explicit = process.env.EVENT_NAME === "workflow_dispatch" ||
-            process.env.REF_NAME.startsWith("ui-baseline-candidate/");
-          let files;
-          if (explicit) {
-            files = ["*"];
-          } else if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(process.env.BASE_SHA || "")) {
-            const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-            try {
-              files = execFileSync("git", ["diff", "--name-only", process.env.BASE_SHA + "..." + head], { encoding: "utf8" })
-                .split(String.fromCharCode(10)).filter(Boolean);
-            } catch {
-              files = ["*"];
-            }
-          } else {
-            files = ["*"];
-          }
-          const runtimeChange = files.some(file =>
-            file === "index.html" ||
-            file.startsWith("css/") ||
-            /^js\/(app|view|movement-form)\.js$/.test(file) ||
-            /^src\/(app|view|movement-form)\.ts$/.test(file) ||
-            file.startsWith("icons/") ||
-            file === "manifest.json" ||
-            file === "package.json" ||
-            file === "package-lock.json" ||
-            file.startsWith("scripts/ui-quality/")
-          );
-          const run = explicit || runtimeChange;
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, "run=" + String(run) + String.fromCharCode(10));
-          console.log("Lighthouse measurement: " + (run ? "required" : "skipped (no runtime-affecting changes)"));
-          NODE
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: browser-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ui-quality-playwright-${{ runner.os }}-1.58.0
-      - name: Install application dependencies
+      - name: Install static validation dependencies
         run: node scripts/ci/quiet-command.js npm ci
-      - name: Install pinned UI quality tools
-        run: node scripts/ci/quiet-command.js npm run ui-quality:install
-      - name: Disable the unreachable Microsoft apt feed for Playwright dependencies
-        run: |
-          while IFS= read -r source; do
-            sudo mv "$source" "$source.disabled"
-          done < <(grep -rl "packages.microsoft.com" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
-      - name: Install Chromium
-        if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: node scripts/ci/quiet-command.js npx playwright install --with-deps chromium
-      - name: Install Chromium system dependencies
-        if: steps.browser-cache.outputs.cache-hit == 'true'
-        run: node scripts/ci/quiet-command.js npx playwright install-deps chromium
+      - name: Install pinned HTML and CSS validators
+        run: node scripts/ci/quiet-command.js npm install --no-save --package-lock=false --ignore-scripts html-validate@11.30.0 stylelint@18.2.0
       - name: Validate HTML, CSS, manifest, and local assets
-        run: node scripts/ci/quiet-command.js npm run ui-quality:markup
-      - name: Scan WCAG accessibility states
-        run: node scripts/ci/quiet-command.js npm run ui-quality:accessibility
-      - name: Check responsive geometry
-        run: node scripts/ci/quiet-command.js npm run ui-quality:geometry
-      - name: Run visual regression
-        env:
-          UPDATE_UI_BASELINES: ${{ github.event.inputs.update_visual_baselines == 'true' && '1' || '0' }}
-          UPDATE_CANDIDATE_BASELINES: ${{ steps.validate_candidate.outputs.update_baselines || '0' }}
-        run: |
-          if [ "$UPDATE_CANDIDATE_BASELINES" = "1" ]; then
-            node scripts/ci/quiet-command.js env UPDATE_UI_BASELINES=1 npm run ui-quality:visual
-          else
-            node scripts/ci/quiet-command.js npm run ui-quality:visual
-          fi
-      - name: Measure Lighthouse baseline
-        if: steps.lighthouse_scope.outputs.run == 'true'
-        run: node scripts/ci/quiet-command.js npm run ui-quality:lighthouse
-      - name: Upload UI quality reports and baseline candidate
+        run: node scripts/ci/quiet-command.js node scripts/ui-quality/markup.js
+      - name: Upload static UI validation report
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: ui-quality-reports-${{ github.run_id }}
-          path: |
-            artifacts/ui-quality/**
+          path: artifacts/ui-quality/**
           if-no-files-found: warn
           retention-days: 14

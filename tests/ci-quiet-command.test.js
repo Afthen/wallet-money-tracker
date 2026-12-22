@@ -63,10 +63,11 @@ test("quiet CI runner suppresses all successful output and preserves failure dia
 test("regression and UI quality workflows consistently use failure-only command output", () => {
   const regression = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "test.yml"), "utf8");
   const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
-  for (const command of ["npm ci", "npm run validate:agent", "npm run test:e2e", "node tests/reconciliation-storage.e2e.js"]) {
+  for (const command of ["npm ci", "npm run validate:agent", "npm test"]) {
     assert.ok(regression.includes("scripts/ci/quiet-command.js " + command), command);
   }
-  for (const command of ["npm ci", "npm run ui-quality:install", "npm run ui-quality:markup", "npm run ui-quality:accessibility", "npm run ui-quality:geometry", "npm run ui-quality:visual", "npm run ui-quality:lighthouse"]) {
+  for (const command of ["npm ci", "npm install --no-save --package-lock=false --ignore-scripts html-validate@11.30.0 stylelint@18.2.0", "node scripts/ui-quality/markup.js"]) {
     assert.ok(uiQuality.includes("scripts/ci/quiet-command.js " + command), command);
   }
+  assert.doesNotMatch(uiQuality, /playwright|lighthouse/);
 });

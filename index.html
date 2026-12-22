@@ -130,9 +130,9 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
     </main>
 
   </div>
-  <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog">
+  <dialog id="partitionManagerDialog" class="edit-dialog partition-manager-dialog" aria-labelledby="partitionManagerTitle">
     <form id="partitionManagerForm" method="dialog">
-      <h2>Manage partitions</h2>
+      <h2 id="partitionManagerTitle">Manage partitions</h2>
       <p class="form-note">Choose whether each partition is Physical, Digital, or Mixed. Hidden partitions still count toward your balance and remain available in history.</p>
       <div id="partitionManagerList" class="partition-manager-list"></div>
       <div class="section-title form-section-title"><h2>Create partition</h2><span>Choose the movement media allowed</span></div>
@@ -142,9 +142,9 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
       <p class="form-error" id="partitionManagerError" role="alert"></p>
     </form>
   </dialog>
-  <dialog id="editDialog" class="edit-dialog">
+  <dialog id="editDialog" class="edit-dialog" aria-labelledby="editDialogTitle">
     <form id="editForm" method="dialog">
-      <h2>Edit transaction</h2>
+      <h2 id="editDialogTitle">Edit transaction</h2>
       <label class="field-label">Description<input type="text" id="editDescription" maxlength="120" required></label>
       <label class="field-label">Date<input id="editDate" type="text" required maxlength="40"></label>
       <div class="section-title form-section-title"><h2>Partitions in this transaction</h2></div>
