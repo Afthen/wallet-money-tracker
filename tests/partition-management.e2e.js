@@ -645,10 +645,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.locator("#accountGrid").getByText("Goal · 0% of ₱2,000.00").waitFor({ state: "visible" });
     await page.locator("#accountGrid").locator('[data-open-partition="Goal E2E Savings"]').click();
     if (!(await page.locator("#partitionTypeBadge").innerText()).includes("Goal")) throw new Error("Goal-enabled partitions must retain their ordinary partition detail with a goal marker.");
-    await page.locator("#partitionDetailBack").click().catch(async () => page.locator("#openGoalsButton").waitFor({ state: "visible" }));
-    if (await page.locator("#openGoalsButton").isVisible()) {
-      // Return to Home when the partition detail uses the contextual back action.
-    }
+    await page.locator("#partitionDetailScreen .back-to-overview").click();
     await page.locator("#openGoalsButton").click();
     await page.locator("#goalList button[data-goal-action='pause']").click();
     await page.locator("#goalsScreen .back-to-overview").click();
@@ -689,7 +686,7 @@ async function verifyGoalFlows(browser, baseUrl) {
         transactionCount: transactions.length,
         savedCents,
         legacyGoals: await WalletStorage.getMeta("savingsGoals"),
-        goalIndexExists: indexedDB.open("wallet-money-tracker") ? false : true,
+        goalIndexExists: await new Promise(resolve => { const request = indexedDB.open("wallet-money-tracker"); request.onsuccess = () => { const db = request.result; const exists = db.transaction("transactions", "readonly").objectStore("transactions").indexNames.contains("byGoal"); db.close(); resolve(exists); }; request.onerror = () => resolve(true); }),
         taggedTransactions: transactions.filter(tx => "goalId" in tx || "goalOccurrenceKeys" in tx || "goalContributionAmountCents" in tx).length,
         cashTotal: summaries.reduce((sum, account) => sum + account.counts.reduce((n, count, index) => n + count * denominations[index] * 100, 0), 0),
         digitalTotal: summaries.reduce((sum, account) => sum + account.digitalCents, 0),
@@ -711,7 +708,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.locator("#ledgerTransactions .transaction-item").first().waitFor({ state: "visible" });
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Goal contributions must appear as ordinary transactions in history.");
     await page.locator("#searchInput").fill("");
-    await page.locator("#goalsScreen").waitFor({ state: "hidden" }).catch(() => {});
+    await page.locator("#ledgerScreen .back-to-overview").click();
     await page.locator("#openGoalsButton").click();
     page.once("dialog", dialog => dialog.accept());
     await page.locator("#goalList button[data-goal-action='delete']").click();
