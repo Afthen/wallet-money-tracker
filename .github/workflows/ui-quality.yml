@@ -1,4 +1,4 @@
-name: Static UI validation
+name: Deterministic UI quality
 
 on:
   pull_request:
@@ -18,8 +18,8 @@ on:
       - 'agent-repo.json'
       - 'design/**'
       - '.stylelintrc.json'
-      - 'scripts/ui-quality/markup.js'
-      - 'scripts/ui-quality/markup-rules.js'
+      - 'scripts/ui-quality/**'
+      - 'tests/ui-quality/**'
       - '.github/workflows/ui-quality.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -36,8 +36,8 @@ on:
       - 'src/movement-form.ts'
       - 'icons/**'
       - 'manifest.json'
-      - 'scripts/ui-quality/markup.js'
-      - 'scripts/ui-quality/markup-rules.js'
+      - 'scripts/ui-quality/**'
+      - 'tests/ui-quality/**'
       - '.github/workflows/ui-quality.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -50,10 +50,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  static-ui-validation:
-    name: Static UI validation
+  ui-quality:
+    name: Deterministic UI quality
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      UI_QUALITY_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Configure Git for SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
@@ -61,7 +63,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - name: Check out exact UI quality commit
+        run: git checkout --detach "$UI_QUALITY_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
@@ -73,3 +77,11 @@ jobs:
         run: node scripts/ci/quiet-command.js npm install --no-save --package-lock=false --ignore-scripts html-validate@11.30.0 stylelint@18.2.0
       - name: Validate HTML, CSS, manifest, and local assets
         run: node scripts/ci/quiet-command.js node scripts/ui-quality/markup.js
+      - name: Upload static UI validation report
+        if: always()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: ui-quality-reports-${{ github.run_id }}
+          path: artifacts/ui-quality/**
+          if-no-files-found: warn
+          retention-days: 14
