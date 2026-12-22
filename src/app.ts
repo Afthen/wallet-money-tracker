@@ -370,6 +370,69 @@ function render(): void {
   updateAccountOptions(model.accountFilters);
   if ($("partitionManagerDialog")?.open) renderPartitionManager();
 }
+async function refreshGoalReminderCandidates(): Promise<void> {
+  const candidates: GoalReminderCandidate[] = [];
+  const today = localDateString();
+  for (const partition of partitionRegistry) {
+    const goal = partition.goal;
+    if (!goal || partition.isRetired || goal.paused || goal.schedule.frequency === "none") continue;
+    const summary = accountSummaries.find(item => item.account === partition.account);
+    const savedCents = Math.max(0, Math.round((summary?.counts || []).reduce((sum, count, index) => sum + Number(count || 0) * DENOMINATIONS[index]! * 100, 0) + Number(summary?.digitalCents || 0)));
+    if (savedCents >= goal.targetCents) continue;
+    const occurrences = domainFunctions.goalOccurrenceDates(goal.createdDate, goal.targetDate, goal.schedule);
+    if (!occurrences.length) continue;
+    const result = await storageFunctions.getTransactionsByDateRange<AppTransaction>(goal.createdDate, goal.targetDate, partition.account, 100000);
+    const paid = new Set<string>();
+    const records = sortTransactions(result.records).reverse();
+    for (const transaction of records) {
+      const date = transactionDateKey(transaction.date);
+      if (!date || !transaction.entries.some(entry => canonicalPartitionKey(entry.account) === partition.account && entryAmount(entry) > 0)) continue;
+      const occurrence = occurrences.find(value => value <= date && !paid.has(value)) || occurrences.find(value => !paid.has(value));
+      if (occurrence) paid.add(occurrence);
+    }
+    const plan = domainFunctions.calculateGoalRecovery(goal.targetCents, savedCents, occurrences, paid, today, goal.preferredCents || 0);
+    if (plan.dueDates.length) candidates.push({ account: partition.account, displayName: partition.displayName, goal, plan });
+  }
+  goalReminderCandidates = candidates.sort((a, b) => (a.plan.dueDates[0] || "").localeCompare(b.plan.dueDates[0] || ""));
+}
+function renderGoalReminder(): void {
+  const panel = $("goalReminder");
+  const clock = new Date().toTimeString().slice(0, 5);
+  const candidate = goalReminderCandidates.find(item => clock >= (item.goal.reminderTime || "09:00"));
+  if (!candidate) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  const count = candidate.plan.dueDates.length;
+  const recovery = candidate.plan.futureDates.length
+    ? "Catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now, or spread it at " + formatMoney(candidate.plan.spreadCents / 100) + " per remaining top-up."
+    : "No future top-up dates remain; catch up with " + formatMoney(candidate.plan.catchUpCents / 100) + " now.";
+  panel.hidden = false;
+  panel.innerHTML = '<div class="goal-reminder-copy"><p class="eyebrow">GOAL TOP-UP</p><h2>' + escapeHTML(candidate.displayName) + '</h2><p>' + (count > 1 ? count + " scheduled top-ups are due. " : "Your scheduled top-up is due. ") + recovery + '</p></div><button type="button" class="primary-button" data-goal-reminder-open="' + escapeHTML(candidate.account) + '">Add to goal</button>';
+}
+async function togglePartitionGoalPaused(account: string): Promise<void> {
+  const partition = partitionRegistry.find(item => item.account === account);
+  if (!partition?.goal || partition.isRetired) return;
+  try {
+    await storageFunctions.setPartitionGoal(account, { ...partition.goal, schedule: { ...partition.goal.schedule }, paused: !partition.goal.paused });
+    await refreshState();
+    toast(partition.goal.paused ? "Savings goal resumed" : "Savings goal paused");
+  } catch (failure) {
+    toast(failure instanceof Error ? failure.message : "Could not update savings goal");
+  }
+}
+function openGoalReminder(account: string): void {
+  const partition = partitionRegistry.find(item => item.account === account && !item.isRetired);
+  if (!partition) return;
+  showScreen("addScreen");
+  const card = $("movementRows").querySelector<HTMLElement>(".movement-card");
+  const select = card?.querySelector<HTMLSelectElement>(".account-input");
+  if (select) {
+    select.value = partition.displayName || partition.account;
+    syncMovementPartitionType(card!);
+  }
+}
 async function refreshState(): Promise<void> {
   const [summaries, partitions, recent, count, partitionRecent] = await Promise.all([
     storageFunctions.getAccountSummaries(),
@@ -380,6 +443,7 @@ async function refreshState(): Promise<void> {
   ]);
   accountSummaries = summaries;
   partitionRegistry = partitions;
+  await refreshGoalReminderCandidates();
   const activeWithHistory = partitions.filter(partition => !partition.isRetired &&
     Number(summaries.find(summary => summary.account === partition.account)?.transactionCount || 0) > 0);
   const latestActivity = await Promise.all(activeWithHistory.map(async partition => {
