@@ -130,7 +130,7 @@ function validateEventBody(record, source, effectiveAt, seenEventIds, errors, re
   return metadata;
 }
 
-function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null, samePrCommitScope = null, sourceCommitRemediation = null) {
+function validateCommitMetadata(commit, source, seenEventIds, errors, required, expectedMirrorSource = null, samePrCommitScope = null, sourceCommitRemediation = null, expectedEventMetadata = null) {
   if (!commit || commit.unavailable) {
     if (required) errors.push(source + " is missing its source-native merge commit record");
     return null;
@@ -138,26 +138,48 @@ function validateCommitMetadata(commit, source, seenEventIds, errors, required, 
   const parsed = parseCommitTrailers(commit.message);
   if (parsed.values["Agent-Id"] !== undefined) errors.push(source + " contains a forbidden Agent-Id trailer");
   if (parsed.duplicates.length) errors.push(source + " contains duplicate commit trailers: " + parsed.duplicates.join(", "));
+  let metadata;
   if (!parsed.hasAny) {
-    if (required) errors.push(source + " is missing required task/execution/event commit trailers");
-    return null;
+    let embedded = null;
+    if (expectedEventMetadata && typeof commit.message === "string") {
+      try {
+        const block = extractTopLevelMarkedBlock(commit.message, "<!-- agent-event:v1 -->", "<!-- /agent-event:v1 -->");
+        if (block !== null) {
+          const marked = extractMarkedContent(block, "<!-- agent-event:v1 -->", "<!-- /agent-event:v1 -->");
+          const fenced = extractFencedCode(marked, "json");
+          if (!fenced.ok) errors.push(source + " has an invalid embedded source-native event envelope: " + fenced.reason);
+          else embedded = JSON.parse(fenced.content);
+        }
+      } catch (error) {
+        errors.push(source + " has an invalid embedded source-native event envelope: " + error.message);
+      }
+    }
+    if (!embedded) {
+      if (required) errors.push(source + " is missing required task/execution/event commit trailers or an exact embedded PR event envelope");
+      return null;
+    }
+    if (!sameEventMetadata(embedded, expectedEventMetadata) || embedded.occurredAt !== expectedEventMetadata.occurredAt) {
+      errors.push(source + " embedded PR event envelope does not exactly mirror its source-native PR event record");
+    }
+    metadata = embedded;
+  } else {
+    const missing = REQUIRED_COMMIT_TRAILERS.filter(name => !parsed.values[name]);
+    if (missing.length) {
+      errors.push(source + " has incomplete commit trailers; missing " + missing.join(", "));
+      return null;
+    }
+    const values = parsed.values;
+    metadata = {
+      taskId: values["Task-Id"],
+      executionId: values["Execution-Id"],
+      eventId: values["Event-Id"],
+      schemaVersion: values["Run-Reference"] ? 3 : (values["Occurred-At"] || values["Recorded-At"] ? 2 : 3),
+      ...(values["Occurred-At"] ? { occurredAt: values["Occurred-At"] } : {}),
+      runId: values["Run-Id"] || null,
+      ...(values["Run-Reference"] ? { runCorrelation: (() => { const match = values["Run-Reference"].match(/^([A-Za-z0-9_.-]+[/][A-Za-z0-9_.-]+)#([1-9][0-9]*)$/); return match ? { repository: match[1], runId: match[2] } : { invalidReference: values["Run-Reference"] }; })() } : {})
+    };
+    if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
   }
-  const missing = REQUIRED_COMMIT_TRAILERS.filter(name => !parsed.values[name]);
-  if (missing.length) {
-    errors.push(source + " has incomplete commit trailers; missing " + missing.join(", "));
-    return null;
-  }
-  const values = parsed.values;
-  let metadata = {
-    taskId: values["Task-Id"],
-    executionId: values["Execution-Id"],
-    eventId: values["Event-Id"],
-    schemaVersion: values["Run-Reference"] ? 3 : (values["Occurred-At"] || values["Recorded-At"] ? 2 : 3),
-    ...(values["Occurred-At"] ? { occurredAt: values["Occurred-At"] } : {}),
-    runId: values["Run-Id"] || null,
-    ...(values["Run-Reference"] ? { runCorrelation: (() => { const match = values["Run-Reference"].match(/^([A-Za-z0-9_.-]+[/][A-Za-z0-9_.-]+)#([1-9][0-9]*)$/); return match ? { repository: match[1], runId: match[2] } : { invalidReference: values["Run-Reference"] }; })() } : {})
-  };
-  if (values["Recorded-At"]) metadata.recordedAt = values["Recorded-At"];
   if (sourceCommitRemediation) {
     if (!sameEventMetadata(metadata, sourceCommitRemediation.originalEventMetadata)) {
       errors.push(source + " source-commit remediation original metadata does not exactly match its immutable commit trailers");
@@ -609,7 +631,7 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
           } catch (error) { errors.push(error.message); }
         } else {
           if (remediation) errors.push(mergeSource + " has commit trailers and must not use a missing-trailer remediation");
-          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number, "PR #" + pr.number);
+          const metadata = validateCommitMetadata(pr.mergeCommit, mergeSource, seenEventIds, errors, true, "PR #" + pr.number, "PR #" + pr.number, null, eventMetadata);
           if (metadata) {
             eventRecords.push({ source: mergeSource, record: pr.mergeCommit, metadata, pullRequestNumber: pr.number });
             if (Date.parse(metadata.occurredAt) < Date.parse(effectiveAt)) errors.push(mergeSource + " event Occurred-At predates M-11 activation");
