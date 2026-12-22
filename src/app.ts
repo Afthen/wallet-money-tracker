@@ -907,7 +907,10 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
       if (!movements.length) throw new Error("All selected partitions already match. No transaction was created.");
       if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Balance reconciliation";
     }
-    await ensurePartitionRegistry(countedOrOrdinary);
+    const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) =>
+      hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll<HTMLElement>(".movement-card")[index]?.querySelector<HTMLInputElement>(".goal-enabled")?.checked)
+    );
+    await ensurePartitionRegistry(registryEntries);
     const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
     await transactionController.createTransaction({
       date: $("dateInput").value,
