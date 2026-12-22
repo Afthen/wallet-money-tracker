@@ -121,7 +121,7 @@ test("rejects a pull request object used as the canonical task issue",()=>{
   assert.ok(validateTaskGraph([issue],integrationContext([owner])).some(error=>error.includes("canonical task identity must be a GitHub Issue")));
 });
 test("closed historical task records do not require retroactive native closing references",()=>{
-  const issue=candidate(1017,1817,"feature/legacy-task","b".repeat(40));
+  const issue=candidate(1017,1817,"feature/legacy-task","b".repeat(40),{status:"merged",eligible:false,mergeGate:"released"});
   issue.state="closed";
   issue.isPullRequest=true;
   const historical=pull(1817,"feature/legacy-task","b".repeat(40),{closingIssueNumbers:[]});
