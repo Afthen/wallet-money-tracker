@@ -46,8 +46,8 @@ test("the service worker precaches the new controller scripts under a fresh cach
 
 test("lazy goals chunk is cached after first online use, not downloaded during initial install", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.doesNotMatch(content, /APP_FILES[\\s\\S]*?\\.\\/goals\\.js/);
-    assert.match(content, /cache\\.put\\(event\\.request, copy\\)/);
+    assert.doesNotMatch(content, /APP_FILES[\s\S]*?\.\/goals\.js/);
+    assert.match(content, /cache\.put\(event\.request, copy\)/);
   }
 });
 
