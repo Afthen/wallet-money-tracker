@@ -804,17 +804,20 @@ async function main() {
       const backdrop = getComputedStyle(document.body, "::before");
       const grab = getComputedStyle(element.querySelector(".transactions-drawer-grab"));
       return {
-        visible: style.visibility, transform: style.transform, inert: element.inert,
+        visible: style.visibility, position: style.position, transform: style.transform, inert: element.inert,
         ariaHidden: element.getAttribute("aria-hidden"), bottom: Math.round(bounds.bottom),
-        top: Math.round(bounds.top), height: Math.round(bounds.height),
+        top: Math.round(bounds.top), left: Math.round(bounds.left), right: Math.round(bounds.right),
+        height: Math.round(bounds.height),
         backdropFilter: backdrop.backdropFilter,
         homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter,
         grabPosition: grab.position, grabTouchAction: grab.touchAction,
-        viewportHeight: window.innerHeight
+        viewportHeight: window.innerHeight, viewportWidth: window.innerWidth
       };
     });
-    if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false" ||
+    if (drawerState.visible !== "visible" || drawerState.position !== "fixed" || drawerState.inert || drawerState.ariaHidden !== "false" ||
         drawerState.bottom < drawerState.viewportHeight - 2 || drawerState.top < 0 ||
+        drawerState.left < 0 || drawerState.right > drawerState.viewportWidth ||
+        Math.abs((drawerState.left + drawerState.right) / 2 - drawerState.viewportWidth / 2) > 2 ||
         drawerState.height > drawerState.viewportHeight || drawerState.backdropFilter !== "none" ||
         drawerState.homeFilter !== "none" || drawerState.grabPosition !== "sticky" ||
         drawerState.grabTouchAction !== "none") {
