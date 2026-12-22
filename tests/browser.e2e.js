@@ -48,14 +48,15 @@ const openAddDialog = async page => {
   await page.locator("#openAddFromHistoryButton").click();
 };
 const dispatchTouchSwipe = async (page, edge, distance, identifier) => page.evaluate(({ edge, distance, identifier }) => {
-  const startY = edge === "top" ? 2 : window.innerHeight - 2;
+  const startY = edge === "top" ? 16 : window.innerHeight - 2;
   const endY = edge === "top" ? startY + distance : startY - distance;
   const start = { identifier, clientX: 180, clientY: startY };
   const end = { identifier, clientX: 180, clientY: endY };
   const dispatch = (type, touches, changedTouches) => {
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
-    document.dispatchEvent(event);
+    const target = document.elementFromPoint(180, startY) || document;
+    target.dispatchEvent(event);
     return event;
   };
   dispatch("touchstart", [start], [start]);
@@ -796,14 +797,23 @@ async function main() {
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
       throw new Error("Home must remain mounted and rendered behind the Transactions drawer.");
     }
-    const drawerState = await page.locator("#ledgerScreen").evaluate(element => ({
-      visible: getComputedStyle(element).visibility,
-      transform: getComputedStyle(element).transform,
-      inert: element.inert,
-      ariaHidden: element.getAttribute("aria-hidden")
-    }));
-    if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false") {
-      throw new Error("The opened Transactions drawer is not interactive and accessible: " + JSON.stringify(drawerState));
+    const drawerState = await page.locator("#ledgerScreen").evaluate(element => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      const backdrop = getComputedStyle(document.body, "::before");
+      return {
+        visible: style.visibility, transform: style.transform, inert: element.inert,
+        ariaHidden: element.getAttribute("aria-hidden"), bottom: Math.round(bounds.bottom),
+        top: Math.round(bounds.top), height: Math.round(bounds.height),
+        radius: style.borderTopLeftRadius, backdropFilter: backdrop.backdropFilter,
+        homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter
+      };
+    });
+    if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false" ||
+        drawerState.bottom < window.innerHeight - 2 || drawerState.top < 0 ||
+        drawerState.height > window.innerHeight || drawerState.backdropFilter !== "none" ||
+        drawerState.homeFilter !== "none") {
+      throw new Error("Transactions must be an anchored bottom drawer with an unblurred Home backdrop: " + JSON.stringify(drawerState));
     }
     await page.locator("#searchInput").fill("E2E savings");
     const drawerScroll = await page.locator("#ledgerScreen").evaluate(element => { element.scrollTop = 180; return element.scrollTop; });
