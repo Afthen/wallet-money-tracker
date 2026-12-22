@@ -68,6 +68,7 @@ test("savings goals are configured per partition in ordinary transaction creatio
   assert.match(html, /id="goalReminder"/);
   assert.match(html, /id="partitionGoalDetail"/);
 });
+// Keep reminder eligibility deterministic and independent of browser timing.
 test("goal reminders and pause controls remain partition-contextual", () => {
   const app = read("src/app.ts");
   assert.match(app, /goalOccurrenceDates\(goal\.createdDate/);
