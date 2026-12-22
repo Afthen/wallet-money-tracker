@@ -567,7 +567,7 @@ var WalletStorage;
         const request = store.get(account);
         request.onsuccess = () => {
             const current = request.result;
-            if (!current || current.isRetired) {
+            if (!current || (current.isRetired && goal)) {
                 tx.abort();
                 return;
             }
