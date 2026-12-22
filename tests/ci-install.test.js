@@ -485,14 +485,10 @@ test("does not treat event marker pairs embedded inside dispatch JSON as source 
 });
 
 
-test("Lighthouse measurement is limited to runtime-affecting UI changes", () => {
+test("UI-quality CI is static-only and does not invoke browser or Lighthouse gates", () => {
   const uiQuality = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "ui-quality.yml"), "utf8");
-  const scope = uiQuality.split("id: lighthouse_scope")[1].split("      - uses: actions/setup-node")[0];
-  assert.ok(scope.includes("process.env.EVENT_NAME === \"workflow_dispatch\""));
-  assert.ok(scope.includes("process.env.REF_NAME.startsWith(\"ui-baseline-candidate/\")"));
-  assert.ok(scope.includes("file.startsWith(\"css/\")"));
-  assert.ok(scope.includes("file.startsWith(\"scripts/ui-quality/\")"));
-  assert.ok(scope.includes("file === \"package-lock.json\""));
-  assert.equal(scope.includes(".github/workflows/"), false);
-  assert.ok(uiQuality.includes("if: steps.lighthouse_scope.outputs.run == 'true'"));
+  assert.ok(uiQuality.includes("node scripts/ui-quality/markup.js"));
+  assert.ok(uiQuality.includes("html-validate@11.30.0"));
+  assert.ok(uiQuality.includes("stylelint@18.2.0"));
+  assert.doesNotMatch(uiQuality, /playwright|lighthouse|workflow_dispatch|install-deps|Measure Lighthouse/i);
 });
