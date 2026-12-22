@@ -365,6 +365,7 @@ function render(): void {
   $("accountNameList").innerHTML = model.accountNameListHTML;
   $("allAccounts").innerHTML = model.allAccountsHTML;
   renderPartitionDetail();
+  renderGoalReminder();
   renderDescriptionSuggestions();
   $("recentTransactions").innerHTML = model.recentTransactionsHTML;
   updateAccountOptions(model.accountFilters);
@@ -1103,6 +1104,15 @@ async function init(): Promise<void> {
     $("createPartitionButton").addEventListener("click", createManagedPartition);
     $("addMovementButton").addEventListener("click", () => addMovementRow("", "movementRows"));
     $("addEditMovementButton").addEventListener("click", () => addMovementRow("", "editMovementRows"));
+    $("goalReminder").addEventListener("click", event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-goal-reminder-open]") : null;
+      if (button?.dataset.goalReminderOpen) openGoalReminder(button.dataset.goalReminderOpen);
+    });
+    $("partitionGoalDetail").addEventListener("click", event => {
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-toggle-goal-pause]") : null;
+      if (button?.dataset.toggleGoalPause) void togglePartitionGoalPaused(button.dataset.toggleGoalPause);
+    });
+    window.setInterval(renderGoalReminder, 60_000);
     $("partitionManagerList").addEventListener("change", event => {
       const select = event.target instanceof HTMLSelectElement ? event.target : null;
       if (select) updateManagedPartitionType(select);
