@@ -66,7 +66,8 @@ test("regression and UI quality workflows consistently use failure-only command 
   for (const command of ["npm ci", "npm run validate:agent", "npm run test:e2e", "node tests/reconciliation-storage.e2e.js"]) {
     assert.ok(regression.includes("scripts/ci/quiet-command.js " + command), command);
   }
-  for (const command of ["npm ci", "npm run ui-quality:install", "npm run ui-quality:markup", "npm run ui-quality:accessibility", "npm run ui-quality:geometry", "npm run ui-quality:visual", "npm run ui-quality:lighthouse"]) {
+  for (const command of ["npm ci", "npm install --no-save --package-lock=false --ignore-scripts html-validate@11.30.0 stylelint@18.2.0", "node scripts/ui-quality/markup.js"]) {
     assert.ok(uiQuality.includes("scripts/ci/quiet-command.js " + command), command);
   }
+  assert.doesNotMatch(uiQuality, /playwright|lighthouse/);
 });
