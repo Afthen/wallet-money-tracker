@@ -46,7 +46,7 @@ test("the service worker precaches the new controller scripts under a fresh cach
 
 test("standalone Goals runtime is removed from the offline app shell", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.doesNotMatch(content, /APP_FILES[\\s\\S]*?\\.\\/goals\\.js/);
+    assert.doesNotMatch(content, /APP_FILES[\s\S]*?\.\/goals\.js/);
     assert.match(content, /wallet-money-tracker-v75/);
   }
 });
