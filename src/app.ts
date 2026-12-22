@@ -42,8 +42,8 @@ function getAllTransactions(): Promise<AppTransaction[]> {
 function sortTransactions(records: AppTransaction[]): AppTransaction[] {
   return domainFunctions.sortTransactions(records);
 }
-function saveTransaction(item: AppTransaction): Promise<void> {
-  return storageFunctions.saveTransaction(item);
+function saveTransaction(item: AppTransaction, goalUpdates: Array<{ account: string; goal: WalletStorage.PartitionGoalConfig | null }> = []): Promise<void> {
+  return storageFunctions.saveTransaction(item, goalUpdates);
 }
 function moneyNumber(value: unknown): number {
   return domainFunctions.moneyNumber(value);
@@ -552,6 +552,31 @@ function movementTemplate(account = ""): string {
     partitions: sortedActivePartitions()
   });
 }
+function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionRecord | undefined): void {
+  const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
+  const fields = card.querySelector<HTMLElement>(".partition-goal-fields");
+  if (!toggle || !fields) return;
+  const goal = partition?.goal;
+  toggle.checked = Boolean(goal);
+  toggle.disabled = !partition || partition.isRetired;
+  fields.hidden = !toggle.checked || $("reconciliationMode").checked;
+  const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
+  const date = card.querySelector<HTMLInputElement>(".goal-target-date");
+  const frequency = card.querySelector<HTMLSelectElement>(".goal-frequency");
+  const weekday = card.querySelector<HTMLSelectElement>(".goal-weekday");
+  const monthday = card.querySelector<HTMLInputElement>(".goal-monthday");
+  const preferred = card.querySelector<HTMLInputElement>(".goal-preferred");
+  const reminder = card.querySelector<HTMLInputElement>(".goal-reminder-time");
+  if (target) target.value = goal ? (goal.targetCents / 100).toFixed(2) : "";
+  if (date) { date.value = goal?.targetDate || ""; date.min = goal?.createdDate || localDateString(); }
+  if (frequency) frequency.value = goal?.schedule.frequency || "none";
+  if (weekday) weekday.value = String(goal?.schedule.weekday ?? 1);
+  if (monthday) monthday.value = String(goal?.schedule.monthDay ?? 1);
+  if (preferred) preferred.value = goal?.preferredCents ? (goal.preferredCents / 100).toFixed(2) : "0";
+  if (reminder) reminder.value = goal?.reminderTime || "09:00";
+  card.querySelector<HTMLElement>(".goal-weekday-wrap")!.hidden = frequency?.value !== "weekly";
+  card.querySelector<HTMLElement>(".goal-monthday-wrap")!.hidden = frequency?.value !== "monthly";
+}
 function syncMovementPartitionType(card: HTMLElement): void {
   const name = card.querySelector<HTMLSelectElement>(".account-input")!;
   const type = card.querySelector<HTMLInputElement>(".partition-type-input")!;
@@ -579,6 +604,33 @@ function syncMovementPartitionType(card: HTMLElement): void {
     type.disabled = !key;
     type.value = type.dataset.newType || "physical";
   }
+  syncMovementGoal(card, partition);
+}
+function readPartitionGoalUpdates(): Array<{ account: string; goal: WalletStorage.PartitionGoalConfig | null }> {
+  const updates: Array<{ account: string; goal: WalletStorage.PartitionGoalConfig | null }> = [];
+  for (const card of [...$("movementRows").querySelectorAll<HTMLElement>(".movement-card")]) {
+    const account = canonicalPartitionKey(card.querySelector<HTMLSelectElement>(".account-input")?.value);
+    const partition = partitionRegistry.find(item => item.account === account);
+    const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
+    if (!account || !partition || !toggle) continue;
+    if (!toggle.checked) { if (partition.goal) updates.push({ account, goal: null }); continue; }
+    const targetValue = Number(card.querySelector<HTMLInputElement>(".goal-target-amount")?.value);
+    const targetCents = Math.round(targetValue * 100);
+    const targetDate = card.querySelector<HTMLInputElement>(".goal-target-date")?.value || "";
+    const frequency = card.querySelector<HTMLSelectElement>(".goal-frequency")?.value || "none";
+    const preferredValue = Number(card.querySelector<HTMLInputElement>(".goal-preferred")?.value || 0);
+    const preferredCents = Math.round(preferredValue * 100);
+    const reminderTime = card.querySelector<HTMLInputElement>(".goal-reminder-time")?.value || "09:00";
+    if (!Number.isFinite(targetValue) || targetCents <= 0 || Math.abs(targetValue * 100 - targetCents) > .00001) throw new Error("Enter a valid savings goal target amount.");
+    const createdDate = partition.goal?.createdDate || $("dateInput").value || localDateString();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate < createdDate) throw new Error("Choose a goal date on or after the partition goal start date.");
+    if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001) throw new Error("Enter a valid preferred contribution.");
+    const schedule: WalletStorage.PartitionGoalConfig["schedule"] = { frequency: frequency as WalletStorage.PartitionGoalConfig["schedule"]["frequency"] };
+    if (frequency === "weekly") schedule.weekday = Number(card.querySelector<HTMLSelectElement>(".goal-weekday")?.value || 1);
+    if (frequency === "monthly") schedule.monthDay = Number(card.querySelector<HTMLInputElement>(".goal-monthday")?.value || 1);
+    updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition.goal?.paused ?? false } });
+  }
+  return updates;
 }
 function addMovementRow(account: string, containerId = "movementRows"): AppElement {
   const selectedAccount = account || defaultPartitionFor(containerId);
@@ -600,6 +652,20 @@ function addMovementRow(account: string, containerId = "movementRows"): AppEleme
   name.addEventListener("change", () => {
     syncMovementPartitionType(card);
     updateEntryTotal(containerId);
+  });
+  const goalToggle = card.querySelector<HTMLInputElement>(".goal-enabled")!;
+  const goalFields = card.querySelector<HTMLElement>(".partition-goal-fields")!;
+  goalToggle.addEventListener("change", () => {
+    goalFields.hidden = !goalToggle.checked || $("reconciliationMode").checked;
+    if (goalToggle.checked) {
+      const date = card.querySelector<HTMLInputElement>(".goal-target-date")!;
+      if (!date.value) date.value = $("dateInput").value || localDateString();
+    }
+  });
+  card.querySelector<HTMLSelectElement>(".goal-frequency")!.addEventListener("change", event => {
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    card.querySelector<HTMLElement>(".goal-weekday-wrap")!.hidden = value !== "weekly";
+    card.querySelector<HTMLElement>(".goal-monthday-wrap")!.hidden = value !== "monthly";
   });
   newButton.addEventListener("click", () => {
     newFields.hidden = false;
@@ -841,10 +907,12 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
       if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Balance reconciliation";
     }
     await ensurePartitionRegistry(countedOrOrdinary);
+    const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
-      movements
+      movements,
+      goalUpdates
     });
     $("transactionForm").reset();
     $("movementRows").innerHTML = "";
@@ -872,6 +940,13 @@ function syncReconciliationMode(): void {
     ? "Partitions being counted"
     : "Partitions in this transaction";
   $("addMovementButton").textContent = enabled ? "Add partition to count" : "Add partition";
+  $("movementRows").querySelectorAll<HTMLElement>(".movement-card").forEach(card => {
+    const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
+    const fields = card.querySelector<HTMLElement>(".partition-goal-fields");
+    if (toggle) toggle.disabled = enabled || !card.querySelector<HTMLSelectElement>(".account-input")?.value;
+    if (fields && enabled) fields.hidden = true;
+    else if (fields && toggle) fields.hidden = !toggle.checked;
+  });
   updateEntryTotal();
 }
 
