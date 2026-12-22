@@ -75,7 +75,7 @@ namespace WalletUIController {
       if (Math.abs(dx) > Math.abs(dy) * .75) { detach(); return; }
       if (dy <= 0) return;
       if (dy > 3 && event.cancelable) event.preventDefault();
-      gesture.drawer.style.transform = "translate3d(-50%," + dy + "px,0)";
+      gesture.drawer.style.transform = "translate3d(0," + dy + "px,0)";
     };
     document.addEventListener("touchstart", event => {
       if (event.touches.length !== 1) { detach(); return; }
