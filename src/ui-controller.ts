@@ -84,7 +84,7 @@ namespace WalletUIController {
       const target = event.target instanceof Element ? event.target : null;
       const drawer = document.getElementById("ledgerScreen");
       if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog")) return;
-      if (!target?.closest(".transactions-drawer-grab") || touch.clientY > 64) return;
+      if (!target?.closest(".transactions-drawer-grab")) return;
       gesture = { startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
       drawer.classList.add("drawer-dragging");
       document.addEventListener("touchmove", move, { passive: false });
