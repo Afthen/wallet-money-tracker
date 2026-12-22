@@ -1030,6 +1030,7 @@ function buildTaskGraphSnapshot(snapshot, targetBranchSha) {
     baseRef: pr.baseRef,
     baseSha: pr.baseSha,
     mergedAt: pr.mergedAt,
+    closingIssueNumbers: pr.closingIssueNumbers,
     changedPaths: pr.changedPaths,
     changedPathsComplete: pr.changedPathsComplete,
     reviewDecision: pr.reviewDecision,

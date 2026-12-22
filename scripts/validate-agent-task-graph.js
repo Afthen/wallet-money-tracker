@@ -55,6 +55,34 @@ function validateIntegrationQueue(nodes, context) {
     return { errors: ["merge queue policy is incomplete or invalid"], candidates, held, targetBranch: policy.targetBranch || null };
   }
   const pullRequests = new Map((context.pullRequests || []).filter(pr => pr && Number.isInteger(pr.number)).map(pr => [pr.number, pr]));
+  const taskIssueNumbers = new Set([...nodes.entries()]
+    .filter(([, node]) => node.issue.state !== "closed" && node.issue.isPullRequest !== true &&
+      RESERVING_STATES.has(node.metadata.readiness))
+    .map(([number]) => number));
+  const openOwners = new Map();
+  for (const pr of pullRequests.values()) {
+    if (pr.state !== "open" || !Array.isArray(pr.closingIssueNumbers)) continue;
+    const pullRequestTargets = pr.closingIssueNumbers.filter(number => pullRequests.has(number));
+    if (pullRequestTargets.length) {
+      errors.push("PR #" + pr.number + " references PR #" + pullRequestTargets.join(", #") + " as a closing issue; an owning PR must close a GitHub Issue");
+    }
+    const claimed = pr.closingIssueNumbers.filter(number => taskIssueNumbers.has(number));
+    if (!claimed.length) continue;
+    if (pr.closingIssueNumbers.length !== 1 || claimed.length !== 1) {
+      errors.push("PR #" + pr.number + " must close exactly one leaf task issue; found closing issues " + pr.closingIssueNumbers.map(number => "#" + number).join(", "));
+    }
+    for (const issueNumber of claimed) {
+      const prior = openOwners.get(issueNumber);
+      if (prior !== undefined && prior !== pr.number) {
+        errors.push("issue #" + issueNumber + " has multiple open owning PRs: #" + prior + " and #" + pr.number);
+      } else openOwners.set(issueNumber, pr.number);
+      const ownerNode = nodes.get(issueNumber);
+      const mappedPr = ownerNode?.metadata.integration?.pullRequest;
+      if (mappedPr !== pr.number) {
+        errors.push("PR #" + pr.number + " claims issue #" + issueNumber + " but its canonical integration mapping is " + (mappedPr ? "PR #" + mappedPr : "missing"));
+      }
+    }
+  }
   const targetSha = context.targetBranchSha;
   const seenPullRequests = new Set();
   const requiredStatuses = new Set(policy.statuses || []);
@@ -97,6 +125,11 @@ function validateIntegrationQueue(nodes, context) {
     if (seenPullRequests.has(integration.pullRequest)) errors.push(prefix + "duplicates pull request #" + integration.pullRequest);
     seenPullRequests.add(integration.pullRequest);
     const pr = pullRequests.get(integration.pullRequest);
+    if (node.issue.isPullRequest === true) errors.push(prefix + "canonical task identity must be a GitHub Issue, not a pull request");
+    if (pr && Array.isArray(pr.closingIssueNumbers) &&
+        (pr.closingIssueNumbers.length !== 1 || pr.closingIssueNumbers[0] !== number)) {
+      errors.push(prefix + "owning PR #" + integration.pullRequest + " must close exactly this issue and no other issue");
+    }
     const staleReasons = [];
     const stackedOn = integration.stackedOn === undefined ? null : integration.stackedOn;
     if (stackedOn !== null && (!Number.isInteger(stackedOn) || stackedOn < 1)) errors.push(prefix + "stackedOn must be a positive parent pull-request number");
