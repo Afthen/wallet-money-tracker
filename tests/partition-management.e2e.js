@@ -779,11 +779,13 @@ async function verifyGoalFlows(browser, baseUrl) {
     const reminderDebug = await page.evaluate(async account => {
       const partition = (await WalletStorage.getPartitions()).find(item => item.account === account);
       const range = partition?.goal ? await WalletStorage.getTransactionsByDateRange(partition.goal.createdDate, partition.goal.targetDate, account, 100) : { records: [] };
+      const all = (await WalletStorage.getAllTransactions()).filter(tx => (tx.entries || []).some(entry => entry.account === account));
       const dates = partition?.goal ? WalletDomain.goalOccurrenceDates(partition.goal.createdDate, partition.goal.targetDate, partition.goal.schedule) : [];
       const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === account);
       return {
         goal: partition?.goal,
         records: range.records.map(tx => ({ date: tx.date, dateKey: WalletDomain.transactionDateKey(tx.date), entries: tx.entries.map(entry => ({ account: entry.account, counts: entry.counts, digital: entry.digital })) })),
+        all: all.map(tx => ({ date: tx.date, dateKey: WalletDomain.transactionDateKey(tx.date), entries: tx.entries.map(entry => ({ account: entry.account, counts: entry.counts, digital: entry.digital })) })),
         dates,
         balance: summary,
         reminder: document.getElementById("goalReminder")?.textContent
