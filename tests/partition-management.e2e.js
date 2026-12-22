@@ -763,9 +763,11 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const goalRow = page.locator("#movementRows .movement-card").nth(1);
     await goalRow.locator(".new-partition-button").click();
     await goalRow.locator(".new-partition-input").fill("Inline Goal Savings");
-    await goalRow.locator(".confirm-new-partition").click();
-    if (!(await goalRow.locator(".goal-enabled").isEnabled())) throw new Error("A newly created partition must be eligible for goal configuration before saving its first transaction.");
+    if (!(await goalRow.locator(".partition-goal-toggle").isVisible())) throw new Error("Savings goal toggle must be shown inside the new-partition creation UI.");
     await goalRow.locator(".goal-enabled").check();
+    await goalRow.locator(".confirm-new-partition").click();
+    if (await goalRow.locator(".partition-goal-toggle").isVisible()) throw new Error("Savings goal toggle must disappear after partition creation is confirmed.");
+    if (!(await goalRow.locator(".partition-goal-fields").isVisible())) throw new Error("Selected savings goal configuration must remain available after partition creation is confirmed.");
     await goalRow.locator(".goal-target-amount").fill("2000");
     await goalRow.locator(".goal-target-date").fill(seed.targetDate);
     await goalRow.locator('[data-denom="1000"]').fill("1");
@@ -773,8 +775,10 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const emptyGoalRow = page.locator("#movementRows .movement-card").nth(2);
     await emptyGoalRow.locator(".new-partition-button").click();
     await emptyGoalRow.locator(".new-partition-input").fill("Inline Goal Empty");
-    await emptyGoalRow.locator(".confirm-new-partition").click();
+    await emptyGoalRow.locator(".partition-goal-toggle").waitFor({state:"visible"});
     await emptyGoalRow.locator(".goal-enabled").check();
+    await emptyGoalRow.locator(".confirm-new-partition").click();
+    if (await emptyGoalRow.locator(".partition-goal-toggle").isVisible()) throw new Error("Savings goal toggle must remain confined to partition creation.");
     await emptyGoalRow.locator(".goal-target-amount").fill("500");
     await emptyGoalRow.locator(".goal-target-date").fill(seed.targetDate);
     await page.locator("#descriptionInput").fill("Ordinary transfer with a zero-movement goal partition");
