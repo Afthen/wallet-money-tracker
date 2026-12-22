@@ -11,7 +11,7 @@ test("prototype round capture is absent from the deterministic UI quality workfl
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
   assert.doesNotMatch(workflow, /Round [123].*screenshot|round-[123]-previews|ui-quality:prototypes/);
   assert.equal(workflow.includes("tests/fixtures/round-"), false);
-  assert.match(workflow, /node scripts\\/ui-quality\\/markup\\.js/);
+  assert.ok(workflow.includes("node scripts/ui-quality/markup.js"));
   assert.doesNotMatch(workflow, /playwright|lighthouse/);
   assert.match(workflow, /name: ui-quality-reports-\$\{\{ github\.run_id \}\}/);
 });
