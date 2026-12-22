@@ -14,6 +14,10 @@ on:
       - 'src/movement-form.ts'
       - 'icons/**'
       - 'manifest.json'
+      - 'service-worker.js'
+      - 'agent-repo.json'
+      - 'design/**'
+      - '.stylelintrc.json'
       - 'scripts/ui-quality/markup.js'
       - 'scripts/ui-quality/markup-rules.js'
       - '.github/workflows/ui-quality.yml'
@@ -61,5 +65,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install static validation dependencies
+        run: node scripts/ci/quiet-command.js npm ci
       - name: Validate HTML, CSS, manifest, and local assets
         run: node scripts/ci/quiet-command.js node scripts/ui-quality/markup.js
