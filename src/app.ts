@@ -1112,7 +1112,7 @@ async function init(): Promise<void> {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-toggle-goal-pause]") : null;
       if (button?.dataset.toggleGoalPause) void togglePartitionGoalPaused(button.dataset.toggleGoalPause);
     });
-    window.setInterval(renderGoalReminder, 60_000);
+    window.setInterval(renderGoalReminder, 60000);
     $("partitionManagerList").addEventListener("change", event => {
       const select = event.target instanceof HTMLSelectElement ? event.target : null;
       if (select) updateManagedPartitionType(select);
