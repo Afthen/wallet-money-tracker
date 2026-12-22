@@ -329,7 +329,7 @@ namespace WalletStorage {
   export interface PartitionGoalConfig {
     targetCents: number;
     targetDate: string;
-    schedule: WalletDomain.GoalSchedule;
+    schedule: { frequency: "none" | "daily" | "weekly" | "monthly"; weekday?: number; monthDay?: number };
     preferredCents: number;
     reminderTime: string;
     createdDate: string;
@@ -409,7 +409,7 @@ namespace WalletStorage {
           const targetCents = Number(legacy.targetCents);
           const targetDate = String(legacy.targetDate || "");
           const createdDate = String(legacy.createdDate || "");
-          const schedule = legacy.schedule as WalletDomain.GoalSchedule | undefined;
+          const schedule = legacy.schedule as PartitionGoalConfig["schedule"] | undefined;
           const preferredCents = Number(legacy.preferredCents || 0);
           const reminderTime = String(legacy.reminderTime || "09:00");
           if (!account || !Number.isSafeInteger(targetCents) || targetCents <= 0 || !targetDate || !createdDate || !schedule ||
