@@ -642,7 +642,7 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   const isNewPartition = card.querySelector<HTMLSelectElement>(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
   const toggleLabel = toggle.closest<HTMLElement>(".partition-goal-toggle");
   if (toggleLabel) toggleLabel.hidden = !isNewPartition || $("reconciliationMode").checked;
-  toggle.checked = false;
+  if (!isNewPartition) toggle.checked = false;
   toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
   fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
   const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
@@ -756,10 +756,18 @@ function addMovementRow(account: string, containerId = "movementRows"): AppEleme
   });
   newButton.addEventListener("click", () => {
     newFields.hidden = false;
+    const goalToggleLabel = card.querySelector<HTMLElement>(".partition-goal-toggle")!;
+    goalToggleLabel.hidden = $("reconciliationMode").checked;
+    goalToggle.checked = false;
+    goalToggle.disabled = $("reconciliationMode").checked;
+    goalFields.hidden = true;
     newName.focus();
   });
   cancelNew.addEventListener("click", () => {
     newFields.hidden = true;
+    goalToggle.checked = false;
+    goalToggle.closest<HTMLElement>(".partition-goal-toggle")!.hidden = true;
+    goalFields.hidden = true;
     newName.value = "";
     newError.textContent = "";
   });

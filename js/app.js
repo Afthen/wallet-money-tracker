@@ -639,7 +639,8 @@ function syncMovementGoal(card, partition) {
     const toggleLabel = toggle.closest(".partition-goal-toggle");
     if (toggleLabel)
         toggleLabel.hidden = !isNewPartition || $("reconciliationMode").checked;
-    toggle.checked = false;
+    if (!isNewPartition)
+        toggle.checked = false;
     toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
     fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
     const target = card.querySelector(".goal-target-amount");
@@ -774,10 +775,18 @@ function addMovementRow(account, containerId = "movementRows") {
     });
     newButton.addEventListener("click", () => {
         newFields.hidden = false;
+        const goalToggleLabel = card.querySelector(".partition-goal-toggle");
+        goalToggleLabel.hidden = $("reconciliationMode").checked;
+        goalToggle.checked = false;
+        goalToggle.disabled = $("reconciliationMode").checked;
+        goalFields.hidden = true;
         newName.focus();
     });
     cancelNew.addEventListener("click", () => {
         newFields.hidden = true;
+        goalToggle.checked = false;
+        goalToggle.closest(".partition-goal-toggle").hidden = true;
+        goalFields.hidden = true;
         newName.value = "";
         newError.textContent = "";
     });
