@@ -748,9 +748,17 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await goalRow.locator(".goal-target-amount").fill("2000");
     await goalRow.locator(".goal-target-date").fill(seed.targetDate);
     await goalRow.locator('[data-denom="1000"]').fill("1");
-    await page.locator("#descriptionInput").fill("Ordinary transfer into goal partition");
+    await page.locator("#addMovementButton").click();
+    const emptyGoalRow = page.locator("#movementRows .movement-card").nth(2);
+    await emptyGoalRow.locator(".new-partition-button").click();
+    await emptyGoalRow.locator(".new-partition-input").fill("Inline Goal Empty");
+    await emptyGoalRow.locator(".confirm-new-partition").click();
+    await emptyGoalRow.locator(".goal-enabled").check();
+    await emptyGoalRow.locator(".goal-target-amount").fill("500");
+    await emptyGoalRow.locator(".goal-target-date").fill(seed.targetDate);
+    await page.locator("#descriptionInput").fill("Ordinary transfer with a zero-movement goal partition");
     await page.locator("#transactionSubmit").click();
-    await page.waitForFunction(async () => (await WalletStorage.getPartitions()).some(p=>p.displayName==="Inline Goal Savings"&&p.goal?.targetCents===200000));
+    await page.waitForFunction(async () => { const p=await WalletStorage.getPartitions(); return p.some(x=>x.displayName==="Inline Goal Savings"&&x.goal?.targetCents===200000) && p.some(x=>x.displayName==="Inline Goal Empty"&&x.goal?.targetCents===50000); });
     const initial = await page.evaluate(async () => {
       const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
       const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
