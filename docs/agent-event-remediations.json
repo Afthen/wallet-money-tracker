@@ -518,6 +518,45 @@
         "eventId": "evt-pr-796-opened-20261222",
         "runId": null
       }
+    },
+    {
+      "pullRequest": 797,
+      "mergeCommitSha": "d95843e3deb2898ebad192847aeb9e6e20b927b0eb06b95250e1c43fb9c177c1",
+      "reason": "Owner-directed exact-PR/exact-merge-SHA history-preserving remediation. Preserve PR #797's immutable squash merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-795",
+        "executionId": "exec-795-inline-partition-goals",
+        "eventId": "evt-pr-797-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 799,
+      "mergeCommitSha": "3e87b85e4732ff6efdf4344f064e26456193870ca47803efd01926a9b3865543",
+      "reason": "Owner-directed exact-PR/exact-merge-SHA history-preserving remediation. Preserve PR #799's immutable squash merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-798",
+        "executionId": "exec-798-post-m11-event-provenance",
+        "eventId": "evt-pr-799-opened-20261222",
+        "runId": null
+      }
+    },
+    {
+      "pullRequest": 801,
+      "mergeCommitSha": "4032c388674b91bb60a1f7e7473295a2d0ef06a05672bc4b5e76d8206f1ee668",
+      "reason": "Owner-directed exact-PR/exact-merge-SHA history-preserving remediation. Preserve PR #801's immutable squash merge commit and bind it only to the existing timestamp-free schemaVersion 3 source-native PR event.",
+      "source": "pull-request-event-record",
+      "eventMetadata": {
+        "schemaVersion": 3,
+        "taskId": "issue-800",
+        "executionId": "exec-800-event-remediation-test-count",
+        "eventId": "evt-pr-801-opened-20261222",
+        "runId": null
+      }
     }
   ]
 }
