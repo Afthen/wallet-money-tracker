@@ -175,7 +175,8 @@ function getAccountComposition(records) {
                 lastActivityAt: partitionLastActivity.get(summary.account) || "",
                 type: partition?.type || "physical",
                 isHidden: partition?.isHidden === true,
-                isRetired: partition?.isRetired === true
+                isRetired: partition?.isRetired === true,
+                goal: partition?.goal
             }];
     }));
     for (const partition of partitionRegistry) {
@@ -187,7 +188,8 @@ function getAccountComposition(records) {
             cash: 0, digital: 0, total: 0, transactionCount: 0,
             lastActivityAt: partitionLastActivity.get(partition.account) || "",
             type: partition.type, isHidden: partition.isHidden === true,
-            isRetired: partition.isRetired === true
+            isRetired: partition.isRetired === true,
+            goal: partition.goal
         });
     }
     return Object.fromEntries(composition);
@@ -232,7 +234,7 @@ function renderPartitionDetail() {
         renderPartitionActivity
     });
     $('partitionDetailName').textContent = model.name;
-    $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition";
+    $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition" + (account?.goal ? " · Goal" : "");
     $('partitionVisibilityLabel').textContent = [account?.isRetired ? "Retired" : "", account?.isHidden ? "Hidden from overview" : ""].filter(Boolean).join(" · ");
     $('partitionDetailBalance').textContent = model.balance;
     $('partitionCashBalance').textContent = model.cashBalance;
@@ -259,9 +261,9 @@ function renderPartitionManager() {
     list.innerHTML = sortedActivePartitions().concat(partitionRegistry.filter(partition => partition.isRetired)).map(partition => {
         const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
         const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
-        const status = partition.isRetired
+        const status = (partition.goal ? "Goal · " : "") + (partition.isRetired
             ? "Retired" + (partition.isHidden ? " · Hidden" : "")
-            : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+            : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty");
         const hasPosition = (account.counts || []).some(count => Number(count) !== 0) || Number(account.digital) !== 0;
         const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
             .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
@@ -894,6 +896,7 @@ async function init() {
         }
         applyHistoryPeriod("month", false);
         await refreshState();
+        document.addEventListener("wallet:partitions-changed", () => { void refreshState(); });
         addMovementRow("");
         $("dateInput").value = localDateString();
         ["dateInput", "dateFromFilter", "dateToFilter"].forEach(id => { $(id).addEventListener("change", () => syncDateDisplay(id)); syncDateDisplay(id); });
