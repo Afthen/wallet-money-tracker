@@ -99,8 +99,8 @@ function validateIntegrationQueue(nodes, context) {
     for (const field of required) if (!(field in integration)) errors.push(prefix + "is missing " + field);
     if (!Number.isInteger(integration.pullRequest) || integration.pullRequest < 1) errors.push(prefix + "pullRequest must be a positive integer");
     if (typeof integration.targetBranch !== "string" || integration.targetBranch !== policy.targetBranch) errors.push(prefix + "targetBranch must equal " + policy.targetBranch);
-    if (typeof integration.baseSha !== "string" || !isHexSha(integration.baseSha)) errors.push(prefix + "baseSha must be a full 40-character SHA");
-    if (typeof integration.headSha !== "string" || !isHexSha(integration.headSha)) errors.push(prefix + "headSha must be a full 40-character SHA");
+    if (typeof integration.baseSha !== "string" || !isHexSha(integration.baseSha)) errors.push(prefix + "baseSha must be a full SHA-1 or SHA-256 object ID");
+    if (typeof integration.headSha !== "string" || !isHexSha(integration.headSha)) errors.push(prefix + "headSha must be a full SHA-1 or SHA-256 object ID");
     if (!requiredStatuses.has(integration.status)) errors.push(prefix + "has an invalid status");
     if (typeof integration.eligible !== "boolean") errors.push(prefix + "eligible must be boolean");
     if (!Array.isArray(integration.blockers) || integration.blockers.some(value => typeof value !== "string" || !value.trim())) errors.push(prefix + "blockers must be an array of non-empty strings");
@@ -122,11 +122,13 @@ function validateIntegrationQueue(nodes, context) {
         !Number.isInteger(integration.reviewState.unresolvedThreads) || integration.reviewState.unresolvedThreads < 0) {
       errors.push(prefix + "reviewState requires a valid decision and non-negative unresolvedThreads");
     }
-    if (seenPullRequests.has(integration.pullRequest)) errors.push(prefix + "duplicates pull request #" + integration.pullRequest);
-    seenPullRequests.add(integration.pullRequest);
+    if (node.issue.state !== "closed") {
+      if (seenPullRequests.has(integration.pullRequest)) errors.push(prefix + "duplicates pull request #" + integration.pullRequest);
+      seenPullRequests.add(integration.pullRequest);
+    }
     const pr = pullRequests.get(integration.pullRequest);
-    if (node.issue.isPullRequest === true) errors.push(prefix + "canonical task identity must be a GitHub Issue, not a pull request");
-    if (pr && Array.isArray(pr.closingIssueNumbers) &&
+    if (node.issue.state !== "closed" && node.issue.isPullRequest === true) errors.push(prefix + "canonical task identity must be a GitHub Issue, not a pull request");
+    if (node.issue.state !== "closed" && pr && Array.isArray(pr.closingIssueNumbers) &&
         (pr.closingIssueNumbers.length !== 1 || pr.closingIssueNumbers[0] !== number)) {
       errors.push(prefix + "owning PR #" + integration.pullRequest + " must close exactly this issue and no other issue");
     }

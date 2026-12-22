@@ -120,6 +120,16 @@ test("rejects a pull request object used as the canonical task issue",()=>{
   const owner=pull(1816,"feature/pr-is-not-task","b".repeat(40),{closingIssueNumbers:[1016]});
   assert.ok(validateTaskGraph([issue],integrationContext([owner])).some(error=>error.includes("canonical task identity must be a GitHub Issue")));
 });
+test("closed historical task records do not require retroactive native closing references",()=>{
+  const issue=candidate(1017,1817,"feature/legacy-task","b".repeat(40),{status:"merged",eligible:false,mergeGate:"released"});
+  issue.state="closed";
+  issue.isPullRequest=true;
+  const historical=pull(1817,"feature/legacy-task","b".repeat(40),{closingIssueNumbers:[]});
+  historical.state="closed";
+  historical.merged=true;
+  historical.mergedAt="2026-12-22T00:00:00Z";
+  assert.deepEqual(validateTaskGraph([issue],integrationContext([historical])),[]);
+});
 test("rejects task PRs that close another pull request instead of an issue",()=>{
   const issue=candidate(1014,1814,"feature/no-pr-target","b".repeat(40));
   const owner=pull(1814,"feature/no-pr-target","b".repeat(40),{closingIssueNumbers:[1815]});
