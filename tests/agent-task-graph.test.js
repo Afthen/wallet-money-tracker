@@ -1,6 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const { extractTopLevelMarkedBlock, extractMarkedContent, extractFencedCode, scanIssueReferences, parseKnownTrailers, isHexSha, isSha256Digest, isValidIdentifier, isTaskProfileId, isDecimalInteger } = require("../scripts/structured-text");
 const {metadataFromIssue,validateTaskGraph,pathsOverlap,buildTaskQueue}=require("../scripts/validate-agent-task-graph");
+const {buildTaskGraphSnapshot}=require("../scripts/github-task-snapshot");
 const {CACHE_SCHEMA_VERSION,createEvidenceCache,getCommitInventory,putCommitInventory,getWorkflowRun,putWorkflowRun,serializeEvidenceCache}=require("../scripts/agent-evidence-cache");
 const {RateLimitDeferredError,classifyApiError,createQueryCheckpoint,serializeQueryCheckpoint,withRateAwareRetry,createRateAwareGraphql,createRateAwareRest}=require("../scripts/github-api-budget");
 const HEAD="a".repeat(64),OTHER_HEAD="b".repeat(64);
@@ -22,6 +23,13 @@ const replaceMetadata=(issue,value)=>{
   const block="\n"+fence+"json\n"+JSON.stringify(value)+"\n"+fence+"\n";
   issue.body=issue.body.slice(0,start+startMarker.length)+block+issue.body.slice(end);
 };
+test("preserves native closing-issue relationships in the task-graph snapshot",()=>{
+  const snapshot=buildTaskGraphSnapshot({
+    issues:[{number:1015,title:"task",state:"open",body:""}],
+    pullRequests:[{number:1815,state:"open",body:"",closingIssueNumbers:[1015],draft:false,mergeable:true,headRef:"feature/task",headSha:"b".repeat(40),baseRef:"main",baseSha:"a".repeat(40),mergedAt:null,changedPaths:[],changedPathsComplete:true,reviewDecision:"none",unresolvedThreads:0}]
+  });
+  assert.deepEqual(snapshot.pullRequests[0].closingIssueNumbers,[1015]);
+});
 test("accepts reciprocal hierarchy with disjoint active write sets",()=>assert.deepEqual(validateTaskGraph(fixture("valid-disjoint.json")),[]));
 test("rejects exact and ancestor/descendant write-set collisions",()=>{const e=validateTaskGraph(fixture("overlap.json"));assert.ok(e.some(x=>x.includes("write-set collision")&&x.includes("#101")&&x.includes("#102")));assert.equal(pathsOverlap("src/module/","src/module/file.ts"),true);assert.equal(pathsOverlap("src/a.ts","src/b.ts"),false);});
 test("rejects missing reciprocal links",()=>{const e=validateTaskGraph([wrapped(metadata(201,200,[])),wrapped(metadata(200,null,[]))]);assert.ok(e.some(x=>x.includes("does not list this child")));});
