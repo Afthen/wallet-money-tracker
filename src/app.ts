@@ -165,7 +165,8 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       lastActivityAt: partitionLastActivity.get(summary.account) || "",
       type: partition?.type || "physical",
       isHidden: partition?.isHidden === true,
-      isRetired: partition?.isRetired === true
+      isRetired: partition?.isRetired === true,
+      goal: partition?.goal
     }];
   }));
   for (const partition of partitionRegistry) {
@@ -176,7 +177,8 @@ function getAccountComposition(records?: AppTransaction[]): Record<string, Walle
       cash: 0, digital: 0, total: 0, transactionCount: 0,
       lastActivityAt: partitionLastActivity.get(partition.account) || "",
       type: partition.type, isHidden: partition.isHidden === true,
-      isRetired: partition.isRetired === true
+      isRetired: partition.isRetired === true,
+      goal: partition.goal
     });
   }
   return Object.fromEntries(composition);
@@ -249,9 +251,9 @@ function renderPartitionManager(): void {
     const account = composition[partition.account] || { total: 0, transactionCount: 0, counts: [], digital: 0 };
     
     const inactive = Number(account.transactionCount) > 0 && account.counts.every(count => Number(count) === 0) && Number(account.digital) === 0;
-    const status = partition.isRetired
+    const status = (partition.goal ? "Goal · " : "") + (partition.isRetired
       ? "Retired" + (partition.isHidden ? " · Hidden" : "")
-      : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty";
+      : partition.isHidden ? "Hidden" : inactive ? "Inactive / history" : Number(account.transactionCount) > 0 ? "Active" : "Empty");
     const hasPosition = (account.counts || []).some(count => Number(count) !== 0) || Number(account.digital) !== 0;
     const typeOptions = [["physical", "Physical"], ["digital", "Digital"], ["mixed", "Mixed"]]
       .map(([value, label]) => '<option value="' + value + '"' + (partition.type === value ? " selected" : "") + '>' + label + '</option>').join("");
