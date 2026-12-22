@@ -224,7 +224,7 @@ function renderPartitionDetail(): void {
     renderPartitionActivity
   });
   $('partitionDetailName').textContent = model.name;
-  $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition";
+  $('partitionTypeBadge').textContent = ({ physical: "Physical", digital: "Digital", mixed: "Mixed" })[account?.type || "physical"] + " partition" + (account?.goal ? " · Goal" : "");
   $('partitionVisibilityLabel').textContent = [account?.isRetired ? "Retired" : "", account?.isHidden ? "Hidden from overview" : ""].filter(Boolean).join(" · ");
   $('partitionDetailBalance').textContent = model.balance;
   $('partitionCashBalance').textContent = model.cashBalance;
