@@ -114,6 +114,12 @@ test("rejects one PR claiming multiple task issues",()=>{
   assert.ok(errors.some(error=>error.includes("must close exactly one leaf task issue")));
   assert.ok(errors.some(error=>error.includes("must close exactly this issue")));
 });
+test("rejects a pull request object used as the canonical task issue",()=>{
+  const issue=candidate(1016,1816,"feature/pr-is-not-task","b".repeat(40));
+  issue.isPullRequest=true;
+  const owner=pull(1816,"feature/pr-is-not-task","b".repeat(40),{closingIssueNumbers:[1016]});
+  assert.ok(validateTaskGraph([issue],integrationContext([owner])).some(error=>error.includes("canonical task identity must be a GitHub Issue")));
+});
 test("rejects task PRs that close another pull request instead of an issue",()=>{
   const issue=candidate(1014,1814,"feature/no-pr-target","b".repeat(40));
   const owner=pull(1814,"feature/no-pr-target","b".repeat(40),{closingIssueNumbers:[1815]});
