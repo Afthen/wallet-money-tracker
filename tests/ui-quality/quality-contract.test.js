@@ -54,7 +54,7 @@ test("UI quality triggers only for files that can change the rendered interface"
     "'.github/workflows/ui-quality.yml'", "'package.json'", "'package-lock.json'"
   ];
   assert.doesNotMatch(workflow, /playwright|lighthouse|workflow_dispatch/);
-  assert.match(workflow, /node scripts\\/ui-quality\\/markup\\.js/);
+  assert.ok(workflow.includes("node scripts/ui-quality/markup.js"));
   assert.match(workflow, /html-validate@11\\.30\\.0/);
   assert.match(workflow, /stylelint@18\\.2\\.0/);
   for (const [name, paths] of [["pull_request", pullRequest], ["push", push]]) {
