@@ -781,6 +781,7 @@ async function verifyGoalFlows(browser, baseUrl) {
 
     await page.locator("#openGoalsButton").click();
     await page.locator('[data-goal-partition="' + seed.savings + '"]').locator("button[data-goal-action='contribute']").click();
+    await page.locator("#goalContributionSource").selectOption(seed.source);
     await page.locator("#goalContributionMode").selectOption("digital");
     await page.locator("#goalContributionAmount").fill("1000");
     await page.locator("#goalContributionForm button[type='submit']").click();
