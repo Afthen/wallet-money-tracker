@@ -562,7 +562,6 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   toggle.checked = false;
   toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
   fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
-  const goal: WalletStorage.PartitionGoalConfig | undefined = undefined;
   const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
   const date = card.querySelector<HTMLInputElement>(".goal-target-date");
   const frequency = card.querySelector<HTMLSelectElement>(".goal-frequency");
@@ -570,13 +569,13 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   const monthday = card.querySelector<HTMLInputElement>(".goal-monthday");
   const preferred = card.querySelector<HTMLInputElement>(".goal-preferred");
   const reminder = card.querySelector<HTMLInputElement>(".goal-reminder-time");
-  if (target) target.value = goal ? (goal.targetCents / 100).toFixed(2) : "";
-  if (date) { date.value = goal?.targetDate || ""; date.min = goal?.createdDate || localDateString(); }
-  if (frequency) frequency.value = goal?.schedule.frequency || "none";
-  if (weekday) weekday.value = String(goal?.schedule.weekday ?? 1);
-  if (monthday) monthday.value = String(goal?.schedule.monthDay ?? 1);
-  if (preferred) preferred.value = goal?.preferredCents ? (goal.preferredCents / 100).toFixed(2) : "0";
-  if (reminder) reminder.value = goal?.reminderTime || "09:00";
+  if (target) target.value = "";
+  if (date) { date.value = ""; date.min = localDateString(); }
+  if (frequency) frequency.value = "none";
+  if (weekday) weekday.value = "1";
+  if (monthday) monthday.value = "1";
+  if (preferred) preferred.value = "0";
+  if (reminder) reminder.value = "09:00";
   card.querySelector<HTMLElement>(".goal-weekday-wrap")!.hidden = frequency?.value !== "weekly";
   card.querySelector<HTMLElement>(".goal-monthday-wrap")!.hidden = frequency?.value !== "monthly";
 }
