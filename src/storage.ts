@@ -42,7 +42,7 @@ namespace WalletStorage {
   type DateKeyResolver = (value: unknown) => string;
 
   const DB_NAME = "wallet-money-tracker";
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORE = "transactions";
   const META = "metadata";
   const ACCOUNT_SUMMARIES = "accountSummaries";
@@ -326,12 +326,23 @@ namespace WalletStorage {
 
 
   export type PartitionType = "physical" | "digital" | "mixed";
+  export interface PartitionGoalConfig {
+    targetCents: number;
+    targetDate: string;
+    schedule: WalletDomain.GoalSchedule;
+    preferredCents: number;
+    reminderTime: string;
+    createdDate: string;
+    paused: boolean;
+  }
+
   export interface PartitionRecord {
     account: string;
     displayName: string;
     type: PartitionType;
     isHidden: boolean;
     isRetired: boolean;
+    goal?: PartitionGoalConfig;
   }
 
   function migratePartitionRegistry(upgrade: IDBTransaction): void {
@@ -380,6 +391,61 @@ namespace WalletStorage {
           upgrade.abort();
         }
       };
+    };
+  }
+
+  function migrateGoalOwnership(upgrade: IDBTransaction): void {
+    const metadata = upgrade.objectStore(META);
+    const partitions = upgrade.objectStore(PARTITIONS);
+    const transactions = upgrade.objectStore(STORE);
+    if (transactions.indexNames.contains("byGoal")) transactions.deleteIndex("byGoal");
+    const goalsRequest = metadata.get("savingsGoals");
+    goalsRequest.onerror = () => upgrade.abort();
+    goalsRequest.onsuccess = () => {
+      const legacyGoals = Array.isArray(goalsRequest.result?.value) ? goalsRequest.result.value as Array<Record<string, unknown>> : [];
+      try {
+        for (const legacy of legacyGoals) {
+          const account = WalletDomain.canonicalPartitionKey(legacy.savingsPartition);
+          const targetCents = Number(legacy.targetCents);
+          const targetDate = String(legacy.targetDate || "");
+          const createdDate = String(legacy.createdDate || "");
+          const schedule = legacy.schedule as WalletDomain.GoalSchedule | undefined;
+          const preferredCents = Number(legacy.preferredCents || 0);
+          const reminderTime = String(legacy.reminderTime || "09:00");
+          if (!account || !Number.isSafeInteger(targetCents) || targetCents <= 0 || !targetDate || !createdDate || !schedule ||
+              !["none", "daily", "weekly", "monthly"].includes(schedule.frequency) ||
+              !Number.isSafeInteger(preferredCents) || preferredCents < 0 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(reminderTime)) {
+            throw new Error("A saved goal cannot be migrated safely.");
+          }
+          const request = partitions.get(account);
+          request.onerror = () => upgrade.abort();
+          request.onsuccess = () => {
+            const partition = request.result as PartitionRecord | undefined;
+            if (!partition || partition.goal) { upgrade.abort(); return; }
+            partition.goal = { targetCents, targetDate, createdDate, schedule, preferredCents, reminderTime, paused: legacy.paused === true };
+            partitions.put(partition);
+          };
+        }
+        const cursorRequest = transactions.openCursor();
+        cursorRequest.onerror = () => upgrade.abort();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) {
+            if (legacyGoals.length) metadata.delete("savingsGoals");
+            metadata.put({ key: "goalPartitionMigrationVersion", value: 1 });
+            return;
+          }
+          const record = cursor.value as StoredTransaction & Record<string, unknown>;
+          let changed = false;
+          for (const key of ["goalId", "goalOccurrenceKeys", "goalContributionAmountCents"]) {
+            if (Object.prototype.hasOwnProperty.call(record, key)) { delete record[key]; changed = true; }
+          }
+          if (changed) cursor.update(record);
+          cursor.continue();
+        };
+      } catch {
+        upgrade.abort();
+      }
     };
   }
 
@@ -474,6 +540,7 @@ namespace WalletStorage {
         } else if (oldVersion < 4) {
           migratePartitionRegistry(upgrade);
         }
+        if (oldVersion < 6) migrateGoalOwnership(upgrade);
       };
       request.onsuccess = () => {
         database = request.result;
@@ -564,6 +631,26 @@ namespace WalletStorage {
     const completion = transactionCompletion(tx, "Could not create partition.", "Partition creation was interrupted.");
     tx.objectStore(PARTITIONS).add(partition);
     return completion.then(() => partition);
+  }
+
+  export function setPartitionGoal(account: string, goal: PartitionGoalConfig | null): Promise<PartitionRecord> {
+    const tx = requireDatabase().transaction(PARTITIONS, "readwrite");
+    const store = tx.objectStore(PARTITIONS);
+    let result: PartitionRecord | undefined;
+    const request = store.get(account);
+    request.onsuccess = () => {
+      const current = request.result as PartitionRecord | undefined;
+      if (!current || current.isRetired) { tx.abort(); return; }
+      if (goal) current.goal = { ...goal, schedule: { ...goal.schedule } };
+      else delete current.goal;
+      store.put(current);
+      result = current;
+    };
+    request.onerror = () => tx.abort();
+    return transactionCompletion(tx, "Could not update the partition goal.", "Updating the partition goal was interrupted.").then(() => {
+      if (!result) throw new Error("Partition goal update did not complete.");
+      return result;
+    });
   }
 
   export function retirePartition(account: string): Promise<PartitionRecord> {
