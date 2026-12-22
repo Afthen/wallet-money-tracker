@@ -9,7 +9,7 @@ declare namespace WalletTransactionController {
     buildDigitalTransfer(source: unknown, destination: unknown, amount: unknown): readonly Movement[] | null;
     hasMonetaryValues(movements: readonly Movement[]): boolean;
     getTransaction(id: string): Promise<Transaction | null>;
-    saveTransaction(item: Transaction): Promise<void>;
+    saveTransaction(item: Transaction, goalUpdates?: Array<{account:string;goal: import("./app-globals").WalletStorage.PartitionGoalConfig|null}>): Promise<void>;
     deleteTransaction(id: string): Promise<void>;
     restoreDeletedTransaction(item: Transaction): Promise<void>;
     refreshState(): Promise<void>;
@@ -20,7 +20,7 @@ declare namespace WalletTransactionController {
 
   export interface Controller {
     getTransaction(id: string): Promise<Transaction | null>;
-    createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[] }): Promise<Transaction>;
+    createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: Array<{account:string;goal: import("./app-globals").WalletStorage.PartitionGoalConfig|null}> }): Promise<Transaction>;
     editTransaction(id: string, description: unknown, date: unknown, movements: readonly Movement[]): Promise<Transaction | null>;
     deleteTransaction(id: string): Promise<Transaction | null>;
     restoreDeletedTransaction(item: unknown): Promise<void>;
