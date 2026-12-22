@@ -43,19 +43,20 @@ test("UI quality triggers only for files that can change the rendered interface"
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
   const pullRequestStart = workflow.indexOf("  pull_request:");
   const pushStart = workflow.indexOf("  push:", pullRequestStart + 1);
-  const dispatchStart = workflow.indexOf("  workflow_dispatch:", pushStart + 1);
   const pullRequest = pullRequestStart >= 0 && pushStart > pullRequestStart
     ? workflow.slice(pullRequestStart, pushStart)
     : "";
-  const push = pushStart >= 0 && dispatchStart > pushStart
-    ? workflow.slice(pushStart, dispatchStart)
-    : "";
+  const push = workflow.slice(pushStart);
   const expected = [
     "'index.html'", "'css/**'", "'js/app.js'", "'js/view.js'", "'js/movement-form.js'",
     "'src/app.ts'", "'src/view.ts'", "'src/movement-form.ts'", "'icons/**'",
     "'manifest.json'", "'scripts/ui-quality/**'", "'tests/ui-quality/**'",
     "'.github/workflows/ui-quality.yml'", "'package.json'", "'package-lock.json'"
   ];
+  assert.doesNotMatch(workflow, /playwright|lighthouse|workflow_dispatch/);
+  assert.match(workflow, /node scripts\\/ui-quality\\/markup\\.js/);
+  assert.match(workflow, /html-validate@11\\.30\\.0/);
+  assert.match(workflow, /stylelint@18\\.2\\.0/);
   for (const [name, paths] of [["pull_request", pullRequest], ["push", push]]) {
     assert.ok(paths, name + " path filter exists");
     for (const file of expected) assert.ok(paths.includes(file), name + " includes " + file);
@@ -93,12 +94,11 @@ test("Lighthouse budgets are enforced from the canonical-main simulated-mobile b
   assert.doesNotMatch(lighthouse, /throttlingMethod: "provided"/);
 });
 
-test("visual baselines are only updated by an explicit manual workflow dispatch", () => {
+test("browser and Lighthouse quality gates are excluded from required CI", () => {
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /update_visual_baselines:/);
-  assert.match(workflow, /UPDATE_UI_BASELINES:\s*\$\{\{\s*github\.event\.inputs\.update_visual_baselines == 'true' && '1' \|\| '0'\s*\}\}/);
-  assert.doesNotMatch(workflow, /UPDATE_UI_BASELINES:\s*'1'/);
+  assert.doesNotMatch(workflow, /playwright|lighthouse|workflow_dispatch/);
+  assert.match(workflow, /name: Deterministic UI quality/);
+  assert.match(workflow, /node scripts\\/ui-quality\\/markup\\.js/);
 });
 
 test("visual regression baseline is pinned and complete", () => {
