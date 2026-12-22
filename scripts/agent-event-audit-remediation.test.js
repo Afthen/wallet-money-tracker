@@ -932,7 +932,7 @@ test("accepts an exact PR event envelope mirrored in a native squash commit mess
     eventTracked: true,
     headSha: "d".repeat(64),
     body,
-    commits: [],
+    commits: [{ sha: "d".repeat(64), committedAt: "2026-12-22T06:40:00Z", message: "synthetic source commit" }],
     mergeCommitSha: mergeSha,
     mergeCommit: {
       sha: mergeSha,
@@ -940,7 +940,7 @@ test("accepts an exact PR event envelope mirrored in a native squash commit mess
       message: "[Product] Validate goal settings before creating partitions (#803)\n\n" + body
     }
   });
-  const result = validateAgentEventSnapshot(value);
+  const result = validateAgentEventSnapshot(value, manifest);
   assert.deepEqual(result.errors, []);
 });
 
@@ -963,7 +963,7 @@ test("rejects a squash commit event envelope that does not mirror its PR event i
     eventTracked: true,
     headSha: "f".repeat(64),
     body,
-    commits: [],
+    commits: [{ sha: "f".repeat(64), committedAt: "2026-12-22T06:40:00Z", message: "synthetic source commit" }],
     mergeCommitSha: mergeSha,
     mergeCommit: {
       sha: mergeSha,
@@ -971,7 +971,7 @@ test("rejects a squash commit event envelope that does not mirror its PR event i
       message: "[Product] Validate goal settings before creating partitions (#803)\n\n" + wrongCommitEvent
     }
   });
-  const result = validateAgentEventSnapshot(value);
+  const result = validateAgentEventSnapshot(value, manifest);
   assert.ok(result.errors.some(error => error.includes("does not exactly mirror")));
 });
 
@@ -993,7 +993,7 @@ test("rejects a native squash commit with neither trailers nor an embedded PR ev
     eventTracked: true,
     headSha: "2".repeat(64),
     body: renderLegacyEventMetadata(event),
-    commits: [],
+    commits: [{ sha: "2".repeat(64), committedAt: "2026-12-22T06:40:00Z", message: "synthetic source commit" }],
     mergeCommitSha: mergeSha,
     mergeCommit: {
       sha: mergeSha,
@@ -1001,7 +1001,7 @@ test("rejects a native squash commit with neither trailers nor an embedded PR ev
       message: "Merge without an event envelope"
     }
   });
-  const result = validateAgentEventSnapshot(value);
+  const result = validateAgentEventSnapshot(value, manifest);
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers or an exact embedded PR event envelope")));
 });
 
