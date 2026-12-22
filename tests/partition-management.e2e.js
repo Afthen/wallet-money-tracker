@@ -664,6 +664,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     if (await page.locator('[data-goal-denomination="0"]').inputValue() !== "1") throw new Error("The cash suggestion should preserve the ₱1,000 denomination.");
     await page.locator("#goalContributionForm button[type='submit']").click();
     await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
+    await page.locator("#goalsScreen .back-to-overview").click();
     if (await page.locator("#goalReminder").isVisible()) throw new Error("A recorded ordinary transfer must satisfy the current scheduled occurrence.");
 
     await page.locator("#openGoalsButton").click();
