@@ -562,7 +562,7 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   toggle.checked = false;
   toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
   fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
-  const goal = undefined;
+  const goal: WalletStorage.PartitionGoalConfig | undefined = undefined;
   const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
   const date = card.querySelector<HTMLInputElement>(".goal-target-date");
   const frequency = card.querySelector<HTMLSelectElement>(".goal-frequency");
