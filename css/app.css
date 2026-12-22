@@ -575,3 +575,65 @@ main{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 .partition-goal-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.partition-goal-detail-head strong{font-size:14px}.partition-goal-detail p{margin:6px 0;color:var(--muted);font-size:11px;line-height:1.5}
 .partition-goal-detail .goal-progress-track{height:7px;margin:10px 0 6px}.partition-goal-detail .goal-pause-button{width:auto;min-height:36px;padding:0 12px;font-size:11px}
 @media(max-width:420px){.goal-reminder{align-items:stretch;flex-direction:column}.goal-reminder .primary-button{width:100%}}
+
+
+/* The transaction editor is a true full-viewport drawer on every viewport size. */
+#addDialog.add-dialog,
+#addDialog.add-dialog[open]{
+  position:fixed;
+  inset:0;
+  width:100vw;
+  height:100dvh;
+  min-width:100vw;
+  max-width:none;
+  min-height:100dvh;
+  max-height:100dvh;
+  margin:0;
+  padding:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border:0;
+  border-radius:0;
+  background:var(--paper);
+  box-shadow:none;
+  transform:none;
+}
+#addDialog.add-dialog::backdrop{
+  background:transparent;
+  backdrop-filter:none;
+}
+#addDialog.add-dialog #addScreen{
+  display:block;
+  width:100%;
+  min-height:100dvh;
+  max-height:none;
+  overflow:visible;
+  padding:calc(20px + env(safe-area-inset-top)) max(20px,calc((100vw - 760px)/2 + 20px)) calc(28px + env(safe-area-inset-bottom));
+}
+#addDialog.add-dialog .screen-heading{margin-top:0}
+#addDialog.add-dialog .entry-form{max-width:760px;margin:0 auto}
+@media(min-width:760px){
+  #addDialog.add-dialog #addScreen{padding-top:calc(28px + env(safe-area-inset-top));padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+}
+
+/* Denomination steppers are icon-only; color communicates direction. */
+.denom-stepper button{
+  width:44px;
+  min-width:44px;
+  height:44px;
+  min-height:44px;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent!important;
+  box-shadow:none!important;
+  font-size:25px;
+  font-weight:700;
+  line-height:1;
+}
+.denom-stepper button[data-denom-step="-1"]{color:var(--red)!important}
+.denom-stepper button[data-denom-step="1"]{color:var(--green)!important}
+.denom-stepper button:hover{background:transparent!important}
+.denom-stepper button:focus-visible{outline:2px solid currentColor;outline-offset:1px;border-radius:5px}
+.denom-stepper{grid-template-columns:44px minmax(0,82px) 44px;gap:3px}
+@media(min-width:600px){.denom-stepper{grid-template-columns:44px minmax(0,96px) 44px}}
