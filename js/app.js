@@ -548,11 +548,14 @@ function syncMovementGoal(card, partition) {
     const fields = card.querySelector(".partition-goal-fields");
     if (!toggle || !fields)
         return;
-    const goal = partition?.goal;
     const isNewPartition = card.querySelector(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
-    toggle.checked = Boolean(goal);
-    toggle.disabled = $("reconciliationMode").checked || (!partition && !isNewPartition) || Boolean(partition?.isRetired);
-    fields.hidden = !toggle.checked || $("reconciliationMode").checked;
+    const toggleLabel = toggle.closest(".partition-goal-toggle");
+    if (toggleLabel)
+        toggleLabel.hidden = !isNewPartition || $("reconciliationMode").checked;
+    toggle.checked = false;
+    toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
+    fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
+    const goal = undefined;
     const target = card.querySelector(".goal-target-amount");
     const date = card.querySelector(".goal-target-date");
     const frequency = card.querySelector(".goal-frequency");
@@ -612,6 +615,9 @@ function readPartitionGoalUpdates() {
     const updates = [];
     for (const card of [...$("movementRows").querySelectorAll(".movement-card")]) {
         const account = canonicalPartitionKey(card.querySelector(".account-input")?.value);
+        const selected = card.querySelector(".account-input")?.selectedOptions[0];
+        if (selected?.dataset.newPartition !== "true")
+            continue;
         const partition = partitionRegistry.find(item => item.account === account);
         const toggle = card.querySelector(".goal-enabled");
         if (!account || !partition || !toggle)
