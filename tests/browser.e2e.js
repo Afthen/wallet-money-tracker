@@ -815,13 +815,12 @@ async function main() {
       };
     });
     if (drawerState.visible !== "visible" || drawerState.position !== "fixed" || drawerState.inert || drawerState.ariaHidden !== "false" ||
-        drawerState.bottom < drawerState.viewportHeight - 2 || drawerState.top < 0 ||
-        drawerState.left < 0 || drawerState.right > drawerState.viewportWidth ||
-        Math.abs((drawerState.left + drawerState.right) / 2 - drawerState.viewportWidth / 2) > 2 ||
-        drawerState.height > drawerState.viewportHeight || drawerState.backdropFilter !== "none" ||
+        drawerState.top > 1 || drawerState.bottom < drawerState.viewportHeight - 1 ||
+        drawerState.left > 1 || drawerState.right < drawerState.viewportWidth - 1 ||
+        drawerState.height < drawerState.viewportHeight - 1 || drawerState.backdropFilter !== "none" ||
         drawerState.homeFilter !== "none" || drawerState.grabPosition !== "sticky" ||
         drawerState.grabTouchAction !== "none") {
-      throw new Error("Transactions must be an anchored bottom drawer with an unblurred Home backdrop: " + JSON.stringify(drawerState));
+      throw new Error("Transactions must occupy the full viewport as an opaque drawer with no blurred Home layer: " + JSON.stringify(drawerState));
     }
     await page.locator("#searchInput").fill("E2E savings");
     const drawerScroll = await page.locator("#ledgerScreen").evaluate(element => { element.scrollTop = 180; return element.scrollTop; });
