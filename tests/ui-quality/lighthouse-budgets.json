@@ -86,5 +86,6 @@
       "max": 230000
     }
   },
-  "note": "Thresholds are evaluated against each of the three current-main runs and their median. Floors/ceilings retain variance headroom from the measured baseline. TBT is a lab metric, not field INP. Baseline chronology is resolved from the native GitHub Actions run; no copied measurement timestamp is stored."
+  "note": "Thresholds are evaluated against each of the three current-main runs and their median. Floors/ceilings retain variance headroom from the measured baseline. TBT is a lab metric, not field INP. Baseline chronology is resolved from the native GitHub Actions run; no copied measurement timestamp is stored.",
+  "transferBytes": 236000
 }

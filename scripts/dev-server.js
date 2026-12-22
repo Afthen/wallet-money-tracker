@@ -52,7 +52,7 @@ function readAllowedAssets(root) {
     "existing-google-sheets-wallet-money-tracker-formula.txt"
   ]);
   const forbiddenDirectories = [".github", "src", "tests", "scripts", "types", "node_modules", "_site"];
-  const publicRootFiles = new Set(["index.html", "manifest.json", "service-worker.js"]);
+  const publicRootFiles = new Set(["index.html", "manifest.json", "service-worker.js", "goals.js"]);
   const publicAssetDirectories = new Set(["css", "js", "icons", "design"]);
   const allowed = new Map();
   for (const relativePath of assets) {

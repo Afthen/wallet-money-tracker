@@ -618,3 +618,27 @@ test("transaction validation preserves canonical partition display names", () =>
     }]
   }, denominations), /inconsistent partition identity/);
 });
+
+
+const goalDomain = require("../js/domain.js");
+test("daily goal occurrences use inclusive local calendar date keys", () => {
+  assert.deepEqual(goalDomain.goalOccurrenceDates("2026-12-29", "2027-01-02", { frequency: "daily" }), ["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"]);
+});
+test("weekly goal occurrences select the configured weekday without timezone drift", () => {
+  assert.deepEqual(goalDomain.goalOccurrenceDates("2026-12-21", "2027-01-12", { frequency: "weekly", weekday: 3 }), ["2026-12-23","2026-12-30","2027-01-06"]);
+});
+test("monthly goal occurrences clamp to month end and handle leap years", () => {
+  assert.deepEqual(goalDomain.goalOccurrenceDates("2024-01-31", "2024-04-30", { frequency: "monthly", monthDay: 31 }), ["2024-01-31","2024-02-29","2024-03-31","2024-04-30"]);
+});
+test("no-schedule goals do not create recurring occurrences", () => {
+  assert.deepEqual(goalDomain.goalOccurrenceDates("2026-01-01", "2026-12-31", { frequency: "none" }), []);
+});
+test("goal recovery separates missed catch-up from spreading the remaining target", () => {
+  const plan = goalDomain.calculateGoalRecovery(100000, 20000, ["2026-12-01","2026-12-08","2026-12-15","2026-12-22"], new Set(["2026-12-01"]), "2026-12-16");
+  assert.deepEqual(plan.dueDates, ["2026-12-08","2026-12-15"]); assert.deepEqual(plan.futureDates, ["2026-12-22"]);
+  assert.equal(plan.catchUpCents, 53334); assert.equal(plan.spreadCents, 80000); assert.equal(plan.nextDueDate, "2026-12-08");
+});
+test("goal recovery handles paid-ahead, zero remaining, and overdue targets without negative amounts", () => {
+  const plan = goalDomain.calculateGoalRecovery(50000, 70000, ["2026-01-01","2026-01-08"], new Set(["2026-01-01","2026-01-08"]), "2026-02-01");
+  assert.equal(plan.remainingCents, 0); assert.equal(plan.catchUpCents, 0); assert.equal(plan.spreadCents, 0); assert.equal(plan.nextDueDate, null);
+});

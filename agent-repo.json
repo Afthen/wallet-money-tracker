@@ -345,7 +345,8 @@
       "design/round-2/choice-4.html",
       "design/index.html",
       "js/history-navigation-controller.js",
-      "js/ledger-query-controller.js"
+      "js/ledger-query-controller.js",
+      "goals.js"
     ]
   }
 }

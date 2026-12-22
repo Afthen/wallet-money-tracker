@@ -3,7 +3,7 @@
 var WalletStorage;
 (function (WalletStorage) {
     const DB_NAME = "wallet-money-tracker";
-    const DB_VERSION = 4;
+    const DB_VERSION = 5;
     const STORE = "transactions";
     const META = "metadata";
     const ACCOUNT_SUMMARIES = "accountSummaries";
@@ -345,6 +345,8 @@ var WalletStorage;
                     upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
                 if (!upgraded.objectStoreNames.contains(PARTITIONS))
                     upgraded.createObjectStore(PARTITIONS, { keyPath: "account" });
+                if (!transactions.indexNames.contains("byGoal"))
+                    transactions.createIndex("byGoal", "goalId");
                 const oldVersion = event.oldVersion;
                 if (oldVersion < 3) {
                     // All three indexes are derived from transaction fields. Drop them
@@ -461,6 +463,22 @@ var WalletStorage;
         });
     }
     WalletStorage.getTransaction = getTransaction;
+    function getGoalTransactions(goalId) {
+        const normalized = String(goalId ?? "").trim();
+        if (!normalized)
+            return Promise.resolve([]);
+        return new Promise((resolve, reject) => {
+            const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
+            if (!store.indexNames.contains("byGoal")) {
+                reject(new Error("The goal transaction index is unavailable. Reopen the wallet to finish its database upgrade."));
+                return;
+            }
+            const request = store.index("byGoal").getAll(IDBKeyRange.only(normalized));
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error);
+        });
+    }
+    WalletStorage.getGoalTransactions = getGoalTransactions;
     function getAccountSummaries() {
         return new Promise((resolve, reject) => {
             const request = requireDatabase().transaction(ACCOUNT_SUMMARIES, "readonly").objectStore(ACCOUNT_SUMMARIES).getAll();

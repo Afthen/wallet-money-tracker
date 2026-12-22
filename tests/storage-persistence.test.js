@@ -92,7 +92,7 @@ test("reconciliation corrections use the standard transaction persistence path",
   assert.doesNotMatch(appSource, /storageFunctions\.applyReconciliation/);
 });
 test("v4 partition registry migration is atomic and derives metadata without rewriting ledger meaning", () => {
-  assert.match(storageSource, /const DB_VERSION = 4;/);
+  assert.match(storageSource, /const DB_VERSION = 5;/);
   assert.match(storageSource, /createObjectStore\(PARTITIONS, \{ keyPath: "account" \}\)/);
   assert.match(storageSource, /function migratePartitionRegistry\(upgrade: IDBTransaction\)/);
   assert.match(storageSource, /else if \(oldVersion < 4\)/, "future schema upgrades must not overwrite user-edited partition metadata");
@@ -104,7 +104,7 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /Number\(entry\.digital \?\? 0\)/, "missing legacy digital values must remain zero");
   assert.match(storageSource, /Number\(count \?\? 0\)/, "missing legacy cash counts must remain zero");
   assert.match(storageSource, /upgrade\.abort\(\)/);
-  assert.match(source, /const DB_VERSION = 4;/);
+  assert.match(source, /const DB_VERSION = 5;/);
   assert.match(source, /function migratePartitionRegistry\(upgrade\)/);
 });
 
@@ -138,12 +138,12 @@ test("partition retirement is zero-position guarded and keeps registry metadata 
 test("retired metadata defaults to false for pre-existing v4 records", () => {
   assert.ok(storageSource.includes("isRetired: Boolean(partition.isRetired)"));
   assert.ok(storageSource.includes("isRetired: false"));
-  assert.ok(storageSource.includes("const DB_VERSION = 4;"));
+  assert.ok(storageSource.includes("const DB_VERSION = 5;"));
 });
 
 
-test("partition retirement exposes explicit reactivation without changing the v4 database version", () => {
-  for (const contract of ["export function retirePartition(account: string)","export function reactivatePartition(account: string)","current.isRetired = true","current.isRetired = false","const DB_VERSION = 4;"]) {
+test("partition retirement exposes explicit reactivation while upgrading the database to v5", () => {
+  for (const contract of ["export function retirePartition(account: string)","export function reactivatePartition(account: string)","current.isRetired = true","current.isRetired = false","const DB_VERSION = 5;"]) {
     assert.ok(storageSource.includes(contract), "missing retirement contract: " + contract);
   }
   assert.ok(source.includes("WalletStorage.retirePartition = retirePartition"));
@@ -157,4 +157,12 @@ test("retired movement comparison ignores metadata edits and checks the actual p
   assert.ok(storageSource.includes("summary?.counts.some(count => Number(count) !== 0)"));
   assert.ok(storageSource.includes("Number(summary?.digitalCents ?? 0) !== 0"));
   assert.equal(storageSource.split("unretirePartitionsWithNonZeroPosition(tx, deltas)").length-1,3);
+});
+
+
+test("goal contributions have an indexed ledger query and upgrade existing databases to v5", () => {
+  assert.ok(storageSource.includes("const DB_VERSION = 5;"));
+  assert.ok(storageSource.includes('transactions.createIndex("byGoal", "goalId")'));
+  assert.ok(storageSource.includes("export function getGoalTransactions<T extends { id: string }>(goalId: string)"));
+  assert.ok(source.includes("WalletStorage.getGoalTransactions = getGoalTransactions"));
 });
