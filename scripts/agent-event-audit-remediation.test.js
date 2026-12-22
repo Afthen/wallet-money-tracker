@@ -625,6 +625,33 @@ test("recent PR #797, #799, and #801 remediations preserve exact source event id
   }
 });
 
+test("full snapshot applies exact remediations for PRs #797, #799, and #801", () => {
+  const value = snapshot();
+  const fixtures = [
+    { number: 797, sha: "d95843e3deb2898ebad192847aeb9e6e20b927b0eb06b95250e1c43fb9c177c1", taskId: "issue-795", executionId: "exec-795-inline-partition-goals", eventId: "evt-pr-797-opened-20261222", createdAt: "2026-12-22T06:04:37Z", committedAt: "2026-12-22T06:05:00Z", mergedAt: "2026-12-22T06:20:00Z" },
+    { number: 799, sha: "3e87b85e4732ff6efdf4344f064e26456193870ca47803efd01926a9b3865543", taskId: "issue-798", executionId: "exec-798-post-m11-event-provenance", eventId: "evt-pr-799-opened-20261222", createdAt: "2026-12-22T06:24:27Z", committedAt: "2026-12-22T06:25:00Z", mergedAt: "2026-12-22T06:30:00Z" },
+    { number: 801, sha: "4032c388674b91bb60a1f7e7473295a2d0ef06a05672bc4b5e76d8206f1ee668", taskId: "issue-800", executionId: "exec-800-event-remediation-test-count", eventId: "evt-pr-801-opened-20261222", createdAt: "2026-12-22T06:31:17Z", committedAt: "2026-12-22T06:32:00Z", mergedAt: "2026-12-22T06:40:00Z" }
+  ];
+  for (const fixture of fixtures) {
+    const headSha = fixture.number.toString(16).padStart(64, "d");
+    const event = { taskId: fixture.taskId, executionId: fixture.executionId, eventId: fixture.eventId, occurredAt: fixture.createdAt, runId: null };
+    value.pullRequests.push({
+      number: fixture.number,
+      createdAt: fixture.createdAt,
+      mergedAt: fixture.mergedAt,
+      eventTracked: true,
+      headSha,
+      body: renderLegacyEventMetadata(event),
+      commits: [{ sha: headSha, committedAt: fixture.committedAt, message: "synthetic source commit" }],
+      mergeCommitSha: fixture.sha,
+      mergeCommit: { sha: fixture.sha, committedAt: fixture.mergedAt, message: "Squash merge without event trailers (#" + fixture.number + ")" }
+    });
+  }
+  const result = validateAgentEventSnapshot(value, manifest);
+  assert.equal(result.ok, true, result.errors.join("\\n"));
+  assert.equal(result.remediationsApplied, 8);
+});
+
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
   const record = manifest.postMigrationRemediations.find(item => item.pullRequest === 702);
   assert.ok(record);
