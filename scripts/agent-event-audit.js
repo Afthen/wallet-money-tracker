@@ -577,9 +577,10 @@ function validateAgentEventSnapshot(snapshot, remediationManifest = null) {
       catch (error) { errors.push("PR #" + pr.number + " commit " + commit.sha + " has an invalid timestamp: " + error.message); continue; }
       if (parseCommitTrailers(commit.message).values["Agent-Id"] !== undefined) errors.push("PR #" + pr.number + " commit " + commit.sha + " contains a forbidden Agent-Id trailer");
       const parsed = parseCommitTrailers(commit.message);
-      if (parsed.hasAny) {
-        const sourceRemediationKey = pr.number + ":" + commit.sha;
-        const sourceRemediation = sourceCommitRemediations.get(sourceRemediationKey) || null;
+      const sourceRemediationKey = pr.number + ":" + commit.sha;
+      const sourceRemediation = sourceCommitRemediations.get(sourceRemediationKey) || null;
+      const hasIdentityTrailer = REQUIRED_COMMIT_TRAILERS.some(name => parsed.values[name] !== undefined);
+      if (hasIdentityTrailer || sourceRemediation) {
         const metadata = validateCommitMetadata(
           commit,
           "PR #" + pr.number + " commit " + commit.sha,
