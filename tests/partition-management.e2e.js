@@ -770,40 +770,19 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
 
     // Edit goal configuration from the same movement row while recording an ordinary balanced transfer.
     await page.locator("#openAddButton").click();
-    const editSource = page.locator("#movementRows .movement-card").first();
-    await editSource.locator(".account-input").selectOption(seed.backup);
-    await editSource.locator('[data-denom="100"]').fill("-1");
+    const existingSource = page.locator("#movementRows .movement-card").first();
+    await existingSource.locator(".account-input").selectOption(seed.backup);
+    await existingSource.locator('[data-denom="100"]').fill("-1");
     await page.locator("#addMovementButton").click();
-    const editGoal = page.locator("#movementRows .movement-card").nth(1);
-    await editGoal.locator(".account-input").selectOption("Inline Goal Savings");
-    if (!(await editGoal.locator(".goal-enabled").isChecked())) throw new Error("Selecting a goal-enabled partition must restore its configuration toggle and values.");
-    await editGoal.locator(".goal-preferred").fill("100");
-    await editGoal.locator('[data-denom="100"]').fill("1");
-    await page.locator("#descriptionInput").fill("Edit goal configuration with ordinary movement");
-    await page.locator("#transactionSubmit").click();
-    await page.waitForFunction(async () => (await WalletStorage.getPartitions()).find(p=>p.displayName==="Inline Goal Savings")?.goal?.preferredCents===10000);
-    const edited = await page.evaluate(async () => {
-      const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
-      const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
-      return {goal:p.goal,balance:s.counts.reduce((n,c,i)=>n+c*[1000,500,200,100,50,20,10,5,1][i],0)};
-    });
-    if (edited.goal.preferredCents !== 10000 || edited.balance !== 1100) throw new Error("Editing goal configuration must preserve ordinary ledger accounting and derive progress from the new partition balance.");
-
-    // Turning the same toggle off removes only the goal presentation, not the partition or its history.
-    await page.locator("#openAddButton").click();
-    const removeSource = page.locator("#movementRows .movement-card").first();
-    await removeSource.locator(".account-input").selectOption("Inline Goal Savings");
-    await removeSource.locator('[data-denom="100"]').fill("-1");
-    await page.locator("#addMovementButton").click();
-    const removeGoal = page.locator("#movementRows .movement-card").nth(1);
-    await removeGoal.locator(".account-input").selectOption(seed.backup);
-    await removeSource.locator(".goal-enabled").uncheck();
-    await removeGoal.locator('[data-denom="100"]').fill("1");
-    await page.locator("#descriptionInput").fill("Remove goal presentation through transaction form");
+    const existingGoal = page.locator("#movementRows .movement-card").nth(1);
+    await existingGoal.locator(".account-input").selectOption("Inline Goal Savings");
+    if (await existingGoal.locator(".partition-goal-toggle").isVisible()) throw new Error("Existing partitions must not expose the Savings goal toggle.");
+    await existingGoal.locator('[data-denom="100"]').fill("1");
+    await page.locator("#descriptionInput").fill("Ordinary movement using an existing goal partition");
     await page.locator("#transactionSubmit").click();
     await page.waitForFunction(async () => {
       const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
-      return Boolean(p && !p.goal);
+      return Boolean(p && p.goal?.targetCents===200000 && p.goal?.preferredCents===0);
     });
     const after = await page.evaluate(async () => {
       const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
@@ -811,7 +790,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       const txs=await WalletStorage.getRecentTransactionsByAccount(p.account,20);
       return {p,s,txs};
     });
-    if (!after.p || after.p.goal || after.s.counts[0] !== 1 || after.s.counts[3] !== 0 || after.txs.length !== 3) throw new Error("Disabling a goal must preserve the ordinary partition and all transaction history.");
+    if (!after.p || after.p.goal.targetCents !== 200000 || after.s.counts[0] !== 1 || after.txs.length !== 3) throw new Error("Using an existing goal partition must preserve its goal configuration and transaction history.");
     await page.locator("#openHistoryButton").click();
     await page.locator("#searchInput").fill("goal");
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 3) throw new Error("Goal funding and subsequent movements must remain ordinary searchable transactions.");
