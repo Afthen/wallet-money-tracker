@@ -98,7 +98,7 @@ var WalletUIController;
             const drawer = document.getElementById("ledgerScreen");
             if (!touch || !drawer || target?.closest("button,input,select,textarea,a,[contenteditable=true],dialog"))
                 return;
-            if (!target?.closest(".transactions-drawer-grab") || touch.clientY > 64)
+            if (!target?.closest(".transactions-drawer-grab"))
                 return;
             gesture = { startX: touch.clientX, startY: touch.clientY, height: window.innerHeight, drawer };
             drawer.classList.add("drawer-dragging");
