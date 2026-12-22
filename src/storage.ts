@@ -42,7 +42,7 @@ namespace WalletStorage {
   type DateKeyResolver = (value: unknown) => string;
 
   const DB_NAME = "wallet-money-tracker";
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORE = "transactions";
   const META = "metadata";
   const ACCOUNT_SUMMARIES = "accountSummaries";
@@ -326,12 +326,23 @@ namespace WalletStorage {
 
 
   export type PartitionType = "physical" | "digital" | "mixed";
+  export interface PartitionGoalConfig {
+    targetCents: number;
+    targetDate: string;
+    schedule: { frequency: "none" | "daily" | "weekly" | "monthly"; weekday?: number; monthDay?: number };
+    preferredCents: number;
+    reminderTime: string;
+    createdDate: string;
+    paused: boolean;
+  }
+
   export interface PartitionRecord {
     account: string;
     displayName: string;
     type: PartitionType;
     isHidden: boolean;
     isRetired: boolean;
+    goal?: PartitionGoalConfig;
   }
 
   function migratePartitionRegistry(upgrade: IDBTransaction): void {
@@ -383,6 +394,66 @@ namespace WalletStorage {
     };
   }
 
+  function migrateGoalOwnership(upgrade: IDBTransaction): void {
+    const metadata = upgrade.objectStore(META);
+    const partitions = upgrade.objectStore(PARTITIONS);
+    const transactions = upgrade.objectStore(STORE);
+    if (transactions.indexNames.contains("byGoal")) transactions.deleteIndex("byGoal");
+    const goalsRequest = metadata.get("savingsGoals");
+    goalsRequest.onerror = () => upgrade.abort();
+    goalsRequest.onsuccess = () => {
+      if (goalsRequest.result && !Array.isArray(goalsRequest.result.value)) { upgrade.abort(); return; }
+      const legacyGoals = Array.isArray(goalsRequest.result?.value) ? goalsRequest.result.value as Array<Record<string, unknown>> : [];
+      const migratedAccounts = new Set<string>();
+      try {
+        for (const legacy of legacyGoals) {
+          const account = WalletDomain.canonicalPartitionKey(legacy.savingsPartition);
+          const targetCents = Number(legacy.targetCents);
+          const targetDate = String(legacy.targetDate || "");
+          const createdDate = String(legacy.createdDate || "");
+          const schedule = legacy.schedule as PartitionGoalConfig["schedule"] | undefined;
+          const preferredCents = Number(legacy.preferredCents || 0);
+          const reminderTime = String(legacy.reminderTime || "09:00");
+          if (!account || migratedAccounts.has(account) || !Number.isSafeInteger(targetCents) || targetCents <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || !/^\d{4}-\d{2}-\d{2}$/.test(createdDate) || targetDate < createdDate || !schedule ||
+              !["none", "daily", "weekly", "monthly"].includes(schedule.frequency) ||
+              (schedule.frequency === "weekly" && (!Number.isInteger(schedule.weekday) || schedule.weekday! < 0 || schedule.weekday! > 6)) ||
+              (schedule.frequency === "monthly" && (!Number.isInteger(schedule.monthDay) || schedule.monthDay! < 1 || schedule.monthDay! > 31)) ||
+              !Number.isSafeInteger(preferredCents) || preferredCents < 0 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) {
+            throw new Error("A saved goal cannot be migrated safely.");
+          }
+          migratedAccounts.add(account);
+          const request = partitions.get(account);
+          request.onerror = () => upgrade.abort();
+          request.onsuccess = () => {
+            const partition = request.result as PartitionRecord | undefined;
+            if (!partition || partition.goal) { upgrade.abort(); return; }
+            partition.goal = { targetCents, targetDate, createdDate, schedule, preferredCents, reminderTime, paused: legacy.paused === true };
+            partitions.put(partition);
+          };
+        }
+        const cursorRequest = transactions.openCursor();
+        cursorRequest.onerror = () => upgrade.abort();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) {
+            if (Array.isArray(goalsRequest.result?.value)) metadata.delete("savingsGoals");
+            metadata.put({ key: "goalPartitionMigrationVersion", value: 1 });
+            return;
+          }
+          const record = cursor.value as StoredTransaction & Record<string, unknown>;
+          let changed = false;
+          for (const key of ["goalId", "goalOccurrenceKeys", "goalContributionAmountCents"]) {
+            if (Object.prototype.hasOwnProperty.call(record, key)) { delete record[key]; changed = true; }
+          }
+          if (changed) cursor.update(record);
+          cursor.continue();
+        };
+      } catch {
+        upgrade.abort();
+      }
+    };
+  }
+
   export function openDatabase(dateKeyResolver: DateKeyResolver = value => String(value ?? "")): Promise<void> {
     resolveDateKey = dateKeyResolver;
     database?.close();
@@ -401,7 +472,6 @@ namespace WalletStorage {
         if (!upgraded.objectStoreNames.contains(META)) upgraded.createObjectStore(META, { keyPath: "key" });
         if (!upgraded.objectStoreNames.contains(ACCOUNT_SUMMARIES)) upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
         if (!upgraded.objectStoreNames.contains(PARTITIONS)) upgraded.createObjectStore(PARTITIONS, { keyPath: "account" });
-        if (!transactions.indexNames.contains("byGoal")) transactions.createIndex("byGoal", "goalId");
 
         const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
         if (oldVersion < 3) {
@@ -474,6 +544,7 @@ namespace WalletStorage {
         } else if (oldVersion < 4) {
           migratePartitionRegistry(upgrade);
         }
+        if (oldVersion < 6) migrateGoalOwnership(upgrade);
       };
       request.onsuccess = () => {
         database = request.result;
@@ -518,21 +589,6 @@ namespace WalletStorage {
     });
   }
 
-  export function getGoalTransactions<T extends { id: string }>(goalId: string): Promise<T[]> {
-    const normalized = String(goalId ?? "").trim();
-    if (!normalized) return Promise.resolve([]);
-    return new Promise((resolve, reject) => {
-      const store = requireDatabase().transaction(STORE, "readonly").objectStore(STORE);
-      if (!store.indexNames.contains("byGoal")) {
-        reject(new Error("The goal transaction index is unavailable. Reopen the wallet to finish its database upgrade."));
-        return;
-      }
-      const request = store.index("byGoal").getAll(IDBKeyRange.only(normalized)) as IDBRequest<T[]>;
-      request.onsuccess = () => resolve(request.result || []);
-      request.onerror = () => reject(request.error);
-    });
-  }
-
   export function getAccountSummaries(): Promise<AccountSummary[]> {
     return new Promise((resolve, reject) => {
       const request = requireDatabase().transaction(ACCOUNT_SUMMARIES, "readonly").objectStore(ACCOUNT_SUMMARIES).getAll() as IDBRequest<AccountSummary[]>;
@@ -564,6 +620,27 @@ namespace WalletStorage {
     const completion = transactionCompletion(tx, "Could not create partition.", "Partition creation was interrupted.");
     tx.objectStore(PARTITIONS).add(partition);
     return completion.then(() => partition);
+  }
+
+  export function setPartitionGoal(account: string, goal: PartitionGoalConfig | null): Promise<PartitionRecord> {
+    const tx = requireDatabase().transaction(PARTITIONS, "readwrite");
+    const store = tx.objectStore(PARTITIONS);
+    let result: PartitionRecord | undefined;
+    const request = store.get(account);
+    request.onsuccess = () => {
+      const current = request.result as PartitionRecord | undefined;
+      if (!current || (current.isRetired && goal)) { tx.abort(); return; }
+      if (goal && (!Number.isSafeInteger(goal.targetCents) || goal.targetCents <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate) || !/^\d{4}-\d{2}-\d{2}$/.test(goal.createdDate) || goal.targetDate < goal.createdDate || !goal.schedule || !["none", "daily", "weekly", "monthly"].includes(goal.schedule.frequency) || !Number.isSafeInteger(goal.preferredCents) || goal.preferredCents < 0 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(goal.reminderTime))) { tx.abort(); return; }
+      if (goal) current.goal = { ...goal, schedule: { ...goal.schedule } };
+      else delete current.goal;
+      store.put(current);
+      result = current;
+    };
+    request.onerror = () => tx.abort();
+    return transactionCompletion(tx, "Could not update the partition goal.", "Updating the partition goal was interrupted.").then(() => {
+      if (!result) throw new Error("Partition goal update did not complete.");
+      return result;
+    });
   }
 
   export function retirePartition(account: string): Promise<PartitionRecord> {
