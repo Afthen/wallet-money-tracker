@@ -954,7 +954,7 @@ test("rejects a squash commit event envelope that does not mirror its PR event i
     runId: null
   };
   const body = renderLegacyEventMetadata(event);
-  const wrongCommitEvent = renderLegacyEventMetadata({ ...event, eventId: "evt-wrong-event" });
+  const wrongCommitEvent = renderLegacyEventMetadata({ ...event, taskId: "issue-999", eventId: "evt-wrong-event" });
   const mergeSha = "e".repeat(64);
   value.pullRequests.push({
     number: 803,
@@ -973,4 +973,64 @@ test("rejects a squash commit event envelope that does not mirror its PR event i
   });
   const result = validateAgentEventSnapshot(value);
   assert.ok(result.errors.some(error => error.includes("does not exactly mirror")));
+});
+
+
+test("rejects a native squash commit with neither trailers nor an embedded PR event envelope", () => {
+  const value = snapshot();
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const mergeSha = "1".repeat(64);
+  value.pullRequests.push({
+    number: 803,
+    createdAt: event.occurredAt,
+    mergedAt: "2026-12-22T06:56:00Z",
+    eventTracked: true,
+    headSha: "2".repeat(64),
+    body: renderLegacyEventMetadata(event),
+    commits: [],
+    mergeCommitSha: mergeSha,
+    mergeCommit: {
+      sha: mergeSha,
+      committedAt: "2026-12-22T06:56:00Z",
+      message: "Merge without an event envelope"
+    }
+  });
+  const result = validateAgentEventSnapshot(value);
+  assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers or an exact embedded PR event envelope")));
+});
+
+test("explicit commit trailers take precedence over a mismatched embedded PR envelope", () => {
+  const value = snapshot();
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const wrongEmbedded = renderLegacyEventMetadata({ ...event, taskId: "issue-999", eventId: "evt-wrong-embedded" });
+  const mergeSha = "3".repeat(64);
+  value.pullRequests.push({
+    number: 803,
+    createdAt: event.occurredAt,
+    mergedAt: "2026-12-22T06:56:00Z",
+    eventTracked: true,
+    headSha: "4".repeat(64),
+    body: renderLegacyEventMetadata(event),
+    commits: [],
+    mergeCommitSha: mergeSha,
+    mergeCommit: {
+      sha: mergeSha,
+      committedAt: "2026-12-22T06:56:00Z",
+      message: "Merge with authoritative trailers\n\n" + wrongEmbedded + "\n\nTask-Id: " + event.taskId + "\nExecution-Id: " + event.executionId + "\nEvent-Id: " + event.eventId + "\nOccurred-At: " + event.occurredAt
+    }
+  });
+  const result = validateAgentEventSnapshot(value);
+  assert.deepEqual(result.errors, []);
 });
