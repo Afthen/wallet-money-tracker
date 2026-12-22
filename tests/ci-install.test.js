@@ -135,7 +135,7 @@ test("Playwright browser acceptance is opt-in and caches are keyed by the full b
   assert.ok(regression.includes("playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}"));
   assert.ok(regression.includes("run: node scripts/ci/quiet-command.js npx playwright install chromium firefox"));
   assert.ok(regression.includes("inputs.run_browser_acceptance == true"));
-  assert.equal((regression.match(/github.event_name == .workflow_dispatch. && inputs.run_browser_acceptance == true/g) || []).length, 6);
+  assert.equal((regression.match(/github.event_name == .workflow_dispatch. && inputs.run_browser_acceptance == true/g) || []).length, 11);
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('workspace/package-lock.json') }}"));
   assert.ok(workspace.includes("agent-workspace-playwright-${{ runner.os }}-chromium-firefox-"));
   assert.doesNotMatch(workspace, /agent-workspace-playwright-\$\{\{ runner\.os \}\}-\n/);
