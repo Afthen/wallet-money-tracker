@@ -1,6 +1,6 @@
 namespace WalletTransactionController {
   export function create(dependencies: Dependencies): Controller {
-    async function createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: Array<{account:string;goal: import("./app-globals").WalletStorage.PartitionGoalConfig|null}> }): Promise<Transaction> {
+    async function createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: Array<{account:string;goal: WalletStorage.PartitionGoalConfig|null}> }): Promise<Transaction> {
       const description = typeof input.description === "string" ? input.description.trim() : "";
       const date = typeof input.date === "string" ? input.date.trim() : "";
       if (!description) throw new Error("Every transaction needs a description.");
