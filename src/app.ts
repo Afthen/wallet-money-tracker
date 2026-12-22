@@ -557,8 +557,9 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   const fields = card.querySelector<HTMLElement>(".partition-goal-fields");
   if (!toggle || !fields) return;
   const goal = partition?.goal;
+  const isNewPartition = card.querySelector<HTMLSelectElement>(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
   toggle.checked = Boolean(goal);
-  toggle.disabled = !partition || partition.isRetired;
+  toggle.disabled = (!partition && !isNewPartition) || Boolean(partition?.isRetired);
   fields.hidden = !toggle.checked || $("reconciliationMode").checked;
   const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
   const date = card.querySelector<HTMLInputElement>(".goal-target-date");
