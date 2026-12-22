@@ -872,12 +872,12 @@ var WalletStorage;
                         throw new Error("A partition goal can only be configured once per transaction.");
                     seen.add(update.account);
                     if (update.goal && (!Number.isSafeInteger(update.goal.targetCents) || update.goal.targetCents <= 0 ||
-                        !/^\\d{4}-\\d{2}-\\d{2}$/.test(update.goal.targetDate) ||
-                        !/^\\d{4}-\\d{2}-\\d{2}$/.test(update.goal.createdDate) ||
+                        !/^\d{4}-\d{2}-\d{2}$/.test(update.goal.targetDate) ||
+                        !/^\d{4}-\d{2}-\d{2}$/.test(update.goal.createdDate) ||
                         update.goal.targetDate < update.goal.createdDate || !update.goal.schedule ||
                         !["none", "daily", "weekly", "monthly"].includes(update.goal.schedule.frequency) ||
                         !Number.isSafeInteger(update.goal.preferredCents) || update.goal.preferredCents < 0 ||
-                        !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(update.goal.reminderTime))) {
+                        !/^([01]\d|2[0-3]):[0-5]\d$/.test(update.goal.reminderTime))) {
                         throw new Error("A savings goal needs a valid target, date, schedule, and reminder time.");
                     }
                 }
