@@ -84,7 +84,7 @@ declare namespace WalletStorage {
   interface PersistenceStatus { persisted: boolean; }
   function openDatabase(dateKeyResolver: (value: unknown) => string): Promise<void>;
   function getAllTransactions(): Promise<AppTransaction[]>;
-  function saveTransaction(item: AppTransaction): Promise<void>;
+  function saveTransaction(item: AppTransaction, goalUpdates?: Array<{account:string;goal:PartitionGoalConfig|null}>): Promise<void>;
   function getRecentTransactions<T extends { id: string } = AppTransaction>(limit: number): Promise<T[]>;
   function getRecentTransactionsByAccount<T extends { id: string } = AppTransaction>(account: string, limit: number): Promise<T[]>;
   function getTransactionsByDateRange<T extends { id: string } = AppTransaction>(start: string, end: string, account: string | undefined, limit: number): Promise<{records:T[];total:number}>;
