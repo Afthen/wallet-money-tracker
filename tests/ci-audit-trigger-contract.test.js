@@ -24,7 +24,7 @@ test("repository audits skip redundant work without widening permissions", () =>
   assert.ok(!taskGraphCore.includes("<!-- agent-event:v2 -->"), "event-only comments must not trigger full task-graph capture");
   assert.ok(branchLifecycleCore.includes(["report:", "    if: >-"].join(newline)));
   assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'issues'"));
-  assert.ok(branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"));
+  assert.ok(!branchLifecycleCore.includes("inputs.caller_event_name != 'pull_request'"), "pull-request events must publish an exact-head branch-lifecycle check");
   assert.ok(taskGraphCore.includes("reserve: 200"));
   assert.ok(branchLifecycleCore.includes("reserve: 200"));
   assert.ok(taskGraphCore.includes("failedResponseRemaining"));
