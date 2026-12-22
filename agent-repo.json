@@ -296,7 +296,8 @@
       "tests/reconciliation-controller.test.js",
       "tests/fixtures/agent-task-graph/valid-disjoint.json",
       "tests/fixtures/agent-task-graph/overlap.json",
-      "tests/fixtures/branch-lifecycle/representative.json"
+      "tests/fixtures/branch-lifecycle/representative.json",
+      "tests/goal-schedule.test.js"
     ]
   },
   "pages": {
