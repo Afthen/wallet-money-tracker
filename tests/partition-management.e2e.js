@@ -840,7 +840,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     if (!(await page.locator("#addDialog").evaluate(dialog => dialog.open))) throw new Error("The goal reminder CTA must open ordinary transaction creation.");
     if (await page.locator("#movementRows .movement-card").first().locator(".account-input").inputValue() !== "Goal Reminder Partition") throw new Error("The reminder CTA must preselect the goal partition in the ordinary transaction form.");
     await page.locator("#closeAddButton").click();
-    await page.locator('[data-open-partition="' + reminderAccount + '"]').click();
+    await page.locator('[data-open-partition="Goal Reminder Partition"]').click();
     await page.locator("#partitionGoalDetail").waitFor({state:"visible",timeout:10000});
     await page.locator("#partitionGoalDetail [data-toggle-goal-pause]").click();
     await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(p=>p.account===account)?.goal?.paused === true, reminderAccount);
