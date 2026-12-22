@@ -1005,6 +1005,48 @@ test("rejects a native squash commit with neither trailers nor an embedded PR ev
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers or an exact embedded PR event envelope")));
 });
 
+test("accepts an exact embedded mirror when the squash message has only ancillary trailers", () => {
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const mergeSha = "5".repeat(64);
+  const commit = {
+    sha: mergeSha,
+    committedAt: "2026-12-22T06:56:00Z",
+    message: "Merge with mirrored PR body\n\n" + renderLegacyEventMetadata(event) + "\n\nOccurred-At: " + event.occurredAt
+  };
+  const errors = [];
+  const seen = new Map([[event.eventId, { source: "PR #803", metadata: event }]]);
+  const metadata = validateCommitMetadata(commit, "PR #803 merge commit " + mergeSha, seen, errors, true, "PR #803", "PR #803", null, event);
+  assert.deepEqual(errors, []);
+  assert.equal(metadata.eventId, event.eventId);
+});
+
+test("rejects partial identity trailers instead of falling back to an embedded envelope", () => {
+  const event = {
+    taskId: "issue-802",
+    executionId: "exec-802-goal-prevalidation",
+    eventId: "evt-pr-803-opened-20261222",
+    occurredAt: "2026-12-22T06:36:11Z",
+    runId: null
+  };
+  const mergeSha = "6".repeat(64);
+  const commit = {
+    sha: mergeSha,
+    committedAt: "2026-12-22T06:56:00Z",
+    message: "Merge with partial identity trailers\n\n" + renderLegacyEventMetadata(event) + "\n\nTask-Id: " + event.taskId
+  };
+  const errors = [];
+  const seen = new Map([[event.eventId, { source: "PR #803", metadata: event }]]);
+  const metadata = validateCommitMetadata(commit, "PR #803 merge commit " + mergeSha, seen, errors, true, "PR #803", "PR #803", null, event);
+  assert.equal(metadata, null);
+  assert.ok(errors.some(error => error.includes("incomplete commit trailers; missing Execution-Id, Event-Id")));
+});
+
 test("explicit commit trailers take precedence over a mismatched embedded PR envelope", () => {
   const event = {
     taskId: "issue-802",
