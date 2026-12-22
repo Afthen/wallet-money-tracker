@@ -92,7 +92,7 @@ test("reconciliation corrections use the standard transaction persistence path",
   assert.doesNotMatch(appSource, /storageFunctions\.applyReconciliation/);
 });
 test("v4 partition registry migration is atomic and derives metadata without rewriting ledger meaning", () => {
-  assert.match(storageSource, /const DB_VERSION = 5;/);
+  assert.match(storageSource, /const DB_VERSION = 6;/);
   assert.match(storageSource, /createObjectStore\(PARTITIONS, \{ keyPath: "account" \}\)/);
   assert.match(storageSource, /function migratePartitionRegistry\(upgrade: IDBTransaction\)/);
   assert.match(storageSource, /else if \(oldVersion < 4\)/, "future schema upgrades must not overwrite user-edited partition metadata");
@@ -104,7 +104,7 @@ test("v4 partition registry migration is atomic and derives metadata without rew
   assert.match(storageSource, /Number\(entry\.digital \?\? 0\)/, "missing legacy digital values must remain zero");
   assert.match(storageSource, /Number\(count \?\? 0\)/, "missing legacy cash counts must remain zero");
   assert.match(storageSource, /upgrade\.abort\(\)/);
-  assert.match(source, /const DB_VERSION = 5;/);
+  assert.match(source, /const DB_VERSION = 6;/);
   assert.match(source, /function migratePartitionRegistry\(upgrade\)/);
 });
 
@@ -138,7 +138,7 @@ test("partition retirement is zero-position guarded and keeps registry metadata 
 test("retired metadata defaults to false for pre-existing v4 records", () => {
   assert.ok(storageSource.includes("isRetired: Boolean(partition.isRetired)"));
   assert.ok(storageSource.includes("isRetired: false"));
-  assert.ok(storageSource.includes("const DB_VERSION = 5;"));
+  assert.ok(storageSource.includes("const DB_VERSION = 6;"));
 });
 
 
@@ -160,9 +160,18 @@ test("retired movement comparison ignores metadata edits and checks the actual p
 });
 
 
-test("goal contributions have an indexed ledger query and upgrade existing databases to v5", () => {
-  assert.ok(storageSource.includes("const DB_VERSION = 5;"));
-  assert.ok(storageSource.includes('transactions.createIndex("byGoal", "goalId")'));
-  assert.ok(storageSource.includes("export function getGoalTransactions<T extends { id: string }>(goalId: string)"));
-  assert.ok(source.includes("WalletStorage.getGoalTransactions = getGoalTransactions"));
+test("goal configuration belongs to partitions and migrates away from goal-specific ledger metadata", () => {
+  assert.ok(storageSource.includes("const DB_VERSION = 6;"));
+  assert.ok(storageSource.includes("function migrateGoalOwnership(upgrade: IDBTransaction)"));
+  assert.ok(storageSource.includes('if (transactions.indexNames.contains("byGoal")) transactions.deleteIndex("byGoal")'));
+  assert.ok(storageSource.includes('metadata.delete("savingsGoals")'));
+  assert.ok(storageSource.includes('delete record[key]'));
+  assert.ok(storageSource.includes("export interface PartitionGoalConfig"));
+  assert.ok(storageSource.includes("export function setPartitionGoal(account: string"));
+  assert.doesNotMatch(storageSource, /createIndex\("byGoal"/);
+  assert.doesNotMatch(storageSource, /getGoalTransactions/);
+  assert.ok(source.includes("const DB_VERSION = 6;"));
+  assert.ok(source.includes("WalletStorage.setPartitionGoal = setPartitionGoal"));
+  assert.doesNotMatch(source, /WalletStorage\.getGoalTransactions/);
+  assert.match(appSource, /partition\?\.goal/);
 });
