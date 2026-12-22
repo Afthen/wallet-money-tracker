@@ -556,11 +556,13 @@ function syncMovementGoal(card: HTMLElement, partition: WalletStorage.PartitionR
   const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
   const fields = card.querySelector<HTMLElement>(".partition-goal-fields");
   if (!toggle || !fields) return;
-  const goal = partition?.goal;
   const isNewPartition = card.querySelector<HTMLSelectElement>(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
-  toggle.checked = Boolean(goal);
-  toggle.disabled = $("reconciliationMode").checked || (!partition && !isNewPartition) || Boolean(partition?.isRetired);
-  fields.hidden = !toggle.checked || $("reconciliationMode").checked;
+  const toggleLabel = toggle.closest<HTMLElement>(".partition-goal-toggle");
+  if (toggleLabel) toggleLabel.hidden = !isNewPartition || $("reconciliationMode").checked;
+  toggle.checked = false;
+  toggle.disabled = !isNewPartition || $("reconciliationMode").checked;
+  fields.hidden = !isNewPartition || !toggle.checked || $("reconciliationMode").checked;
+  const goal = undefined;
   const target = card.querySelector<HTMLInputElement>(".goal-target-amount");
   const date = card.querySelector<HTMLInputElement>(".goal-target-date");
   const frequency = card.querySelector<HTMLSelectElement>(".goal-frequency");
@@ -611,6 +613,8 @@ function readPartitionGoalUpdates(): Array<{ account: string; goal: WalletStorag
   const updates: Array<{ account: string; goal: WalletStorage.PartitionGoalConfig | null }> = [];
   for (const card of [...$("movementRows").querySelectorAll<HTMLElement>(".movement-card")]) {
     const account = canonicalPartitionKey(card.querySelector<HTMLSelectElement>(".account-input")?.value);
+    const selected = card.querySelector<HTMLSelectElement>(".account-input")?.selectedOptions[0];
+    if (selected?.dataset.newPartition !== "true") continue;
     const partition = partitionRegistry.find(item => item.account === account);
     const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
     if (!account || !partition || !toggle) continue;
