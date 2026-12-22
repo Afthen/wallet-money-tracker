@@ -247,7 +247,7 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
       db.close();
       return result;
     });
-    if (migrated.version !== 5 || !migrated.goalIndexExists || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v5 with its goal index without losing transactions.");
+    if (migrated.version !== 6 || migrated.goalIndexExists || migrated.records.length !== 2) throw new Error("The v2 wallet was not upgraded to schema v6 without retaining a goal-specific transaction index or losing transactions.");
     const entries = migrated.records.flatMap(record => record.entries);
     if (entries.some(entry => !entry.displayName || !entry.account)) throw new Error("Migration did not preserve display labels and canonical identities.");
     if (entries[0].account !== "wallet" || entries[0].displayName !== "Wallet" ||
