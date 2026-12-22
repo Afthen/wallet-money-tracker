@@ -25,7 +25,6 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
 .add-fab svg{width:25px;height:25px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;fill:none}
 @media(prefers-reduced-motion:reduce){#ledgerScreen.transactions-drawer{transition:none}}
   
-.goal-header-actions{display:flex;align-items:center;gap:10px}
 
 
   </style>
@@ -43,9 +42,8 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
       <section class="screen active" id="dashboardScreen">
         <div class="screen-heading">
           <div><p class="eyebrow">OVERVIEW</p><h1>Your money</h1></div>
-          <div class="goal-header-actions"><button type="button" class="text-button" id="openGoalsButton">Goals</button><span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span></div>
+          <span class="privacy-pill" id="storageStatusPill"><i></i><span id="storageStatus">Stored on this device</span></span>
         </div>
-        <div id="goalReminder" class="goal-reminder" aria-live="polite" hidden></div>
         <div class="visually-hidden" aria-hidden="true">
           <span id="totalBalance">₱0.00</span>
           <span id="totalCashBalance">₱0.00</span>
@@ -171,8 +169,5 @@ body[data-active-screen]:not([data-active-screen="dashboardScreen"]) .add-fab{di
   <script src="./js/history-navigation-controller.js" defer></script>
   <script src="./js/ledger-query-controller.js" defer></script>
   <script src="./js/app.js" defer></script>
-  <script>
-    document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("openGoalsButton");let loaded=false,loading=null;const load=()=>{if(loaded)return Promise.resolve();if(loading)return loading;loading=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="./goals.js";s.onload=async()=>{try{await window.WalletGoalsReady;}catch(e){}loaded=true;if(b)b.dataset.screen="goalsScreen";resolve();};s.onerror=()=>{loading=null;reject(new Error("Unable to load goals."));};document.head.appendChild(s);});return loading;};if(b){b.removeAttribute("data-screen");b.addEventListener("click",e=>{if(loaded)return;e.preventDefault();load().then(()=>b.click()).catch(()=>{b.textContent="Goals unavailable";});});}const check=async()=>{if(!window.WalletStorage)return;for(let i=0;i<60;i++){try{const partitions=await WalletStorage.getPartitions();if(partitions.some(partition=>partition.goal))await load();return;}catch(e){await new Promise(resolve=>setTimeout(resolve,100));}}};if("requestIdleCallback"in window)requestIdleCallback(()=>check().catch(()=>{}),{timeout:900});else setTimeout(()=>check().catch(()=>{}),0);},{once:true});
-  </script>
 </body>
 </html>
