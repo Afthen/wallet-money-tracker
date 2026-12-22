@@ -2,11 +2,13 @@
 var WalletView;
 (function (WalletView) {
     function renderAccountDetail(name, account, helpers) {
-        return '<button type="button" class="account-detail" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>Balance details and activity</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
+        const goal = account.goal ? "Goal · " + Math.min(100, Math.max(0, Math.round(account.total * 10000 / account.goal.targetCents))) + "% of " + helpers.formatMoney(account.goal.targetCents / 100) : "Balance details and activity";
+        return '<button type="button" class="account-detail" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-detail-copy"><strong>' + helpers.escapeHTML(account.displayName || name) + '</strong><small>' + goal + '</small></span><span class="account-detail-total">' + helpers.formatMoney(account.total) + '</span></button>';
     }
     WalletView.renderAccountDetail = renderAccountDetail;
     function renderAccountCard(name, account, helpers) {
-        return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-name">' + helpers.escapeHTML(account.displayName || name) + '</span><span class="account-balance">' + helpers.formatMoney(account.total) + '</span><span class="account-meta">View partition</span></button>';
+        const meta = account.goal ? "Goal · " + Math.min(100, Math.max(0, Math.round(account.total * 10000 / account.goal.targetCents))) + "% of " + helpers.formatMoney(account.goal.targetCents / 100) : "View partition";
+        return '<button type="button" class="account-card" data-open-partition="' + helpers.escapeHTML(account.displayName || name) + '"><span class="account-name">' + helpers.escapeHTML(account.displayName || name) + '</span><span class="account-balance">' + helpers.formatMoney(account.total) + '</span><span class="account-meta">' + meta + '</span></button>';
     }
     WalletView.renderAccountCard = renderAccountCard;
     function renderPartitionActivity(item, accountKey, helpers) {
