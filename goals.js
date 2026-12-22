@@ -20,12 +20,14 @@
       const savedCents=Math.round((summary?.counts||[]).reduce((sum,n,i)=>sum+Number(n||0)*D[i]*100,0)+Number(summary?.digitalCents||0));
       const txs=await S.getTransactionsByDateRange(g.createdDate,g.targetDate,g.savingsPartition,100000);
       const paid=new Set();
-      txs.records.forEach(tx=>{
+      const dates=W.goalOccurrenceDates(g.createdDate,g.targetDate,g.schedule||{frequency:"none"});
+      txs.records.slice().sort((a,b)=>W.transactionDateKey(a.date).localeCompare(W.transactionDateKey(b.date))).forEach(tx=>{
         const incoming=(tx.entries||[]).some(e=>e.account===g.savingsPartition&&entryCents(e)>0);
         const date=W.transactionDateKey(tx.date);
-        if(incoming&&date)paid.add(date);
+        if(!incoming||!date)return;
+        const occurrence=dates.find(value=>value<=date&&!paid.has(value))||dates.find(value=>!paid.has(value));
+        if(occurrence)paid.add(occurrence);
       });
-      const dates=W.goalOccurrenceDates(g.createdDate,g.targetDate,g.schedule||{frequency:"none"});
       const saved=Math.max(0,savedCents);
       return [g.id,{saved,paid,plan:W.calculateGoalRecovery(g.targetCents,saved,dates,paid,today(),g.preferredCents||0)}];
     }));
@@ -143,7 +145,7 @@
     switch(b.dataset.goalAction){
       case "contribute":case "remind":openContribution(g.id);break;
       case "edit":editGoal(g);break;
-      case "pause":await S.setPartitionGoal(g.id,{...g,schedule:{...g.schedule},paused:!g.paused});await refresh();break;
+      case "pause":await S.setPartitionGoal(g.id,{targetCents:g.targetCents,targetDate:g.targetDate,schedule:{...g.schedule},preferredCents:g.preferredCents,reminderTime:g.reminderTime,createdDate:g.createdDate,paused:!g.paused});await refresh();break;
       case "delete":if(confirm("Remove the goal settings from this partition? Its balance and transaction history will remain unchanged.")){await S.setPartitionGoal(g.id,null);if(editing===g.id)resetForm();await refresh();}break;
     }
   }
