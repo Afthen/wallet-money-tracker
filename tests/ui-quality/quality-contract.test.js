@@ -55,8 +55,8 @@ test("UI quality triggers only for files that can change the rendered interface"
   ];
   assert.doesNotMatch(workflow, /playwright|lighthouse|workflow_dispatch/);
   assert.ok(workflow.includes("node scripts/ui-quality/markup.js"));
-  assert.match(workflow, /html-validate@11\\.30\\.0/);
-  assert.match(workflow, /stylelint@18\\.2\\.0/);
+  assert.ok(workflow.includes("html-validate@11.30.0"));
+  assert.ok(workflow.includes("stylelint@18.2.0"));
   for (const [name, paths] of [["pull_request", pullRequest], ["push", push]]) {
     assert.ok(paths, name + " path filter exists");
     for (const file of expected) assert.ok(paths.includes(file), name + " includes " + file);
