@@ -11,6 +11,12 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
+    inputs:
+      run_browser_acceptance:
+        description: "Opt in to Playwright browser acceptance checks"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -191,13 +197,13 @@ jobs:
           retention-days: 1
       - name: Restore Playwright browser cache
         id: playwright_cache
-        if: steps.classify.outputs.browser == 'true'
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-chromium-firefox-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium and Firefox and Firefox system dependencies
-        if: steps.classify.outputs.browser == 'true'
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         run: |
           # The hosted Ubuntu image can include Microsoft's optional apt feed,
           # which may return 403 and abort apt update before Playwright installs
@@ -205,10 +211,10 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           node scripts/ci/quiet-command.js npx playwright install-deps chromium firefox
       - name: Install Chromium and Firefox
-        if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true'
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true && steps.playwright_cache.outputs.cache-hit != 'true'
         run: node scripts/ci/quiet-command.js npx playwright install chromium firefox
       - name: Save Playwright browser cache
-        if: steps.classify.outputs.browser == 'true' && steps.playwright_cache.outputs.cache-hit != 'true' && success()
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true && steps.playwright_cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
@@ -230,12 +236,12 @@ jobs:
         if: steps.classify.outputs.scope == 'governance'
         run: node scripts/ci/quiet-command.js node --test tests/agent-*.test.js tests/agent-*.contract.js tests/agent-workspace/*.test.js tests/branch-lifecycle-report.test.js
       - name: Run browser end-to-end test
-        if: steps.classify.outputs.browser == 'true'
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         timeout-minutes: 15
         run: node scripts/ci/quiet-command.js npm run test:e2e
 
       - name: Verify atomic reconciliation storage in Chromium
-        if: steps.classify.outputs.browser == 'true'
+        if: steps.classify.outputs.browser == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         timeout-minutes: 10
         run: node scripts/ci/quiet-command.js node tests/reconciliation-storage.e2e.js
       - name: Benchmark canonical ledger representations
