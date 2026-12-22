@@ -343,8 +343,10 @@ var WalletStorage;
                     const schedule = legacy.schedule;
                     const preferredCents = Number(legacy.preferredCents || 0);
                     const reminderTime = String(legacy.reminderTime || "09:00");
-                    if (!account || !Number.isSafeInteger(targetCents) || targetCents <= 0 || !targetDate || !createdDate || !schedule ||
+                    if (!account || !Number.isSafeInteger(targetCents) || targetCents <= 0 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(targetDate) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(createdDate) || targetDate < createdDate || !schedule ||
                         !["none", "daily", "weekly", "monthly"].includes(schedule.frequency) ||
+                        (schedule.frequency === "weekly" && (!Number.isInteger(schedule.weekday) || schedule.weekday < 0 || schedule.weekday > 6)) ||
+                        (schedule.frequency === "monthly" && (!Number.isInteger(schedule.monthDay) || schedule.monthDay < 1 || schedule.monthDay > 31)) ||
                         !Number.isSafeInteger(preferredCents) || preferredCents < 0 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(reminderTime)) {
                         throw new Error("A saved goal cannot be migrated safely.");
                     }
@@ -568,6 +570,10 @@ var WalletStorage;
         request.onsuccess = () => {
             const current = request.result;
             if (!current || (current.isRetired && goal)) {
+                tx.abort();
+                return;
+            }
+            if (goal && (!Number.isSafeInteger(goal.targetCents) || goal.targetCents <= 0 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(goal.targetDate) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(goal.createdDate) || goal.targetDate < goal.createdDate || !goal.schedule || !["none", "daily", "weekly", "monthly"].includes(goal.schedule.frequency) || !Number.isSafeInteger(goal.preferredCents) || goal.preferredCents < 0 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(goal.reminderTime))) {
                 tx.abort();
                 return;
             }
