@@ -69,5 +69,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install static validation dependencies
         run: node scripts/ci/quiet-command.js npm ci
+      - name: Install pinned HTML and CSS validators
+        run: node scripts/ci/quiet-command.js npm install --no-save --package-lock=false --ignore-scripts html-validate@11.30.0 stylelint@18.2.0
       - name: Validate HTML, CSS, manifest, and local assets
         run: node scripts/ci/quiet-command.js node scripts/ui-quality/markup.js
