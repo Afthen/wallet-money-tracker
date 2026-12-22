@@ -635,7 +635,7 @@ function readPartitionGoalUpdates() {
             throw new Error("Choose a goal date on or after the partition goal start date.");
         if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001)
             throw new Error("Enter a valid preferred contribution.");
-        const schedule = { frequency };
+        const schedule = { frequency: frequency };
         if (frequency === "weekly")
             schedule.weekday = Number(card.querySelector(".goal-weekday")?.value || 1);
         if (frequency === "monthly")
