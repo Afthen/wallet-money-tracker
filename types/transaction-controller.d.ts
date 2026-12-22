@@ -1,6 +1,7 @@
 declare namespace WalletTransactionController {
   type Transaction = import("./domain").TransactionRecord;
   type Movement = import("./domain").Movement;
+  interface PartitionGoalUpdate { account: string; goal: { targetCents:number; targetDate:string; schedule:{frequency:"none"|"daily"|"weekly"|"monthly";weekday?:number;monthDay?:number}; preferredCents:number; reminderTime:string; createdDate:string; paused:boolean } | null; }
 
   export interface Dependencies {
     createTransactionRecord(id: string, date: string, description: string, entries: readonly Movement[], createdAt: string): Transaction;
@@ -9,7 +10,7 @@ declare namespace WalletTransactionController {
     buildDigitalTransfer(source: unknown, destination: unknown, amount: unknown): readonly Movement[] | null;
     hasMonetaryValues(movements: readonly Movement[]): boolean;
     getTransaction(id: string): Promise<Transaction | null>;
-    saveTransaction(item: Transaction, goalUpdates?: Array<{account:string;goal: WalletStorage.PartitionGoalConfig|null}>): Promise<void>;
+    saveTransaction(item: Transaction, goalUpdates?: PartitionGoalUpdate[]): Promise<void>;
     deleteTransaction(id: string): Promise<void>;
     restoreDeletedTransaction(item: Transaction): Promise<void>;
     refreshState(): Promise<void>;
@@ -20,7 +21,7 @@ declare namespace WalletTransactionController {
 
   export interface Controller {
     getTransaction(id: string): Promise<Transaction | null>;
-    createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: Array<{account:string;goal: WalletStorage.PartitionGoalConfig|null}> }): Promise<Transaction>;
+    createTransaction(input: { date: unknown; description: unknown; movements: readonly Movement[]; goalUpdates?: PartitionGoalUpdate[] }): Promise<Transaction>;
     editTransaction(id: string, description: unknown, date: unknown, movements: readonly Movement[]): Promise<Transaction | null>;
     deleteTransaction(id: string): Promise<Transaction | null>;
     restoreDeletedTransaction(item: unknown): Promise<void>;
