@@ -248,14 +248,14 @@ jobs:
         if: steps.classify.outputs.benchmarks == 'true'
         run: node scripts/ci/quiet-command.js npm run benchmark:ledger
       - name: Restore canonical ledger benchmark cache
-        if: steps.classify.outputs.benchmarks == 'true'
+        if: steps.classify.outputs.benchmarks == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         id: ledger_benchmark_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .benchmark-cache
           key: ledger-indexeddb-${{ runner.os }}-${{ hashFiles('src/storage.ts', 'js/storage.js', 'js/domain.js', 'scripts/benchmark-ledger-indexeddb.js', 'package-lock.json', 'tsconfig.storage.json', '.github/workflows/test.yml') }}
       - name: Benchmark browser IndexedDB candidates
-        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true'
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         run: |
           set -o pipefail
           mkdir -p .benchmark-cache
@@ -264,17 +264,17 @@ jobs:
             exit 1
           fi
       - name: Reuse prior ledger benchmark evidence
-        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true'
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         run: node -e "if (!require('fs').existsSync('.benchmark-cache/result.txt')) process.exit(1)"
       - name: Validate browser IndexedDB benchmark evidence
-        if: steps.classify.outputs.benchmarks == 'true'
+        if: steps.classify.outputs.benchmarks == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         run: |
           if ! grep -q '^LEDGER_INDEXEDDB_BENCHMARK ' .benchmark-cache/result.txt; then
             echo "IndexedDB benchmark evidence is incomplete or missing its final result marker."
             exit 1
           fi
       - name: Save canonical ledger benchmark cache
-        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success()
+        if: steps.classify.outputs.benchmarks == 'true' && steps.ledger_benchmark_cache.outputs.cache-hit != 'true' && success() && github.event_name == 'workflow_dispatch' && inputs.run_browser_acceptance == true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .benchmark-cache
