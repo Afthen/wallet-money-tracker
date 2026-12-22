@@ -498,6 +498,25 @@ async function main() {
     if (backState.active !== "dashboardScreen" || backState.screens.find(screen => screen.id === "dashboardScreen")?.display === "none") throw new Error("Browser Back must return to Home: " + JSON.stringify(backState));
 
     await openAddDialog(page);
+    const addDrawerGeometry = await page.locator("#addDialog").evaluate(dialog => {
+      const bounds = dialog.getBoundingClientRect();
+      const style = getComputedStyle(dialog);
+      const backdrop = getComputedStyle(dialog, "::backdrop");
+      return {
+        top: Math.round(bounds.top), left: Math.round(bounds.left),
+        right: Math.round(bounds.right), bottom: Math.round(bounds.bottom),
+        width: Math.round(bounds.width), height: Math.round(bounds.height),
+        position: style.position, radius: style.borderRadius,
+        backdropFilter: backdrop.backdropFilter, backdropBackground: backdrop.backgroundColor
+      };
+    });
+    if (addDrawerGeometry.position !== "fixed" || addDrawerGeometry.top !== 0 ||
+        addDrawerGeometry.left !== 0 || addDrawerGeometry.right !== 390 ||
+        addDrawerGeometry.bottom !== 844 || addDrawerGeometry.height !== 844 ||
+        addDrawerGeometry.radius !== "0px" || addDrawerGeometry.backdropFilter !== "none" ||
+        addDrawerGeometry.backdropBackground !== "rgba(0, 0, 0, 0)") {
+      throw new Error("Add transaction must be an opaque full-viewport drawer with no blurred or dimmed Home backdrop: " + JSON.stringify(addDrawerGeometry));
+    }
     const primaryMovement = page.locator("#movementRows .movement-card").first();
     if (await primaryMovement.locator(".account-input").inputValue() !== "") throw new Error("A new movement must start with no partition selected.");
     if (!(await primaryMovement.locator(".new-partition-button").isVisible())) throw new Error("New partition must be a separate explicit action.");
@@ -520,6 +539,16 @@ async function main() {
     const removeAlignment = await primaryMovement.evaluate(card => { const select = card.querySelector(".account-input").getBoundingClientRect(); const remove = card.querySelector(".remove-movement").getBoundingClientRect(); return Math.abs((select.top + select.height / 2) - (remove.top + remove.height / 2)); });
     if (removeAlignment > 1) throw new Error("Remove movement control must align vertically with the partition selector.");
     await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
+    const stepperStyles = await primaryMovement.locator(".denom-stepper").evaluate(element => {
+      const minus = getComputedStyle(element.querySelector('[data-denom-step="-1"]'));
+      const plus = getComputedStyle(element.querySelector('[data-denom-step="1"]'));
+      return {minusColor:minus.color,plusColor:plus.color,minusBackground:minus.backgroundColor,plusBackground:plus.backgroundColor,minusBorder:minus.borderWidth,plusBorder:plus.borderWidth};
+    });
+    if (stepperStyles.minusColor !== "rgb(195, 76, 84)" || stepperStyles.plusColor !== "rgb(20, 122, 84)" ||
+        stepperStyles.minusBackground !== "rgba(0, 0, 0, 0)" || stepperStyles.plusBackground !== "rgba(0, 0, 0, 0)" ||
+        stepperStyles.minusBorder !== "0px" || stepperStyles.plusBorder !== "0px") {
+      throw new Error("Denomination controls must be bare red/green icons without button surfaces: " + JSON.stringify(stepperStyles));
+    }
     if (!(await primaryMovement.locator(".movement-value").innerText()).includes("1,100.00")) throw new Error("Unified composition did not combine digital and cash amounts.");
     const thousandCountWidth = await primaryMovement.locator('[data-denom="1000"]').evaluate(input => input.getBoundingClientRect().width);
     if (thousandCountWidth < 96) throw new Error("The ₱1,000 denomination count field is too narrow to read and edit comfortably.");
