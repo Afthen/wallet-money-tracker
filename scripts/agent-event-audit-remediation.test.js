@@ -1005,6 +1005,14 @@ test("rejects a native squash commit with neither trailers nor an embedded PR ev
   assert.ok(result.errors.some(error => error.includes("missing required task/execution/event commit trailers or an exact embedded PR event envelope")));
 });
 
+test("keeps exact historical remediation when a merge message has only ancillary trailers", () => {
+  const value = snapshot();
+  const pr = value.pullRequests.find(item => item.number === 524);
+  pr.mergeCommit.message += "\n\nOccurred-At: 2026-12-16T06:52:53Z";
+  const result = validateAgentEventSnapshot(value, manifest);
+  assert.equal(result.errors.some(error => error.includes("PR #524 merge commit")), false);
+});
+
 test("accepts an exact embedded mirror when the squash message has only ancillary trailers", () => {
   const event = {
     taskId: "issue-802",
