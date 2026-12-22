@@ -45,8 +45,8 @@ function getAllTransactions() {
 function sortTransactions(records) {
     return domainFunctions.sortTransactions(records);
 }
-function saveTransaction(item) {
-    return storageFunctions.saveTransaction(item);
+function saveTransaction(item, goalUpdates = []) {
+    return storageFunctions.saveTransaction(item, goalUpdates);
 }
 function moneyNumber(value) {
     return domainFunctions.moneyNumber(value);
@@ -543,6 +543,42 @@ function movementTemplate(account = "") {
         partitions: sortedActivePartitions()
     });
 }
+function syncMovementGoal(card, partition) {
+    const toggle = card.querySelector(".goal-enabled");
+    const fields = card.querySelector(".partition-goal-fields");
+    if (!toggle || !fields)
+        return;
+    const goal = partition?.goal;
+    const isNewPartition = card.querySelector(".account-input")?.selectedOptions[0]?.dataset.newPartition === "true";
+    toggle.checked = Boolean(goal);
+    toggle.disabled = $("reconciliationMode").checked || (!partition && !isNewPartition) || Boolean(partition?.isRetired);
+    fields.hidden = !toggle.checked || $("reconciliationMode").checked;
+    const target = card.querySelector(".goal-target-amount");
+    const date = card.querySelector(".goal-target-date");
+    const frequency = card.querySelector(".goal-frequency");
+    const weekday = card.querySelector(".goal-weekday");
+    const monthday = card.querySelector(".goal-monthday");
+    const preferred = card.querySelector(".goal-preferred");
+    const reminder = card.querySelector(".goal-reminder-time");
+    if (target)
+        target.value = goal ? (goal.targetCents / 100).toFixed(2) : "";
+    if (date) {
+        date.value = goal?.targetDate || "";
+        date.min = goal?.createdDate || localDateString();
+    }
+    if (frequency)
+        frequency.value = goal?.schedule.frequency || "none";
+    if (weekday)
+        weekday.value = String(goal?.schedule.weekday ?? 1);
+    if (monthday)
+        monthday.value = String(goal?.schedule.monthDay ?? 1);
+    if (preferred)
+        preferred.value = goal?.preferredCents ? (goal.preferredCents / 100).toFixed(2) : "0";
+    if (reminder)
+        reminder.value = goal?.reminderTime || "09:00";
+    card.querySelector(".goal-weekday-wrap").hidden = frequency?.value !== "weekly";
+    card.querySelector(".goal-monthday-wrap").hidden = frequency?.value !== "monthly";
+}
 function syncMovementPartitionType(card) {
     const name = card.querySelector(".account-input");
     const type = card.querySelector(".partition-type-input");
@@ -570,6 +606,43 @@ function syncMovementPartitionType(card) {
         type.disabled = !key;
         type.value = type.dataset.newType || "physical";
     }
+    syncMovementGoal(card, partition);
+}
+function readPartitionGoalUpdates() {
+    const updates = [];
+    for (const card of [...$("movementRows").querySelectorAll(".movement-card")]) {
+        const account = canonicalPartitionKey(card.querySelector(".account-input")?.value);
+        const partition = partitionRegistry.find(item => item.account === account);
+        const toggle = card.querySelector(".goal-enabled");
+        if (!account || !partition || !toggle)
+            continue;
+        if (!toggle.checked) {
+            if (partition.goal)
+                updates.push({ account, goal: null });
+            continue;
+        }
+        const targetValue = Number(card.querySelector(".goal-target-amount")?.value);
+        const targetCents = Math.round(targetValue * 100);
+        const targetDate = card.querySelector(".goal-target-date")?.value || "";
+        const frequency = card.querySelector(".goal-frequency")?.value || "none";
+        const preferredValue = Number(card.querySelector(".goal-preferred")?.value || 0);
+        const preferredCents = Math.round(preferredValue * 100);
+        const reminderTime = card.querySelector(".goal-reminder-time")?.value || "09:00";
+        if (!Number.isFinite(targetValue) || targetCents <= 0 || Math.abs(targetValue * 100 - targetCents) > .00001)
+            throw new Error("Enter a valid savings goal target amount.");
+        const createdDate = partition.goal?.createdDate || localDateString();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate < createdDate)
+            throw new Error("Choose a goal date on or after the partition goal start date.");
+        if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001)
+            throw new Error("Enter a valid preferred contribution.");
+        const schedule = { frequency: frequency };
+        if (frequency === "weekly")
+            schedule.weekday = Number(card.querySelector(".goal-weekday")?.value || 1);
+        if (frequency === "monthly")
+            schedule.monthDay = Number(card.querySelector(".goal-monthday")?.value || 1);
+        updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition.goal?.paused ?? false } });
+    }
+    return updates;
 }
 function addMovementRow(account, containerId = "movementRows") {
     const selectedAccount = account || defaultPartitionFor(containerId);
@@ -591,6 +664,21 @@ function addMovementRow(account, containerId = "movementRows") {
     name.addEventListener("change", () => {
         syncMovementPartitionType(card);
         updateEntryTotal(containerId);
+    });
+    const goalToggle = card.querySelector(".goal-enabled");
+    const goalFields = card.querySelector(".partition-goal-fields");
+    goalToggle.addEventListener("change", () => {
+        goalFields.hidden = !goalToggle.checked || $("reconciliationMode").checked;
+        if (goalToggle.checked) {
+            const date = card.querySelector(".goal-target-date");
+            if (!date.value)
+                date.value = $("dateInput").value || localDateString();
+        }
+    });
+    card.querySelector(".goal-frequency").addEventListener("change", event => {
+        const value = event.currentTarget.value;
+        card.querySelector(".goal-weekday-wrap").hidden = value !== "weekly";
+        card.querySelector(".goal-monthday-wrap").hidden = value !== "monthly";
     });
     newButton.addEventListener("click", () => {
         newFields.hidden = false;
@@ -834,11 +922,14 @@ async function submitTransaction(event) {
             if (!$("descriptionInput").value.trim())
                 $("descriptionInput").value = "Balance reconciliation";
         }
-        await ensurePartitionRegistry(countedOrOrdinary);
+        const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) => hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll(".movement-card")[index]?.querySelector(".goal-enabled")?.checked));
+        await ensurePartitionRegistry(registryEntries);
+        const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
         await transactionController.createTransaction({
             date: $("dateInput").value,
             description: $("descriptionInput").value,
-            movements
+            movements,
+            goalUpdates
         });
         $("transactionForm").reset();
         $("movementRows").innerHTML = "";
@@ -866,6 +957,16 @@ function syncReconciliationMode() {
         ? "Partitions being counted"
         : "Partitions in this transaction";
     $("addMovementButton").textContent = enabled ? "Add partition to count" : "Add partition";
+    $("movementRows").querySelectorAll(".movement-card").forEach(card => {
+        const toggle = card.querySelector(".goal-enabled");
+        const fields = card.querySelector(".partition-goal-fields");
+        if (toggle)
+            toggle.disabled = enabled || !card.querySelector(".account-input")?.value;
+        if (fields && enabled)
+            fields.hidden = true;
+        else if (fields && toggle)
+            fields.hidden = !toggle.checked;
+    });
     updateEntryTotal();
 }
 async function init() {
