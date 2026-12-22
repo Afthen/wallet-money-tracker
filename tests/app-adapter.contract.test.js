@@ -72,6 +72,9 @@ test("savings goals are configured per partition in ordinary transaction creatio
 test("goal reminders and pause controls remain partition-contextual", () => {
   const app = read("src/app.ts");
   assert.match(app, /goalOccurrenceDates\(goal\.createdDate/);
+  assert.match(app, /goal\.paused/);
+  assert.match(app, /partition\.isRetired/);
+  assert.match(app, /savedCents >= goal\.targetCents/);
   assert.match(app, /calculateGoalRecovery\(goal\.targetCents/);
   assert.match(app, /getTransactionsByDateRange/);
   assert.match(app, /clock >= \(item\.goal\.reminderTime/);
