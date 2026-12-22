@@ -16,7 +16,7 @@ var WalletTransactionController;
                 throw new Error("Enter a cash denomination or digital amount.");
             }
             const record = dependencies.createTransactionRecord(dependencies.createId(), date, description, input.movements, dependencies.now());
-            await dependencies.saveTransaction(record);
+            await dependencies.saveTransaction(record, input.goalUpdates ?? []);
             await dependencies.refreshState();
             return record;
         }
