@@ -876,6 +876,8 @@ var WalletStorage;
                         !/^\d{4}-\d{2}-\d{2}$/.test(update.goal.createdDate) ||
                         update.goal.targetDate < update.goal.createdDate || !update.goal.schedule ||
                         !["none", "daily", "weekly", "monthly"].includes(update.goal.schedule.frequency) ||
+                        (update.goal.schedule.frequency === "weekly" && (!Number.isInteger(update.goal.schedule.weekday) || update.goal.schedule.weekday < 0 || update.goal.schedule.weekday > 6)) ||
+                        (update.goal.schedule.frequency === "monthly" && (!Number.isInteger(update.goal.schedule.monthDay) || update.goal.schedule.monthDay < 1 || update.goal.schedule.monthDay > 31)) ||
                         !Number.isSafeInteger(update.goal.preferredCents) || update.goal.preferredCents < 0 ||
                         !/^([01]\d|2[0-3]):[0-5]\d$/.test(update.goal.reminderTime))) {
                         throw new Error("A savings goal needs a valid target, date, schedule, and reminder time.");
