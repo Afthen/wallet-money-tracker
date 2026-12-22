@@ -73,6 +73,7 @@
     if(!$("goalContributionDialog"))document.body.insertAdjacentHTML("beforeend",goalDialogMarkup);
     if(!$("goalStyles")){const style=document.createElement("style");style.id="goalStyles";style.textContent=goalStyles;document.head.appendChild(style);}
   }
+  function notifyPartitionChange(){document.dispatchEvent(new Event("wallet:partitions-changed"));}
   function scheduleFields(){const f=$("goalFrequency").value;$("goalWeekdayWrap").hidden=f!=="weekly";$("goalMonthDayWrap").hidden=f!=="monthly";$("goalMonthRule").hidden=f!=="monthly";}
   function resetForm(){
     editing=null;$("goalForm").reset();$("goalSavingsPartition").disabled=false;$("goalReminderTime").value="09:00";$("goalFrequency").value="none";$("goalTargetDate").min=today();$("goalFormError").textContent="";$("saveGoalButton").textContent="Enable goal";$("cancelGoalEdit").hidden=true;$("goalFormSummary").textContent="Enable a goal on a partition";populateParts();scheduleFields();
@@ -92,7 +93,7 @@
       if(frequency==="monthly")schedule.monthDay=Number($("goalMonthDay").value);
       const preferred=$("goalPreferredAmount").value.trim()?cents($("goalPreferredAmount").value):0;
       const config={targetCents:target,targetDate:date,schedule,preferredCents:preferred,reminderTime:$("goalReminderTime").value||"09:00",createdDate:editing?partition.goal.createdDate:today(),paused:editing?partition.goal.paused:false};
-      await S.setPartitionGoal(account,config);resetForm();$("goalFormDetails").open=false;await refresh();
+      await S.setPartitionGoal(account,config);notifyPartitionChange();resetForm();$("goalFormDetails").open=false;await refresh();
     }catch(err){error.textContent=err.message||"Could not save this goal.";}
   }
   function modes(src,dst){const a=[];if(src.type!=="physical"&&dst.type!=="physical")a.push("digital");if(src.type!=="digital"&&dst.type!=="digital")a.push("cash");return a;}
@@ -137,7 +138,7 @@
       const from={account:src.account,displayName:src.displayName,counts:counts.map(n=>-n),digital:-digital},to={account:dst.account,displayName:dst.displayName,counts:counts.slice(),digital:digital};
       W.validateMovementType(src.type,from);W.validateMovementType(dst.type,to);
       const tx=W.createTransactionRecord(id(),today(),"Transfer to "+g.name,[from,to],new Date().toISOString(),D);
-      await S.saveTransaction(tx);$("goalContributionDialog").close();await refresh();
+      await S.saveTransaction(tx);notifyPartitionChange();$("goalContributionDialog").close();await refresh();
     }catch(err){error.textContent=err.message||"Could not save this contribution.";}
   }
   async function action(e){
@@ -145,8 +146,8 @@
     switch(b.dataset.goalAction){
       case "contribute":case "remind":openContribution(g.id);break;
       case "edit":editGoal(g);break;
-      case "pause":await S.setPartitionGoal(g.id,{targetCents:g.targetCents,targetDate:g.targetDate,schedule:{...g.schedule},preferredCents:g.preferredCents,reminderTime:g.reminderTime,createdDate:g.createdDate,paused:!g.paused});await refresh();break;
-      case "delete":if(confirm("Remove the goal settings from this partition? Its balance and transaction history will remain unchanged.")){await S.setPartitionGoal(g.id,null);if(editing===g.id)resetForm();await refresh();}break;
+      case "pause":await S.setPartitionGoal(g.id,{targetCents:g.targetCents,targetDate:g.targetDate,schedule:{...g.schedule},preferredCents:g.preferredCents,reminderTime:g.reminderTime,createdDate:g.createdDate,paused:!g.paused});notifyPartitionChange();await refresh();break;
+      case "delete":if(confirm("Remove the goal settings from this partition? Its balance and transaction history will remain unchanged.")){await S.setPartitionGoal(g.id,null);notifyPartitionChange();if(editing===g.id)resetForm();await refresh();}break;
     }
   }
   function events(){
