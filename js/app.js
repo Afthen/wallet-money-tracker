@@ -922,7 +922,8 @@ async function submitTransaction(event) {
             if (!$("descriptionInput").value.trim())
                 $("descriptionInput").value = "Balance reconciliation";
         }
-        await ensurePartitionRegistry(countedOrOrdinary);
+        const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) => hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll(".movement-card")[index]?.querySelector(".goal-enabled")?.checked));
+        await ensurePartitionRegistry(registryEntries);
         const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
         await transactionController.createTransaction({
             date: $("dateInput").value,
