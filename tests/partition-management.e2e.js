@@ -848,6 +848,24 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await page.locator("#partitionGoalDetail [data-toggle-goal-pause]").click();
     await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(p=>p.account===account)?.goal?.paused === false, reminderAccount);
     await page.locator("#goalReminder").waitFor({state:"visible",timeout:10000});
+    await page.evaluate(async account => WalletStorage.retirePartition(account), reminderAccount);
+    await page.reload();
+    if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Retired goal partitions must not produce Home reminders.");
+    const completeAccount = await page.evaluate(async () => {
+      const partition = await WalletStorage.createPartition("Completed Goal Partition", "physical");
+      const date = WalletDomain.localDateString(new Date());
+      const tx = WalletDomain.createTransactionRecord("completed-goal-" + Date.now(), date, "Completed goal balance", [
+        {account:partition.account,displayName:partition.displayName,counts:[1,0,0,0,0,0,0,0,0],digital:0}
+      ], new Date().toISOString(), [1000,500,200,100,50,20,10,5,1]);
+      await WalletStorage.saveTransaction(tx);
+      await WalletStorage.setPartitionGoal(partition.account, {
+        targetCents:100000,targetDate:date,createdDate:date,schedule:{frequency:"daily"},
+        preferredCents:10000,reminderTime:"00:00",paused:false
+      });
+      return partition.account;
+    });
+    await page.reload();
+    if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Completed goal partitions must not produce Home reminders.");
     await page.locator("#openHistoryButton").click();
     await page.locator("#searchInput").fill("goal");
     if (await page.locator("#ledgerTransactions .transaction-item").count() !== 3) throw new Error("Goal funding and subsequent movements must remain ordinary searchable transactions.");
