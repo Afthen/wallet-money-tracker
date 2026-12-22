@@ -64,6 +64,15 @@ test("savings goals are configured per partition in ordinary transaction creatio
   assert.match(storage, /transactions\.put\(withIndexes\(item\)\)/);
   assert.doesNotMatch(html, /openGoalsButton|goalsScreen|goalContributionDialog|goalReminder/);
 });
+test("new goal settings validate before partition registration", () => {
+  const app = read("src/app.ts");
+  const readerStart = app.indexOf("function readPartitionGoalUpdates");
+  const readerEnd = app.indexOf("function addMovementRow", readerStart);
+  const reader = app.slice(readerStart, readerEnd);
+  assert.match(reader, /if \(!account \|\| !toggle\)/);
+  assert.doesNotMatch(reader, /if \(!account \|\| !partition \|\| !toggle\)/);
+  assert.ok(app.indexOf("const goalUpdates = isReconciliation") < app.indexOf("await ensurePartitionRegistry(registryEntries)"));
+});
 test("strict app adapter build is part of the normal typecheck and generated build", () => {
   const pkg = JSON.parse(read("package.json"));
   const config = JSON.parse(read("tsconfig.app.json"));
