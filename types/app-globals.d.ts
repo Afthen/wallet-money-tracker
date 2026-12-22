@@ -71,6 +71,7 @@ declare namespace WalletApp {
     type: "physical" | "digital" | "mixed";
     isHidden: boolean;
     isRetired: boolean;
+    goal?: WalletStorage.PartitionGoalConfig;
   }
   interface TotalComposition extends WalletDomain.TotalComposition {
     counts: number[];
