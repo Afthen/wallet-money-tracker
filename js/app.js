@@ -619,10 +619,10 @@ function readPartitionGoalUpdates() {
             continue;
         const partition = partitionRegistry.find(item => item.account === account);
         const toggle = card.querySelector(".goal-enabled");
-        if (!account || !partition || !toggle)
+        if (!account || !toggle)
             continue;
         if (!toggle.checked) {
-            if (partition.goal)
+            if (partition?.goal)
                 updates.push({ account, goal: null });
             continue;
         }
@@ -635,7 +635,7 @@ function readPartitionGoalUpdates() {
         const reminderTime = card.querySelector(".goal-reminder-time")?.value || "09:00";
         if (!Number.isFinite(targetValue) || targetCents <= 0 || Math.abs(targetValue * 100 - targetCents) > .00001)
             throw new Error("Enter a valid savings goal target amount.");
-        const createdDate = partition.goal?.createdDate || localDateString();
+        const createdDate = partition?.goal?.createdDate || localDateString();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate < createdDate)
             throw new Error("Choose a goal date on or after the partition goal start date.");
         if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001)
@@ -645,7 +645,7 @@ function readPartitionGoalUpdates() {
             schedule.weekday = Number(card.querySelector(".goal-weekday")?.value || 1);
         if (frequency === "monthly")
             schedule.monthDay = Number(card.querySelector(".goal-monthday")?.value || 1);
-        updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition.goal?.paused ?? false } });
+        updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition?.goal?.paused ?? false } });
     }
     return updates;
 }
@@ -927,9 +927,9 @@ async function submitTransaction(event) {
             if (!$("descriptionInput").value.trim())
                 $("descriptionInput").value = "Balance reconciliation";
         }
+        const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
         const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) => hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll(".movement-card")[index]?.querySelector(".goal-enabled")?.checked));
         await ensurePartitionRegistry(registryEntries);
-        const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
         await transactionController.createTransaction({
             date: $("dateInput").value,
             description: $("descriptionInput").value,

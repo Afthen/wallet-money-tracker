@@ -37,7 +37,7 @@ test("the service worker precaches the new controller scripts under a fresh cach
   const generated = read("service-worker.js");
 
   for (const content of [source, generated]) {
-    assert.match(content, /wallet-money-tracker-v75/);
+    assert.match(content, /wallet-money-tracker-v76/);
     assert.match(content, /\.\/js\/history-navigation-controller\.js/);
     assert.match(content, /\.\/js\/ledger-query-controller\.js/);
     assert.doesNotMatch(content, /\.\/goals\.js/);
@@ -47,7 +47,7 @@ test("the service worker precaches the new controller scripts under a fresh cach
 test("standalone Goals runtime is removed from the offline app shell", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
     assert.doesNotMatch(content, /APP_FILES[\s\S]*?\.\/goals\.js/);
-    assert.match(content, /wallet-money-tracker-v75/);
+    assert.match(content, /wallet-money-tracker-v76/);
   }
 });
 
@@ -65,6 +65,15 @@ test("savings goals are configured per partition in ordinary transaction creatio
   assert.match(storage, /partitions\.get\(update\.account\)/);
   assert.match(storage, /transactions\.put\(withIndexes\(item\)\)/);
   assert.doesNotMatch(html, /openGoalsButton|goalsScreen|goalContributionDialog|goalReminder/);
+});
+test("new goal settings validate before partition registration", () => {
+  const app = read("src/app.ts");
+  const readerStart = app.indexOf("function readPartitionGoalUpdates");
+  const readerEnd = app.indexOf("function addMovementRow", readerStart);
+  const reader = app.slice(readerStart, readerEnd);
+  assert.match(reader, /if \(!account \|\| !toggle\)/);
+  assert.doesNotMatch(reader, /if \(!account \|\| !partition \|\| !toggle\)/);
+  assert.ok(app.indexOf("const goalUpdates = isReconciliation") < app.indexOf("await ensurePartitionRegistry(registryEntries)"));
 });
 test("strict app adapter build is part of the normal typecheck and generated build", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -110,7 +119,7 @@ test("reconciliation uses shared correction arithmetic and ordinary transaction 
 
 test("the unified transaction release advances the PWA cache", () => {
   for (const content of [read("src/service-worker.ts"), read("service-worker.js")]) {
-    assert.match(content, /wallet-money-tracker-v75/);
+    assert.match(content, /wallet-money-tracker-v76/);
   }
 });
 

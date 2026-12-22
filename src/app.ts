@@ -616,8 +616,8 @@ function readPartitionGoalUpdates(): Array<{ account: string; goal: WalletStorag
     if (selected?.dataset.newPartition !== "true") continue;
     const partition = partitionRegistry.find(item => item.account === account);
     const toggle = card.querySelector<HTMLInputElement>(".goal-enabled");
-    if (!account || !partition || !toggle) continue;
-    if (!toggle.checked) { if (partition.goal) updates.push({ account, goal: null }); continue; }
+    if (!account || !toggle) continue;
+    if (!toggle.checked) { if (partition?.goal) updates.push({ account, goal: null }); continue; }
     const targetValue = Number(card.querySelector<HTMLInputElement>(".goal-target-amount")?.value);
     const targetCents = Math.round(targetValue * 100);
     const targetDate = card.querySelector<HTMLInputElement>(".goal-target-date")?.value || "";
@@ -626,13 +626,13 @@ function readPartitionGoalUpdates(): Array<{ account: string; goal: WalletStorag
     const preferredCents = Math.round(preferredValue * 100);
     const reminderTime = card.querySelector<HTMLInputElement>(".goal-reminder-time")?.value || "09:00";
     if (!Number.isFinite(targetValue) || targetCents <= 0 || Math.abs(targetValue * 100 - targetCents) > .00001) throw new Error("Enter a valid savings goal target amount.");
-    const createdDate = partition.goal?.createdDate || localDateString();
+    const createdDate = partition?.goal?.createdDate || localDateString();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || targetDate < createdDate) throw new Error("Choose a goal date on or after the partition goal start date.");
     if (!Number.isFinite(preferredValue) || preferredValue < 0 || Math.abs(preferredValue * 100 - preferredCents) > .00001) throw new Error("Enter a valid preferred contribution.");
     const schedule: WalletStorage.PartitionGoalConfig["schedule"] = { frequency: frequency as WalletStorage.PartitionGoalConfig["schedule"]["frequency"] };
     if (frequency === "weekly") schedule.weekday = Number(card.querySelector<HTMLSelectElement>(".goal-weekday")?.value || 1);
     if (frequency === "monthly") schedule.monthDay = Number(card.querySelector<HTMLInputElement>(".goal-monthday")?.value || 1);
-    updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition.goal?.paused ?? false } });
+    updates.push({ account, goal: { targetCents, targetDate, schedule, preferredCents, reminderTime, createdDate, paused: partition?.goal?.paused ?? false } });
   }
   return updates;
 }
@@ -910,11 +910,11 @@ async function submitTransaction(event: SubmitEvent): Promise<void> {
       if (!movements.length) throw new Error("All selected partitions already match. No transaction was created.");
       if (!$("descriptionInput").value.trim()) $("descriptionInput").value = "Balance reconciliation";
     }
+    const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
     const registryEntries = isReconciliation ? countedOrOrdinary : rows.filter((entry, index) =>
       hasMovementAmount(entry) || Boolean($("movementRows").querySelectorAll<HTMLElement>(".movement-card")[index]?.querySelector<HTMLInputElement>(".goal-enabled")?.checked)
     );
     await ensurePartitionRegistry(registryEntries);
-    const goalUpdates = isReconciliation ? [] : readPartitionGoalUpdates();
     await transactionController.createTransaction({
       date: $("dateInput").value,
       description: $("descriptionInput").value,
