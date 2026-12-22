@@ -903,6 +903,7 @@ async function init(): Promise<void> {
     }
     applyHistoryPeriod("month", false);
     await refreshState();
+    document.addEventListener("wallet:partitions-changed", () => { void refreshState(); });
     addMovementRow("");
     $("dateInput").value = localDateString();
     ["dateInput", "dateFromFilter", "dateToFilter"].forEach(id => { $(id).addEventListener("change", () => syncDateDisplay(id)); syncDateDisplay(id); });
