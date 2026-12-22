@@ -807,12 +807,13 @@ async function main() {
         ariaHidden: element.getAttribute("aria-hidden"), bottom: Math.round(bounds.bottom),
         top: Math.round(bounds.top), height: Math.round(bounds.height),
         backdropFilter: backdrop.backdropFilter,
-        homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter
+        homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter,
+        viewportHeight: window.innerHeight
       };
     });
     if (drawerState.visible !== "visible" || drawerState.inert || drawerState.ariaHidden !== "false" ||
-        drawerState.bottom < window.innerHeight - 2 || drawerState.top < 0 ||
-        drawerState.height > window.innerHeight || drawerState.backdropFilter !== "none" ||
+        drawerState.bottom < drawerState.viewportHeight - 2 || drawerState.top < 0 ||
+        drawerState.height > drawerState.viewportHeight || drawerState.backdropFilter !== "none" ||
         drawerState.homeFilter !== "none") {
       throw new Error("Transactions must be an anchored bottom drawer with an unblurred Home backdrop: " + JSON.stringify(drawerState));
     }
