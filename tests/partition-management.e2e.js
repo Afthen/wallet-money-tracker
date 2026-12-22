@@ -792,7 +792,7 @@ async function verifyGoalFlows(browser, baseUrl) {
         partition: partitions.find(item => item.account === seedData.savings)
       };
     }, seed);
-    if (final.goalCount !== 1 || final.transactionCount !== 2 || final.savedCents !== 200000) throw new Error("Goal progress must equal the goal partition's ordinary ledger balance.");
+    if (final.goalCount !== 1 || final.transactionCount !== 2 || final.savedCents !== 200000 || final.goalIndexExists) throw new Error("Goal progress must equal the partition balance and no goal-only transaction index may remain.");
     if (final.legacyGoals !== undefined || final.taggedTransactions !== 0) throw new Error("Goal configuration and contributions must not retain parallel metadata or tagged ledger entries.");
     if (final.cashTotal !== 100000 || final.digitalTotal !== 100000 ||
         final.source.counts.reduce((sum, n) => sum + n, 0) !== 0 || final.source.digitalCents !== 0 ||
