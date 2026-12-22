@@ -365,7 +365,7 @@ var WalletStorage;
                 cursorRequest.onsuccess = () => {
                     const cursor = cursorRequest.result;
                     if (!cursor) {
-                        if (legacyGoals.length)
+                        if (Array.isArray(goalsRequest.result?.value))
                             metadata.delete("savingsGoals");
                         metadata.put({ key: "goalPartitionMigrationVersion", value: 1 });
                         return;
