@@ -467,7 +467,6 @@ namespace WalletStorage {
         if (!upgraded.objectStoreNames.contains(META)) upgraded.createObjectStore(META, { keyPath: "key" });
         if (!upgraded.objectStoreNames.contains(ACCOUNT_SUMMARIES)) upgraded.createObjectStore(ACCOUNT_SUMMARIES, { keyPath: "account" });
         if (!upgraded.objectStoreNames.contains(PARTITIONS)) upgraded.createObjectStore(PARTITIONS, { keyPath: "account" });
-        if (!transactions.indexNames.contains("byGoal")) transactions.createIndex("byGoal", "goalId");
 
         const oldVersion = (event as IDBVersionChangeEvent).oldVersion;
         if (oldVersion < 3) {
