@@ -17,6 +17,7 @@ const APP_FILES = [
     "./js/history-navigation-controller.js",
     "./js/ledger-query-controller.js",
     "./js/app.js",
+    "./goals.js",
     "./icons/icon.svg",
     "./icons/icon-192.png",
     "./icons/icon-512.png"
