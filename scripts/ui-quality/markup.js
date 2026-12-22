@@ -86,9 +86,10 @@ if (!precacheMatch) {
     const resolved = path.resolve(root, relative);
     if (!resolved.startsWith(root + path.sep) || !fs.existsSync(resolved)) report.errors.push("Broken service-worker precache reference: " + asset);
   }
+  const lazyPageAssets = new Set(["./goals.js"]);
   const pageAssets = repository.pages.assets.map(asset => "./" + asset).filter(asset => asset !== "./service-worker.js" && !asset.startsWith("./design/"));
   for (const asset of pageAssets) {
-    if (!precache.includes(asset)) report.errors.push("Pages asset is missing from the service-worker precache: " + asset);
+    if (!precache.includes(asset) && !lazyPageAssets.has(asset)) report.errors.push("Pages asset is missing from the service-worker precache or lazy-load allowlist: " + asset);
   }
 }
 report.checks.push({ name: "manifest-and-local-assets", status: report.errors.length ? "failed" : "passed" });
