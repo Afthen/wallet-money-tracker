@@ -10,19 +10,16 @@
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./css/app.css">
   <style>
-/* Transactions stays mounted as a full-screen, finger-tracked drawer. */
-#ledgerScreen.transactions-drawer{display:block!important;position:fixed;z-index:30;inset:0;width:100%;max-width:760px;height:100dvh;max-height:100dvh;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:var(--paper);transform:translate3d(0,100%,0);visibility:hidden;pointer-events:none;transition:transform 280ms cubic-bezier(.2,.78,.2,1),visibility 280ms;will-change:transform;border-radius:20px 20px 0 0;box-shadow:0 -12px 42px rgba(16,27,45,.18)}
-#ledgerScreen.transactions-drawer.drawer-open{transform:translate3d(0,0,0);visibility:visible;pointer-events:auto}
+/* Transactions is an anchored bottom sheet; Home remains visible and crisp behind it. */
+#ledgerScreen.transactions-drawer{display:block!important;position:fixed;z-index:30;left:50%;right:auto;top:auto;bottom:0;width:min(100%,760px);height:min(88dvh,760px);max-height:calc(100dvh - env(safe-area-inset-top) - 12px);margin:0;padding:8px 20px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:var(--paper);backdrop-filter:none;transform:translate3d(-50%,100%,0);visibility:hidden;pointer-events:none;transition:transform 280ms cubic-bezier(.2,.78,.2,1),visibility 280ms;will-change:transform;border-radius:24px 24px 0 0;box-shadow:0 -12px 42px rgba(16,27,45,.18)}
+#ledgerScreen.transactions-drawer.drawer-open{transform:translate3d(-50%,0,0);visibility:visible;pointer-events:auto}
 #ledgerScreen.transactions-drawer.drawer-dragging{transition:none;visibility:visible;pointer-events:auto}
-#ledgerScreen.transactions-drawer .screen-heading{margin-top:0}
-body.transaction-drawer-open #dashboardScreen{display:block}
-body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";position:fixed;z-index:5;left:calc(50% - 20px);bottom:calc(12px + env(safe-area-inset-bottom));width:40px;height:4px;border-radius:9px;background:var(--muted);opacity:.45;pointer-events:none;transition:transform 220ms cubic-bezier(.2,.8,.2,1)}
-#dashboardScreen.pull-creating::after{content:"↑";display:grid;place-items:center;z-index:24;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));width:40px;height:40px;border-radius:50%;background:conic-gradient(var(--blue) calc(var(--pull-progress)*1turn),var(--line) 0);box-shadow:inset 0 0 0 4px var(--card),0 4px 18px rgba(16,27,45,.18);color:var(--blue);font-size:20px;font-weight:700;opacity:1;transform:translate(-50%,calc(-1*var(--pull-offset)));transition:transform 40ms linear}
-
-#dashboardScreen.pull-creating::before{content:"Pull up to add";position:fixed;z-index:24;left:50%;bottom:calc(58px + env(safe-area-inset-bottom));padding:6px 12px;border-radius:999px;background:var(--card);color:var(--ink);box-shadow:0 4px 18px rgba(16,27,45,.14);font-size:12px;font-weight:650;white-space:nowrap;pointer-events:none;transform:translate(-50%,calc(-1*var(--pull-offset)))}
-#dashboardScreen.pull-creating.is-ready::before{content:"Release to add"}
-
-@media(prefers-reduced-motion:reduce){#ledgerScreen.transactions-drawer,#dashboardScreen::after{transition:none}}
+#ledgerScreen.transactions-drawer .screen-heading{margin-top:4px}
+.transactions-drawer-grab{width:100%;height:24px;display:grid;place-items:center;margin:0 0 8px;border:0;background:transparent;touch-action:pan-y;cursor:grab}
+.transactions-drawer-grab::before{content:"";display:block;width:42px;height:4px;border-radius:9px;background:var(--muted);opacity:.55}
+body.transaction-drawer-open::before{content:"";position:fixed;z-index:20;inset:0;background:rgba(12,20,34,.12);pointer-events:auto}
+body.transaction-drawer-open #dashboardScreen{display:block;filter:none}
+@media(prefers-reduced-motion:reduce){#ledgerScreen.transactions-drawer{transition:none}}
   
 .goal-header-actions{display:flex;align-items:center;gap:10px}
 
@@ -59,6 +56,7 @@ body[data-active-screen="dashboardScreen"] #dashboardScreen::after{content:"";po
       </section>
 
       <section class="screen" id="ledgerScreen">
+        <div class="transactions-drawer-grab" aria-hidden="true"></div>
         <div class="screen-heading"><div><button type="button" class="text-button back-to-overview" data-screen="dashboardScreen">← Overview</button><p class="eyebrow">HISTORY</p><h1>Transactions</h1></div><button type="button" class="text-button history-add-action" id="openAddFromHistoryButton" data-screen="addScreen" aria-label="Add transaction">Add</button></div>
         <label class="search-box"><span>⌕</span><input id="searchInput" type="search" aria-label="Search activity by description or partition" placeholder="Search description or partition"></label>
         <div class="history-period-nav" role="group" aria-label="Navigate transaction history by period">
