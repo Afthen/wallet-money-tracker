@@ -777,7 +777,7 @@ async function verifyGoalFlows(browser, baseUrl) {
     await page.locator("#goalContributionAmount").fill("1000");
     await page.locator("#goalContributionForm button[type='submit']").click();
     await page.waitForFunction(() => !document.getElementById("goalContributionDialog")?.open);
-    await page.locator("#goalList .goal-card").getByText("Complete").waitFor({ state: "visible" });
+    await goalCard.getByText("Complete").waitFor({ state: "visible" });
 
     const final = await page.evaluate(async seedData => {
       const partitions = await WalletStorage.getPartitions();
