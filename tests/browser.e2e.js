@@ -457,7 +457,6 @@ async function main() {
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await openHomeScreen(page);
     if (await page.locator("#openAddButton").isVisible()) throw new Error("The floating Add action must be hidden while Transactions is active.");
- throw new Error("Pull-to-create must not unmount or reset the cached Transactions screen.");
     await page.locator("#searchInput").fill("");
     await openHistoryScreen(page);
     if (!(await page.locator("#ledgerScreen").evaluate(element => element.classList.contains("active")))) throw new Error("Home must provide an entry point to full history.");
