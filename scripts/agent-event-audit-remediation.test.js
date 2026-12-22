@@ -586,7 +586,13 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     [688, "1732981a1dcb4e0e9d5bca16a15726812e5405edd3738ba5bcef48ec6b4c752e"],
     [702, "2cd37f5762affcc941ae86a81cba5d5aff8464b1d3741c5b2284383381d274fd"],
     [738, "23b59ca908eef2cfa521af4aa7dd46e7209c1d7ce5b1a84a0f79c1b38ff7c12b"],
-    [761, "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0"]
+    [761, "2ace0f14e9cbf70a32956db433a86cfc7226dd078fd642761281cb0df4e639b0"],
+    [782, "21b5a7a5e223a43d92608eefdcdd1100ee00d8ed789589c3a420a6109c880437"],
+    [784, "38b4f685bc8e4ce332db760fc36834b17e1ad098c531abaad71edecf1ffcbb0c"],
+    [788, "47804834cf4897342eb7f495e57e2b6d3ccb710f89c2e1831ed6a4961011cafe"],
+    [791, "776139a987e8e424ace9447ac5c4e3f05a65950950504db4130bcccd31f3e409"],
+    [793, "f066c8f0868909c741a93e25bb89a96ddd7bb42b998d5820b523bc37d65aa80f"],
+    [796, "52cd1616939ad13c64a8f34e0f3b4aa0a83152254d7b561b06922dbcd2852900"]
   ];
   for (const [pullRequest, mergeCommitSha] of expected) {
     const record = manifest.postMigrationRemediations.find(item => item.pullRequest === pullRequest);
@@ -596,7 +602,7 @@ test("post-migration remediation manifest pins exact PR/SHA records without time
     assert.equal(Object.hasOwn(record.eventMetadata, "occurredAt"), false);
     assert.equal(record.eventMetadata.runId, null);
   }
-  assert.equal(manifest.postMigrationRemediations.length, 18);
+  assert.equal(manifest.postMigrationRemediations.length, 24);
 });
 
 test("PR #702 immutable merge SHA is bound to its exact timestamp-free source event", () => {
