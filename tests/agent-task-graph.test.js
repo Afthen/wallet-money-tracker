@@ -80,6 +80,39 @@ test("accepts one eligible exact-head candidate with complete checks and resolve
   assert.deepEqual(queue.heldGates,[]);
 });
 
+test("enforces a single native closing-issue relationship for each owning PR",()=>{
+  const issue=candidate(1010,1810,"feature/one-to-one","b".repeat(40));
+  const valid=pull(1810,"feature/one-to-one","b".repeat(40),{closingIssueNumbers:[1010]});
+  assert.deepEqual(validateTaskGraph([issue],integrationContext([valid])),[]);
+  const missing=pull(1810,"feature/one-to-one","b".repeat(40),{closingIssueNumbers:[]});
+  assert.ok(validateTaskGraph([issue],integrationContext([missing])).some(error=>error.includes("must close exactly this issue")));
+  const wrong=pull(1810,"feature/one-to-one","b".repeat(40),{closingIssueNumbers:[1011]});
+  assert.ok(validateTaskGraph([issue],integrationContext([wrong])).some(error=>error.includes("must close exactly this issue")));
+});
+test("rejects multiple open PRs claiming the same task issue",()=>{
+  const issue=candidate(1011,1811,"feature/primary","b".repeat(40));
+  const first=pull(1811,"feature/primary","b".repeat(40),{closingIssueNumbers:[1011]});
+  const duplicate=pull(1812,"feature/duplicate","c".repeat(40),{closingIssueNumbers:[1011]});
+  const errors=validateTaskGraph([issue],integrationContext([first,duplicate]));
+  assert.ok(errors.some(error=>error.includes("multiple open owning PRs")));
+  assert.ok(errors.some(error=>error.includes("canonical integration mapping")));
+});
+test("rejects one PR claiming multiple task issues",()=>{
+  const first=candidate(1012,1812,"feature/first","b".repeat(40));
+  const second=candidate(1013,1813,"feature/second","c".repeat(40));
+  const shared=pull(1812,"feature/first","b".repeat(40),{closingIssueNumbers:[1012,1013]});
+  const other=pull(1813,"feature/second","c".repeat(40),{closingIssueNumbers:[1013]});
+  const errors=validateTaskGraph([first,second],integrationContext([shared,other]));
+  assert.ok(errors.some(error=>error.includes("must close exactly one leaf task issue")));
+  assert.ok(errors.some(error=>error.includes("must close exactly this issue")));
+});
+test("rejects task PRs that close another pull request instead of an issue",()=>{
+  const issue=candidate(1014,1814,"feature/no-pr-target","b".repeat(40));
+  const owner=pull(1814,"feature/no-pr-target","b".repeat(40),{closingIssueNumbers:[1815]});
+  const target=pull(1815,"feature/target","c".repeat(40),{closingIssueNumbers:[]});
+  const errors=validateTaskGraph([issue],integrationContext([owner,target]));
+  assert.ok(errors.some(error=>error.includes("references PR #1815")));
+});
 test("rejects more than one held main merge gate",()=>{
   const first=candidate(1002,1802,"feature/first","b".repeat(40),{status:"held",mergeGate:"held"});
   const second=candidate(1003,1803,"feature/second","c".repeat(40),{status:"held",mergeGate:"held"});
