@@ -810,6 +810,8 @@ async function main() {
         height: Math.round(bounds.height),
         backdropFilter: backdrop.backdropFilter,
         homeFilter: getComputedStyle(document.getElementById("dashboardScreen")).filter,
+        homeInert: document.getElementById("dashboardScreen").inert,
+        homeAriaHidden: document.getElementById("dashboardScreen").getAttribute("aria-hidden"),
         grabPosition: grab.position, grabTouchAction: grab.touchAction,
         viewportHeight: window.innerHeight, viewportWidth: window.innerWidth
       };
@@ -818,7 +820,7 @@ async function main() {
         drawerState.top > 1 || drawerState.bottom < drawerState.viewportHeight - 1 ||
         drawerState.left > 1 || drawerState.right < drawerState.viewportWidth - 1 ||
         drawerState.height < drawerState.viewportHeight - 1 || drawerState.backdropFilter !== "none" ||
-        drawerState.homeFilter !== "none" || drawerState.grabPosition !== "sticky" ||
+        drawerState.homeFilter !== "none" || !drawerState.homeInert || drawerState.homeAriaHidden !== "true" || drawerState.grabPosition !== "sticky" ||
         drawerState.grabTouchAction !== "none") {
       throw new Error("Transactions must occupy the full viewport as an opaque drawer with no blurred Home layer: " + JSON.stringify(drawerState));
     }
