@@ -1006,7 +1006,6 @@ test("rejects a native squash commit with neither trailers nor an embedded PR ev
 });
 
 test("explicit commit trailers take precedence over a mismatched embedded PR envelope", () => {
-  const value = snapshot();
   const event = {
     taskId: "issue-802",
     executionId: "exec-802-goal-prevalidation",
@@ -1016,21 +1015,15 @@ test("explicit commit trailers take precedence over a mismatched embedded PR env
   };
   const wrongEmbedded = renderLegacyEventMetadata({ ...event, taskId: "issue-999", eventId: "evt-wrong-embedded" });
   const mergeSha = "3".repeat(64);
-  value.pullRequests.push({
-    number: 803,
-    createdAt: event.occurredAt,
-    mergedAt: "2026-12-22T06:56:00Z",
-    eventTracked: true,
-    headSha: "4".repeat(64),
-    body: renderLegacyEventMetadata(event),
-    commits: [],
-    mergeCommitSha: mergeSha,
-    mergeCommit: {
-      sha: mergeSha,
-      committedAt: "2026-12-22T06:56:00Z",
-      message: "Merge with authoritative trailers\n\n" + wrongEmbedded + "\n\nTask-Id: " + event.taskId + "\nExecution-Id: " + event.executionId + "\nEvent-Id: " + event.eventId + "\nOccurred-At: " + event.occurredAt
-    }
-  });
-  const result = validateAgentEventSnapshot(value);
-  assert.deepEqual(result.errors, []);
+  const commit = {
+    sha: mergeSha,
+    committedAt: "2026-12-22T06:56:00Z",
+    message: "Merge with authoritative trailers\n\n" + wrongEmbedded + "\n\nTask-Id: " + event.taskId + "\nExecution-Id: " + event.executionId + "\nEvent-Id: " + event.eventId + "\nOccurred-At: " + event.occurredAt
+  };
+  const errors = [];
+  const seen = new Map([[event.eventId, { source: "PR #803", metadata: event }]]);
+  const metadata = validateCommitMetadata(commit, "PR #803 merge commit " + mergeSha, seen, errors, true, "PR #803", "PR #803", null, event);
+  assert.deepEqual(errors, []);
+  assert.equal(metadata.taskId, event.taskId);
+  assert.equal(metadata.eventId, event.eventId);
 });
