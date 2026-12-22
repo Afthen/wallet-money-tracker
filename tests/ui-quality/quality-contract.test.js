@@ -98,7 +98,7 @@ test("browser and Lighthouse quality gates are excluded from required CI", () =>
   const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "ui-quality.yml"), "utf8");
   assert.doesNotMatch(workflow, /playwright|lighthouse|workflow_dispatch/);
   assert.match(workflow, /name: Deterministic UI quality/);
-  assert.match(workflow, /node scripts\\/ui-quality\\/markup\\.js/);
+  assert.ok(workflow.includes("node scripts/ui-quality/markup.js"));
 });
 
 test("visual regression baseline is pinned and complete", () => {
