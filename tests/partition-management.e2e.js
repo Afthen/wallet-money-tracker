@@ -600,6 +600,102 @@ async function verifyPartitionManagementFlows(browser, baseUrl) {
 }
 
 
+async function verifyGoalOwnershipMigration(browser, baseUrl) {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await context.newPage();
+  try {
+    await page.route("**/js/app.js", route => route.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
+    await page.goto(baseUrl);
+    await page.evaluate(async () => {
+      const today = WalletDomain.localDateString(new Date());
+      const target = new Date(today + "T12:00:00");
+      target.setDate(target.getDate() + 1);
+      const targetDate = WalletDomain.localDateString(target);
+      const request = indexedDB.open("wallet-money-tracker", 5);
+      const db = await new Promise((resolve, reject) => {
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          const transactions = database.createObjectStore("transactions", { keyPath: "id" });
+          transactions.createIndex("byDate", "dateKey");
+          transactions.createIndex("byAccountDate", "accountDateKeys", { multiEntry: true });
+          transactions.createIndex("byRecent", "sortKey");
+          transactions.createIndex("byGoal", "goalId");
+          database.createObjectStore("metadata", { keyPath: "key" });
+          database.createObjectStore("accountSummaries", { keyPath: "account" });
+          database.createObjectStore("partitions", { keyPath: "account" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["transactions", "metadata", "accountSummaries", "partitions"], "readwrite");
+      const keyPart = value => Array.from(value).map(character => character.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+      const entries = [
+        { account: "wallet", displayName: "Wallet", counts: Array(9).fill(0), digital: -5, amount: -5 },
+        { account: "savings", displayName: "Savings", counts: Array(9).fill(0), digital: 5, amount: 5 }
+      ];
+      tx.objectStore("transactions").put({
+        id: "legacy-goal-transfer", date: today, dateKey: today, description: "Goal top-up: Old display name",
+        entries, createdAt: new Date().toISOString(), sortKey: "1|" + new Date().toISOString(),
+        accountDateKeys: ["wallet", "savings"].map(account => keyPart(account) + "|" + today),
+        goalId: "legacy-goal", goalOccurrenceKeys: [today], goalContributionAmountCents: 500
+      });
+      tx.objectStore("metadata").put({ key: "transactionCount", value: 1 });
+      tx.objectStore("metadata").put({ key: "savingsGoals", value: [{
+        id: "legacy-goal", name: "Old display name", targetCents: 5000, targetDate,
+        savingsPartition: "savings", schedule: { frequency: "none" }, preferredCents: 0,
+        reminderTime: "09:00", createdDate: today, paused: false
+      }] });
+      tx.objectStore("accountSummaries").put({ account: "wallet", displayName: "Wallet", counts: Array(9).fill(0), digitalCents: -500, transactionCount: 1 });
+      tx.objectStore("accountSummaries").put({ account: "savings", displayName: "Savings", counts: Array(9).fill(0), digitalCents: 500, transactionCount: 1 });
+      tx.objectStore("partitions").put({ account: "wallet", displayName: "Wallet", type: "digital", isHidden: false, isRetired: false });
+      tx.objectStore("partitions").put({ account: "savings", displayName: "Savings", type: "digital", isHidden: false, isRetired: false });
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error("Could not seed v5 goal migration."));
+        tx.onabort = () => reject(tx.error || new Error("v5 goal migration seed was aborted."));
+      });
+      db.close();
+    });
+    await page.unroute("**/js/app.js");
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#accountGrid")?.textContent.includes("Savings"), null, { timeout: 10000 });
+    const migrated = await page.evaluate(async () => {
+      const request = indexedDB.open("wallet-money-tracker");
+      const db = await new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["transactions", "metadata", "partitions"], "readonly");
+      const record = await new Promise((resolve, reject) => {
+        const read = tx.objectStore("transactions").get("legacy-goal-transfer");
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      });
+      const partition = await new Promise((resolve, reject) => {
+        const read = tx.objectStore("partitions").get("savings");
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      });
+      const metadata = await new Promise((resolve, reject) => {
+        const read = tx.objectStore("metadata").get("savingsGoals");
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      });
+      const goalIndexExists = tx.objectStore("transactions").indexNames.contains("byGoal");
+      db.close();
+      return { version: db.version, record, partition, metadata, goalIndexExists };
+    });
+    if (migrated.version !== 6 || migrated.metadata || migrated.goalIndexExists) throw new Error("v5 goal migration must remove the legacy collection and goal-specific index.");
+    if (migrated.partition.displayName !== "Savings" || migrated.partition.goal?.targetCents !== 5000 || migrated.partition.goal?.name) throw new Error("Legacy goal settings must migrate onto the existing partition without replacing its name.");
+    if (migrated.record.goalId || migrated.record.goalOccurrenceKeys || migrated.record.goalContributionAmountCents || migrated.record.entries[1].digital !== 5) throw new Error("Goal migration must preserve ordinary ledger entries while stripping goal-only transaction metadata.");
+    await page.locator("#openGoalsButton").click();
+    await page.locator("#goalList .goal-card").getByText("Savings").waitFor({ state: "visible", timeout: 10000 });
+    if (!(await page.locator("#goalList .goal-card").innerText()).includes("₱5.00")) throw new Error("Migrated goal progress must equal the existing partition balance.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyGoalFlows(browser, baseUrl) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   const page = await context.newPage();
@@ -747,6 +843,7 @@ async function main() {
   try {
     browser = await firefox.launch({ headless: true });
     await verifyPartitionManagementFlows(browser, "http://127.0.0.1:4174");
+    await verifyGoalOwnershipMigration(browser, "http://127.0.0.1:4174");
     await verifyGoalFlows(browser, "http://127.0.0.1:4174");
   } finally {
     if (browser) await browser.close();
