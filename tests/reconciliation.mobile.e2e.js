@@ -53,7 +53,7 @@ async function main() {
           denominationValues
         );
         await WalletStorage.saveTransaction(record);
-        return { first: first.account, second: second.account };
+        return { first: first.displayName, second: second.displayName };
       }, denominations);
 
       await page.reload();
