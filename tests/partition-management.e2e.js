@@ -747,6 +747,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     if (!goalError.includes("valid savings goal target amount")) {
       throw new Error("Invalid inline goal must fail target-amount validation before persistence; received: " + goalError);
     }
+    await page.locator("#transactionForm").evaluate(form => { form.noValidate = false; });
     const invalidPartitionState = await page.evaluate(async () => ({
       partitions: (await WalletStorage.getPartitions()).map(p=>p.displayName),
       transactions: (await WalletStorage.getAllTransactions()).length
@@ -799,7 +800,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const initial = await page.evaluate(async () => {
       const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
       const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
-      return {p,s,txs:await WalletStorage.getAllTransactions()};
+      return {p,s,txs:await WalletStorage.getAllTransactions(),goalHistoryCount:(await WalletStorage.getRecentTransactionsByAccount(p.account,20)).length};
     });
     if (initial.s.counts[0] !== 1 || initial.p.goal.targetCents !== 200000 || initial.txs.length !== 2) throw new Error("Goal configuration must be saved atomically with the ordinary transaction while progress remains the partition balance.");
     await page.locator("#accountGrid").getByText("Goal · 50% of ₱2,000.00").waitFor({state:"visible"});
@@ -827,7 +828,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       const txs=await WalletStorage.getRecentTransactionsByAccount(p.account,20);
       return {p,s,txs};
     });
-    if (!after.p || after.p.goal.targetCents !== 200000 || after.s.counts[0] !== 1 || after.txs.length !== 3) throw new Error("Using an existing goal partition must preserve its goal configuration and transaction history.");
+    if (!after.p || after.p.goal.targetCents !== 200000 || after.s.counts[0] !== 1 || after.txs.length !== initial.goalHistoryCount + 1) throw new Error("Using an existing goal partition must preserve its goal configuration and append exactly one history record.");
     const reminderAccount = await page.evaluate(async () => {
       const partition = await WalletStorage.createPartition("Goal Reminder Partition", "physical");
       const today = WalletDomain.localDateString(new Date());
