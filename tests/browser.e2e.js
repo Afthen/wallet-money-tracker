@@ -31,20 +31,16 @@ const openHomeScreen = async page => {
   }
   await page.waitForFunction(() => {
     const active = document.querySelector(".screen.active");
-    if (!active || getComputedStyle(active).display === "none" ||
-        getComputedStyle(active).visibility !== "visible") return false;
-    const back = active.querySelector(".back-to-overview");
-    if (!back) return false;
-    const bounds = back.getBoundingClientRect();
-    return bounds.width > 0 && bounds.height > 0 &&
-      bounds.right > 0 && bounds.left < window.innerWidth &&
-      bounds.bottom > 0 && bounds.top < window.innerHeight &&
-      getComputedStyle(back).visibility === "visible";
+    return active && getComputedStyle(active).display !== "none" &&
+      getComputedStyle(active).visibility === "visible" &&
+      active.getBoundingClientRect().width > 0;
   });
   const activeScreen = await page.locator(".screen.active").first().getAttribute("id");
   if (activeScreen !== "dashboardScreen") {
-    const back = page.locator(".screen.active .back-to-overview:visible").first();
+    const back = page.locator(".screen.active .back-to-overview").first();
     if (await back.count()) {
+      await page.locator(".screen.active").evaluate(element => { element.scrollTop = 0; });
+      await back.scrollIntoViewIfNeeded();
       await back.waitFor({ state: "visible" });
       await back.click();
     } else if (activeScreen === "addScreen") await page.goBack();
