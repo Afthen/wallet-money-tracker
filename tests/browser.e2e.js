@@ -377,8 +377,9 @@ async function main() {
   const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
     const bounds = await locator.boundingBox();
-    if (!bounds || bounds.width < 44 || bounds.height < 44) {
-      throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
+    // Browser layout can report a nominal 44 CSS-pixel target a few thousandths below 44.
+    if (!bounds || bounds.width < 43.99 || bounds.height < 43.99) {
+      throw new Error(label + " is smaller than the 44px touch-target baseline (0.01px layout tolerance): " + JSON.stringify(bounds));
     }
   };
   const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
@@ -539,7 +540,7 @@ async function main() {
     const removeAlignment = await primaryMovement.evaluate(card => { const select = card.querySelector(".account-input").getBoundingClientRect(); const remove = card.querySelector(".remove-movement").getBoundingClientRect(); return Math.abs((select.top + select.height / 2) - (remove.top + remove.height / 2)); });
     if (removeAlignment > 1) throw new Error("Remove movement control must align vertically with the partition selector.");
     await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
-    const stepperStyles = await primaryMovement.locator(".denom-stepper").evaluate(element => {
+    const stepperStyles = await primaryMovement.locator(".denom-stepper").first().evaluate(element => {
       const minus = getComputedStyle(element.querySelector('[data-denom-step="-1"]'));
       const plus = getComputedStyle(element.querySelector('[data-denom-step="1"]'));
       return {minusColor:minus.color,plusColor:plus.color,minusBackground:minus.backgroundColor,plusBackground:plus.backgroundColor,minusBorder:minus.borderWidth,plusBorder:plus.borderWidth};
@@ -824,6 +825,10 @@ async function main() {
     await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
     await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const drawer = document.querySelector("#ledgerScreen");
+      return drawer && drawer.getBoundingClientRect().top <= 1;
+    });
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
       throw new Error("Home must remain mounted and rendered behind the Transactions drawer.");
     }
@@ -952,7 +957,7 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
-    const reconcileControl = await page.locator(".reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
+    const reconcileControl = await page.locator("#transactionForm > .reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
     if (reconcileControl.background !== "rgba(0, 0, 0, 0)" || reconcileControl.border !== "0px" || reconcileControl.checkboxWidth > 22 || reconcileControl.checkboxHeight > 22) throw new Error("Reconciliation mode must use a compact, unboxed checkbox.");
     await page.locator("#movementRows .account-input").first().selectOption("Everyday wallet");
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
@@ -971,11 +976,19 @@ async function main() {
     }
     await tapAndFill(preservedDraftInput, "0");
     await openPartitionsScreen(page);
-    const secondPartitionExpected = await page.evaluate(async () => {
-      const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === "e2e physical destination");
-      return summary ? { counts: summary.counts, digitalCents: summary.digitalCents } : null;
+    const reconciliationStartingBalances = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const first = summaries.find(item => item.account === "everyday wallet");
+      const second = summaries.find(item => item.account === "e2e physical destination");
+      return {
+        first: first ? { counts: first.counts, digitalCents: first.digitalCents } : null,
+        second: second ? { counts: second.counts, digitalCents: second.digitalCents } : null
+      };
     });
-    if (!secondPartitionExpected) throw new Error("The existing second active partition was not available for multi-partition reconciliation.");
+    const secondPartitionExpected = reconciliationStartingBalances.second;
+    if (!reconciliationStartingBalances.first || !secondPartitionExpected) {
+      throw new Error("Both active partitions must have persisted starting summaries before multi-partition reconciliation.");
+    }
     await beginUxTask("reconcile-multiple-partitions");
     await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
@@ -1022,6 +1035,52 @@ async function main() {
         new Set(reconciliationEntries.map(entry => entry.account)).size !== 2) {
       throw new Error("A multi-partition reconciliation must save both corrections as movements in one ordinary transaction: " + JSON.stringify(reconciliationEntries));
     }
+    const reconciledSummaries = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const byAccount = new Map(summaries.map(summary => [summary.account, summary]));
+      return {
+        first: byAccount.get("everyday wallet") ? {
+          counts: byAccount.get("everyday wallet").counts,
+          digitalCents: byAccount.get("everyday wallet").digitalCents
+        } : null,
+        second: byAccount.get("e2e physical destination") ? {
+          counts: byAccount.get("e2e physical destination").counts,
+          digitalCents: byAccount.get("e2e physical destination").digitalCents
+        } : null
+      };
+    });
+    if (!reconciledSummaries.first || reconciledSummaries.first.counts[0] !== 2 ||
+        reconciledSummaries.first.digitalCents !== 10000 ||
+        !reconciledSummaries.second ||
+        reconciledSummaries.second.counts.some((count, index) =>
+          count !== reconciliationStartingBalances.second.counts[index] + (index === 0 ? 1 : 0)) ||
+        reconciledSummaries.second.digitalCents !== reconciliationStartingBalances.second.digitalCents) {
+      throw new Error("Applying reconciliation must update both partition summaries to their counted balances before reload: " +
+        JSON.stringify({ starting: reconciliationStartingBalances, actual: reconciledSummaries }));
+    }
+    // Finish the measured apply task before reload; reload replaces page instrumentation.
+    await endUxTask();
+    await page.reload();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.evaluate(installUxInstrumentation);
+    const reloadedSummaries = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const byAccount = new Map(summaries.map(summary => [summary.account, summary]));
+      return {
+        first: byAccount.get("everyday wallet") ? {
+          counts: byAccount.get("everyday wallet").counts,
+          digitalCents: byAccount.get("everyday wallet").digitalCents
+        } : null,
+        second: byAccount.get("e2e physical destination") ? {
+          counts: byAccount.get("e2e physical destination").counts,
+          digitalCents: byAccount.get("e2e physical destination").digitalCents
+        } : null
+      };
+    });
+    if (JSON.stringify(reloadedSummaries) !== JSON.stringify(reconciledSummaries)) {
+      throw new Error("Multi-partition reconciliation balances must survive an application reload: " +
+        JSON.stringify({ beforeReload: reconciledSummaries, afterReload: reloadedSummaries }));
+    }
     await openHistoryScreen(page);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
     await tapAndFill(page.locator("#searchInput"), "Balance reconciliation");
@@ -1050,8 +1109,6 @@ async function main() {
     if (reconciliationAfterUndo !== 1) {
       throw new Error("Undo did not restore the ordinary reconciliation transaction and its grouped movements.");
     }
-    await endUxTask();
-
     await beginUxTask("find-delete-and-undo-transaction");
     await openHistoryScreen(page);
     await tapAndFill(page.locator("#searchInput"), "E2E savings transfer");

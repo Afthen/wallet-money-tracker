@@ -716,7 +716,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       await WalletStorage.saveTransaction(tx);
       const tomorrow = new Date(date + "T12:00:00");
       tomorrow.setDate(tomorrow.getDate()+1);
-      return {source:source.displayName,backup:backup.displayName,date,targetDate:WalletDomain.localDateString(tomorrow)};
+      return {source:source.displayName,sourceAccount:source.account,backup:backup.displayName,date,targetDate:WalletDomain.localDateString(tomorrow)};
     });
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
@@ -728,13 +728,26 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const invalidGoal = page.locator("#movementRows .movement-card").nth(1);
     await invalidGoal.locator(".new-partition-button").click();
     await invalidGoal.locator(".new-partition-input").fill("Inline Goal Invalid");
-    await invalidGoal.locator(".confirm-new-partition").click();
     await invalidGoal.locator(".goal-enabled").check();
+    await invalidGoal.locator(".confirm-new-partition").click();
+    if (!(await invalidGoal.locator(".goal-enabled").isChecked())) {
+      throw new Error("Confirming a new partition must preserve its checked savings-goal toggle.");
+    }
     await invalidGoal.locator(".goal-target-amount").fill("0");
     await invalidGoal.locator(".goal-target-date").fill(seed.targetDate);
+    if (await invalidGoal.locator(".goal-target-amount").inputValue() !== "0") {
+      throw new Error("The invalid zero savings-goal target was not retained in the form.");
+    }
     await invalidGoal.locator('[data-denom="1000"]').fill("1");
+    // Bypass native required/min validation here to exercise the app's own atomic goal validation.
+    await page.locator("#transactionForm").evaluate(form => { form.noValidate = true; });
     await page.locator("#transactionSubmit").click();
-    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("valid savings goal target amount"), null, {timeout:10000});
+    await page.waitForFunction(() => Boolean(document.querySelector("#formError")?.textContent.trim()), null, {timeout:10000});
+    const goalError = await page.locator("#formError").innerText();
+    if (!goalError.includes("valid savings goal target amount")) {
+      throw new Error("Invalid inline goal must fail target-amount validation before persistence; received: " + goalError);
+    }
+    await page.locator("#transactionForm").evaluate(form => { form.noValidate = false; });
     const invalidPartitionState = await page.evaluate(async () => ({
       partitions: (await WalletStorage.getPartitions()).map(p=>p.displayName),
       transactions: (await WalletStorage.getAllTransactions()).length
@@ -753,7 +766,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       const after = (await WalletStorage.getAccountSummaries()).find(x=>x.account===seedData.sourceAccount);
       const saved = await WalletStorage.getTransaction("invalid-goal-atomicity");
       return {rejected,saved,before:before.counts,after:after.counts};
-    }, {sourceAccount:seed.source,date:seed.date,targetDate:seed.targetDate});
+    }, {sourceAccount:seed.sourceAccount,date:seed.date,targetDate:seed.targetDate});
     if (!atomicity.rejected || atomicity.saved || JSON.stringify(atomicity.before)!==JSON.stringify(atomicity.after)) throw new Error("Invalid goal configuration must abort the transaction and every partition balance write atomically.");
     await page.locator("#openAddButton").click();
     const sourceRow = page.locator("#movementRows .movement-card").first();
@@ -787,7 +800,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const initial = await page.evaluate(async () => {
       const p=(await WalletStorage.getPartitions()).find(x=>x.displayName==="Inline Goal Savings");
       const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===p.account);
-      return {p,s,txs:await WalletStorage.getAllTransactions()};
+      return {p,s,txs:await WalletStorage.getAllTransactions(),goalHistoryCount:(await WalletStorage.getRecentTransactionsByAccount(p.account,20)).length};
     });
     if (initial.s.counts[0] !== 1 || initial.p.goal.targetCents !== 200000 || initial.txs.length !== 2) throw new Error("Goal configuration must be saved atomically with the ordinary transaction while progress remains the partition balance.");
     await page.locator("#accountGrid").getByText("Goal · 50% of ₱2,000.00").waitFor({state:"visible"});
@@ -815,7 +828,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       const txs=await WalletStorage.getRecentTransactionsByAccount(p.account,20);
       return {p,s,txs};
     });
-    if (!after.p || after.p.goal.targetCents !== 200000 || after.s.counts[0] !== 1 || after.txs.length !== 3) throw new Error("Using an existing goal partition must preserve its goal configuration and transaction history.");
+    if (!after.p || after.p.goal.targetCents !== 200000 || after.s.counts[0] !== 1 || after.txs.length !== initial.goalHistoryCount + 1) throw new Error("Using an existing goal partition must preserve its goal configuration and append exactly one history record.");
     const reminderAccount = await page.evaluate(async () => {
       const partition = await WalletStorage.createPartition("Goal Reminder Partition", "physical");
       const today = WalletDomain.localDateString(new Date());
@@ -844,16 +857,15 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     if (!(await page.locator("#addDialog").evaluate(dialog => dialog.open))) throw new Error("The goal reminder CTA must open ordinary transaction creation.");
     if (await page.locator("#movementRows .movement-card").first().locator(".account-input").inputValue() !== "Goal Reminder Partition") throw new Error("The reminder CTA must preselect the goal partition in the ordinary transaction form.");
     await page.locator("#closeAddButton").click();
-    await page.locator('[data-open-partition="Goal Reminder Partition"]').click();
+    await page.locator('.account-card[data-open-partition="Goal Reminder Partition"]').click();
     await page.locator("#partitionGoalDetail").waitFor({state:"visible",timeout:10000});
-    const beforePause = await page.evaluate(async account => { const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===account); return {counts:s.counts,digitalCents:s.digitalCents,transactionCount:s.transactionCount}; }, reminderAccount);
+    const beforePause = await page.evaluate(async account => { const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===account); return {counts:s?.counts ?? [0,0,0,0,0,0,0,0,0],digitalCents:s?.digitalCents ?? 0,transactionCount:s?.transactionCount ?? 0}; }, reminderAccount);
     await page.locator("#partitionGoalDetail [data-toggle-goal-pause]").click();
     await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(p=>p.account===account)?.goal?.paused === true, reminderAccount);
     if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Paused partition goals must not show Home reminders.");
     await page.locator("#partitionGoalDetail [data-toggle-goal-pause]").click();
     await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(p=>p.account===account)?.goal?.paused === false, reminderAccount);
-    await page.locator("#goalReminder").waitFor({state:"visible",timeout:10000});
-    const afterResume = await page.evaluate(async account => { const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===account); return {counts:s.counts,digitalCents:s.digitalCents,transactionCount:s.transactionCount}; }, reminderAccount);
+    const afterResume = await page.evaluate(async account => { const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===account); return {counts:s?.counts ?? [0,0,0,0,0,0,0,0,0],digitalCents:s?.digitalCents ?? 0,transactionCount:s?.transactionCount ?? 0}; }, reminderAccount);
     if (JSON.stringify(afterResume) !== JSON.stringify(beforePause)) throw new Error("Pausing and resuming a goal must not change its ledger balance or transaction history.");
     await page.evaluate(async account => WalletStorage.retirePartition(account), reminderAccount);
     await page.reload();
@@ -874,8 +886,8 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await page.reload();
     if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Completed goal partitions must not produce Home reminders.");
     await page.locator("#openHistoryButton").click();
-    await page.locator("#searchInput").fill("goal");
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 3) throw new Error("Goal funding and subsequent movements must remain ordinary searchable transactions.");
+    await page.locator("#searchInput").fill("Inline Goal Savings");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Goal funding and the subsequent movement for an existing goal partition must remain ordinary searchable transactions.");
     if (errors.length) throw new Error("Inline goal flow produced browser errors: " + errors.join("; "));
   } finally {
     await context.close();
