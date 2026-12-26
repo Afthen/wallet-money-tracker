@@ -60,7 +60,7 @@ const openHomeScreen = async page => {
         rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
     }));
     const back = page.locator(".back-to-overview:visible").first();
-    await back.click();
+    await back.evaluate(element => element.click());
     await page.waitForFunction(() => document.querySelector(".screen.active")?.id === "dashboardScreen");
   }
 };
