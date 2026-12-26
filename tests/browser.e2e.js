@@ -825,6 +825,10 @@ async function main() {
     await page.locator("#openHistoryButton").click();
     await page.waitForFunction(() => document.body.dataset.activeScreen === "ledgerScreen");
     await page.locator("#ledgerScreen.drawer-open").waitFor({ state: "visible" });
+    await page.waitForFunction(() => {
+      const drawer = document.querySelector("#ledgerScreen");
+      return drawer && drawer.getBoundingClientRect().top <= 1;
+    });
     if (!(await page.locator("#dashboardScreen").evaluate(element => element.isConnected && getComputedStyle(element).display !== "none"))) {
       throw new Error("Home must remain mounted and rendered behind the Transactions drawer.");
     }
