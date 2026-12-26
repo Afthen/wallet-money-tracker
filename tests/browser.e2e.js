@@ -1058,8 +1058,11 @@ async function main() {
       throw new Error("Applying reconciliation must update both partition summaries to their counted balances before reload: " +
         JSON.stringify({ starting: reconciliationStartingBalances, actual: reconciledSummaries }));
     }
+    // Finish the measured apply task before reload; reload replaces page instrumentation.
+    await endUxTask();
     await page.reload();
     await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    await page.evaluate(installUxInstrumentation);
     const reloadedSummaries = await page.evaluate(async () => {
       const summaries = await WalletStorage.getAccountSummaries();
       const byAccount = new Map(summaries.map(summary => [summary.account, summary]));
@@ -1106,8 +1109,6 @@ async function main() {
     if (reconciliationAfterUndo !== 1) {
       throw new Error("Undo did not restore the ordinary reconciliation transaction and its grouped movements.");
     }
-    await endUxTask();
-
     await beginUxTask("find-delete-and-undo-transaction");
     await openHistoryScreen(page);
     await tapAndFill(page.locator("#searchInput"), "E2E savings transfer");
