@@ -730,11 +730,21 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await invalidGoal.locator(".new-partition-input").fill("Inline Goal Invalid");
     await invalidGoal.locator(".goal-enabled").check();
     await invalidGoal.locator(".confirm-new-partition").click();
+    if (!(await invalidGoal.locator(".goal-enabled").isChecked())) {
+      throw new Error("Confirming a new partition must preserve its checked savings-goal toggle.");
+    }
     await invalidGoal.locator(".goal-target-amount").fill("0");
     await invalidGoal.locator(".goal-target-date").fill(seed.targetDate);
+    if (await invalidGoal.locator(".goal-target-amount").inputValue() !== "0") {
+      throw new Error("The invalid zero savings-goal target was not retained in the form.");
+    }
     await invalidGoal.locator('[data-denom="1000"]').fill("1");
     await page.locator("#transactionSubmit").click();
-    await page.waitForFunction(() => document.querySelector("#formError")?.textContent.includes("valid savings goal target amount"), null, {timeout:10000});
+    await page.waitForFunction(() => Boolean(document.querySelector("#formError")?.textContent.trim()), null, {timeout:10000});
+    const goalError = await page.locator("#formError").innerText();
+    if (!goalError.includes("valid savings goal target amount")) {
+      throw new Error("Invalid inline goal must fail target-amount validation before persistence; received: " + goalError);
+    }
     const invalidPartitionState = await page.evaluate(async () => ({
       partitions: (await WalletStorage.getPartitions()).map(p=>p.displayName),
       transactions: (await WalletStorage.getAllTransactions()).length
