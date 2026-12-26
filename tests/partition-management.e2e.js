@@ -728,8 +728,8 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     const invalidGoal = page.locator("#movementRows .movement-card").nth(1);
     await invalidGoal.locator(".new-partition-button").click();
     await invalidGoal.locator(".new-partition-input").fill("Inline Goal Invalid");
-    await invalidGoal.locator(".confirm-new-partition").click();
     await invalidGoal.locator(".goal-enabled").check();
+    await invalidGoal.locator(".confirm-new-partition").click();
     await invalidGoal.locator(".goal-target-amount").fill("0");
     await invalidGoal.locator(".goal-target-date").fill(seed.targetDate);
     await invalidGoal.locator('[data-denom="1000"]').fill("1");
