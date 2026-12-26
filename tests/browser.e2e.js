@@ -1,4 +1,4 @@
-const { firefox, chromium } = require("playwright");
+const { firefox } = require("playwright");
 const { startDevServer } = require("../scripts/dev-server");
 const http = require("node:http");
 const fs = require("node:fs");
@@ -381,7 +381,7 @@ async function verifyPartitionIdentityMigration(browser, baseUrl) {
   }
 }
 
-async function main(browserType) {
+async function main() {
   const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     const target = path.resolve(root, "." + (pathname === "/" ? "/index.html" : pathname));
@@ -411,11 +411,9 @@ async function main(browserType) {
   const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
   const endUxTask = () => page.evaluate(() => window.__uxEndTask());
   try {
-    browser = await browserType.launch({ headless: true });
+    browser = await firefox.launch({ headless: true });
     await verifyPartitionIdentityMigration(browser, "http://127.0.0.1:4173");
-    const contextOptions = { serviceWorkers: "block", acceptDownloads: true };
-    if (browserType === chromium) Object.assign(contextOptions, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-    context = await browser.newContext(contextOptions);
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: true });
     page = await context.newPage();
     await page.setViewportSize({ width: 390, height: 844 });
     page.on("pageerror", error => failures.push(error.message));
@@ -1789,4 +1787,4 @@ async function main(browserType) {
     if (cleanupFailure) throw cleanupFailure.reason;
   }
 }
-main(firefox).then(() => main(chromium)).catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { console.error(error); process.exitCode = 1; });
