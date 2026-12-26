@@ -723,7 +723,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await page.locator("#openAddButton").click();
     const invalidSource = page.locator("#movementRows .movement-card").first();
     await invalidSource.locator(".account-input").selectOption(seed.source);
-    await invalidSource.locator('[data-denom="1000"]').fill("-1");
+    await invalidSource.locator('[data-denom="1000"]').fill("1");
     await page.locator("#addMovementButton").click();
     const invalidGoal = page.locator("#movementRows .movement-card").nth(1);
     await invalidGoal.locator(".new-partition-button").click();
