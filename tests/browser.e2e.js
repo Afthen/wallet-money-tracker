@@ -971,11 +971,19 @@ async function main() {
     }
     await tapAndFill(preservedDraftInput, "0");
     await openPartitionsScreen(page);
-    const secondPartitionExpected = await page.evaluate(async () => {
-      const summary = (await WalletStorage.getAccountSummaries()).find(item => item.account === "e2e physical destination");
-      return summary ? { counts: summary.counts, digitalCents: summary.digitalCents } : null;
+    const reconciliationStartingBalances = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const first = summaries.find(item => item.account === "everyday wallet");
+      const second = summaries.find(item => item.account === "e2e physical destination");
+      return {
+        first: first ? { counts: first.counts, digitalCents: first.digitalCents } : null,
+        second: second ? { counts: second.counts, digitalCents: second.digitalCents } : null
+      };
     });
-    if (!secondPartitionExpected) throw new Error("The existing second active partition was not available for multi-partition reconciliation.");
+    const secondPartitionExpected = reconciliationStartingBalances.second;
+    if (!reconciliationStartingBalances.first || !secondPartitionExpected) {
+      throw new Error("Both active partitions must have persisted starting summaries before multi-partition reconciliation.");
+    }
     await beginUxTask("reconcile-multiple-partitions");
     await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
@@ -1021,6 +1029,49 @@ async function main() {
     if (reconciliationEntries.length !== 2 ||
         new Set(reconciliationEntries.map(entry => entry.account)).size !== 2) {
       throw new Error("A multi-partition reconciliation must save both corrections as movements in one ordinary transaction: " + JSON.stringify(reconciliationEntries));
+    }
+    const reconciledSummaries = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const byAccount = new Map(summaries.map(summary => [summary.account, summary]));
+      return {
+        first: byAccount.get("everyday wallet") ? {
+          counts: byAccount.get("everyday wallet").counts,
+          digitalCents: byAccount.get("everyday wallet").digitalCents
+        } : null,
+        second: byAccount.get("e2e physical destination") ? {
+          counts: byAccount.get("e2e physical destination").counts,
+          digitalCents: byAccount.get("e2e physical destination").digitalCents
+        } : null
+      };
+    });
+    if (!reconciledSummaries.first || reconciledSummaries.first.counts[0] !== 2 ||
+        reconciledSummaries.first.digitalCents !== 10000 ||
+        !reconciledSummaries.second ||
+        reconciledSummaries.second.counts.some((count, index) =>
+          count !== reconciliationStartingBalances.second.counts[index] + (index === 0 ? 1 : 0)) ||
+        reconciledSummaries.second.digitalCents !== reconciliationStartingBalances.second.digitalCents) {
+      throw new Error("Applying reconciliation must update both partition summaries to their counted balances before reload: " +
+        JSON.stringify({ starting: reconciliationStartingBalances, actual: reconciledSummaries }));
+    }
+    await page.reload();
+    await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
+    const reloadedSummaries = await page.evaluate(async () => {
+      const summaries = await WalletStorage.getAccountSummaries();
+      const byAccount = new Map(summaries.map(summary => [summary.account, summary]));
+      return {
+        first: byAccount.get("everyday wallet") ? {
+          counts: byAccount.get("everyday wallet").counts,
+          digitalCents: byAccount.get("everyday wallet").digitalCents
+        } : null,
+        second: byAccount.get("e2e physical destination") ? {
+          counts: byAccount.get("e2e physical destination").counts,
+          digitalCents: byAccount.get("e2e physical destination").digitalCents
+        } : null
+      };
+    });
+    if (JSON.stringify(reloadedSummaries) !== JSON.stringify(reconciledSummaries)) {
+      throw new Error("Multi-partition reconciliation balances must survive an application reload: " +
+        JSON.stringify({ beforeReload: reconciledSummaries, afterReload: reloadedSummaries }));
     }
     await openHistoryScreen(page);
     await page.locator("#ledgerScreen.active").waitFor({ state: "visible" });
