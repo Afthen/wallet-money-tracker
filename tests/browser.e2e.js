@@ -377,8 +377,9 @@ async function main() {
   const auxiliaryUxMetrics = [];
   const assertTouchTarget = async (locator, label) => {
     const bounds = await locator.boundingBox();
-    if (!bounds || bounds.width < 44 || bounds.height < 44) {
-      throw new Error(label + " is smaller than the 44px touch-target baseline: " + JSON.stringify(bounds));
+    // Browser layout can report a nominal 44 CSS-pixel target a few thousandths below 44.
+    if (!bounds || bounds.width < 43.99 || bounds.height < 43.99) {
+      throw new Error(label + " is smaller than the 44px touch-target baseline (0.01px layout tolerance): " + JSON.stringify(bounds));
     }
   };
   const beginUxTask = name => page.evaluate(task => window.__uxBeginTask(task), name);
