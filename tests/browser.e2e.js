@@ -29,39 +29,13 @@ const openHomeScreen = async page => {
       await dialog.waitFor({ state: "hidden" });
     }
   }
-  await page.waitForFunction(() => {
-    const active = document.querySelector(".screen.active");
-    return active && getComputedStyle(active).display !== "none" &&
-      getComputedStyle(active).visibility === "visible";
-  });
-  await page.locator(".screen.active").first().evaluate(async element => {
-    const animations = element.getAnimations({ subtree: true }).filter(animation =>
-      Number.isFinite(animation.effect?.getComputedTiming().endTime)
-    );
-    await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
-  });
-  const activeScreen = await page.evaluate(() => {
-    const screens = [...document.querySelectorAll(".screen.active")];
-    const visible = screens.find(element => {
-      const rect = element.getBoundingClientRect();
-      return getComputedStyle(element).visibility === "visible" &&
-        rect.width > 0 && rect.height > 0 && rect.right > 0 &&
-        rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
-    });
-    return visible?.id || screens[0]?.id || "";
-  });
+  const activeScreen = await page.locator("body").getAttribute("data-active-screen") || await page.locator(".screen.active").first().getAttribute("id");
   if (activeScreen !== "dashboardScreen") {
-    await page.locator(".screen.active").evaluateAll(elements => elements.forEach(element => { element.scrollTop = 0; }));
-    await page.waitForFunction(() => [...document.querySelectorAll(".back-to-overview")].some(element => {
-      const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return style.display !== "none" && style.visibility === "visible" &&
-        rect.width > 0 && rect.height > 0 && rect.right > 0 &&
-        rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
-    }));
-    const back = page.locator(".back-to-overview:visible").first();
-    await back.evaluate(element => element.click());
-    await page.waitForFunction(() => document.querySelector(".screen.active")?.id === "dashboardScreen");
+    const back = activeScreen ? page.locator("#" + activeScreen + " .back-to-overview") : page.locator(".back-to-overview:visible").first();
+    if (await back.count()) await back.click();
+    else if (activeScreen === "addScreen") await page.goBack();
+    else throw new Error("The current screen has no contextual route back to Overview: " + activeScreen);
+    await page.waitForFunction(() => document.body.dataset.activeScreen === "dashboardScreen");
   }
 };
 const openHistoryScreen = async page => {
