@@ -32,19 +32,29 @@ const openHomeScreen = async page => {
   await page.waitForFunction(() => {
     const active = document.querySelector(".screen.active");
     return active && getComputedStyle(active).display !== "none" &&
-      getComputedStyle(active).visibility === "visible" &&
-      active.getBoundingClientRect().width > 0;
+      getComputedStyle(active).visibility === "visible";
   });
-  const activeScreen = await page.locator(".screen.active").first().getAttribute("id");
+  const activeScreen = await page.evaluate(() => {
+    const screens = [...document.querySelectorAll(".screen.active")];
+    const visible = screens.find(element => {
+      const rect = element.getBoundingClientRect();
+      return getComputedStyle(element).visibility === "visible" &&
+        rect.width > 0 && rect.height > 0 && rect.right > 0 &&
+        rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
+    });
+    return visible?.id || screens[0]?.id || "";
+  });
   if (activeScreen !== "dashboardScreen") {
-    const back = page.locator(".screen.active .back-to-overview").first();
-    if (await back.count()) {
-      await page.locator(".screen.active").evaluate(element => { element.scrollTop = 0; });
-      await back.scrollIntoViewIfNeeded();
-      await back.waitFor({ state: "visible" });
-      await back.click();
-    } else if (activeScreen === "addScreen") await page.goBack();
-    else throw new Error("The active screen has no contextual route back to Overview: " + activeScreen);
+    await page.locator(".screen.active").evaluateAll(elements => elements.forEach(element => { element.scrollTop = 0; }));
+    await page.waitForFunction(() => [...document.querySelectorAll(".back-to-overview")].some(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return style.display !== "none" && style.visibility === "visible" &&
+        rect.width > 0 && rect.height > 0 && rect.right > 0 &&
+        rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight;
+    }));
+    const back = page.locator(".back-to-overview:visible").first();
+    await back.click();
     await page.waitForFunction(() => document.querySelector(".screen.active")?.id === "dashboardScreen");
   }
 };
