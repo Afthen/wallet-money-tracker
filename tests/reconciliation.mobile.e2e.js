@@ -60,7 +60,13 @@ async function main() {
       await page.locator("#dashboardScreen.active").waitFor({ state: "visible" });
       await page.locator("#openHistoryButton").click();
       await page.locator("#openAddFromHistoryButton").click();
+      if (!(await page.locator("#descriptionInput").evaluate(input => input.required))) {
+        throw new Error("Ordinary transaction descriptions must remain required before reconciliation is enabled.");
+      }
       await page.locator("#reconciliationMode").check();
+      if (await page.locator("#descriptionInput").evaluate(input => input.required)) {
+        throw new Error("Reconciliation mode must allow its submit handler to supply the default description.");
+      }
 
       const rows = page.locator("#movementRows .movement-card");
       const firstRow = rows.nth(0);
