@@ -716,7 +716,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       await WalletStorage.saveTransaction(tx);
       const tomorrow = new Date(date + "T12:00:00");
       tomorrow.setDate(tomorrow.getDate()+1);
-      return {source:source.displayName,backup:backup.displayName,date,targetDate:WalletDomain.localDateString(tomorrow)};
+      return {source:source.displayName,sourceAccount:source.account,backup:backup.displayName,date,targetDate:WalletDomain.localDateString(tomorrow)};
     });
     await page.reload();
     await page.locator("#movementRows .movement-card").first().waitFor({ state: "attached", timeout: 10000 });
@@ -765,7 +765,7 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       const after = (await WalletStorage.getAccountSummaries()).find(x=>x.account===seedData.sourceAccount);
       const saved = await WalletStorage.getTransaction("invalid-goal-atomicity");
       return {rejected,saved,before:before.counts,after:after.counts};
-    }, {sourceAccount:seed.source,date:seed.date,targetDate:seed.targetDate});
+    }, {sourceAccount:seed.sourceAccount,date:seed.date,targetDate:seed.targetDate});
     if (!atomicity.rejected || atomicity.saved || JSON.stringify(atomicity.before)!==JSON.stringify(atomicity.after)) throw new Error("Invalid goal configuration must abort the transaction and every partition balance write atomically.");
     await page.locator("#openAddButton").click();
     const sourceRow = page.locator("#movementRows .movement-card").first();
