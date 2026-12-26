@@ -34,6 +34,12 @@ const openHomeScreen = async page => {
     return active && getComputedStyle(active).display !== "none" &&
       getComputedStyle(active).visibility === "visible";
   });
+  await page.locator(".screen.active").first().evaluate(async element => {
+    const animations = element.getAnimations({ subtree: true }).filter(animation =>
+      Number.isFinite(animation.effect?.getComputedTiming().endTime)
+    );
+    await Promise.all(animations.map(animation => animation.finished.catch(() => {})));
+  });
   const activeScreen = await page.evaluate(() => {
     const screens = [...document.querySelectorAll(".screen.active")];
     const visible = screens.find(element => {
