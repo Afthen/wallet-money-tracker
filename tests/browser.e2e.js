@@ -957,7 +957,7 @@ async function main() {
     await page.locator('#allAccounts [data-open-partition="Everyday wallet"]').click();
     await openAddDialog(page);
     await page.locator("#reconciliationMode").check();
-    const reconcileControl = await page.locator(".reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
+    const reconcileControl = await page.locator("#transactionForm > .reconciliation-mode-toggle").evaluate(element => ({ background: getComputedStyle(element).backgroundColor, border: getComputedStyle(element).borderTopWidth, checkboxWidth: element.querySelector("input").getBoundingClientRect().width, checkboxHeight: element.querySelector("input").getBoundingClientRect().height }));
     if (reconcileControl.background !== "rgba(0, 0, 0, 0)" || reconcileControl.border !== "0px" || reconcileControl.checkboxWidth > 22 || reconcileControl.checkboxHeight > 22) throw new Error("Reconciliation mode must use a compact, unboxed checkbox.");
     await page.locator("#movementRows .account-input").first().selectOption("Everyday wallet");
     if (!(await page.locator("#reconciliationMode").isChecked()) ||
