@@ -540,7 +540,7 @@ async function main() {
     const removeAlignment = await primaryMovement.evaluate(card => { const select = card.querySelector(".account-input").getBoundingClientRect(); const remove = card.querySelector(".remove-movement").getBoundingClientRect(); return Math.abs((select.top + select.height / 2) - (remove.top + remove.height / 2)); });
     if (removeAlignment > 1) throw new Error("Remove movement control must align vertically with the partition selector.");
     await assertTouchTarget(primaryMovement.locator('[data-denom-step="1"]').last(), "Increase cash count");
-    const stepperStyles = await primaryMovement.locator(".denom-stepper").evaluate(element => {
+    const stepperStyles = await primaryMovement.locator(".denom-stepper").first().evaluate(element => {
       const minus = getComputedStyle(element.querySelector('[data-denom-step="-1"]'));
       const plus = getComputedStyle(element.querySelector('[data-denom-step="1"]'));
       return {minusColor:minus.color,plusColor:plus.color,minusBackground:minus.backgroundColor,plusBackground:plus.backgroundColor,minusBorder:minus.borderWidth,plusBorder:plus.borderWidth};
