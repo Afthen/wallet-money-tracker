@@ -31,8 +31,11 @@ const openHomeScreen = async page => {
   }
   await page.waitForFunction(() => {
     const active = document.querySelector(".screen.active");
-    return active && getComputedStyle(active).display !== "none" &&
-      getComputedStyle(active).visibility === "visible" && active.getBoundingClientRect().width > 0;
+    if (!active || getComputedStyle(active).display === "none" ||
+        getComputedStyle(active).visibility !== "visible") return false;
+    const bounds = active.getBoundingClientRect();
+    return Math.abs(bounds.left) <= 1 && Math.abs(bounds.top) <= 1 &&
+      bounds.width >= window.innerWidth - 1 && bounds.height >= window.innerHeight - 1;
   });
   const activeScreen = await page.locator(".screen.active").first().getAttribute("id");
   if (activeScreen !== "dashboardScreen") {
