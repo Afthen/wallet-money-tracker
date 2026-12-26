@@ -886,8 +886,8 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     await page.reload();
     if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Completed goal partitions must not produce Home reminders.");
     await page.locator("#openHistoryButton").click();
-    await page.locator("#searchInput").fill("goal");
-    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 3) throw new Error("Goal funding and subsequent movements must remain ordinary searchable transactions.");
+    await page.locator("#searchInput").fill("Inline Goal Savings");
+    if (await page.locator("#ledgerTransactions .transaction-item").count() !== 2) throw new Error("Goal funding and the subsequent movement for an existing goal partition must remain ordinary searchable transactions.");
     if (errors.length) throw new Error("Inline goal flow produced browser errors: " + errors.join("; "));
   } finally {
     await context.close();
