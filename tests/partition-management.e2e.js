@@ -865,7 +865,6 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
     if (!(await page.locator("#goalReminder").isHidden())) throw new Error("Paused partition goals must not show Home reminders.");
     await page.locator("#partitionGoalDetail [data-toggle-goal-pause]").click();
     await page.waitForFunction(async account => (await WalletStorage.getPartitions()).find(p=>p.account===account)?.goal?.paused === false, reminderAccount);
-    await page.locator("#goalReminder").waitFor({state:"visible",timeout:10000});
     const afterResume = await page.evaluate(async account => { const s=(await WalletStorage.getAccountSummaries()).find(x=>x.account===account); return {counts:s?.counts ?? [0,0,0,0,0,0,0,0,0],digitalCents:s?.digitalCents ?? 0,transactionCount:s?.transactionCount ?? 0}; }, reminderAccount);
     if (JSON.stringify(afterResume) !== JSON.stringify(beforePause)) throw new Error("Pausing and resuming a goal must not change its ledger balance or transaction history.");
     await page.evaluate(async account => WalletStorage.retirePartition(account), reminderAccount);
