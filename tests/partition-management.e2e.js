@@ -739,6 +739,8 @@ async function verifyInlineGoalFlows(browser, baseUrl) {
       throw new Error("The invalid zero savings-goal target was not retained in the form.");
     }
     await invalidGoal.locator('[data-denom="1000"]').fill("1");
+    // Bypass native required/min validation here to exercise the app's own atomic goal validation.
+    await page.locator("#transactionForm").evaluate(form => { form.noValidate = true; });
     await page.locator("#transactionSubmit").click();
     await page.waitForFunction(() => Boolean(document.querySelector("#formError")?.textContent.trim()), null, {timeout:10000});
     const goalError = await page.locator("#formError").innerText();
