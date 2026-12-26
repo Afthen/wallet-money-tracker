@@ -1064,7 +1064,10 @@ function syncReconciliationMode() {
         : "Record movements between your partitions.";
     $("descriptionInput").setAttribute("placeholder", enabled ? "Balance reconciliation" : "e.g. Jeep fare, allowance, groceries");
     // Reconciliation supplies its own default description in submitTransaction; native required validation must not block that handler.
-    $("descriptionInput").required = !enabled;
+    if (enabled)
+        $("descriptionInput").removeAttribute("required");
+    else
+        $("descriptionInput").setAttribute("required", "");
     $("transactionSubmit").textContent = enabled ? "Save reconciliation" : "Save transaction";
     $("transactionForm").querySelector(".form-section-title h2").textContent = enabled
         ? "Partitions being counted"
